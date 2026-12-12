@@ -13,7 +13,7 @@
 .desk_collection_toolbar { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: .5em; padding: .5em .75em; flex: 0 0 auto; }
 .desk_collection_toolbar > .desk_folder_status { padding: 0; min-width: 0; }
 .desk_collection_controls { display: flex; align-items: center; gap: .5em; margin-left: auto; flex-shrink: 0; }
-.desk_collection_icon { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.desk_collection_icon { display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; font-family: Jasouza, sans-serif; font-size: 1em; font-weight: normal; font-style: normal; line-height: 1; flex-shrink: 0; }
 .desk_collection_upload, .desk_collection_download, .desk_collection_zip {
     position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5em; padding: .55em .8em;
     font: inherit; font-size: .875em; line-height: 1.25; border: 1px solid var(--edge); border-radius: var(--r-sm); color: var(--text); background: var(--panel); cursor: pointer;
@@ -26,11 +26,11 @@
 .desk_collection_backdrop {
     position: absolute; inset: 3.5em 1em 1em; display: grid; place-content: center; justify-items: center; gap: 1em;
     color: var(--text); opacity: .14; pointer-events: none; text-align: center; z-index: 0;
-    > .desk_collection_icon { width: clamp(4em, 20cqi, 8em); height: clamp(4em, 20cqi, 8em); stroke-width: 1; }
-    > span { max-width: 30ch; font-size: clamp(1em, 3cqi, 1.25em); line-height: 1.4; }
+    > .desk_collection_icon { width: 1.25em; height: 1em; font-size: clamp(4rem, 20cqi, 8rem); }
+    > span:not(.desk_collection_icon) { max-width: 30ch; font-size: clamp(1em, 3cqi, 1.25em); line-height: 1.4; }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .desk_wbox_body_collection[data-collection-state="loading"] .desk_collection_backdrop > svg { animation: desk_collection_spin 2s linear infinite; }
+    .desk_wbox_body_collection[data-collection-state="loading"] .desk_collection_backdrop > .desk_collection_icon { animation: desk_collection_spin 2s linear infinite; }
 }
 @keyframes desk_collection_spin { to { transform: rotate(360deg); } }
 .desk_wbox.is_drop .desk_wbox_body_collection { outline: 2px dashed var(--accent); outline-offset: -4px; }

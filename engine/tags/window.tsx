@@ -260,7 +260,7 @@ export function render_window_body(ctx: render_ctx, info: window_info): html {
     const mode = attrs.edit === "true" ? "edit" : "view"
     if (path === "server:fastfetch") return <div class="server_public_render" data-server-render=""><p>{t(ctx, "server_offline")}</p></div>
     if (is_true(attrs.folder) && !path) {
-        const mark = (name: keyof typeof collection_icons) => <svg class="desk_collection_icon" viewBox="0 0 24 24" aria-hidden="true"><path d={collection_icons[name]}/></svg>
+        const mark = (name: keyof typeof collection_icons) => glyph(ctx, `[${collection_icons[name]}]`, "desk_collection_icon")
         return <div class="desk_wbox_body_folder desk_wbox_body_collection" data-collection-state={attrs.split ? "empty" : "upload"}>
             <div class="desk_collection_toolbar"><p class="desk_folder_status" role="status">{t(ctx, attrs.split ? "collection_empty_convert" : "files_empty")}</p>
                 <div class="desk_collection_controls">{!attrs.split && <label class="desk_collection_upload">{mark("upload")}<span>{t(ctx, "files_upload")}</span>

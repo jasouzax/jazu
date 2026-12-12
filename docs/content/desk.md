@@ -93,12 +93,12 @@ Use `<window folder accept="image/png"/>` for a window-local folder of uploaded 
 </desk>
 ```
 
-Folder windows distinguish their roles with a subtle tint and a faint background illustration:
+Folder windows distinguish their roles with a subtle tint and a faint background icon. Icons use the website’s theme font, so each theme supplies its own glyph artwork through CSS:
 
 - **Upload:** Upload with an icon at the top right; the background says “Drop a file here, or upload one”.
 - **Loading:** a processing icon and “Converting…” or “Compiling…” while the parent’s current files are being processed. Downloads appear only when the output is current.
 - **Output:** no background illustration or message. The top-right Download control exports the current files directly; the attached, quieter ZIP button exports the whole folder hierarchy as one archive.
-- **Empty:** an open box and “No files to convert yet” (or compile) while the parent has no files.
+- **Empty:** an open-folder icon and “No files to convert yet” (or compile) while the parent has no files.
 
 Right-click files for Rename, Copy, Cut, Download or Delete. Right-click the folder for New file, New folder, Paste or Upload. Ctrl/Cmd-click and Shift-click select multiple files; Ctrl/Cmd+A/C/X/V, F2 and Delete are supported. Folder tiles open nested directories; Back and breadcrumbs return to their parents. Renaming or deleting an output affects that output, preserving its input, and persists across processing refreshes and saved desktops. ZIPs retain folder paths and empty folders; direct downloads export individual files.
 

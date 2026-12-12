@@ -6,11 +6,11 @@ import { entry_key, entry_name, is_directory, selected_entries, type Collection_
 import { collection_icons } from "./icons.ts"
 import { hiding_dotfiles, toggle_hidden } from "../../fs/opfs.ts"
 
-export function collection_icon(name: "upload" | "download" | "zip" | "loading" | "empty"): SVGSVGElement {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
-    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); svg.classList.add("desk_collection_icon")
-    const path = document.createElementNS(svg.namespaceURI, "path")
-    path.setAttribute("d", collection_icons[name]); svg.append(path); return svg
+export function collection_icon(name: keyof typeof collection_icons): HTMLSpanElement {
+    const icon = document.createElement("span")
+    icon.className = "desk_collection_icon"; icon.setAttribute("aria-hidden", "true")
+    icon.textContent = state.data?.icons?.[collection_icons[name]] || ""
+    return icon
 }
 
 function download(blob: Blob, name: string): void {
