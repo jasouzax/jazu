@@ -138,12 +138,12 @@ export function replace_page_url(url: URL): void {
     current_path = url.pathname + url.search
 }
 
-function scroll_to_hash(hash: string): void {
+function scroll_to_hash(hash: string, behavior: ScrollBehavior = "instant"): void {
     let id = hash.slice(1)
     try { id = decodeURIComponent(id) } catch { /* malformed fragments remain literal IDs */ }
     const target = id ? document.getElementById(id) : null
-    if (target) target.scrollIntoView({ behavior: "instant" })
-    else scrollTo({ left: 0, top: 0, behavior: "instant" })
+    if (target) target.scrollIntoView({ behavior })
+    else scrollTo({ left: 0, top: 0, behavior })
 }
 
 let navigation = 0
@@ -281,15 +281,15 @@ export function init_spa(): void {
         event.preventDefault()
         void navigate(new URL(link.href), true)
     })
-    // A same-page fragment link (#expertise, #featured/x ...) also fires popstate. The browser has already scrolled / set :target,
-    // so re-rendering the page here would reload it and throw the reader back to the top. Only a different path needs a swap.
+    // Native fragment links also fire popstate. Honor CSS scroll behavior for
+    // those links; saved history positions and page swaps restore instantly.
     addEventListener("popstate", event => {
         if (location.pathname + location.search === current_path) {
             ++navigation
             cancel_navigation()
             const position = event.state?.jazu_scroll
             if (position) scrollTo({ left: position[0], top: position[1], behavior: "instant" })
-            else scroll_to_hash(location.hash)
+            else scroll_to_hash(location.hash, "auto")
             return
         }
         void navigate(new URL(location.href), false, event.state?.jazu_scroll)

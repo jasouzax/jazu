@@ -268,6 +268,45 @@ test("SPA fallback and reduced motion reveal failed resources without trapping t
     await expect(page.locator("#main-content")).toBeFocused()
 })
 
+for (const theme of ["default", "fresh"]) for (const reduced of [false, true]) {
+    test(`${theme} section links ${reduced ? "respect reduced motion" : "scroll through intermediate positions"}`, async ({ page }) => {
+        await page.addInitScript(theme => localStorage.setItem("jazu_theme", theme), theme)
+        await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" })
+        await page.goto("/")
+        await spa_ready(page)
+        await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "")
+        await expect(page.locator("html")).toHaveCSS("scroll-behavior", reduced ? "auto" : "smooth")
+        let payloads = 0
+        page.on("request", request => { if (request.url().includes("index.json")) payloads++ })
+        const motion = await page.evaluate(async () => {
+            window.scrollTo({ top: 0, behavior: "instant" })
+            const section = document.getElementById("expertise")!
+            const destination = Math.min(
+                section.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+                document.documentElement.scrollHeight - innerHeight
+            )
+            const positions: number[] = []
+            document.querySelector<HTMLAnchorElement>('#head_tabs a[href="#expertise"]')!.click()
+            await new Promise<void>(resolve => {
+                const start = performance.now()
+                const sample = () => {
+                    positions.push(scrollY)
+                    if (Math.abs(scrollY - destination) < 2 || performance.now() - start > 3000) resolve()
+                    else requestAnimationFrame(sample)
+                }
+                requestAnimationFrame(sample)
+            })
+            return { positions, destination, final: scrollY }
+        })
+        expect(motion.destination).toBeGreaterThan(100)
+        expect(Math.abs(motion.final - motion.destination)).toBeLessThan(2)
+        expect(motion.positions.some(y => y > 2 && y < motion.destination - 2)).toBe(!reduced)
+        expect(payloads).toBe(0)
+        await expect(page).toHaveURL(/#expertise(?:\/|$)/)
+        await expect(page.locator('#head_tabs a[href="#expertise"]')).toHaveAttribute("aria-current", "location")
+    })
+}
+
 test("SPA leaves modified clicks, new tabs, downloads and local fragments to the browser", async ({ page }) => {
     await page.goto("/")
     await spa_ready(page)
