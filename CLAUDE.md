@@ -100,6 +100,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- Keep Default's UI styling in the relevant sections of `content/themes/default/default.scss`. Init represents the neutral state before and between themes; do not put Default paint or permanent review-named patch stylesheets there.
+
 - Native same-page fragment links also emit `popstate`. Keep their fallback scroll on CSS `auto` so shared smooth scrolling can run; reserve `instant` for saved history positions and page swaps. Root scroll behavior belongs in `content/themes/init/layout.xml` because layout extraction excludes it from Default's SCSS.
 
 - QA review 00: menu toolbar rows have `width: max-content`, so compare overflow to the enclosing bar's width, never the row's width. Map camera movement is session-only; do not reintroduce camera saves into `.jazu-desktop.json`. Reuse connected resource cards on geometry/selection changes so animated SVG previews keep their timeline. Fixed window labels and upload filters are authored with `name`/`accept`; `desk options="N"` selects the output window's conversion settings when the side menu opens.

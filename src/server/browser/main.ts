@@ -33,6 +33,7 @@ Web.keep_alive = true
 
 export async function start_browser(root = process.cwd()): Promise<void> {
     await app.whenReady()
+    process.send?.({ type: "browser-startup", phase: "initializing channels" })
     const config = parse_config(process.env, root)
     const log = (line: string) => console.log(`[server] ${line}`)
     const assets = fileURLToPath(new URL("../assets/", import.meta.url))
@@ -59,6 +60,7 @@ export async function start_browser(root = process.cwd()): Promise<void> {
     link.on_open = () => { connected_once = true; agent.publish_apis(); connected() }
     link.on_close = () => agent.on_link_closed()
     app.on("before-quit", () => { link.stop(); pty.close_all(); void runner.shutdown(); void sites.close_all() })
+    process.send?.({ type: "browser-startup", phase: "connecting to local Worker" })
     link.start()
     await runner.restore()
     await ready
@@ -66,6 +68,7 @@ export async function start_browser(root = process.cwd()): Promise<void> {
 }
 
 export function launch_browser(): void {
+    process.send?.({ type: "browser-startup", phase: "waiting for Electron" })
     process.on("message", (message: any) => { if (message?.type === "shutdown") app.quit() })
     process.once("disconnect", () => app.quit())
     process.once("SIGTERM", () => app.quit())
