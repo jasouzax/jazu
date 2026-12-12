@@ -33,6 +33,35 @@ export function mount_options(page: HTMLElement, bar: HTMLElement): () => void {
 
 export function init_menu_options(desk: HTMLElement): () => void {
     const releases: (() => void)[] = []
+    const side = desk.querySelector<HTMLElement>(".desk_side")!
+    let frame = 0
+    const fit = () => {
+        frame = 0
+        const tabs = side.querySelector<HTMLElement>(".desk_side_tabs_ul")
+        if (tabs) {
+            for (const summary of tabs.querySelectorAll<HTMLElement>("summary")) {
+                if (!summary.querySelector(".desk_menu_tab_name")) {
+                    const label = document.createElement("span"); label.className = "desk_menu_tab_name"
+                    for (const node of [...summary.childNodes]) if (node.nodeType === Node.TEXT_NODE) label.append(node)
+                    summary.append(label); summary.title ||= label.textContent || ""
+                }
+            }
+            tabs.dataset.labels = "all"
+            if (tabs.scrollWidth > tabs.clientWidth + 1) {
+                tabs.dataset.labels = "active"
+                if (tabs.scrollWidth > tabs.clientWidth + 1) tabs.dataset.labels = "none"
+            }
+        }
+        for (const bar of side.querySelectorAll<HTMLElement>(".desk_menu_options:not([hidden])")) {
+            delete bar.dataset.compact
+            const row = bar.querySelector<HTMLElement>(".desk_files_buttons")
+            if (row && bar.scrollWidth > bar.clientWidth + 1) {
+                bar.dataset.compact = "labels"
+                if (bar.scrollWidth > bar.clientWidth + 1) bar.dataset.compact = "unavailable"
+            }
+        }
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(fit) }
     const scan = () => {
         for (const page of desk.querySelectorAll<HTMLElement>(".desk_side_page")) {
             if (page.dataset.path === "desk:conversion") continue
@@ -43,9 +72,12 @@ export function init_menu_options(desk: HTMLElement): () => void {
             if (foot) { row.append(option_group("", ...[...foot.children] as HTMLElement[])); foot.remove() }
             bar.append(row); releases.push(mount_options(page, bar))
         }
+        schedule()
     }
     const observer = new MutationObserver(scan)
-    observer.observe(desk.querySelector(".desk_side")!, { childList: true })
+    observer.observe(side, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "hidden", "disabled"] })
+    const resize = new ResizeObserver(schedule); resize.observe(side)
+    document.fonts.addEventListener("loadingdone", schedule)
     scan()
-    return () => { observer.disconnect(); releases.forEach(release => release()) }
+    return () => { observer.disconnect(); resize.disconnect(); document.fonts.removeEventListener("loadingdone", schedule); cancelAnimationFrame(frame); releases.forEach(release => release()) }
 }

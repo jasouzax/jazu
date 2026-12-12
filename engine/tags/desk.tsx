@@ -169,7 +169,7 @@ function json_script(id: string, data: unknown): html {
     )
 }
 
-// The window a new <window> starts as: no icon, no type, no source, view mode. The runtime clones it, so the file picker works without any markup of its own.
+// New windows have a window icon, no type/source and view mode; the runtime clones this picker/chrome.
 function empty_window_info(ctx: render_ctx): window_info {
     const node: xml_node = {
         tag: "window",
@@ -180,7 +180,7 @@ function empty_window_info(ctx: render_ctx): window_info {
         file: ctx.page.file,
         parent: null
     }
-    return { index: 0, label: "", icon: "", node }
+    return { index: 0, label: "", icon: "[window]", node }
 }
 function render_window_template(ctx: render_ctx): child {
     const info = empty_window_info(ctx)
@@ -236,6 +236,7 @@ export function render_desk(ctx: render_ctx, desk: xml_node): html {
     const runtime = true
     const flags = {
         "data-workflow": desk.attrs.workflow,
+        "data-options": desk.attrs.options,
         "data-environment": desk.attrs.environment,
         "data-network": desk.attrs.network,
         "data-cwd": desk.attrs.cwd,

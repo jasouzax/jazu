@@ -40,3 +40,9 @@ test("timing metadata and explicitly zero-duration transitions are discrete, not
     assert.equal(rows.find(row => row.selector === 'c')?.category, 'paint')
     assert.equal(rows.find(row => row.selector === 'd')?.category, 'discrete state')
 })
+
+test("native details content visibility transitions are discrete", () => {
+    const rows = motion_report(new Map([["dropdown.css", 'details::details-content{transition:opacity .14s,content-visibility .14s allow-discrete}']]))
+    assert.equal(rows.find(row => row.property === "content-visibility")?.category, "discrete state")
+    assert.equal(rows.find(row => row.property === "opacity")?.category, "compositor candidate")
+})

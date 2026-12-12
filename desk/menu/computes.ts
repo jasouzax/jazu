@@ -152,7 +152,8 @@ export function init_computes_menu(desk: HTMLElement): () => void {
     })
     const filesystem = option_button("Filesystem", "disk", () => {
         void (async () => {
-            const id = crypto.randomUUID(), name = next_name("Filesystem"), saved: Saved_Compute = { id, name, kind: "filesystem", order: computes.size, mount_point: default_mount_point(name), mount_auto: true, computers: [] }
+            const parent = computes.get(picked)
+            const id = crypto.randomUUID(), name = next_name("Filesystem"), saved: Saved_Compute = { id, name, kind: "filesystem", order: computes.size, mount_point: default_mount_point(name), mount_auto: true, computers: parent?.kind === "wasm" ? [parent.id] : [] }
             const compute: Compute = { id, name, kind: "filesystem", root: filesystem_node(memory_directory(name)), removable: true, saved }
             compute.root = filesystem_node(filesystem_view(compute)); await save_compute(saved); computes.set(id, compute); picked = renaming = id; draw()
         })().catch(report)
@@ -253,18 +254,20 @@ export function init_computes_menu(desk: HTMLElement): () => void {
                 void picker.call(window, { mode: "readwrite" }).then(handle => connect(handle)).catch(error => { if (error.name !== "AbortError") report(error) })
             }))
             const drive = document.createElement("details"), title = document.createElement("summary"), url = document.createElement("input"), button = document.createElement("button")
-            title.textContent = "Connect Google Drive"; url.setAttribute("aria-label", "Google Drive folder URL or ID"); url.placeholder = "Folder URL or ID"; button.type = "button"; button.textContent = "Connect Drive"
+            title.append(...option_button("Connect Google Drive", "disk").childNodes); url.setAttribute("aria-label", "Google Drive folder URL or ID"); url.placeholder = "Folder URL or ID"; button.type = "button"; button.textContent = "Connect Drive"
             drive.append(title, url, button); connections.append(drive)
             button.addEventListener("click", () => { const id = /\/folders\/([a-zA-Z0-9_-]+)/.exec(url.value)?.[1] || url.value.trim(); void drive_directory(id).then(handle => connect(handle, id)).catch(error => { if (error.message === "drive_consent_required") { google_sign_in(true, true); report(new Error("Allow Drive access, then connect again")) } else report(error) }) }, { signal: drawing.signal })
         }
         for (const id of saved.computers || []) {
-            const row = document.createElement("div"), label = document.createElement("span"); row.className = "compute_connection"; label.textContent = `Mounted in ${computes.get(id)?.name || id}`
-            row.append(label, option_button("Unmount", "delete", () => { saved.computers = saved.computers!.filter(member => member !== id); void persist(compute).then(sync_mounts).then(draw).catch(report) })); body.append(row)
+            const row = document.createElement("div"); row.className = "compute_connection"
+            const unmount = option_button("Unmount", "delete", () => { saved.computers = saved.computers!.filter(member => member !== id); void persist(compute).then(sync_mounts).then(draw).catch(report) })
+            unmount.title = `Unmount from ${computes.get(id)?.name || id}`
+            row.append(unmount); body.append(row)
         }
     }
     function compute_entry(compute: Compute, seen = new Set<string>()): HTMLElement {
         const item = settings_item(compute.name, compute.kind === "filesystem" ? "disk" : "compute", picked === compute.id || renaming === compute.id), head = item.article.querySelector<HTMLElement>("summary")!
-        item.article.dataset.computeId = compute.id; head.toggleAttribute("data-selected", picked === compute.id); head.toggleAttribute("data-active", selected === compute.id)
+        item.article.dataset.computeId = compute.id; head.toggleAttribute("data-selected", picked === compute.id); head.toggleAttribute("data-focused", picked === compute.id); head.toggleAttribute("data-active", selected === compute.id)
         rename_input(head, compute.id, compute.name, async name => {
             if (compute.kind === "filesystem" && compute.saved?.mount_auto) {
                 const point = default_mount_point(name)

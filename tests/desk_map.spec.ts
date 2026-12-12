@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises"
+import { Output, BufferTarget, WebMOutputFormat, EncodedVideoPacketSource, EncodedPacket } from "mediabunny"
 /** End-to-end menu head geometry, manual/automatic maps, tab changes and window restoration. */
 import { test, expect, type Page } from "./desk_fixture.ts"
 import { parseHTML } from "linkedom"
@@ -150,19 +151,31 @@ async function map_on(page: Page): Promise<void> { if (await page.locator("#desk
 
 test("map previews render animated SVGs as images and large videos paused with controls", async ({ page }) => {
     await page.goto("/desk")
-    await page.evaluate(async () => {
+    // WebP provides a deterministic VP8 keyframe without requiring headless canvas capture.
+    const webp = Buffer.from(await page.evaluate(() => {
+        const canvas = document.createElement("canvas"); canvas.width = 120; canvas.height = 80
+        const context = canvas.getContext("2d")!; context.fillStyle = "blue"; context.fillRect(0, 0, 120, 80)
+        return canvas.toDataURL("image/webp").split(",")[1]
+    }), "base64")
+    let frame: Uint8Array | undefined
+    for (let offset = 12; offset + 8 <= webp.length;) {
+        const length = webp.readUInt32LE(offset + 4)
+        if (webp.toString("ascii", offset, offset + 4) === "VP8 ") { frame = webp.subarray(offset + 8, offset + 8 + length); break }
+        offset += 8 + length + length % 2
+    }
+    expect(frame).toBeDefined()
+    const target = new BufferTarget(), output = new Output({ format: new WebMOutputFormat(), target }), source = new EncodedVideoPacketSource("vp8")
+    output.addVideoTrack(source); await output.start()
+    await source.add(new EncodedPacket(frame!, "key", 0, 1), { decoderConfig: { codec: "vp8", codedWidth: 120, codedHeight: 80 } })
+    source.close(); await output.finalize()
+    await page.evaluate(async bytes => {
         const root = await navigator.storage.getDirectory()
         const write = async (name: string, bytes: Blob | string) => { const file = await root.getFileHandle(name, { create: true }), writer = await file.createWritable(); await writer.write(bytes); await writer.close() }
         await write("Animated preview.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="red"><animate attributeName="fill" values="red;blue;red" dur="1s" repeatCount="indefinite"/></rect><script>parent.svg_preview_executed=true</script></svg>')
-        const canvas = document.createElement("canvas"); canvas.width = 120; canvas.height = 80
-        const context = canvas.getContext("2d")!; context.fillStyle = "blue"; context.fillRect(0, 0, 120, 80)
-        const stream = canvas.captureStream(5), recorder = new MediaRecorder(stream, { mimeType: "video/webm" }), chunks: Blob[] = []
-        recorder.ondataavailable = event => chunks.push(event.data)
-        const stopped = new Promise<void>(done => { recorder.onstop = () => done() })
-        recorder.start(); await new Promise(done => setTimeout(done, 400)); recorder.stop(); await stopped
-        stream.getTracks().forEach(track => track.stop())
-        await write("Large preview.webm", new Blob([...chunks, new Uint8Array(21e6)], { type: "video/webm" }))
-    })
+        // An EBML Void element adds size without corrupting the WebM container.
+        const padding = 21e6, header = new Uint8Array([0xec, 0x10 | (padding >>> 24), (padding >>> 16) & 255, (padding >>> 8) & 255, padding & 255])
+        await write("Large preview.webm", new Blob([new Uint8Array(bytes), header, new Uint8Array(padding)], { type: "video/webm" }))
+    }, Array.from(new Uint8Array(target.buffer!)))
     await select_menu(page, "file:///"); await map_on(page)
     for (const name of ["Animated preview.svg", "Large preview.webm"]) {
         const card = page.locator(`[data-map-id="file:/home/user/${name}"]`), resize = card.locator(".desk_map_resize")
@@ -584,6 +597,8 @@ test("folder viewports pan independently in cells and retain their offset", asyn
     const node = page.locator('[data-map-id="file:/home/user/Pan folder"]'), resize = (await node.locator(".desk_map_resize").boundingBox())!
     await page.mouse.move(resize.x + 8, resize.y + 8); await page.mouse.down(); await page.mouse.move(resize.x + 288, resize.y + 288); await page.mouse.up()
     await node.locator(".desk_map_preview_toggle").click()
+    // Moving a connected preview must not leave its folder-pan handler with the old placement.
+    await node.focus(); await page.keyboard.press("Shift+ArrowRight")
     const left = await node.evaluate(element => (element as HTMLElement).style.left), top = await node.evaluate(element => (element as HTMLElement).style.top)
     const pane = node.locator(":scope > .desk_map_subdesk"), world = pane.locator(":scope > .desk_map_subdesk_world")
     await expect(pane).toBeVisible(); const area = (await pane.boundingBox())!

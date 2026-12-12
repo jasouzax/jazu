@@ -68,7 +68,7 @@ function goto_number(article: HTMLElement, wanted: number): void {
     }
     // the dot link of this slide that belongs to the current state (the others are .st-hidden): its fragment is the slide's :target
     const link = [...article.querySelectorAll<HTMLAnchorElement>(`.d_${CSS.escape(id)} .dot_a`)].find(item => getComputedStyle(item).visibility === "visible")
-    if (link) location.hash = new URL(link.href).hash.slice(1)
+    if (link) link.click()
     else slide.parentElement?.scrollTo({ left: slide.offsetLeft, behavior: "smooth" })
 }
 

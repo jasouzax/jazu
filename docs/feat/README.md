@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] [QA review 00](qa-review-00.md): the 24 requested menu, window, expertise, background, workflow and map changes are implemented; human acceptance remains pending.
+
 - [?] Files maps include editable root groups, decorations, opt-in file/folder previews and centered directory transitions; rectangles support dragged bounds/fill/borders, and connector edits merge redundant elbows. Generated `/net` roots are replaced by Computes selection and shared mounts.
 
 - [?] Shared accessible dialogs, stable keyboard focus, readable window MIME labels and narrow-editor caret tracking; [complete page/dialog UI review](ui-review-2026-12-04.md).

@@ -36,7 +36,7 @@ export function background_default(slots: child): child {
                             <feFuncA
                                 type={"discrete"}
                                 tableValues={
-                                    "0 0 .5 1 .5 0 .5 1 .5 0 .5 1 .5 0 .5 1 .5 0 .5 1 .5 0 .5 1 .5 0 .5 1 .5 0 .5 1 .5 0 .5 1 .5 0 .5 1"
+                                    "0 .35 .65 .35 0 .35 .65 .35 0 .35 .65 .35 0 .35 .65 .35 0 .35"
                                 }
                             ></feFuncA>
                         </feComponentTransfer>

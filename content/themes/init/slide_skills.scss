@@ -130,6 +130,20 @@
     }
 }
 
+// Hidden state fieldsets must not reserve the height of their expanded chip rows.
+.expertise .stackset { display: none !important; }
+.expertise .stackset.st_expertise { display: grid !important; }
+@each $state in list.join($skills, $exps, comma) {
+    $targets: ('##{escaped($state)}:target', '##{escaped($state + "/timeline")}:target');
+    @each $project, $slide in $slides {
+        @if list.index(map.get($slide, states), $state) {
+            $targets: list.append($targets, '##{escaped($state + "/" + $project)}:target', comma);
+        }
+    }
+    body:has(#{$targets}) .expertise .stackset { display: none !important; }
+    body:has(#{$targets}) .expertise .stackset.st_#{$state} { display: grid !important; }
+}
+
 @media (max-width: 480px) {
     .expertise .slide_shared_foot {
         flex-direction: column;

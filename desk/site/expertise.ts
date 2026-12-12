@@ -185,10 +185,27 @@ function watch_article(): void {
         new MutationObserver(schedule_nav).observe(article, { subtree: true, attributes: true, attributeFilter: ["class", "hidden"] })
     }
     active_slide = targeted_slide()
+    if (active_slide) keep_slide_in_place(active_slide)
     schedule_nav()
 }
 
 function init_nav(): void {
+    document.addEventListener("click", event => {
+        const mouse = event as MouseEvent
+        if (mouse.button || mouse.ctrlKey || mouse.metaKey || mouse.shiftKey || mouse.altKey) return
+        const link = (event.target as Element).closest<HTMLAnchorElement>('.expertise a[href^="#"]')
+        if (!link || link.dataset.go || link.classList.contains("slide_skill")) return
+        const pin = document.getElementById(decodeURIComponent(link.hash.slice(1)))
+        const slide = pin?.closest<HTMLElement>(".slide"), track = slide?.parentElement
+        if (!slide || !track?.matches(".expertise_track")) return
+        event.preventDefault()
+        location.hash = link.hash
+        quiet_until = performance.now() + snap_time
+        requestAnimationFrame(() => {
+            const box = slide.getBoundingClientRect(), viewport = track.getBoundingClientRect()
+            track.scrollTo({ left: track.scrollLeft + box.left + box.width / 2 - viewport.left - viewport.width / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })
+        })
+    })
     document.addEventListener("click", event => {
         const mouse = event as MouseEvent
         if (mouse.button !== 0 || mouse.ctrlKey || mouse.metaKey || mouse.shiftKey || mouse.altKey) return
@@ -226,6 +243,32 @@ function init_nav(): void {
 
 export function init_expertise(): void {
     init_nav()
+    let auto_timer = 0, stop_auto = () => {}
+    const auto = () => {
+        clearInterval(auto_timer); stop_auto()
+        const article = document.querySelector<HTMLElement>(".expertise")
+        if (!article || targeted_slide() || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+        const abort = new AbortController()
+        stop_auto = () => abort.abort()
+        const stop = () => clearInterval(auto_timer)
+        for (const name of ["pointerdown", "keydown", "wheel", "touchstart"]) article.addEventListener(name, stop, { signal: abort.signal, passive: true })
+        auto_timer = window.setInterval(() => {
+            if (document.hidden || !article.isConnected || article.classList.contains("is_searching")) return
+            const box = article.getBoundingClientRect()
+            if (box.top >= innerHeight || box.bottom <= 0) return
+            const track = article.querySelector<HTMLElement>(".expertise_track")
+            if (!track) return
+            const slides = visible_slides(track), current = centered_slide(track)
+            const next = slides[(slides.indexOf(current!) + 1) % slides.length]
+            if (!next) return
+            const pin = [...next.querySelectorAll<HTMLElement>(".pin")].find(pin => pin.id.startsWith(`${nav_state()}/`))
+            if (!pin) return
+            location.replace(`#${pin.id}`)
+            const card = next.getBoundingClientRect(), viewport = track.getBoundingClientRect()
+            track.scrollTo({ left: track.scrollLeft + card.left + card.width / 2 - viewport.left - viewport.width / 2, behavior: "smooth" })
+        }, 6000)
+    }
+    document.addEventListener("jazu:page", auto); auto()
     // capture + document: scroll does not bubble, and a page swap (client_spa) replaces the track element
     document.addEventListener("scroll", event => {
         const track = event.target

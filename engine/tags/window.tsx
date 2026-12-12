@@ -42,10 +42,10 @@ export function window_infos(ctx: render_ctx, desk: xml_node): window_info[] {
         const target = original.attrs.split ? original.parent?.children.filter(child => child.tag === "window")[Number(original.attrs.split) - 1] : undefined
         const node = target ? { ...original, attrs: { ...original.attrs, split: String(nodes.indexOf(target) + 1) } } : original
         const mime = node.attrs.type ?? (node.attrs.path ? mime_from_name(node.attrs.path) : "")
-        const label =
+        const label = node.attrs.name || (
             node.attrs.path && !/^(window|shell|pid):/.test(node.attrs.path)
                 ? base_name(node.attrs.path)
-                : mime || t(ctx, "new_window")
+                : mime || t(ctx, "new_window"))
         const icon = node.attrs.icon ?? mime_info_of(mime)?.icon ?? "[file]"
         return { index, label, icon, node }
     })
@@ -264,6 +264,7 @@ export function render_window_body(ctx: render_ctx, info: window_info): html {
                 <div class={"desk_wbox_body_empty"}>
                     <div class="desk_wbox_body_empty_actions">
                         <button type="button" class="desk_wbox_body_empty_folder" title={attrs.files === "true" ? t(ctx, "choose_device_folder") : "/home/user"}>{t(ctx, "open_folder")}</button>
+                        <button type="button" class="desk_wbox_body_empty_choose">{t(ctx, "files_upload")}</button>
                         {attrs.files !== "true" && <button type="button" class="desk_wbox_body_empty_terminal">{t(ctx, "open_terminal")}</button>}
                     </div>
                     <label class={"desk_wbox_body_empty_upload"}>
@@ -271,6 +272,7 @@ export function render_window_body(ctx: render_ctx, info: window_info): html {
                         <input
                             class={"desk_wbox_body_empty_input"}
                             type={"file"}
+                            accept={attrs.accept}
                             multiple={""}
                             aria-label={t(ctx, "choose_file")}
                         />
@@ -334,6 +336,8 @@ export function render_window(ctx: render_ctx, info: window_info, columns: numbe
                 data-mime={info.node.attrs.type ?? ""}
                 data-split={info.node.attrs.split}
                 data-files-only={is_true(info.node.attrs.files) ? "" : undefined}
+                data-name={info.node.attrs.name}
+                data-accept={info.node.attrs.accept}
             >
                 {is_true(info.node.attrs.full) ? "" : render_window_head(ctx, info)}
                 {render_window_body(ctx, info)}

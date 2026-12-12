@@ -1,3 +1,4 @@
+import { background_scroll } from '../../../shared/background_scroll.ts';
 // Animate only the existing decoration slots; theme switching owns their DOM.
 let current = null;
 
@@ -10,13 +11,13 @@ export function mount(layer) {
     let frame = 0, paused = false, disposed = false, elapsed = 0, last = 0;
     const still = () => reduced.matches || forced.matches;
     const scroll = () => {
-        const offset = still() ? 0 : Math.max(0, window.scrollY);
+        const offset = still() ? 0 : background_scroll().offset;
         layer.style.setProperty('--fresh-city-shift', `${-Math.min(offset * .24, innerWidth * .34)}px`);
         layer.style.setProperty('--fresh-wave-shift', `${-offset * .36}px`);
         layer.style.setProperty('--fresh-globe-rise', `${-Math.min(offset * .17, innerHeight * .55)}px`);
     };
     const draw = () => {
-        const offset = still() ? 0 : Math.max(0, window.scrollY) * .42;
+        const offset = still() ? 0 : background_scroll().offset * .42;
         bubbles.forEach((bubble, index) => {
             if (!bubble) return;
             const size = bubble.getBoundingClientRect().height;
