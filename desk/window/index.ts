@@ -1,4 +1,5 @@
-import { collection_body, add_uploads, collection_active } from "./collection.ts"
+import { collection_body, add_uploads, add_imports, collection_active, cancel_collection, dispose_collection } from "./collection.ts"
+import { capture_imports, import_from_node } from "./folder/drop.ts"
 import { selected_compute, selected_computer } from "../menu/computes.ts"
 import { virtual_network, load_network } from "../menu/computes/network.ts"
 import { media_editor } from "./media/editor.ts"
@@ -25,7 +26,7 @@ import { media_body as media_window_body } from "./media.ts"
 import { markdown_body, notebook_body } from "./note.ts"
 import { folder_body } from "./folder.ts"
 import { bind_navigation, sync_navigation } from "../action/history.ts"
-import { desk_drag_type, type file_handle } from "../fs/opfs.ts"
+import { desk_drag_type } from "../fs/opfs.ts"
 import { resolve } from "../fs/vfs.ts"
 import { link_hooks, refresh_children, flow_kind_of, document_of, forget_edits, is_dirty } from "../plugin/flow.ts"
 import { image_pdf_body } from "./preview.ts"
@@ -189,6 +190,7 @@ export async function open_source(item: desk_window, uri: string): Promise<void>
     const current = () => loads.get(item) === revision && item.el.isConnected
     renders.get(item)?.abort()
     item.error = ""
+    if (uri.trim()) cancel_collection(item)
     if (!uri.trim()) {
         forget_edits(item)
         process_hooks.release(item)
@@ -275,7 +277,7 @@ function body_for(item: desk_window): void {
     release_url(item)
     const controller = new AbortController()
     renders.set(item, controller)
-    if (item.development && item.parent && item.mode === "view" && item.parent.file) {
+    if (item.development && !item.folder_view && item.parent && item.mode === "view" && item.parent.file) {
         set_body(item, development_body(item, controller.signal)); sync_save(item); return
     }
     const collection = collection_body(item, controller.signal)
@@ -521,11 +523,7 @@ function wire(item: desk_window, open_window: () => desk_window | null): void {
                 const paths: unknown = JSON.parse(event.dataTransfer.getData(desk_drag_type))
                 if (!Array.isArray(paths) || !paths.every(path => typeof path === "string" && path.startsWith("/"))) return
                 if (item.folder_view) {
-                    void Promise.all(paths.map(async path => {
-                        const node = await resolve(path)
-                        if (!node || node.kind !== "file" || !node.handle) return null
-                        return (node.handle as file_handle).getFile()
-                    })).then(files => take_files(item, files.filter((file): file is File => file !== null), open_window))
+                    void Promise.all(paths.map(path => resolve(path))).then(nodes => add_imports(item, nodes.filter((node): node is NonNullable<typeof node> => node !== null).map(import_from_node)))
                         .catch(error => { console.warn("Could not read dropped files", error) })
                     return
                 }
@@ -536,7 +534,9 @@ function wire(item: desk_window, open_window: () => desk_window | null): void {
             } catch { /* ignore malformed drag payloads */ }
             return
         }
-        take_files(item, [...(event.dataTransfer?.files ?? [])], open_window)
+        if (item.folder_view && event.dataTransfer) {
+            void capture_imports(event.dataTransfer).then(entries => add_imports(item, entries)).catch(error => { console.warn("Could not import dropped files", error) })
+        } else take_files(item, [...(event.dataTransfer?.files ?? [])], open_window)
     })
     box.addEventListener("change", event => {
         const input = event.target as HTMLInputElement
@@ -556,6 +556,7 @@ export function init_view(open_window: () => desk_window | null): void {
     }
     link_hooks.render = render_window
     window_hooks.closed = item => {
+        dispose_collection(item)
         dispose_window_controls(item)
         dispose_specific_actions(item)
         renders.get(item)?.abort()

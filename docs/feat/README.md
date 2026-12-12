@@ -1,6 +1,6 @@
 # Feature status
 
-- [?] XML `folder` windows collect multiple uploads and show per-file converted outputs, with preview/Back navigation and saved-desktop blobs. Ordinary empty windows use one upload area and expose Terminal only on computers.
+- [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Ordinary empty windows use one upload area and expose Terminal only on computers.
 
 - [?] [QA review 00](qa-review-00.md): the 24 requested menu, window, expertise, background, workflow and map changes are implemented; human acceptance remains pending.
 

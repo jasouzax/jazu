@@ -38,6 +38,7 @@ const runtime_keys = [
     "no_pages",
     "drop_file",
     "drop_file_or_upload",
+    "collection_converting", "collection_compiling", "collection_empty_convert", "collection_empty_compile", "collection_failed", "collection_download_zip",
     "choose_file",
     "open_terminal",
     "host_missing",

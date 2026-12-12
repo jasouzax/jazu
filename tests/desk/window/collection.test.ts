@@ -30,3 +30,14 @@ test("saved collections reject malformed blobs and invalid selections", () => {
     ;(value.windows[0].uploads![0] as any).file = "missing"
     assert.throws(() => validate_snapshot(value), /collection entry/)
 })
+
+test("saved collection edit and directory paths stay inside the virtual folder", () => {
+    const value = snapshot([new Blob(["image"])])
+    value.windows[0].collection_edits = { image: { name: "renamed/image.png" } }
+    assert.doesNotThrow(() => validate_snapshot(value))
+    value.windows[0].collection_edits.image.name = "../escape.png"
+    assert.throws(() => validate_snapshot(value), /collection edits/)
+    value.windows[0].collection_edits = undefined
+    value.windows[0].collection_directory = "/absolute"
+    assert.throws(() => validate_snapshot(value), /collection directory/)
+})

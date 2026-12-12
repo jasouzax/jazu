@@ -1,5 +1,5 @@
 import { load_children, refresh_dir, type dir_handle, type file_handle, type fs_node } from "../../fs/opfs.ts"
-import { can_create, check_permissions } from "../../fs/permissions.ts"
+import { can_create, can_read, can_browse, check_permissions } from "../../fs/permissions.ts"
 import { available_name } from "./files.ts"
 import { text } from "../../index.ts"
 
@@ -11,6 +11,18 @@ type legacy_entry = {
     name: string, isDirectory: boolean
     file: (done: (file: File) => void, fail: (error: unknown) => void) => void
     createReader: () => { readEntries: (done: (entries: legacy_entry[]) => void, fail: (error: unknown) => void) => void }
+}
+
+/** Directory drops into window-local collections retain the same access checks as real folders. */
+export function import_from_node(node: fs_node): imported_entry {
+    if (node.kind === "file") return { kind: "file", name: node.name, file: async () => {
+        await check_permissions([node]); if (!can_read(node) || !node.handle) throw new Error(text("files_denied"))
+        return (node.handle as file_handle).getFile()
+    } }
+    return { kind: "directory", name: node.name, entries: async function* () {
+        await check_permissions([node]); if (!can_browse(node)) throw new Error(text("files_denied"))
+        await load_children(node); for (const child of node.children ?? []) yield import_from_node(child)
+    } }
 }
 
 function from_handle(handle: file_handle | dir_handle): imported_entry {

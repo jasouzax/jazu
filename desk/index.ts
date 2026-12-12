@@ -1,3 +1,4 @@
+import type { Collection_Entry, Collection_Edit } from "./window/collection/model.ts"
 import { init_menu_options } from "./menu/options.ts"
 import { init_workflow } from "./workflow.ts"
 import { init_computes_menu } from "./menu/computes.ts"
@@ -37,7 +38,12 @@ export type desk_window = {
     minimized: boolean
     hidden?: boolean
     folder_view?: boolean
-    uploads?: { file: Blob, name: string, mime: string }[]
+    uploads?: Collection_Entry[]
+    collection_extra?: Collection_Entry[]
+    collection_edits?: Record<string, Collection_Edit>
+    collection_mime?: string
+    collection_directory?: string
+    collection_revision?: number
     collection_index?: number | null
     files_only?: boolean
     // what the window holds; the viewer (client_desk_view.ts) fills these in

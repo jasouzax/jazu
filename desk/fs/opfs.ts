@@ -61,6 +61,7 @@ export function toggle_hidden(): void {
     hidden_mode = !hidden_mode
     redraw()
     document.dispatchEvent(new CustomEvent("jazu:fs:changed", { detail: { path: "/" } }))
+    document.dispatchEvent(new Event("jazu:files:hidden"))
 }
 
 // Uploads stay in a memory directory until explicitly saved into /home/user.

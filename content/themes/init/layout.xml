@@ -9,6 +9,7 @@
     <style src="slide_skills.scss"/>
     <style src="desk_map.scss"/>
     <style src="desk_save.scss"/>
+    <style src="desk_collection.scss"/>
     <style src="desk_volume.scss"/>
     <style src="desk_fullscreen.scss"/>
     <style src="desk_version.scss"/>

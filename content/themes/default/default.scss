@@ -6985,20 +6985,6 @@ html.desk_dragging {
         z-index: 4;
     }
 }
-.desk_wbox_body_collection > .desk_wbox_body_empty_upload {
-    position: relative;
-    display: inline-flex;
-    align-self: flex-start;
-    flex: 0 0 auto;
-    margin: .25em .75em;
-    padding: .6em 1em;
-    border: 1px solid var(--edge);
-    border-radius: var(--r-sm);
-    color: var(--text);
-    background: var(--panel);
-    &:hover, &:focus-within { border-color: var(--accent); background: var(--panel-2); }
-}
-.desk_wbox.is_drop .desk_wbox_body_collection { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .desk_folder_status {
     flex: 0 0 auto;
     margin: 0;
