@@ -25,7 +25,7 @@ export function expand_desks(model: site_model): void {
         add("view", japanese ? "ファイル表示" : "View File", "", {}, [{ view: "true" }])
         add("compare", japanese ? "ファイル比較" : "Compare File", "", {}, [{}, { split: "1" }])
         for (const [from, source] of Object.entries(desk_formats)) for (const [to, target] of Object.entries(desk_formats)) {
-            if (from !== to && source !== target && route(converters, source, target)) add(`${from}-to-${to}`, `${from.toUpperCase()} to ${to.toUpperCase()}`, target)
+            if (from !== to && source !== target && route(converters, source, target)) add(`${from}-to-${to}`, `${from.toUpperCase()} to ${to.toUpperCase()}`, target, {}, [{ folder: "true", accept: source }, { split: "1", type: target, view: "true", folder: "true" }])
         }
         for (const [kind, mime] of [["image", "image/png"], ["video", "video/mp4"], ["audio", "audio/mpeg"]]) {
             for (const operation of kind === "image" ? ["compress", "resize", "crop", "rotate", "flip", "editor"] : ["compress", "trimmer", "editor"]) {

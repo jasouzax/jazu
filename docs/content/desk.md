@@ -82,6 +82,19 @@ A menu-specific workspace on a 40px world grid. Its translucent background and g
 
 ## `<window>`
 
+An ordinary empty window offers **Open folder**, **Open terminal**, and a clickable upload/drop area. Open folder uses the active computer’s home (or the root of a selected filesystem); Terminal is hidden for filesystem computes. There is no separate Upload button.
+
+Use `<window folder accept="image/png"/>` for a window-local folder of uploaded files. It starts as an empty folder with an Upload control and accepts multiple uploads/drops without creating more windows. Click a tile to preview a file; the head’s Back button or `files:` breadcrumb returns to the collection. A split child can independently declare `folder` to show one converted output per input. For example:
+
+```xml
+<desk>
+    <window folder accept="image/png"/>
+    <window split="1" type="image/jpeg" view folder/>
+</desk>
+```
+
+Omit `folder` on the child for a single output that follows the selected input (initially the first file). Conversion presets enable folder view on both windows. Collections stay local to the window and are included in saved desktops.
+
 Use `<window files/>` for a file-only empty window: it offers upload/drop and a device folder picker, with no terminal option. Picking a device folder mounts it at `/tmp` in the active virtual computer. Uploaded files are opened directly without copying them into the picked device folder. Generated conversion/editor pages use this policy. A window created with **New Window** remains a general window with a terminal option and a virtual home-folder action.
 
 Non-fixed desks add a live **Windows** menu. It shows each window and its split children. Expand an entry for Show, Hide/Unhide and Close controls. Hidden windows disappear from the desktop and header tabs, while retaining drafts, process attachments and map nodes; Ctrl+Tab skips their hidden tabs. Show or activate their map node to restore focus. In portrait, Show also dismisses the menu overlay.
@@ -94,6 +107,8 @@ Shows or edits one resource in a tile. Windows declared in content are the desk'
 |---|---|
 | `icon` | Window icon |
 | `name` | Fixed display name, retained when files or resources change. The actual filename is still used for downloads. |
+| `folder` | `bool`; keep uploaded files together in a folder view. Independent on input and split child windows. |
+| `files` | `bool`; offer device-folder picking and hide the terminal in an ordinary empty window. |
 | `accept` | Comma-separated MIME types, MIME wildcards or filename extensions accepted by the upload picker and dropped files; for example `image/png,.png`. |
 | `type` | `mime` of the content; empty means undetermined. Change the mime to treat a file differently (an image as `text/plain` shows as text) |
 | `view`, `edit` | Mutually exclusive booleans; View is the default. |

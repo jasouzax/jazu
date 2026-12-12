@@ -36,6 +36,9 @@ export type desk_window = {
     tab: HTMLAnchorElement
     minimized: boolean
     hidden?: boolean
+    folder_view?: boolean
+    uploads?: { file: Blob, name: string, mime: string }[]
+    collection_index?: number | null
     files_only?: boolean
     // what the window holds; the viewer (client_desk_view.ts) fills these in
     name: string
@@ -398,6 +401,7 @@ export function new_window(existing?: HTMLElement, parent: desk_window | null = 
     element.dataset.window = String(id)
     desk.insertBefore(element, template)
     const item: desk_window = { id, el: element, tab: null as unknown as HTMLAnchorElement, minimized: false, name: "", mime: "", mode: parent ? "" : "view", icon: "", file: null, path: "", candidates: [], save: null, commit: null, dirty: false, problem: "", pid: null, parent: null, picks: no_picks() }
+    item.folder_view = element.hasAttribute("data-folder-view")
     item.files_only = element.hasAttribute("data-files-only") || Boolean(parent?.files_only)
     element.toggleAttribute("data-files-only", item.files_only)
     item.tab = make_tab(item)

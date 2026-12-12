@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] XML `folder` windows collect multiple uploads and show per-file converted outputs, with preview/Back navigation and saved-desktop blobs. Ordinary empty windows use one upload area and expose Terminal only on computers.
+
 - [?] [QA review 00](qa-review-00.md): the 24 requested menu, window, expertise, background, workflow and map changes are implemented; human acceptance remains pending.
 
 - [?] Files maps include editable root groups, decorations, opt-in file/folder previews and centered directory transitions; rectangles support dragged bounds/fill/borders, and connector edits merge redundant elbows. Generated `/net` roots are replaced by Computes selection and shared mounts.

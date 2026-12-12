@@ -5,7 +5,8 @@ import { document_of } from "../plugin/flow.ts"
 import { head_part } from "../window/head.ts"
 const pending = new WeakSet<desk_window>()
 function downloadable(item: desk_window): boolean {
-    return !item.native && item.pid === null && !item.error && !item.problem && item.mime !== "inode/directory" && Boolean(item.commit || item.file || document_of(item).file)
+    const collection = item.folder_view && !item.path && item.collection_index == null
+    return !collection && !item.native && item.pid === null && !item.error && !item.problem && item.mime !== "inode/directory" && Boolean(item.commit || item.file || document_of(item).file)
 }
 export function sync_download(item: desk_window): void {
     const button = head_part<HTMLButtonElement>(item, ".desk_wbox_head_download")

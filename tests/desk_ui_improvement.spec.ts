@@ -121,6 +121,7 @@ test("quick conversion windows download their result directly beside Save", asyn
     await expect(source.locator(".desk_wbox_body_empty_terminal")).toHaveCount(0)
     const bytes = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 20; canvas.height = 12; const ctx = canvas.getContext("2d")!; ctx.fillStyle = "#00b8aa"; ctx.fillRect(0, 0, 20, 12); return canvas.toDataURL("image/jpeg").split(",")[1] })
     await source.locator('input[type="file"]').setInputFiles({ name: "sample.jpeg", mimeType: "image/jpeg", buffer: Buffer.from(bytes, "base64") })
+    await output.getByRole("button", { name: "sample.png", exact: true }).click()
     await expect(output.locator(".desk_wbox_head_download")).toBeEnabled()
     const pending = page.waitForEvent("download")
     await output.locator(".desk_wbox_head_download").click()

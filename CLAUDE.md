@@ -266,3 +266,5 @@ Drawn elbow paths retain explicit points from the actual drag dimensions, includ
 Recovery cleanup must match a unique save revision, not just snapshot JSON: drawing a bend and immediately straightening it can reproduce identical bytes while intervening writes remain queued.
 
 Node shutdown belongs to `src/action/node.ts`: register signals before listener readiness and remove both handlers in `finally`. `src/server/main.ts` must close its listener/runner on signals without calling `process.exit`, which would skip cleanup of the node's other services. Its close event releases the listener's signal handlers.
+
+Window-local upload folders use `<window folder/>`, independently on input and output children; `files` still controls device-folder picking. `desk/window/collection.ts` intercepts folder bodies before ordinary conversion rendering, and uses live navigation overrides for file previews/back. Keep collection blobs in desktop snapshot validation and size limits.

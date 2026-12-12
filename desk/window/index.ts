@@ -1,4 +1,5 @@
-import { selected_compute } from "../menu/computes.ts"
+import { collection_body, add_uploads, collection_active } from "./collection.ts"
+import { selected_compute, selected_computer } from "../menu/computes.ts"
 import { virtual_network, load_network } from "../menu/computes/network.ts"
 import { media_editor } from "./media/editor.ts"
 import { mount_device_folder } from "../menu/computes.ts"
@@ -24,7 +25,8 @@ import { media_body as media_window_body } from "./media.ts"
 import { markdown_body, notebook_body } from "./note.ts"
 import { folder_body } from "./folder.ts"
 import { bind_navigation, sync_navigation } from "../action/history.ts"
-import { desk_drag_type } from "../fs/opfs.ts"
+import { desk_drag_type, type file_handle } from "../fs/opfs.ts"
+import { resolve } from "../fs/vfs.ts"
 import { link_hooks, refresh_children, flow_kind_of, document_of, forget_edits, is_dirty } from "../plugin/flow.ts"
 import { image_pdf_body } from "./preview.ts"
 import { html_body } from "./page.ts"
@@ -151,15 +153,14 @@ function fallback_body(item: desk_window): HTMLElement {
         folder.type = "button"
         folder.className = "desk_wbox_body_empty_folder"
         folder.textContent = text("open_folder")
-        folder.title = item.files_only ? text("choose_device_folder") : working_directory()
+        folder.title = item.files_only ? text("choose_device_folder") : selected_computer() ? working_directory() : "/"
         const terminal = document.createElement("button")
         terminal.type = "button"
         terminal.className = "desk_wbox_body_empty_terminal"
         terminal.textContent = text("open_terminal")
         // a split child holds the parent's resource or a resource of its own: it is never a terminal
         actions.append(folder)
-        const upload = document.createElement("button"); upload.type = "button"; upload.className = "desk_wbox_body_empty_choose"; upload.textContent = text("files_upload"); actions.append(upload)
-        if (!item.parent && !item.files_only) actions.append(terminal)
+        if (!item.parent && !item.files_only && selected_computer()) actions.append(terminal)
         empty.append(actions, label)
         return empty
     }
@@ -277,7 +278,10 @@ function body_for(item: desk_window): void {
     if (item.development && item.parent && item.mode === "view" && item.parent.file) {
         set_body(item, development_body(item, controller.signal)); sync_save(item); return
     }
-    const converting = flow_kind_of(item) === "convert"
+    const collection = collection_body(item, controller.signal)
+    if (collection) { set_body(item, collection); sync_save(item); return }
+    const converting = flow_kind_of(item) === "convert" && !collection_active(item)
+    if (collection_active(item) && item.file && flow_kind_of(item) === "convert") item.commit = async () => item.file
     if (converting) {
         const pending = conversion_body(item, controller.signal)
         if (pending) { set_body(item, pending); sync_save(item); return }
@@ -305,7 +309,7 @@ function body_for(item: desk_window): void {
     }
     const host = { html: html_body, image_pdf: image_pdf_body, mirror: mirror_body, editor: text_layout_body, media: media_body, terminal: process_hooks.body, fallback, markdown: markdown_body, notebook: notebook_body, folder: folder_body, messages: message_body, auto_script: script_body, auto_site: site_body, state, text, render_window, save_window, register_map_resources }
     set_body(item, fallback_body(item))
-    void prepare_plugins(item, host, controller.signal, converting).then(candidates => {
+    void prepare_plugins(item, host, controller.signal, converting || collection_active(item)).then(candidates => {
         if (controller.signal.aborted || !item.el.isConnected) return
         for (const { context, module } of candidates) {
             try {
@@ -338,7 +342,7 @@ export function render_window(item: desk_window): void {
         for (const node of item.el.querySelectorAll<HTMLElement>(".desk_wbox_head_mime, .desk_wbox_head_mode, .desk_wbox_head_save")) node.hidden = true
         return
     }
-    if (item.parent && flow_kind_of(item) === "mirror") {
+    if (item.parent && flow_kind_of(item) === "mirror" && !item.folder_view) {
         const source = document_of(item)
         for (const key of ["file", "name", "path", "mime", "icon", "candidates", "save", "pid", "error"] as const) {
             Object.assign(item, { [key]: source[key] })
@@ -463,6 +467,7 @@ export const upload_hooks = {
 function take_files(item: desk_window, files: File[], open_window: () => desk_window | null): void {
     const accept = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
     if (accept?.length) files = files.filter(file => accept.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? file.type.startsWith(value.slice(0, -1)) : file.type === value))
+    if (item.folder_view) { void add_uploads(item, files); return }
     files.forEach((file, index) => {
         const target = index === 0 ? item : open_window()
         if (!target) return
@@ -475,16 +480,15 @@ function take_files(item: desk_window, files: File[], open_window: () => desk_wi
 function wire(item: desk_window, open_window: () => desk_window | null): void {
     const box = item.el
     box.addEventListener("click", event => {
-        if ((event.target as Element).closest(".desk_wbox_body_empty_choose")) box.querySelector<HTMLInputElement>('.desk_wbox_body_empty_input')?.click()
         if ((event.target as Element).closest(".desk_wbox_body_empty_folder")) {
-            if (!item.files_only) void open_source(item, `file://${working_directory()}`)
+            if (!item.files_only) void open_source(item, `file://${selected_computer() ? working_directory() : "/"}`)
             else {
                 const picker = (window as unknown as { showDirectoryPicker?: (options: { mode: string }) => Promise<import("../fs/opfs.ts").dir_handle> }).showDirectoryPicker
                 if (!picker) { const status = document.createElement("p"); status.setAttribute("role", "status"); status.textContent = text("folder_connect_unsupported"); item.el.querySelector(".desk_wbox_body_empty")?.append(status); return }
                 void picker.call(window, { mode: "readwrite" }).then(async handle => { if (!item.el.isConnected) return; await mount_device_folder(handle); await open_source(item, "file:///tmp") }).catch(error => { if (error.name !== "AbortError") fail_window(item, "", error.message) })
             }
         }
-        if ((event.target as Element).closest(".desk_wbox_body_empty_terminal")) void open_source(item, terminal_hooks.uri)
+        if (selected_computer() && (event.target as Element).closest(".desk_wbox_body_empty_terminal")) void open_source(item, terminal_hooks.uri)
     })
     let depth = 0
     box.addEventListener("dragenter", event => {
@@ -516,6 +520,15 @@ function wire(item: desk_window, open_window: () => desk_window | null): void {
             try {
                 const paths: unknown = JSON.parse(event.dataTransfer.getData(desk_drag_type))
                 if (!Array.isArray(paths) || !paths.every(path => typeof path === "string" && path.startsWith("/"))) return
+                if (item.folder_view) {
+                    void Promise.all(paths.map(async path => {
+                        const node = await resolve(path)
+                        if (!node || node.kind !== "file" || !node.handle) return null
+                        return (node.handle as file_handle).getFile()
+                    })).then(files => take_files(item, files.filter((file): file is File => file !== null), open_window))
+                        .catch(error => { console.warn("Could not read dropped files", error) })
+                    return
+                }
                 paths.forEach((path, index) => {
                     const target = index === 0 ? item : open_window()
                     if (target) { if (index === 0) focus_window(target); void open_source(target, `file://${path}`) }
@@ -533,7 +546,14 @@ function wire(item: desk_window, open_window: () => desk_window | null): void {
     })
 }
 
+let compute_listener = false
 export function init_view(open_window: () => desk_window | null): void {
+    if (!compute_listener) {
+        compute_listener = true
+        document.addEventListener("jazu:compute-selected", () => {
+            for (const item of state.windows) if (!item.file && !item.path && item.pid === null) render_window(item)
+        })
+    }
     link_hooks.render = render_window
     window_hooks.closed = item => {
         dispose_window_controls(item)

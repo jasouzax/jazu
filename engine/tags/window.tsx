@@ -258,13 +258,19 @@ export function render_window_body(ctx: render_ctx, info: window_info): html {
     const mime = attrs.type ?? (path ? mime_from_name(path) : "")
     const mode = attrs.edit === "true" ? "edit" : "view"
     if (path === "server:fastfetch") return <div class="server_public_render" data-server-render=""><p>{t(ctx, "server_offline")}</p></div>
+    if (is_true(attrs.folder) && !path) return <div class="desk_wbox_body_folder desk_wbox_body_collection">
+        <p class="desk_folder_status" role="status">{t(ctx, "files_empty")}</p>
+        {!attrs.split && <label class="desk_wbox_body_empty_upload"><span>{t(ctx, "files_upload")}</span>
+            <input class="desk_wbox_body_empty_input" type="file" accept={attrs.accept} multiple="" aria-label={t(ctx, "files_upload")}/>
+        </label>}
+        <ul class="desk_folder_grid" aria-label={t(ctx, "folder_contents")}/>
+    </div>
     if (!mime && !path)
         return (
             <>
                 <div class={"desk_wbox_body_empty"}>
                     <div class="desk_wbox_body_empty_actions">
                         <button type="button" class="desk_wbox_body_empty_folder" title={attrs.files === "true" ? t(ctx, "choose_device_folder") : "/home/user"}>{t(ctx, "open_folder")}</button>
-                        <button type="button" class="desk_wbox_body_empty_choose">{t(ctx, "files_upload")}</button>
                         {attrs.files !== "true" && <button type="button" class="desk_wbox_body_empty_terminal">{t(ctx, "open_terminal")}</button>}
                     </div>
                     <label class={"desk_wbox_body_empty_upload"}>
@@ -335,6 +341,7 @@ export function render_window(ctx: render_ctx, info: window_info, columns: numbe
                 data-mode={info.node.attrs.edit === "true" ? "edit" : "view"}
                 data-mime={info.node.attrs.type ?? ""}
                 data-split={info.node.attrs.split}
+                data-folder-view={is_true(info.node.attrs.folder) ? "" : undefined}
                 data-files-only={is_true(info.node.attrs.files) ? "" : undefined}
                 data-name={info.node.attrs.name}
                 data-accept={info.node.attrs.accept}

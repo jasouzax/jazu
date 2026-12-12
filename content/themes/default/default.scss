@@ -6985,6 +6985,20 @@ html.desk_dragging {
         z-index: 4;
     }
 }
+.desk_wbox_body_collection > .desk_wbox_body_empty_upload {
+    position: relative;
+    display: inline-flex;
+    align-self: flex-start;
+    flex: 0 0 auto;
+    margin: .25em .75em;
+    padding: .6em 1em;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-sm);
+    color: var(--text);
+    background: var(--panel);
+    &:hover, &:focus-within { border-color: var(--accent); background: var(--panel-2); }
+}
+.desk_wbox.is_drop .desk_wbox_body_collection { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .desk_folder_status {
     flex: 0 0 auto;
     margin: 0;
@@ -7489,8 +7503,6 @@ html.desk_dragging {
     z-index: 0;
 }
 
-.desk_wbox_body_empty_choose { padding: .6em 1em; border: 2px solid var(--edge); border-radius: var(--r-sm); color: var(--text); background: var(--panel); }
-.desk_wbox_body_empty_choose:hover { background: var(--panel-2); }
 
 // Stacking inside a window, bottom to top: bytes / text (0), line column with its byte toggle (2), window head and its dropdowns (3).
 // The line column is sticky and the byte / text layers are positioned too (z-index 0), and those are later in the markup, so they were painting

@@ -5,7 +5,8 @@ export type Saved_Window = {
     file: Blob | null, draft: Blob | null, dirty: boolean, hidden: boolean, minimized: boolean,
     conversion?: Record<string, string>,
     sources?: number[], development?: "python" | "c",
-    files_only?: boolean,
+    files_only?: boolean, folder_view?: boolean,
+    uploads?: { file: Blob, name: string, mime: string }[], collection_index?: number | null,
     picks: { own: boolean, mime: boolean, mode: boolean }, audio: { enabled: boolean, volume: number },
 }
 export type Desktop_Snapshot = { windows: Saved_Window[], layout: Desktop_Layout, cwd: string }
@@ -36,6 +37,16 @@ export function validate_snapshot(value: unknown): asserts value is Desktop_Snap
         if (!item.file && item.mime && item.mime !== "inode/directory" && !(item.parent && !item.picks?.own)) throw new Error("Desktop resource is unavailable")
         if (item.mime === "inode/directory" && !/^file:\/\/\//.test(item.path)) throw new Error("Invalid desktop folder")
         for (const key of ["dirty", "hidden", "minimized"]) if (typeof item[key] !== "boolean") throw new Error("Invalid desktop visibility")
+        if (item.folder_view !== undefined && typeof item.folder_view !== "boolean") throw new Error("Invalid folder-view policy")
+        if (item.uploads !== undefined) {
+            if (!Array.isArray(item.uploads) || item.uploads.length > 4096) throw new Error("Invalid file collection")
+            for (const entry of item.uploads) {
+                if (!object(entry) || !(entry.file instanceof Blob) || typeof entry.name !== "string" || typeof entry.mime !== "string" || entry.name.length > 4096 || entry.mime.length > 4096) throw new Error("Invalid collection entry")
+                if (!blobs.has(entry.file)) { blobs.add(entry.file); bytes += entry.file.size }
+            }
+            if (bytes > 64 * 1024 * 1024) throw new Error("Desktop exceeds the storage limit")
+        }
+        if (item.collection_index != null && (!Number.isSafeInteger(item.collection_index) || item.collection_index < 0)) throw new Error("Invalid collection selection")
         if (item.files_only !== undefined && typeof item.files_only !== "boolean") throw new Error("Invalid empty-window policy")
         if (!object(item.picks) || ["own", "mime", "mode"].some(key => typeof item.picks[key] !== "boolean") || !object(item.audio) || typeof item.audio.enabled !== "boolean" || !Number.isFinite(item.audio.volume) || item.audio.volume < 0 || item.audio.volume > 1) throw new Error("Invalid desktop preferences")
         if (item.conversion !== undefined && (!object(item.conversion) || Object.keys(item.conversion).length > 32 || Object.entries(item.conversion).some(([key, value]) => key.length > 100 || typeof value !== "string" || value.length > 4096))) throw new Error("Invalid conversion settings")

@@ -10,7 +10,7 @@ import { validate_snapshot, type Desktop_Snapshot } from "./model.ts"
 const identities = new WeakMap<object, number>(); let next_identity = 0
 function identity(value: object | null): number { if (!value) return 0; if (!identities.has(value)) identities.set(value, ++next_identity); return identities.get(value)! }
 export function desktop_signature(ids?: Set<number>): string {
-    return JSON.stringify([working_directory(), capture_layout(), state.windows.filter(item => !ids || ids.has(item.id)).map(item => [item.id, item.parent?.id, item.sources?.map(source => source.id), item.development, item.name, item.mime, item.path, item.icon, item.mode, item.picks, item.conversion, item.pid, item.error, item.hidden, item.minimized, identity(item.file), identity(latest_bytes(item)), is_dirty(item), item.dirty, window_audio_enabled(item), window_volume(item)])])
+    return JSON.stringify([working_directory(), capture_layout(), state.windows.filter(item => !ids || ids.has(item.id)).map(item => [item.id, item.parent?.id, item.sources?.map(source => source.id), item.development, item.folder_view, identity(item.uploads ?? null), item.collection_index, item.name, item.mime, item.path, item.icon, item.mode, item.picks, item.conversion, item.pid, item.error, item.hidden, item.minimized, identity(item.file), identity(latest_bytes(item)), is_dirty(item), item.dirty, window_audio_enabled(item), window_volume(item)])])
 }
 export function capture_desktop(ids?: Set<number>): Desktop_Snapshot {
     if (remote_root_active() || is_server_page(location.pathname) || /(?:^|\/)work(?:\/|$)/.test(location.pathname)) throw new Error("Live desktops are not supported")
@@ -19,7 +19,7 @@ export function capture_desktop(ids?: Set<number>): Desktop_Snapshot {
         const root = document_of(item), dirty = is_dirty(item) || item.dirty, bytes = latest_bytes(item)
         const draft = dirty && root === item && bytes ? new Blob([new Uint8Array(bytes)], { type: item.mime }) : null
         const path = /^(?:blob|data):/.test(item.path) ? "" : item.path
-        return { id: item.id, parent: item.parent?.id ?? null, sources: item.sources?.map(source => source.id), development: item.development, files_only: item.files_only, name: item.name, mime: item.mime, mode: item.mode, path, icon: item.icon, file: item.file, draft, dirty, hidden: Boolean(item.hidden), minimized: item.minimized, picks: { ...item.picks }, conversion: item.conversion ? { ...item.conversion } : undefined, audio: { enabled: window_audio_enabled(item), volume: window_volume(item) } }
+        return { id: item.id, parent: item.parent?.id ?? null, sources: item.sources?.map(source => source.id), development: item.development, files_only: item.files_only, folder_view: item.folder_view, uploads: item.uploads, collection_index: item.collection_index, name: item.name, mime: item.mime, mode: item.mode, path, icon: item.icon, file: item.file, draft, dirty, hidden: Boolean(item.hidden), minimized: item.minimized, picks: { ...item.picks }, conversion: item.conversion ? { ...item.conversion } : undefined, audio: { enabled: window_audio_enabled(item), volume: window_volume(item) } }
     }) }
     if (ids) {
         snapshot.layout.rows = snapshot.layout.rows.map(row => row.filter(id => ids.has(id))).filter(row => row.length)
@@ -47,6 +47,8 @@ export async function restore_desktop(snapshot: Desktop_Snapshot, drafts: Map<nu
         Object.assign(item, { name: saved.name, mime: saved.mime, mode: saved.mode, path: saved.path, icon: saved.icon, file: saved.file, save: null, dirty: saved.dirty, minimized: saved.minimized, hidden: saved.hidden, candidates: saved.mime ? [saved.mime] : [], picks: { ...saved.picks }, conversion: saved.conversion ? { ...saved.conversion } : undefined })
         windows.set(saved.id, item)
         item.development = saved.development
+        item.folder_view = saved.folder_view; item.el.toggleAttribute("data-folder-view", Boolean(saved.folder_view))
+        item.uploads = saved.uploads; item.collection_index = saved.collection_index
         item.files_only = saved.files_only; item.el.toggleAttribute("data-files-only", Boolean(saved.files_only))
     }
     for (const saved of snapshot.windows) if (saved.parent) adopt(windows.get(saved.parent)!, windows.get(saved.id)!)

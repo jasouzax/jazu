@@ -53,7 +53,7 @@ export function flow_kind_of(item: desk_window): Flow_Kind | "" {
 }
 
 function resource_of(item: desk_window): unknown[] {
-    return [item.file, item.path, item.mime, item.name, item.pid, item.error]
+    return [item.file, item.path, item.mime, item.name, item.pid, item.error, item.uploads]
 }
 
 export function refresh_children(item: desk_window): void {
