@@ -16,6 +16,11 @@ test("fixed desks accept boolean authoring", () => {
     assert.deepEqual(errors('<page path="/" name="Home"><desk fixed="false"/></page>'), [])
 })
 
+test("desk upload presets accept fixed labels and filters, and options identify an existing window", () => {
+    assert.deepEqual(errors('<page path="/" name="Home"><desk options="2"><window name="PNG File" accept="image/png,.png" files/><window name="JPEG File" type="image/jpeg" split="1"/></desk></page>'), [])
+    for (const value of ["0", "-1", "2", "conversion", "1.5"]) assert(errors(`<page path="/" name="Home"><desk options="${value}"><window/></desk></page>`).some(error => error.includes("desk options")), value)
+})
+
 test("page, project and event accept only their own authoring attributes", () => {
     const roots = { page: 'path="/" name="Home"', project: 'id="example" name="Example" date="2026"', event: 'id="example" name="Example" date="2026"' }
     for (const [tag, attributes] of Object.entries(roots)) {

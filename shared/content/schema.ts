@@ -159,6 +159,7 @@ function check_node(node: xml_node, diag: diagnostics): void {
         if (!(name in node.attrs)) report_error(diag, where_of(node), `missing required attribute "${name}"`)
     }
     if (node.tag === "window" && node.attrs.view === "true" && node.attrs.edit === "true") report_error(diag, where_of(node), "window view and edit are mutually exclusive")
+    if (node.tag === "desk" && node.attrs.options !== undefined && (!/^[1-9][0-9]*$/.test(node.attrs.options) || Number(node.attrs.options) > node.children.filter(child => child.tag === "window").length)) report_error(diag, where_of(node), "desk options must name an existing window (IDs start at 1)")
     if (node.tag === "window" && node.attrs.split !== undefined && !/^[1-9][0-9]*$/.test(node.attrs.split)) report_error(diag, where_of(node), "window split must name a positive parent window ID")
     if (node.tag === "window" && node.attrs.split && Number(node.attrs.split) >= (node.parent?.children.filter(child => child.tag === "window").indexOf(node) ?? -1) + 1) report_error(diag, where_of(node), "window split must refer to an earlier sibling window (IDs start at 1)")
     if (node.tag === "plugin" && node.attrs.wasm && !/^[a-f0-9]{64}$/i.test(node.attrs.sha256 ?? "")) report_error(diag, where_of(node), "WASM requires a SHA-256 integrity hash")

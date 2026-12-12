@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test"
+import { test, expect } from "./desk_fixture.ts"
+test.use({ serviceWorkers: "block" })
 
 for (const width of [1440, 390]) {
     test(`slide skill tabs switch versions and restore history at ${width}px`, async ({ page }) => {

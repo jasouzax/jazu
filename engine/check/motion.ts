@@ -3,7 +3,7 @@ import postcss, { type Declaration, type Container, type Document } from "postcs
 export type Motion_Category = "compositor candidate" | "layout" | "paint" | "discrete state" | "dynamic/unresolved"
 export type Motion_Property = { file: string, line: number, selector: string, kind: "keyframe" | "transition", property: string, value: string, category: Motion_Category }
 const composite = new Set(["transform", "opacity", "translate", "scale", "rotate"])
-const discrete = new Set(["visibility", "display", "pointer-events", "overflow", "overflow-x", "overflow-y", "scroll-snap-align", "animation-timing-function", "animation-composition"])
+const discrete = new Set(["visibility", "content-visibility", "display", "pointer-events", "overflow", "overflow-x", "overflow-y", "scroll-snap-align", "animation-timing-function", "animation-composition"])
 const layout = /^(?:width|height|min-|max-|top$|right$|bottom$|left$|inset|margin|padding|gap$|row-gap$|column-gap$|font-|line-height$|letter-spacing$|word-spacing$|border.*width|grid-|flex-|align-|justify-)/
 export function motion_category(property: string): Motion_Category {
     if (composite.has(property)) return "compositor candidate"

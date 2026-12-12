@@ -39,9 +39,12 @@ function search_row(ctx: render_ctx, label: string): child {
 }
 function crumb_menu(ctx: render_ctx, container: page, id?: string): child {
     const desktop = container.path === "/desk"
+    const main = id === "head_div"
     const general = new Set(["/desk/convert", "/desk/edit", "/desk/view", "/desk/compare", "/desk/network", "/desk/python", "/desk/c"])
     const all = desktop ? ctx.model.pages.filter(page => page.lang === ctx.lang && page.path.startsWith("/desk/") && !page.path.slice(6).includes("/")) : menu_pages(ctx.model, container.path, ctx.lang),
         limit = ctx.model.config.dropdown_limit
+    const group = (path: string) => ["/", "/privacy"].includes(path) ? "main" : ["/desk", "/work", "/server"].includes(path) ? "public" : "personal"
+    if (main) all.sort((a, b) => ["main", "public", "personal"].indexOf(group(a.path)) - ["main", "public", "personal"].indexOf(group(b.path)))
     return (
         <details class="list crumb" id={id} name="droplist">
             <summary class="list_summ" title={t(ctx, "site_pages")} aria-label={t(ctx, "site_pages")}>
@@ -50,7 +53,7 @@ function crumb_menu(ctx: render_ctx, container: page, id?: string): child {
             <ul class="list_drop">
                 {(desktop || all.length > limit) && search_row(ctx, t(ctx, "filter_pages"))}
                 {all.map((item, index) => (
-                    <li class="list_drop_li" data-default-hidden={(desktop ? !general.has(item.path) : index >= limit) || undefined} hidden={desktop ? !general.has(item.path) : index >= limit}>
+                    <li class="list_drop_li" data-nav-group={main ? group(item.path) : undefined} data-default-hidden={(!main && (desktop ? !general.has(item.path) : index >= limit)) || undefined} hidden={!main && (desktop ? !general.has(item.path) : index >= limit)}>
                         <a
                             href={page_url(ctx.model, item)}
                             aria-current={item.path === ctx.page.path ? "page" : undefined}
@@ -272,14 +275,14 @@ export function render_head(ctx: render_ctx, tabs: tab[], has_desk: boolean): ch
     )
     return (
         <header id="head">
+            <a id="head_skip" href="#main-content">
+                {t(ctx, "skip_main")}
+            </a>
             <details id="head_menu" class="list" name="sidemenu" hidden={!has_desk} open={has_desk && project}>
                 <summary class="list_summ" aria-label={t(ctx, "show_side")}>
                     {glyph(ctx, "[menu]")}
                 </summary>
             </details>
-            <a id="head_skip" href="#main-content">
-                {t(ctx, "skip_main")}
-            </a>
             <a id="head_signature" href={page_url(ctx.model, root)} aria-label={t(ctx, "home_label")}>
                 {signature(ctx)}
             </a>

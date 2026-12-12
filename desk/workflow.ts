@@ -8,6 +8,7 @@ import { computes_initialized } from "./menu/computes.ts"
 export function init_workflow(desk: HTMLElement): void {
     const [parent, child, merged] = [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")].map(element => state.windows.find(item => item.el === element)!)
     if (!parent || !child) return
+    if (desk.dataset.options) focus_window(parent)
     if (desk.dataset.workflow === "pdf-merge" && merged) {
         set_sources(merged, [parent, child]); render_window(merged)
     }

@@ -141,6 +141,7 @@ function fallback_body(item: desk_window): HTMLElement {
         const input = document.createElement("input")
         input.className = "desk_wbox_body_empty_input"
         input.type = "file"
+        input.accept = item.el.dataset.accept || ""
         input.multiple = true
         input.setAttribute("aria-label", text("choose_file"))
         label.append(message, input)
@@ -157,6 +158,7 @@ function fallback_body(item: desk_window): HTMLElement {
         terminal.textContent = text("open_terminal")
         // a split child holds the parent's resource or a resource of its own: it is never a terminal
         actions.append(folder)
+        const upload = document.createElement("button"); upload.type = "button"; upload.className = "desk_wbox_body_empty_choose"; upload.textContent = text("files_upload"); actions.append(upload)
         if (!item.parent && !item.files_only) actions.append(terminal)
         empty.append(actions, label)
         return empty
@@ -459,17 +461,21 @@ export const upload_hooks = {
 }
 
 function take_files(item: desk_window, files: File[], open_window: () => desk_window | null): void {
+    const accept = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
+    if (accept?.length) files = files.filter(file => accept.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? file.type.startsWith(value.slice(0, -1)) : file.type === value))
     files.forEach((file, index) => {
         const target = index === 0 ? item : open_window()
         if (!target) return
-        if (target.files_only) { void load_file(target, file, file.name); return }
-        void upload_hooks.store(file).then(path => path ? open_source(target, `file://${path}`) : load_file(target, file, file.name))
+        const ready = () => { if (state.desk?.dataset.options) { const child = state.windows.find(window => window.parent === target); if (child) focus_window(child) } }
+        if (target.files_only) { void load_file(target, file, file.name).then(ready); return }
+        void upload_hooks.store(file).then(path => path ? open_source(target, `file://${path}`) : load_file(target, file, file.name)).then(ready)
     })
 }
 
 function wire(item: desk_window, open_window: () => desk_window | null): void {
     const box = item.el
     box.addEventListener("click", event => {
+        if ((event.target as Element).closest(".desk_wbox_body_empty_choose")) box.querySelector<HTMLInputElement>('.desk_wbox_body_empty_input')?.click()
         if ((event.target as Element).closest(".desk_wbox_body_empty_folder")) {
             if (!item.files_only) void open_source(item, `file://${working_directory()}`)
             else {

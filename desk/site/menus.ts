@@ -12,6 +12,21 @@ export function filter_list(input: HTMLInputElement): void {
 }
 
 export function init_filters(): void {
+    // With JS the click-away layer must not consume the first click on another control.
+    document.addEventListener("pointerdown", event => {
+        const target = event.target as Element
+        for (const open of document.querySelectorAll<HTMLDetailsElement>("details.list[open]:has(> .list_drop)")) {
+            if (!open.contains(target)) open.open = false
+        }
+    }, true)
+    document.addEventListener("toggle", event => {
+        const details = event.target as HTMLDetailsElement
+        if (!details.matches?.("details.list[open]:has(> .list_drop)")) return
+        const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180
+        details.querySelectorAll<HTMLElement>(":scope > .list_drop > li:not([hidden])").forEach((row, index) => {
+            row.animate([{ opacity: 0, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }], { duration, delay: Math.min(index, 6) * (duration ? 20 : 0), fill: "backwards" })
+        })
+    }, true)
     document.addEventListener("input", event => {
         const input = event.target as HTMLElement
         if (input.matches(".list_drop_search input")) filter_list(input as HTMLInputElement)

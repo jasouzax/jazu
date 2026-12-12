@@ -3,7 +3,7 @@
             <item icon="[github]" name="GitHub" text="jasouzax" print="true" link="https://github.com/jasouzax" />
             <item icon="[contact]" name="E-Mail" text="jason@jasouza.com" link="mailto:jason@jasouza.com" print="true" />
             <item icon="[location]" name="Location" text="Iloilo, Philippines" link="https://maps.app.goo.gl/PiJezhBxkWB8UTUR9" print="true" />
-            <action text="Let's work together" link="#contact" icon="[arrow_right]" primary="true" />
+            <action text="Let's work together" link="/work" icon="[arrow_right]" primary="true" />
             <action text="View projects" link="#expertise" icon="[arrow_down]" />
             <action text="Open Desktop" link="/desk" icon="[arrow_right]" />
         </hero>
@@ -88,7 +88,7 @@
             <item icon="[github]" name="GitHub" text="jasouzax" print="true" link="https://github.com/jasouzax" />
             <item icon="[contact]" name="メール" text="jason@jasouza.com" link="mailto:jason@jasouza.com" print="true" />
             <item icon="[location]" name="所在地" text="フィリピン、イロイロ" link="https://maps.app.goo.gl/PiJezhBxkWB8UTUR9" print="true" />
-            <action text="一緒に仕事をしましょう" link="#contact" icon="[arrow_right]" primary="true" />
+            <action text="一緒に仕事をしましょう" link="/work" icon="[arrow_right]" primary="true" />
             <action text="プロジェクトを見る" link="#expertise" icon="[arrow_down]" />
         </hero>
         <expertise>

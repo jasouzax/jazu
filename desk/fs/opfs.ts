@@ -351,8 +351,11 @@ export function redraw(): void {
     tree.selection = new Set([...tree.selection].filter(path => find_node(path)))
     if (tree.anchor && !find_node(tree.anchor)) { tree.anchor = tree.selected?.path ?? null; tree.range_base = null }
     const holder = tree.page
+    const scroll = holder.scrollTop, page_scroll = window.scrollY
     const decorations = [...holder.children].filter(child => child.matches(".desk_map, .desk_menu_foot"))
     holder.replaceChildren(render_node(tree.root, tree), ...decorations)
+    holder.scrollTop = scroll
+    if (window.scrollY !== page_scroll) window.scrollTo({ top: page_scroll, behavior: "instant" })
     sync_buttons()
     // a row that waits for its name keeps the focus (and what was typed) through a redraw
     if (tree.draft) {
@@ -501,7 +504,19 @@ function select(node: fs_node | null, selection: Set<string>, tools_visible = tr
     const box = article?.querySelector<HTMLDetailsElement>(":scope > details")
     sync_buttons()
     void refresh_permissions()
+    document.dispatchEvent(new CustomEvent("jazu:files:selection", { detail: { path: node.kind === "dir" ? node.path : node.parent?.path || "/" } }))
 }
+
+/** Reveal map navigation in the Files tree without dispatching another navigation. */
+export async function select_file_path(path: string): Promise<void> {
+    const active_tree = tree
+    const node = await resolve_node(path)
+    if (!node || !active_tree || tree !== active_tree) return
+    for (let parent = node.parent; parent; parent = parent.parent) active_tree.open.add(parent.path)
+    active_tree.selected = node; active_tree.selection = new Set([node.path]); active_tree.anchor = node.path
+    redraw()
+}
+export function selected_directory(): string | undefined { const node = tree?.selected; return node?.kind === "dir" ? node.path : node?.parent?.path }
 
 function activate(node: fs_node): void {
     if (!tree) return

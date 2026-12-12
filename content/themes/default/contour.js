@@ -1,3 +1,5 @@
+import { background_scroll_enabled } from '../../../shared/background_scroll.ts';
+
 class Contour_Map {
     static defaults = {
         canvas_selector: '.background_canvas',
@@ -497,6 +499,7 @@ gl_FragColor = vec4(mix(valley_color, globe_glow(dither_color(strength, CONTOUR_
         addEventListener('scroll', () => {
             const delta = scrollY - this.last_scroll;
             this.last_scroll = scrollY;
+            if (!this.scroll_enabled()) return;
             if (still()) {
                 this.globe_progress = this.scroll_progress();
                 this.draw();
@@ -529,9 +532,14 @@ gl_FragColor = vec4(mix(valley_color, globe_glow(dither_color(strength, CONTOUR_
     }
     measure() {
         this.scroll_range = Math.max(document.documentElement.scrollHeight - innerHeight, 1);
+        document.documentElement.toggleAttribute('data-static-background', !this.scroll_enabled());
     }
     scroll_progress() {
+        if (!this.scroll_enabled()) return 0;
         return Contour_Map.clamp(scrollY / this.scroll_range, 0, 1);
+    }
+    scroll_enabled() {
+        return background_scroll_enabled(this.scroll_range, innerHeight, !!document.querySelector('.desk:not([data-auto])'));
     }
     hill_height(point) {
         return 0.5 + 0.5 * Math.sin(point.phase + this.sim_time * point.rate);

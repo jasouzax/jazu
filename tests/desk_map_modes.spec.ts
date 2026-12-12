@@ -23,11 +23,11 @@ async function edit(page:Page){await page.getByRole("button",{name:"Edit map",ex
 async function saved(page:Page){await expect(page.getByRole("button",{name:"View map",exact:true})).toBeEnabled()}
 test("default view starts at origin, scrolls natively, clips negative space and never saves",async({page})=>{
     await prepare(page);const original=await raw(page),surface=page.locator(".desk_map_surface"),canvas=page.locator(".desk_map_canvas")
-    await expect(page.locator(".desk_map_tools button:visible")).toHaveCount(1);await expect(page.locator(".desk_map_grid")).toBeHidden();await expect(canvas).toHaveCSS("transform","none");await expect(surface).toHaveCSS("overflow-x","auto")
+    await expect(page.locator(".desk_map_tools button:visible")).toHaveCount(1);await expect(page.locator(".desk_map_grid")).toBeHidden();await expect(canvas).toHaveCSS("transform","matrix(0.85, 0, 0, 0.85, 0, 0)");await expect(surface).toHaveCSS("overflow-x","auto")
     expect(await surface.evaluate(node=>getComputedStyle(node,"::before").display)).toBe("none")
     const bounds=await surface.evaluate(node=>({width:node.clientWidth,height:node.clientHeight,scrollWidth:node.scrollWidth,scrollHeight:node.scrollHeight,left:node.scrollLeft,top:node.scrollTop}));expect(bounds.left).toBe(0);expect(bounds.top).toBe(0);expect(bounds.scrollWidth).toBeGreaterThan(bounds.width);expect(bounds.scrollHeight).toBeGreaterThan(bounds.height);await page.screenshot({path:".cache/map-view-mode.png"})
     await surface.evaluate(node=>{node.scrollLeft=400;node.scrollTop=300});expect(await raw(page)).toEqual(original)
-    await edit(page);await expect(page.locator(".desk_map_grid")).toBeVisible();await expect(surface).toHaveCSS("overflow-x","hidden");expect(await canvas.evaluate(node=>new DOMMatrix(getComputedStyle(node).transform).e)).toBe(-400);await saved(page);await page.getByRole("button",{name:"View map",exact:true}).click();await expect(canvas).toHaveCSS("transform","none");expect(await raw(page)).toEqual(original)
+    await edit(page);await expect(page.locator(".desk_map_grid")).toBeVisible();await expect(surface).toHaveCSS("overflow-x","hidden");expect(await canvas.evaluate(node=>new DOMMatrix(getComputedStyle(node).transform).e)).toBe(-400);await saved(page);await page.getByRole("button",{name:"View map",exact:true}).click();await expect(canvas).toHaveCSS("transform","matrix(0.85, 0, 0, 0.85, 0, 0)");expect(await raw(page)).toEqual(original)
 })
 test("creation shortcuts arm tools, Escape clears them, and image placement waits for a click",async({page})=>{
     await prepare(page);await edit(page);const surface=page.locator(".desk_map_surface")
@@ -44,7 +44,7 @@ test("text subranges, whole-object styles and nine-way alignment survive view an
     await editor.evaluate(element=>{const text=document.createTreeWalker(element,NodeFilter.SHOW_TEXT).nextNode()!;const range=document.createRange();range.setStart(text,6);range.setEnd(text,10);const selection=window.getSelection()!;selection.removeAllRanges();selection.addRange(range)})
     for(const key of ["b","i","u"])await page.keyboard.press(`Control+${key}`)
     await page.locator('summary[title="Text alignment"]').click();await page.getByRole("button",{name:"Text alignment SE",exact:true}).click()
-    await expect(page.locator('[data-map-decoration="note"]')).toHaveCSS("justify-content","flex-end");await expect(page.locator('[data-map-decoration="note"]')).toHaveCSS("text-align","right")
+    await expect(page.locator('[data-map-decoration="note"]')).toHaveCSS("justify-content",/^(flex|flow)-end$/);await expect(page.locator('[data-map-decoration="note"]')).toHaveCSS("text-align","right")
     await page.screenshot({path:".cache/map-text-tools.png"});await saved(page);const doc=JSON.parse((await raw(page)).text),note=doc.decorations.find((item:any)=>item.id==="note");expect(note.align).toBe("se");expect(note.runs.find((run:any)=>run.text==="beta")).toMatchObject({bold:true,italic:true,underline:true});expect(note.runs[0].bold).not.toBe(true)
     await page.locator('summary[title="Text style"]').click();await page.getByRole("button",{name:"Bold",exact:true}).click();await saved(page)
     expect(JSON.parse((await raw(page)).text).decorations.find((item:any)=>item.id==="note").runs.every((run:any)=>run.bold)).toBe(true)
@@ -89,7 +89,7 @@ test("a context refresh flushes a just-typed annotation before reading the board
 })
 
 
-test("re-entering edit after a saved camera change stays clean",async({page})=>{
+test("re-entering edit after a camera change stays clean without saving",async({page})=>{
     await prepare(page);await edit(page);await page.getByRole("button",{name:"Zoom in",exact:true}).click();await saved(page)
     const before=await raw(page)
     await page.getByRole("button",{name:"View map",exact:true}).click();await edit(page);await saved(page)

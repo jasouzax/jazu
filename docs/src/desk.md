@@ -1,5 +1,11 @@
 # Desktop (`desk`): runtime and WASM toolchain
 
+The [QA review 00 changes](../feat/qa-review-00.md) cover shared menu geometry, adaptive labels/tools, available-width window layouts, preset upload policies and map navigation. `desk/menu/options.ts` measures tabs and toolbars against the side panel; window chrome uses an inline-size container. `desk/index.ts` switches to a single focused tile when equal columns would have less than 400px after reserving the open menu. Resizing one tile keeps that tile's own responsive header.
+
+Files selection and map directories synchronize through `jazu:files:selection` and `select_file_path`, without recursively emitting navigation. Map view mode uses an 85% content scale. Resource cards stay connected across selection, geometry and camera updates, preserving animated image previews. Camera-only navigation never modifies the serialized map document; content changes still use guarded persistence and unsaved recovery. Multi-selection Delete removes decorations only.
+
+Default, Memory and Fresh share the scroll-effect policy in `shared/background_scroll.ts`: fixed desks and overflow below the usable scroll threshold keep their initial background pose. Normal long pages retain their scroll effects.
+
 Login, Save destination and server creation dialogs share responsive fields, explicit close/actions and inline validation. Server creation uses application forms rather than browser text prompts. Keyboard focus draws an outline without changing layout, and the code editor keeps its active caret visible inside its scrolling syntax view. See the [page/dialog review](../feat/ui-review-2026-12-04.md) for coverage and reproduction.
 
 Window heads use an opaque theme primary fill with inverse foreground controls. The grouped Download button exports the current rendered bytes (including unsaved edits) without writing a Save destination; it is disabled for empty windows, folders, live processes and failed resources.

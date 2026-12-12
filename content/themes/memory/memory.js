@@ -1,3 +1,4 @@
+import { background_scroll } from '../../../shared/background_scroll.ts';
 /* =====================================================================
    memory.js: the "Memory" theme engine
    - builds the interactive SVG background (dream sky, checker hall, mosaic globe, floating things)
@@ -698,7 +699,7 @@ function frame(now) {
 function step(dt, instant) {
   const { W, H } = S, t = S.time, ease = instant ? 1 : 1 - Math.pow(.001, dt);
   /* scroll progress + pointer */
-  const max = Math.max(1, root.scrollHeight - innerHeight), raw = clamp(scrollY / max, 0, 1);
+  const raw = background_scroll().progress;
   S.pTarget = 1 - Math.pow(1 - raw, 1.5);
   const pOld = S.p; S.p += (S.pTarget - S.p) * (instant ? 1 : 1 - Math.pow(.02, dt));
   if (Math.abs(S.p - pOld) > .0004 || instant) { updateScene(true); }
@@ -1690,7 +1691,7 @@ function gpuMeasure() {
   G.dirty = true;
 }
 function gpuKick(k, dur) { G.glitch = Math.max(G.glitch, k); G.glitchDur = dur; }
-function gpuScrollP() { return clamp(scrollY / Math.max(1, root.scrollHeight - innerHeight), 0, 1); }
+function gpuScrollP() { return background_scroll().progress; }
 
 function gpuUpdate(dt) {
   const still = stillV, t = G.t += still ? 0 : dt;
@@ -1903,7 +1904,7 @@ function startSVG() {
   addEventListener('pointerdown', onDown, o); addEventListener('pointerup', onUp, o); addEventListener('pointercancel', onUp, o);
   addEventListener('scroll', () => { if (still()) step(0, true); }, { signal: S.ac.signal, passive: true });
   S.velTimer = setInterval(trackVel, 40);
-  S.p = clamp(scrollY / Math.max(1, root.scrollHeight - innerHeight), 0, 1);
+  S.p = background_scroll().progress;
   step(0, true); sync(); root.classList.add('m-ready');
   if (!still()) { S.flashV = .7; for (let i = 0; i < 5; i++) setTimeout(() => S.on && glitch(1 - i * .15, .2), i * 170); }
 }

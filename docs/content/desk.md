@@ -25,6 +25,7 @@ A desktop-like workspace: a side navigation panel plus tiled windows. One primit
 | `icon`, `name`, `info`, `date` | Shown in the menu head |
 | `auto` | `bool`; grow with content and share the page scrollbar (blogs) instead of filling the viewport |
 | `fixed` | `bool`; preserve the initial window setup. Open requests reuse the focused window and retain its navigation history. Closing, splitting, minimizing, maximizing, moving and resizing windows are disabled. |
+| `options` | One-based window ID whose conversion settings open whenever the menu button opens the side panel. Presets start focused on the input and select its child after an upload. |
 
 Children: `<menu>`, `<window>`.
 
@@ -70,7 +71,7 @@ A menu-specific workspace on a 40px world grid. Its translucent background and g
 - Windows shows saved Desktops as folders and windows/processes as flow nodes. Choose Clone, Convert or Compare before connecting window ports; these change actual split relationships. Conversion needs a different destination MIME type; comparison needs two files. Process-to-process ports forward live stdout into stdin, ending input when the producer exits. Live processes remain volatile.
 - Chats/Sessions are directory-style boards. Overview supports presentation boards and connections. Computes, Windows, Chats, Overview and Sessions support image/text/rectangle decorations, colors, grid movement and resize. Select a decoration to delete it with the toolbar or Delete key. Options has no map.
 - Versions and People are read-only layouts: pan/zoom is available, placement and decorations are disabled. Version edges run from older parents toward newer commits at the top. People uses 3×1 cells and authored relationship edges/labels.
-- Drag nodes to snap them to the grid, or focus them and use Shift+arrow keys. Connector segments can be dragged into custom elbows, or adjusted with arrow keys while focused. Positions, dimensions, routes, annotations and viewpoint are saved per menu/directory. Map files follow the configured account home (including Drive); anonymous use follows browser home, with an account-scoped local cache. An explicit shared `storage` path uses that writable filesystem instead, and is read-only when its server mount is unavailable.
+- Drag nodes to snap them to the grid, or focus them and use Shift+arrow keys. Connector segments can be dragged into custom elbows, or adjusted with arrow keys while focused. Positions, dimensions, routes and annotations are saved per menu/directory. Panning, zooming and Reset are temporary camera navigation and never write layout files. Shift-drag selects multiple objects; Delete removes selected decorations while keeping resource files intact. Map files follow the configured account home (including Drive); anonymous use follows browser home. An explicit shared `storage` path uses that writable filesystem instead, and is read-only when its server mount is unavailable.
 - With children it is **manual**:
 
 | Element | Attributes |
@@ -92,6 +93,8 @@ Shows or edits one resource in a tile. Windows declared in content are the desk'
 | Attribute | Meaning |
 |---|---|
 | `icon` | Window icon |
+| `name` | Fixed display name, retained when files or resources change. The actual filename is still used for downloads. |
+| `accept` | Comma-separated MIME types, MIME wildcards or filename extensions accepted by the upload picker and dropped files; for example `image/png,.png`. |
 | `type` | `mime` of the content; empty means undetermined. Change the mime to treat a file differently (an image as `text/plain` shows as text) |
 | `view`, `edit` | Mutually exclusive booleans; View is the default. |
 | `split` | Earlier parent window ID, starting at 1 in authored window order. |

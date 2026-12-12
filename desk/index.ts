@@ -109,6 +109,7 @@ let dispose_conversion_menu: (() => void) | null = null
 let dispose_windows_menu: (() => void) | null = null
 
 const portrait = matchMedia("(orientation: portrait)")
+function compact_desk(): boolean { return portrait.matches || !!state.desk?.hasAttribute("data-constrained") }
 
 export function text(key: string): string {
     return state.data?.text[key] ?? key
@@ -132,10 +133,11 @@ function read_data(): desk_data | null {
 // ---- tabs -------------------------------------------------------------------------------------------------------------------------
 
 export function label_of(item: desk_window): string {
-    return item.name || text("new_window")
+    return item.el.dataset.name || item.name || text("new_window")
 }
 
 export function refresh_tab(item: desk_window): void {
+    item.icon ||= state.data?.icons?.window || state.data?.file_icon || ""
     item.tab.replaceChildren()
     if (item.icon) {
         const icon = document.createElement("span")
@@ -178,7 +180,7 @@ function shown_windows(): desk_window[] {
     if (state.maximized) list = [state.maximized]
     // portrait is one window at a time: the focused one. When the focused window is minimized nothing is shown (like the Windows taskbar),
     // so a tab pressed to minimize the window in view really leaves an empty desk instead of revealing another window.
-    if (portrait.matches && !state.desk?.hasAttribute("data-blog-scenes")) {
+    if (compact_desk() && !state.desk?.hasAttribute("data-blog-scenes")) {
         if (state.focused && list.includes(state.focused)) list = [state.focused]
         else if (state.focused?.minimized && !state.maximized) list = []
         else list = list.slice(0, 1)
@@ -269,6 +271,11 @@ export function arrange(): void {
     if (!desk) return
     fix_focus()
     sync_rows()
+    const menu_open = document.getElementById("head_menu")?.hasAttribute("open")
+    const reserved_menu_width = menu_open ? parseFloat(desk.style.getPropertyValue("--desk-menu-width")) || 20 * parseFloat(getComputedStyle(desk).fontSize) : 0
+    const columns = state.maximized || desk.dataset.displayMode === "map" ? 1 : Math.max(1, ...rows.map(row => row.length))
+    // Use equal-column capacity, not a user's intentionally narrow resized column.
+    desk.toggleAttribute("data-constrained", !portrait.matches && (desk.clientWidth - reserved_menu_width) / columns < 400)
     const tabs = document.getElementById("head_tabs")
     const ordered = tabs ? [...tabs.querySelectorAll<HTMLAnchorElement>(":scope > a[data-desk-tab]")] : []
     if (tabs && state.windows.some((item, index) => ordered[index] !== item.tab)) {
@@ -278,7 +285,7 @@ export function arrange(): void {
     }
     for (const gap of desk.querySelectorAll(".desk_gap")) gap.remove()
     const shown = shown_windows()
-    const flat = portrait.matches
+    const flat = compact_desk()
     for (const item of state.windows) {
         const on = shown.includes(item)
         item.el.hidden = !on
@@ -414,7 +421,7 @@ export function split_window(parent: desk_window | null): desk_window | null {
     if (state.maximized) state.maximized = null
     const child = new_window(undefined, parent)
     if (!child) return null
-    if (!portrait.matches) dock_window(child, parent, "right")
+    if (!compact_desk()) dock_window(child, parent, "right")
     child.el.focus({ preventScroll: true })
     return child
 }
@@ -593,7 +600,7 @@ function move_tab(item: desk_window, target: desk_window, after: boolean): void 
 
 export function move_window(item: desk_window, way: string): void {
     if (state.desk?.hasAttribute("data-fixed")) return
-    if (portrait.matches) {
+    if (compact_desk()) {
         const tabs = state.windows.filter(entry => !entry.hidden), index = tabs.indexOf(item)
         const target = way === "left" ? tabs[index - 1] : way === "right" ? tabs[index + 1] : null
         if (target) move_tab(item, target, way === "right")
@@ -606,7 +613,7 @@ export function move_window(item: desk_window, way: string): void {
     }
     // nothing beyond the edge of the grid: a window that shares its row leaves it for a row of its own
     const at = find_window(item)
-    if (!at || portrait.matches || rows[at.r].length < 2) return
+    if (!at || compact_desk() || rows[at.r].length < 2) return
     const down = way === "bottom" || way === "down"
     if (!down && way !== "top" && way !== "up") return
     const before = shape_key()
@@ -642,7 +649,7 @@ function start_drag(event: PointerEvent): void {
     const item = summary ? window_of(summary) : null
     if (!summary || !item || event.button !== 0 || !event.isPrimary) return
     cancel_drag?.()
-    const tab_drag = portrait.matches
+    const tab_drag = compact_desk()
     const from_x = event.clientX
     const from_y = event.clientY
     let dragging = false
@@ -717,7 +724,7 @@ function start_drag(event: PointerEvent): void {
         else dock_window(item, target, at)
     }
     const key = (event: KeyboardEvent): void => { if (event.key === "Escape") end(new Event("pointercancel")) }
-    const reposition = (): void => { if (portrait.matches !== tab_drag) end(new Event("pointercancel")); else mark(over, zone) }
+    const reposition = (): void => { if (compact_desk() !== tab_drag) end(new Event("pointercancel")); else mark(over, zone) }
     cancel_drag = () => end(new Event("pointercancel"))
     addEventListener("pointermove", move)
     addEventListener("pointerup", end)
@@ -735,7 +742,7 @@ const min_track = 96
 
 function resize_menu(width: number): void {
     const desk = state.desk
-    if (!desk || portrait.matches) return
+    if (!desk || compact_desk()) return
     const next = Math.round(Math.min(Math.max(240, desk.clientWidth - min_track), Math.max(240, width)))
     desk.style.setProperty("--desk-menu-width", `${next}px`)
     desk.querySelector('[data-axis="menu"]')?.setAttribute("aria-valuenow", String(next))
@@ -954,6 +961,21 @@ export function bind_desk(): void {
     document.addEventListener("click", on_click)
     document.addEventListener("jazu:page", init_desk)
     portrait.addEventListener("change", () => arrange())
+    let layout_frame = 0
+    const schedule_layout = () => { if (!layout_frame) layout_frame = requestAnimationFrame(() => { layout_frame = 0; arrange() }) }
+    addEventListener("resize", schedule_layout)
+    document.addEventListener("jazu:background-ready", schedule_layout)
+    document.addEventListener("toggle", event => {
+        const menu = event.target as HTMLDetailsElement
+        if (menu.id !== "head_menu") return
+        if (menu.open && state.desk?.dataset.options) {
+            const target = state.windows[Number(state.desk.dataset.options) - 1]
+            if (target) focus_window(target)
+            const options = state.desk.querySelector<HTMLDetailsElement>('.desk_side_tabs_drop[data-path="desk:conversion"]')
+            if (options) options.open = true
+        }
+        schedule_layout()
+    }, true)
     document.addEventListener("pointerdown", start_drag)
     document.addEventListener("pointerdown", start_resize)
     document.addEventListener("keydown", key_resize)
