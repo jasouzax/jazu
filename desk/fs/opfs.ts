@@ -605,6 +605,7 @@ function icon_for(name: string): string {
 function button(action: string, label: string, icon_name: string = ""): HTMLButtonElement {
     const control = document.createElement("button")
     control.type = "button"
+    control.title = label
     control.dataset.act = action
     const glyph = icon_for(icon_name)
     if (glyph) {
@@ -614,7 +615,9 @@ function button(action: string, label: string, icon_name: string = ""): HTMLButt
         mark.textContent = glyph
         control.append(mark)
     }
-    control.append(label)
+    const caption = document.createElement("span")
+    caption.textContent = label
+    control.append(caption)
     return control
 }
 
