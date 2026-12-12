@@ -1,4 +1,3 @@
-@use "qa_review.scss";
 // Shared accessible controls, applied after each theme's paint and component rules.
 :where(button, a, summary, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--focus, var(--accent, currentColor)) !important; outline-offset: 2px; }
 // This file follows each skin's preference mixin; preserve its stronger system focus ring.
