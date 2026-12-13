@@ -8642,7 +8642,7 @@ body:has(#motion_pause:checked) {
         border-top: 0;
         border-radius: 0 0 var(--r-sm) var(--r-sm);
         pointer-events: none;
-        z-index: 2;
+        z-index: 0;
     }
     .desk_wbox_head::before, .desk_wbox_head::after {
         content: "";
@@ -8681,8 +8681,8 @@ body:has(#motion_pause:checked) {
         border-bottom: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent);
         pointer-events: none;
     }
-    .desk_wbox_head_source > .desk_wbox_head_mime::after { left: calc(-1 * var(--r-sm) - 1.5px); bottom: -0.5px; border-right: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-bottom-right-radius: var(--r-sm); }
-    .desk_wbox_head_source > .desk_wbox_head_mode::after { right: calc(-1 * var(--r-sm) - 1.5px); bottom: -0.5px; border-left: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-bottom-left-radius: var(--r-sm); }
+    .desk_wbox_head_source > .desk_wbox_head_mime::after { left: calc(-1 * var(--r-sm) - 1.25px); bottom: -0.75px; border-right: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-bottom-right-radius: var(--r-sm); }
+    .desk_wbox_head_source > .desk_wbox_head_mode::after { right: calc(-1 * var(--r-sm) - 1.25px); bottom: -0.75px; border-left: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-bottom-left-radius: var(--r-sm); }
 }
 @media (orientation: portrait) { @include joined_path_edges; }
 @container (max-width: 42em) {
