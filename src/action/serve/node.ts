@@ -31,12 +31,15 @@ export async function local_origin(root: string, secret: string): Promise<{ url:
     } catch (error) { runner?.stop(); controller.abort(); await runner?.idle(); await apis.close(); server.close(); server.closeAllConnections(); throw error }
 }
 
-export async function local_channels(root: string, origin: URL, secret: string, browser = false): Promise<{ close(): void | Promise<void> }> {
-    if (browser) return local_browser(root, origin, secret)
+export async function local_channels(root: string, origin: URL, secret: string, browser = false, launch_browser = local_browser): Promise<{ close(): void | Promise<void> }> {
+    if (browser) {
+        try { return await launch_browser(root, origin, secret) }
+        catch (error) { console.warn(`Local automation browser unavailable; continuing with file and terminal channels: ${error instanceof Error ? error.message : error}`) }
+    }
     const channels = start_channels(root, { SERVER_AGENT_SECRET: secret, JAZU_ORIGIN: origin.origin, SERVER_ROOT: parse(root).root, JAZU_PTY_HELPER: await terminal_helper(root) })
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-        await Promise.race([channels.ready, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("Local server channels did not become ready")), 15000) })])
+        await Promise.race([channels.ready, channels.failure, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("Local server channels did not become ready")), 15000) })])
         return channels
     } catch (error) { channels.close(); throw error }
     finally { clearTimeout(timer) }
