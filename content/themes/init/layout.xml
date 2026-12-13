@@ -9,6 +9,7 @@
     <style src="slide_skills.scss"/>
     <style src="desk_map.scss"/>
     <style src="desk_save.scss"/>
+    <style src="desk_collection.scss"/>
     <style src="desk_volume.scss"/>
     <style src="desk_fullscreen.scss"/>
     <style src="desk_version.scss"/>
@@ -17,6 +18,9 @@
     <style src="desk_native.scss"/>
     <style src="desk_move.scss"/>
     <style><![CDATA[
+        @media (prefers-reduced-motion: no-preference) {
+            html { scroll-behavior: smooth; }
+        }
         .landing_body { max-width: 70ch; text-align: start; line-height: 1.65; }
         .landing_body p { margin-block: 1em; }
         #head_tray, #theme_background { display: contents; }

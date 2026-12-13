@@ -143,7 +143,8 @@ test("real FFmpeg converts WAV to MP3 with encoded audio bytes", async ({ page }
     wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(16000, 40)
     await page.locator('.desk_wbox input[type="file"]').first().setInputFiles({ name: "tone.wav", mimeType: "audio/wav", buffer: wav })
     const child = page.locator(".desk_wbox").nth(1)
-    await expect(child).toHaveAttribute("data-converted", "ffmpeg-wav-mp3", { timeout: 90000 })
+    await expect(child.getByRole("button", { name: "tone.mp3", exact: true })).toBeEnabled({ timeout: 90000 })
+    await child.getByRole("button", { name: "tone.mp3", exact: true }).click()
     await expect(child.locator("audio")).toHaveJSProperty("readyState", 4)
     const result = await page.evaluate(async () => {
         const blob = (window as any).convertedAudio as Blob, bytes = new Uint8Array(await blob.arrayBuffer())
@@ -228,4 +229,117 @@ test("development starter uses the restored computer's temporary filesystem", as
     await expect(page.locator(".desk")).toHaveAttribute("data-compute", selected!)
     await expect(page.locator(".desk_wbox").first().locator(".desk_wbox_head_path")).toHaveValue("file:///tmp/code.py")
     await expect(page.locator(".desk_wbox").nth(1).getByRole("log")).toContainText("Hello, world!", { timeout: 120000 })
+})
+
+
+test("folder conversions keep batches together and preview inputs and outputs with Back", async ({ page }) => {
+    await page.goto("/desk/png-to-jpg")
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await expect(input.locator(".desk_wbox_body_collection")).toBeVisible()
+    await expect(input.locator(".desk_wbox_body_empty_folder, .desk_wbox_body_empty_terminal")).toHaveCount(0)
+    const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 20; canvas.height = 10; return canvas.toDataURL().split(",")[1] })
+    const files = ["first.png", "second.png"].map(name => ({ name, mimeType: "image/png", buffer: Buffer.from(png, "base64") }))
+    await input.locator('input[type="file"]').setInputFiles(files)
+    await expect(page.locator(".desk_wbox")).toHaveCount(2)
+    await expect(input.locator(".desk_folder_tile")).toHaveCount(2)
+    await expect(output.getByRole("button", { name: "second.jpg", exact: true })).toBeEnabled()
+    await input.getByRole("button", { name: "second.png", exact: true }).click()
+    await expect(input.locator(".desk_wbox_body_media_image")).toBeVisible()
+    await input.locator('[data-navigation="previous"]').click()
+    await expect(input.locator(".desk_folder_tile")).toHaveCount(2)
+    await output.getByRole("button", { name: "second.jpg", exact: true }).click()
+    await expect(output.locator(".desk_wbox_body_media_image")).toBeVisible()
+    await expect(output.locator(".desk_wbox_head_mime > summary")).toHaveText("image/jpeg")
+    await output.locator('[data-navigation="previous"]').click()
+    await expect(output.locator(".desk_folder_tile")).toHaveCount(2)
+    await input.locator('input[type="file"]').setInputFiles({ ...files[0], name: "third.png" })
+    await expect(input.locator(".desk_folder_tile")).toHaveCount(3)
+    await expect(output.getByRole("button", { name: "third.jpg", exact: true })).toBeEnabled()
+    // Native drops use the same collection path and retain every earlier upload.
+    await input.dispatchEvent("drop", { dataTransfer: await page.evaluateHandle(png => {
+        const data = new DataTransfer(), bytes = Uint8Array.from(atob(png), character => character.charCodeAt(0))
+        data.items.add(new File([bytes], "dropped.png", { type: "image/png" }))
+        return data
+    }, png) })
+    await expect(input.locator(".desk_folder_tile")).toHaveCount(4)
+    await expect(output.getByRole("button", { name: "dropped.jpg", exact: true })).toBeEnabled()
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:windows"] > summary').click()
+    const windows = page.locator('[data-options-for="desk:windows"]')
+    const source_id = await page.locator(".desk_window_entry").first().getAttribute("data-window-id")
+    await windows.getByRole("button", { name: "Desktop", exact: true }).click()
+    const rename = page.getByRole("textbox", { name: "Rename desktop", exact: true })
+    await rename.fill("Batch conversion"); await rename.press("Enter")
+    await expect(windows.getByRole("status")).toHaveText("Saved desktop: Batch conversion")
+    const group = page.locator(".desktop_group")
+    await group.locator(":scope > details > summary").dispatchEvent("drop", { dataTransfer: await page.evaluateHandle(id => {
+        const data = new DataTransfer(); data.setData("application/x-jazu-window", id!); return data
+    }, source_id) })
+    await expect(group.locator(".desk_window_entry")).toHaveCount(2)
+    await page.reload()
+    await expect(input.locator(".desk_folder_tile")).toHaveCount(4)
+    await expect(output.getByRole("button", { name: "dropped.jpg", exact: true })).toBeEnabled()
+})
+
+test("PNG to PDF folders produce individual downloadable PDFs", async ({ page }) => {
+    await page.goto("/desk/png-to-pdf")
+    const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 12; canvas.height = 8; return canvas.toDataURL().split(",")[1] })
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles(["one.png", "two.png"].map(name => ({ name, mimeType: "image/png", buffer: Buffer.from(png, "base64") })))
+    await expect(output.getByRole("button", { name: "two.pdf", exact: true })).toBeEnabled()
+    await output.getByRole("button", { name: "two.pdf", exact: true }).click()
+    await expect(output.locator('[data-pdf-ready="true"]')).toBeVisible()
+    const pending = page.waitForEvent("download")
+    await output.getByRole("link", { name: "Download PDF", exact: true }).click()
+    const pdf = await PDFDocument.load(await readFile((await (await pending).path())!))
+    expect(pdf.getPageCount()).toBe(1)
+    await output.locator('[data-navigation="previous"]').click()
+    await expect(output.locator(".desk_folder_tile")).toHaveCount(2)
+})
+
+test("ordinary empty windows offer folder, terminal and one upload area", async ({ page }) => {
+    await page.addInitScript(() => {
+        ;(window as any).showDirectoryPicker = async () => {
+            const root = await navigator.storage.getDirectory()
+            await root.getFileHandle("mounted.txt", { create: true })
+            return root
+        }
+    })
+    await page.goto("/desk")
+    const pane = page.locator(".desk_wbox").first()
+    await expect(pane.getByRole("button", { name: "Open folder", exact: true })).toBeVisible()
+    await expect(pane.getByRole("button", { name: "Open terminal", exact: true })).toBeVisible()
+    await expect(pane.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0)
+    await expect(pane.locator('input[type="file"]')).toHaveCount(1)
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()
+    await page.locator('[data-options-for="desk:computes"]').getByRole("button", { name: "Filesystem", exact: true }).click()
+    await page.locator(".desk_item_rename").press("Enter")
+    const filesystem = page.locator('.desk_computes_menu [data-compute-id]:not([data-compute-id="vfs"])')
+    await filesystem.getByRole("button", { name: "Connect to folder", exact: true }).click()
+    await filesystem.locator(":scope > details > summary").click()
+    await expect(pane.getByRole("button", { name: "Open terminal", exact: true })).toHaveCount(0)
+    await page.locator("#head_menu > summary").click()
+    await pane.getByRole("button", { name: "Open folder", exact: true }).click()
+    await expect(pane.getByRole("button", { name: "mounted.txt", exact: true })).toBeVisible()
+})
+
+for (const plain of [0, 1]) test(`folder view is independent when window ${plain + 1} uses an ordinary viewer`, async ({ page }) => {
+    await page.route("**/desk/png-to-jpg", async route => {
+        const response = await route.fetch()
+        let index = 0
+        const body = (await response.text()).replace(/data-folder-view=""/g, match => index++ === plain ? "" : match)
+        await route.fulfill({ response, body })
+    })
+    await page.goto("/desk/png-to-jpg")
+    const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 10; canvas.height = 10; return canvas.toDataURL().split(",")[1] })
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "one.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") })
+    if (plain === 0) {
+        await expect(input.locator(".desk_wbox_body_media_image")).toBeVisible()
+        await expect(output.getByRole("button", { name: "one.jpg", exact: true })).toBeEnabled()
+    } else {
+        await expect(input.locator(".desk_folder_tile")).toHaveCount(1)
+        await expect(output.locator(".desk_wbox_body_media_image")).toBeVisible()
+    }
 })

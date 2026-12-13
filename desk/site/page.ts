@@ -12,6 +12,7 @@ import { bind_desk } from "../index.ts"
 import { init_print } from "./print.ts"
 import { init_blog_media } from "../blog/player.ts"
 import { begin_loading, finish_loading, boot_css_ready, wait_resources } from "./loading.ts"
+import { init_header } from "./header.ts"
 
 type theme_switch_api = {
     switch_theme(name: string, mode: string): Promise<void>
@@ -64,6 +65,7 @@ bind_desk()
 init_print()
 init_blog_media()
 sync_theme_radios()
+init_header()
 
 begin_loading("boot")
 void (async () => {
@@ -85,5 +87,17 @@ void (async () => {
 
 document.addEventListener("change", event => {
     if (!(event.target as HTMLElement).matches?.(".theme_radio")) return
+    if ((event.target as HTMLInputElement).name === "theme_name") {
+        const menu = (event.target as HTMLElement).closest<HTMLDetailsElement>("#head_theme")
+        if (menu) menu.open = false
+    }
     void load_theme_switch().then(api => api.switch_from_dom()).catch(() => { sync_theme_radios() })
+})
+
+document.addEventListener("click", event => {
+    const label = (event.target as Element).closest<HTMLLabelElement>('#head_theme label[for^="theme_name_"]')
+    const menu = label?.closest<HTMLDetailsElement>("#head_theme")
+    // Also close when selecting the already active radio. Let label activation
+    // finish first so hiding its input does not interrupt the native selection.
+    if (menu) queueMicrotask(() => { menu.open = false })
 })

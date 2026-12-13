@@ -8,6 +8,8 @@
 
 ## Status
 
+- [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Ordinary empty windows use one upload area and expose Terminal only on computers.
+
 - [?] Structured nbformat-4 notebook view/edit: cells, stored outputs, attachments, reordering, undo/redo, shared split documents and normal persistent saves; kernel execution remains unimplemented.
 - [?] Markdown view/edit and unsaved live previews work for uploaded, local and published resources.
 

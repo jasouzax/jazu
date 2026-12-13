@@ -826,6 +826,7 @@ a {
 
         #head_window::details-content {
             content-visibility: visible;
+            opacity: 1;
         }
 
         #head_window>.list_drop {
@@ -4531,6 +4532,15 @@ body:not(:has(#{$other})) & .slide {
     }
 }
 
+// The SVG fallback uses the same restrained blue contours and luminous land as the canvas.
+:root[data-theme="default"] .background:not(.ready) { background-color: var(--bg-valley); }
+:root[data-theme="default"] .background:not(.ready) .background_entity { background: radial-gradient(var(--bg-hill), var(--bg-mid) 45%, transparent 70%); }
+:root[data-theme="default"] .background:not(.ready) ~ .background_globe { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--bg-primary) 40%, transparent)); }
+:root[data-theme="default"] .background:not(.ready) ~ .background_globe path { fill: var(--bg-primary); fill-opacity: .65; stroke: var(--bg-primary); }
+:root[data-static-background] .background_entity, body:has(.desk:not([data-auto])) .background_entity { animation: background_drift var(--t) ease-in-out var(--d) infinite; }
+:root[data-static-background] .background_globe, :root[data-static-background] .background_globe rect,
+body:has(.desk:not([data-auto])) .background_globe, body:has(.desk:not([data-auto])) .background_globe rect { animation: none; }
+
 // ---- page ---------------------------------------------------------------
 // The page colour goes on <html> only: it then paints the canvas, and the contour map (z-index: -1) shows above it.
 // A background on <body> would cover the map.
@@ -4826,6 +4836,13 @@ body::after {
         backdrop-filter: blur(14px) saturate(1.4);
     }
 }
+
+#head > #head_skip { display: flex; order: -1; background: transparent; max-width: 8em; white-space: normal; line-height: 1.1; text-align: center; align-items: center; justify-content: center; align-self: stretch; }
+:root.js .list[open]:has(> .list_drop) > .list_summ::after { content: none; }
+:root.js .list[open] > .list_drop > li { animation: none; }
+#head_div .list_drop_li[data-nav-group="public"] { border-inline: 1px solid var(--line); }
+#head_div .list_drop_li[data-nav-group="main"] + [data-nav-group="public"] { margin-top: .4em; border-top: 1px solid var(--line); }
+#head_div .list_drop_li[data-nav-group="public"]:has(+ [data-nav-group="personal"]) { margin-bottom: .4em; border-bottom: 1px solid var(--line); }
 
 // ---- landing ----------------------------------------------------------------------
 .landing_panel,
@@ -6044,6 +6061,30 @@ body::after {
     }
 }
 
+.expertise .slide_shared_foot { flex-direction: column; align-items: stretch; }
+.expertise .slide_shared_foot .slide_actions { order: -1; align-self: end; }
+.expertise .slide_skills { flex-wrap: wrap; max-width: 100%; width: 100%; overflow: visible; }
+.expertise .expertise_slider { grid-template-rows: minmax(0, 1fr) auto auto; }
+.expertise .expertise_slider > .expertise_track { grid-area: 1 / 1; padding-bottom: .5em; }
+.expertise .expertise_slider > .expertise_dots { grid-area: 2 / 1; max-width: 100%; width: 100%; margin: 0; padding: .25em; }
+.expertise .expertise_slider > .expertise_nav { grid-area: 3 / 1; margin: 0; }
+.expertise .expertise_stacks { align-content: start; align-items: start; }
+.expertise .expertise_stacks .stackset { align-self: start; }
+.expertise .slide { container-type: inline-size; }
+@media (orientation: landscape) { .expertise .slide { container-type: size; } }
+:root:not(.js) .expertise .expertise_slider > .expertise_track { padding-bottom: calc(var(--ctl_h) + var(--ctl_gap) + .5em); }
+:root.js .expertise .expertise_track .slide { animation: none !important; }
+@container (max-height: 12em) {
+    .expertise .slide_card { min-height: 0; justify-content: start; }
+    .expertise .slide_card > :is(.slide_variations, .slide_shared_foot) { display: none; }
+}
+@media (orientation: portrait) {
+    .expertise.is_searching .expertise_tl { flex: 0 0 auto; height: auto; min-height: 0; max-height: none; }
+    .expertise.is_searching .expertise_tl_in { height: auto !important; min-height: 0; display: flex; flex-direction: column; gap: .5em; padding: .5em; }
+    .expertise.is_searching .tl_i:not(.hit), .expertise.is_searching :is(.tl_tick, .tl_now) { display: none !important; }
+    .expertise.is_searching .tl_i.hit { position: relative !important; inset: auto !important; height: auto !important; width: 100% !important; margin: 0 !important; }
+}
+
 // ---- contact -------------------------------------------------------------------------
 .contact_lead {
     text-shadow: var(--halo);
@@ -6328,6 +6369,8 @@ body::after {
 
     // #include
 }
+
+.desk_wbox { container-type: inline-size; }
 
 // ---- desk runtime (data-runtime: windows made in the browser) ------------------------------
 // The windows sit on grid tracks the runtime writes inline (columns: side | edge | window | gap | window ... | edge, rows: window | gap | window ...).
@@ -6899,6 +6942,31 @@ html.desk_dragging {
     color: var(--text-dim);
 }
 
+.desk_side_tabs_ul { min-width: 0; width: 100%; }
+.desk_side_tabs_ul > li { min-width: 0; flex: 1 0 auto; }
+.desk_side_tabs_ul[data-labels="active"] details:not([open]) .desk_menu_tab_name,
+.desk_side_tabs_ul[data-labels="none"] .desk_menu_tab_name { display: none; }
+
+.desk_menu_options:is([data-compact="labels"], [data-compact="unavailable"]) .desk_option_buttons > button > span:not(.desk_files_icon),
+.desk_menu_options:is([data-compact="labels"], [data-compact="unavailable"]) .desk_files_buttons > button > span:not(.desk_files_icon) { display: none; }
+.desk_menu_options[data-compact="unavailable"] button:disabled,
+.desk_menu_options[data-compact="unavailable"] .desk_option_group:not(:has(button:not(:disabled):not([hidden]))) { display: none; }
+.desk_menu_options:is([data-compact="labels"], [data-compact="unavailable"]) .desk_option_buttons > button { flex: 1 0 2em; min-width: 2em; padding-inline: .2em; }
+
+.desk_computes_menu .desk_side_item .desk_side_item { margin-inline-start: 0; }
+.desk_side_item_head { margin-left: 0; }
+.desk_side_item_head::before { inset-inline-start: -2px; }
+.desk_side_item_sub > li > .desk_side_item > .desk_side_item_box > .desk_side_item_head > .desk_side_item_icon::before { left: -.375em; }
+.desk_side_item_head:is([data-focused], [data-selected])::before { left: -2px; box-shadow: inset 2px 0 var(--accent); }
+.desk_side_item_head[data-selected] > .desk_side_item_icon::before { visibility: hidden; }
+.desk_side_item_body:has(+ .desk_side_item_sub:not(:empty)) { border-left-style: dashed; }
+.desk_side_item_body .desk_side_item_info { border: 0; }
+
+.compute_connection { justify-content: start; gap: .25em; }
+.compute_connection > button, .compute_connection > details > summary { display: flex; align-items: center; gap: .4em; width: 100%; box-sizing: border-box; padding: .4em; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; list-style: none; }
+.compute_connection > details > summary::-webkit-details-marker { display: none; }
+.compute_connection :is(button, summary):hover { color: var(--accent); background: var(--tint-1); }
+
 // a file with no viewer, or a mode with none
 .desk_wbox_body_folder {
     position: relative;
@@ -7421,6 +7489,7 @@ html.desk_dragging {
 .desk_wbox_body_text_body {
     z-index: 0;
 }
+
 
 // Stacking inside a window, bottom to top: bytes / text (0), line column with its byte toggle (2), window head and its dropdowns (3).
 // The line column is sticky and the byte / text layers are positioned too (z-index 0), and those are later in the markup, so they were painting
@@ -8162,6 +8231,61 @@ body:has(#motion_pause:checked) {
     #head_path { flex: 1 1 auto; }
 }
 
+// Only Default uses a caption tray; taskbar themes keep their own placement.
+:root[data-theme="default"] {
+    #head_menu { order: 9; flex: 0 0 auto; }
+    #head_path { flex: 1 1 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+    #head_path::-webkit-scrollbar { display: none; }
+    #head_path > a { flex: 0 0 auto; overflow: visible; white-space: nowrap; }
+    #head_tabs { margin-inline-start: 0; }
+    #head_tray { display: flex; flex: 0 1 auto; min-width: 0; margin-inline-start: auto; overflow: auto hidden; scrollbar-width: none; align-items: stretch; }
+    #head_tray::-webkit-scrollbar { display: none; }
+    #head_tray > .list { flex: 0 0 auto; }
+    #head_tray > #head_window { margin-inline-start: 0; }
+    #head .list:not(#head_window) > .list_drop { position: fixed; }
+    @media (width < 56em) { #head_window > .list_drop { position: fixed; } }
+    #head[data-header-measure] #head_tray { flex: none; width: max-content; overflow: visible; }
+    #head[data-header-measure] #head_menu[hidden],
+    #head[data-header-compact] #head_menu[hidden] { display: inline-block !important; }
+    #head[data-header-compact] {
+        #head_tray > .list:not(#head_window) { display: none; }
+        &:has(#head_menu[open]) {
+            #head_path, #head_div { display: none; }
+            #head_tray > .list:not(#head_window) { display: inline-block; }
+        }
+        .list_drop { left: .75rem; right: .75rem; top: 2.5em; width: auto; min-width: 0; max-width: none; box-sizing: border-box; max-height: calc(100dvh - 3.5em); overflow: auto; }
+        .list_drop_search { min-width: 0; }
+        .list_drop_li > :is(a, button, label) { white-space: normal; overflow-wrap: anywhere; }
+    }
+    @media (width < 56em) {
+        @media (orientation: landscape) {
+            // Window/page tabs keep their own row instead of squeezing the
+            // compact caption bar when a phone is turned sideways.
+            body { margin-bottom: calc(3em + var(--safe_bottom)); }
+            .article { min-height: calc(100dvh - 5.5em - var(--safe_bottom)); }
+            .desk { height: calc(100dvh - 5.5em - var(--safe_bottom)); }
+            #head_tabs { position: fixed; inset: auto 0 0; width: auto; height: calc(3em + var(--safe_bottom)); margin: 0; padding: 0 0 var(--safe_bottom); box-sizing: border-box; justify-content: center; }
+        }
+    }
+}
+
+.desk_wbox_head_tools { display: contents; }
+// Default's smallest window captions retain three independent scrolling groups.
+@container (max-width: 26em) {
+    :root[data-theme="default"] .desk_wbox_head {
+        grid-template-columns: 1.5rem 1.5rem minmax(0, 1fr) 3rem calc(1.5rem + 2px) 1.5rem;
+        > :is(.desk_wbox_head_navigation, .desk_wbox_head_actions, .desk_wbox_head_tools) {
+            display: flex; min-width: 0; width: 1.5rem; margin: 0; overflow: auto hidden; scrollbar-width: none;
+            > * { flex: 0 0 1.5rem; min-width: 1.5rem; }
+            &::-webkit-scrollbar { display: none; }
+        }
+        > .desk_wbox_head_actions { width: calc(1.5rem + 2px); }
+        > .desk_wbox_head_tools { grid-area: 1 / 6; }
+        > .desk_wbox_head_tools > :is(button, details) { grid-area: auto; }
+        > .desk_wbox_head_tools > .desk_wbox_head_drop > .list_drop { position: fixed; }
+    }
+}
+
 // Shared code/hex editor: all columns use exactly the same row height.
 .desk_wbox_body_text {
     font-family: Jasouza, ui-monospace, monospace;
@@ -8332,7 +8456,7 @@ body:has(#motion_pause:checked) {
     .desk_wbox_head {
         display: grid;
         grid-template-columns: 1.5rem 4.5rem minmax(0, 1fr) calc(3rem + 2px) calc(4.5rem + 6px) repeat(3, auto);
-        grid-template-rows: calc(1.5rem + 1px) calc(1.5rem + 2px);
+        grid-template-rows: calc(1.5rem + 1px) calc(1.5rem + 1px);
         align-items: center;
         height: auto;
         gap: 0;
@@ -8347,12 +8471,12 @@ body:has(#motion_pause:checked) {
         }
         > .desk_wbox_head_navigation { grid-area: 1 / 2; }
         > .desk_wbox_head_actions { grid-area: 1 / 5; }
-        > .desk_wbox_head_split { grid-area: 1 / 6; }
-        > .desk_wbox_head_fullscreen { grid-area: 1 / 7; }
-        > .desk_wbox_head_drop { grid-area: 1 / 8; }
-        > .desk_wbox_head_tool,
+        > .desk_wbox_head_tools > .desk_wbox_head_split { grid-area: 1 / 6; }
+        > .desk_wbox_head_tools > .desk_wbox_head_fullscreen { grid-area: 1 / 7; }
+        > .desk_wbox_head_tools > .desk_wbox_head_drop { grid-area: 1 / 8; }
+        > .desk_wbox_head_tools > .desk_wbox_head_tool,
         > .desk_wbox_head_actions > button,
-        > .desk_wbox_head_drop > summary {
+        > .desk_wbox_head_tools > .desk_wbox_head_drop > summary {
             box-sizing: border-box;
             width: 1.5rem;
             min-width: 1.5rem;
@@ -8369,13 +8493,12 @@ body:has(#motion_pause:checked) {
         > .desk_wbox_head_mode {
             align-self: start;
             box-sizing: border-box;
-            height: calc(1.5rem + 2px);
+            height: calc(1.5rem + 1px);
             min-width: 0;
             max-width: none;
             border: 1px solid var(--edge);
             border-bottom: 0;
-            // Overlap the URL's top edge so the two rows share one outline.
-            margin-bottom: -1px;
+            margin-bottom: 0;
             z-index: 1;
             background: linear-gradient(var(--tint-1), var(--tint-1)), var(--panel-2);
         }
@@ -8393,9 +8516,10 @@ body:has(#motion_pause:checked) {
         > .desk_wbox_head_address {
             grid-area: 2 / 1 / 3 / -1;
             box-sizing: border-box;
-            height: calc(1.5rem + 2px);
+            height: calc(1.5rem + 1px);
             border: 1px solid var(--edge);
-            border-radius: var(--r-sm);
+            border-top: 0;
+            border-radius: 0 0 var(--r-sm) var(--r-sm);
             background: linear-gradient(var(--tint-1), var(--tint-1)), var(--panel-2);
             > .desk_wbox_head_path { border-radius: calc(var(--r-sm) - 1px); }
         }
@@ -8550,6 +8674,99 @@ body:has(#motion_pause:checked) {
     border: 1px solid var(--edge);
     border-radius: var(--r-sm);
     > button { border: 0; border-radius: 0; margin: 0; }
-    > button + button { border-left: 1px solid var(--edge); }
     > button:disabled { opacity: .45; }
+}
+
+.list::details-content { transition: opacity .14s, content-visibility .14s allow-discrete; content-visibility: hidden; opacity: 0; }
+.list[open]::details-content { content-visibility: visible; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .list::details-content { transition: none; } }
+
+.desk_wbox_head .desk_wbox_head_address { border-color: color-mix(in srgb, var(--on-solid) 65%, transparent); }
+// Draw the path's top edge in the header grid so its opening follows the
+// MIME/mode columns at every width, including narrow landscape windows.
+@mixin joined_path_edges {
+    .desk_wbox_head { grid-template-rows: calc(1.5rem + 2px + .25em) calc(1.5rem + 1px); }
+    .desk_wbox_head > .desk_wbox_head_actions { align-self: start; margin-bottom: .25em; }
+    .desk_wbox_head_source > :is(.desk_wbox_head_mime, .desk_wbox_head_mode) { position: relative; height: 100%; }
+    .desk_wbox_head_source > .desk_wbox_head_mode > button.desk_wbox_head_tool { height: 100%; }
+    .desk_wbox_head_source > .desk_wbox_head_address { border: 0; }
+    .desk_wbox_head_source > .desk_wbox_head_address::before {
+        content: "";
+        position: absolute;
+        inset: var(--r-sm) 0 0;
+        border: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent);
+        border-top: 0;
+        border-radius: 0 0 var(--r-sm) var(--r-sm);
+        pointer-events: none;
+        z-index: 0;
+    }
+    .desk_wbox_head::before, .desk_wbox_head::after {
+        content: "";
+        align-self: start;
+        box-sizing: border-box;
+        height: var(--r-sm);
+        border-top: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent);
+        border-bottom: 0;
+        pointer-events: none;
+        z-index: 2;
+    }
+    .desk_wbox_head::before { grid-area: 2 / 1 / 3 / 3; margin-right: var(--r-sm); border-left: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-radius: var(--r-sm) 0 0 0; }
+    .desk_wbox_head::after { grid-area: 2 / 5 / 3 / -1; margin-left: var(--r-sm); border-right: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-radius: 0 var(--r-sm) 0 0; }
+    // Container wrapping also happens in landscape, where the portrait-only
+    // source borders are absent. Reserve the same inset for the corner pieces.
+    .desk_wbox_head .desk_wbox_head_source > :is(.desk_wbox_head_mime, .desk_wbox_head_mode) { box-sizing: border-box; border: 1px solid transparent; border-bottom: 0; }
+    .desk_wbox_head_source > .desk_wbox_head_mime { border-right: 0; border-radius: var(--r-sm) 0 0 0; }
+    .desk_wbox_head .desk_wbox_head_source > .desk_wbox_head_mode { border-left-color: color-mix(in srgb, var(--on-solid) 45%, transparent); border-radius: 0 var(--r-sm) 0 0; }
+    .desk_wbox_head_source > :is(.desk_wbox_head_mime, .desk_wbox_head_mode)::before {
+        content: "";
+        position: absolute;
+        top: -1px;
+        bottom: var(--r-sm);
+        border-top: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent);
+        pointer-events: none;
+    }
+    .desk_wbox_head_source > .desk_wbox_head_mime::before { left: -1px; right: 0; border-left: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-top-left-radius: var(--r-sm); }
+    .desk_wbox_head_source > .desk_wbox_head_mode::before { right: -1px; left: -1px; border-right: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-top-right-radius: var(--r-sm); }
+    .desk_wbox_head_source > :is(.desk_wbox_head_mime, .desk_wbox_head_mode)::after {
+        content: "";
+        position: absolute;
+        bottom: -1px;
+        box-sizing: border-box;
+        width: calc(var(--r-sm) + 1px);
+        height: calc(var(--r-sm) + 1px);
+        border-bottom: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent);
+        pointer-events: none;
+    }
+    .desk_wbox_head_source > .desk_wbox_head_mime::after { left: calc(-1 * var(--r-sm) - 1.25px); bottom: -0.75px; border-right: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-bottom-right-radius: var(--r-sm); }
+    .desk_wbox_head_source > .desk_wbox_head_mode::after { right: calc(-1 * var(--r-sm) - 1.25px); bottom: -0.75px; border-left: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-bottom-left-radius: var(--r-sm); }
+}
+@media (orientation: portrait) { @include joined_path_edges; }
+@container (max-width: 42em) {
+    .desk_wbox_head { display: grid; grid-template-columns: 1.5rem 4.5rem minmax(0, 1fr) 3rem auto auto auto auto; grid-template-rows: auto auto; height: auto; gap: 0; }
+    .desk_wbox_head > .desk_wbox_head_icon { display: block; grid-area: 1 / 1; width: 1.5rem; margin: 0; text-align: center; }
+    .desk_wbox_head > .desk_wbox_head_navigation { grid-area: 1 / 2; }
+    .desk_wbox_head_source { display: contents; }
+    .desk_wbox_head_source > .desk_wbox_head_mime { grid-area: 1 / 3; max-width: none; }
+    .desk_wbox_head_source > .desk_wbox_head_mode { grid-area: 1 / 4; }
+    .desk_wbox_head_source > :is(.desk_wbox_head_mime, .desk_wbox_head_mode) { height: calc(1.5rem + 1px); margin-bottom: 0; }
+    .desk_wbox_head_source > .desk_wbox_head_address { grid-area: 2 / 1 / 3 / -1; width: 100%; height: calc(1.5rem + 1px); box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--on-solid) 65%, transparent); border-top: 0; border-radius: 0 0 var(--r-sm) var(--r-sm); }
+    .desk_wbox_head > .desk_wbox_head_actions { grid-area: 1 / 5; }
+    .desk_wbox_head > .desk_wbox_head_tools > .desk_wbox_head_split { grid-area: 1 / 6; }
+    .desk_wbox_head > .desk_wbox_head_tools > .desk_wbox_head_fullscreen { grid-area: 1 / 7; }
+    .desk_wbox_head > .desk_wbox_head_tools > .desk_wbox_head_drop { grid-area: 1 / 8; }
+    .desk_wbox_head > .desk_wbox_head_tools > .desk_wbox_head_tool, .desk_wbox_head > .desk_wbox_head_actions > button, .desk_wbox_head > .desk_wbox_head_tools > .desk_wbox_head_drop > summary { box-sizing: border-box; width: 1.5rem; min-width: 1.5rem; height: 1.5rem; padding: 0; }
+    @include joined_path_edges;
+}
+@media (orientation: portrait), (pointer: coarse) { html { overflow-y: scroll; scrollbar-gutter: stable; } }
+@media (orientation: portrait) {
+    :root:has(#head_menu[open]) { scroll-snap-type: none; }
+    .desk_side_page { overflow-anchor: none; }
+}
+@media (orientation: landscape) {
+    .desk[data-constrained] { position: relative; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+    .desk[data-constrained] > .desk_wbox { grid-area: 1 / 1 !important; }
+    .desk[data-constrained] > .desk_side { position: absolute; inset: 0; z-index: 10; width: 100%; visibility: hidden; }
+    body:has(#head_menu[open]) .desk[data-constrained] > .desk_side { visibility: visible; }
+    .desk[data-constrained] > .desk_gap { display: none; }
+    .desk[data-constrained] > .desk_map_view { grid-area: 1 / 1; min-height: 0; }
 }

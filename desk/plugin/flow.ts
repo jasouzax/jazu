@@ -53,7 +53,7 @@ export function flow_kind_of(item: desk_window): Flow_Kind | "" {
 }
 
 function resource_of(item: desk_window): unknown[] {
-    return [item.file, item.path, item.mime, item.name, item.pid, item.error]
+    return [item.file, item.path, item.mime, item.name, item.pid, item.error, item.uploads, item.collection_revision]
 }
 
 export function refresh_children(item: desk_window): void {
@@ -66,7 +66,7 @@ export function refresh_children(item: desk_window): void {
 
 // Only mirrors share a document; a comparison or conversion owns its output.
 export function document_of(item: desk_window): desk_window {
-    return item.parent && flow_kind_of(item) === "mirror" ? document_of(item.parent) : item
+    return item.parent && !item.folder_view && flow_kind_of(item) === "mirror" ? document_of(item.parent) : item
 }
 
 export function is_dirty(item: desk_window): boolean { return dirty.has(document_of(item)) }

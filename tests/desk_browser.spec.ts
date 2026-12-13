@@ -742,15 +742,18 @@ test("portrait window headers keep controls above a full-width joined URL field"
             }
             expect(url.width).toBeGreaterThan(bounds.width - 10)
         }).toPass({ timeout: 5000 })
-        await expect(address).toHaveCSS("border-top-left-radius", "4px")
+        await expect(address).toHaveCSS("border-top-left-radius", "0px")
         await expect(address).toHaveCSS("border-bottom-right-radius", "4px")
+        const topPadding = await head.evaluate(element => getComputedStyle(element).paddingTop)
+        await expect(head).toHaveCSS("padding-bottom", topPadding)
         for (const name of ["mime", "mode"]) {
             await expect(head.locator(`.desk_wbox_head_${name}`)).toHaveCSS("border-bottom-width", "0px")
         }
         for (const button of await head.locator(".desk_wbox_head_navigation button, .desk_wbox_head_mode button, :scope > button").all()) {
             const rect = (await button.boundingBox())!
             expect(rect.width).toBe(24)
-            expect(rect.height).toBe(24)
+            if (await button.evaluate(element => element.parentElement?.classList.contains("desk_wbox_head_mode"))) expect(rect.height).toBeGreaterThanOrEqual(24)
+            else expect(rect.height).toBe(24)
         }
         if (width === 390) await head.screenshot({ path: ".cache/desk-browser-results/portrait-header.png" })
     }

@@ -30,6 +30,19 @@
     #head_account .list_drop_li > button:is(:hover, :focus-visible):enabled { background: #316ac5; color: #fff; }
     #head_tray > .list:not(#head_window) > .list_summ { width: 2.5rem; }
     #head_tray > .list:not(#head_window) > .list_summ > span { font-size: 24px; line-height: 1; }
+    // The taskbar owns the other menus, leaving room for caption buttons even
+    // on phones. Keep closed details visible as an inline group at every width.
+    #head_path { flex: 1 1 0; margin-right: 72px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+    #head_path::-webkit-scrollbar { display: none; }
+    #head_path > a { flex: 0 0 auto; overflow: visible; white-space: nowrap; }
+    @media (orientation: landscape) { #head_path { margin-right: 116px; } }
+    @supports selector(::details-content) {
+        #head_window > .list_summ { display: none; }
+        #head_window::details-content { content-visibility: visible; opacity: 1; }
+        #head_window > .list_drop { position: static; display: flex; }
+        #head_window .list_drop_li { height: auto; }
+        #head_window .list_drop_label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
     #head_tabs > a {
         display: inline-flex;
         flex-direction: row;

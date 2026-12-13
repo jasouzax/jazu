@@ -100,6 +100,10 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- Keep Default's UI styling in the relevant sections of `content/themes/default/default.scss`. Init represents the neutral state before and between themes; do not put Default paint or permanent review-named patch stylesheets there.
+
+- Native same-page fragment links also emit `popstate`. Keep their fallback scroll on CSS `auto` so shared smooth scrolling can run; reserve `instant` for saved history positions and page swaps. Root scroll behavior belongs in `content/themes/init/layout.xml` because layout extraction excludes it from Default's SCSS.
+
 - QA review 00: menu toolbar rows have `width: max-content`, so compare overflow to the enclosing bar's width, never the row's width. Map camera movement is session-only; do not reintroduce camera saves into `.jazu-desktop.json`. Reuse connected resource cards on geometry/selection changes so animated SVG previews keep their timeline. Fixed window labels and upload filters are authored with `name`/`accept`; `desk options="N"` selects the output window's conversion settings when the side menu opens.
 
 - Private node site configs can outlive UI dictionary additions. `shared/config.ts` warns and fills missing cross-language keys with `[missing:language:key]` placeholders in memory; do not make translation parity fatal to service startup or write those generated placeholders back to an operator's config.
@@ -262,3 +266,11 @@ Drawn elbow paths retain explicit points from the actual drag dimensions, includ
 Recovery cleanup must match a unique save revision, not just snapshot JSON: drawing a bend and immediately straightening it can reproduce identical bytes while intervening writes remain queued.
 
 Node shutdown belongs to `src/action/node.ts`: register signals before listener readiness and remove both handlers in `finally`. `src/server/main.ts` must close its listener/runner on signals without calling `process.exit`, which would skip cleanup of the node's other services. Its close event releases the listener's signal handlers.
+
+Window-local upload folders use `<window folder/>`, independently on input and output children; `files` still controls device-folder picking. `desk/window/collection.ts` intercepts folder bodies before ordinary conversion rendering, and uses live navigation overrides for file previews/back. Keep collection blobs in desktop snapshot validation and size limits.
+
+Collection output renames/deletions live in `collection_edits` under stable source entry IDs; preserve these when invalidating converted bytes. Extra pasted/created files use `collection_extra`. Nested names are validated relative paths, and both extra blobs and edit metadata belong in desktop snapshot validation/signatures. Backdrop state and download readiness must follow pending work, including upstream folders. Processing jobs belong to the window/source cache and continue through preview navigation. Keep `collection_mime` independent of a selected extra file’s preview MIME.
+
+Built-in UI icons, including decorative window-role icons, must use the existing theme-font glyphs (`glyph()` at build time, serialized icon characters at runtime). Reserve inline SVG for non-icon artwork such as signatures, filters and diagrams. Theme changes should replace the font artwork through CSS without rebuilding icon DOM.
+
+Inline header caption controls live in closed `#head_window` details. Keep both `content-visibility: visible` and `opacity: 1` on its `::details-content`; generic dropdown transitions otherwise leave clickable controls invisible. Default's header measures its content in desk/site/header.ts before swapping breadcrumbs for a scrollable tray; keep window options grouped with the account/language/theme controls, while Memory keeps its caption buttons inline because its other menus live in the taskbar. An optional local automation-browser failure must fall back to headless channels rather than fail the website listener.

@@ -43,6 +43,7 @@ async function restore_computes(): Promise<void> {
     network()
 }
 export function selected_compute(): string { return selected }
+export function selected_computer(): boolean { return computes.get(selected)?.kind !== "filesystem" }
 export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server"): () => void {
     const compute: Compute = { id, name, kind, root: filesystem_node(handle), removable: kind !== "server" }
     computes.set(id, compute); network(); changed()
@@ -69,7 +70,7 @@ export async function select_compute(id: string): Promise<void> {
         if (compute.connect) { compute.connection = await compute.connect(); compute.connect = undefined; network(); await sync_mounts() }
         await select_filesystem(compute.root, id === "vfs")
         selected = picked = id; try { sessionStorage.setItem("jazu:compute", id) } catch {}
-        state.desk?.setAttribute("data-compute", id); changed()
+        state.desk?.setAttribute("data-compute", id); changed(); document.dispatchEvent(new Event("jazu:compute-selected"))
     })
     return serial
 }

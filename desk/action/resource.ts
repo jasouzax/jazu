@@ -59,6 +59,7 @@ export function fill_mime_list(item: desk_window, query: string = ""): void {
 }
 
 export function set_mime(item: desk_window, mime: string): void {
+    if (item.folder_view && item.parent && !item.picks.own) { item.collection_mime = mime; item.collection_index = null }
     if (item.parent) item.picks.mime = true
     if (flow_kind_of(item) === "convert") {
         process_hooks.release(item); item.pid = null; item.error = ""

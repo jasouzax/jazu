@@ -14,6 +14,7 @@ import { ui_text } from "../load/model.ts"
 import { is_true } from "../../shared/content/schema.ts"
 import { mime_table } from "../../shared/mime.ts"
 import { scene_heading, scene_player, scene_timeline } from "./scene.tsx"
+import { collection_icons } from "../../desk/window/collection/icons.ts"
 
 // Words the desk runtime needs in the browser (it builds windows, lists and messages itself). Keys are supplied by the configured language dictionaries.
 const runtime_keys = [
@@ -38,6 +39,7 @@ const runtime_keys = [
     "no_pages",
     "drop_file",
     "drop_file_or_upload",
+    "collection_converting", "collection_compiling", "collection_empty_convert", "collection_empty_compile", "collection_failed", "collection_download_zip",
     "choose_file",
     "open_terminal",
     "host_missing",
@@ -196,8 +198,8 @@ function render_window_template(ctx: render_ctx): child {
 
 // Glyphs of the Files tools (the bar and the item tools), by name.
 function action_icons(ctx: render_ctx): Record<string, string> {
-    const names = ["save", "home", "compute", "disk", "file_new", "folder_new", "upload", "rename", "copy", "cut", "paste", "download", "delete", "view", "edit", "pause", "window", "menu", "refresh", "audio", "mute"]
-    return Object.fromEntries(names.map((name) => [name, icon(ctx, `[${name}]`)]))
+    const names = new Set(["save", "home", "compute", "disk", "file_new", "folder_new", "upload", "rename", "copy", "cut", "paste", "download", "delete", "view", "edit", "pause", "window", "menu", "refresh", "audio", "mute", ...Object.values(collection_icons)])
+    return Object.fromEntries([...names].map((name) => [name, icon(ctx, `[${name}]`)]))
 }
 
 function render_runtime_data(ctx: render_ctx): html {

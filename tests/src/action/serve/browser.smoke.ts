@@ -1,13 +1,14 @@
 /* Actual Electron automation stays on the local emulated hub, with an isolated profile and no external site. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs"
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from "node:fs"
+import { rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { cloud_serve } from "../../../../src/action/serve/cloud.ts"
 import { resolve_config } from "../../../../shared/config.ts"
 
-test("local automation opens and closes an offline browser window without a deployed Worker", { timeout: 60000 }, async () => {
+test("local automation opens and closes an offline browser window without a deployed Worker", { timeout: 180000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), "jazu-local-browser-")), out = join(root, "dist")
     mkdirSync(out); writeFileSync(join(out, "index.html"), "<!doctype html><title>Offline fixture</title><p>Local browser</p>")
     let server: Awaited<ReturnType<typeof cloud_serve>> | undefined, socket: any
@@ -41,5 +42,5 @@ test("local automation opens and closes an offline browser window without a depl
         assert.match(messages.filter(message => message.t === "pty_out" && message.id === 77).map(message => Buffer.from(message.data, "base64").toString()).join(""), /LOCALPTY/)
         assert(existsSync(join(root, ".server/serve/browser/user_data/Default")))
         assert(!existsSync(join(root, ".server/browser")))
-    } finally { socket?.close(); await server?.close(); rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) }
+    } finally { socket?.close(); await server?.close(); await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }) }
 })

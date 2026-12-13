@@ -4,6 +4,7 @@ import { parse_notebook, notebook_mime } from "../../shared/notebook.ts"
 import { notebook_cell_content } from "../../shared/notebook/render.tsx"
 import { window_video } from "./window/video.tsx"
 import { window_svg_edit } from "./window/svg_edit.tsx"
+import { collection_icons } from "../../desk/window/collection/icons.ts"
 import { jsx, fragment, type child, type attributes } from "../../shared/vnode/vnode.tsx"
 import { resource_text } from "../load/resources.ts"
 import type { xml_node } from "../../shared/content/xml.ts"
@@ -215,10 +216,11 @@ export function render_window_head(ctx: render_ctx, info: window_info): html {
             {attrs.save !== "false" && head_button(ctx, "desk_wbox_head_save", t(ctx, "save"), "[save]", true)}
             {head_button(ctx, "desk_wbox_head_download", t(ctx, "window_download"), "[download]", true)}
         </div>,
-        attrs.flow !== "false" &&
-            head_button(ctx, "desk_wbox_head_split", t(ctx, "split_window"), "[split]", false),
-        head_button(ctx, "desk_wbox_head_fullscreen", t(ctx, "window_fullscreen"), "[fullscreen]", false),
-        tool_list(ctx, "desk_wbox_head_drop", t(ctx, "move_window"), "[move]", moves)
+        <div class="desk_wbox_head_tools" role="group" aria-label={t(ctx, "window_options")}>
+            {attrs.flow !== "false" && head_button(ctx, "desk_wbox_head_split", t(ctx, "split_window"), "[split]", false)}
+            {head_button(ctx, "desk_wbox_head_fullscreen", t(ctx, "window_fullscreen"), "[fullscreen]", false)}
+            {tool_list(ctx, "desk_wbox_head_drop", t(ctx, "move_window"), "[move]", moves)}
+        </div>
     ]
     return (
         <>
@@ -258,13 +260,24 @@ export function render_window_body(ctx: render_ctx, info: window_info): html {
     const mime = attrs.type ?? (path ? mime_from_name(path) : "")
     const mode = attrs.edit === "true" ? "edit" : "view"
     if (path === "server:fastfetch") return <div class="server_public_render" data-server-render=""><p>{t(ctx, "server_offline")}</p></div>
+    if (is_true(attrs.folder) && !path) {
+        const mark = (name: keyof typeof collection_icons) => glyph(ctx, `[${collection_icons[name]}]`, "desk_collection_icon")
+        return <div class="desk_wbox_body_folder desk_wbox_body_collection" data-collection-state={attrs.split ? "empty" : "upload"}>
+            <div class="desk_collection_toolbar"><p class="desk_folder_status" role="status">{t(ctx, attrs.split ? "collection_empty_convert" : "files_empty")}</p>
+                <div class="desk_collection_controls">{!attrs.split && <label class="desk_collection_upload">{mark("upload")}<span>{t(ctx, "files_upload")}</span>
+                    <input class="desk_wbox_body_empty_input" type="file" accept={attrs.accept} multiple="" aria-label={t(ctx, "files_upload")}/>
+                </label>}</div>
+            </div>
+            <div class="desk_collection_backdrop" aria-hidden="true">{mark(attrs.split ? "empty" : "upload")}<span>{t(ctx, attrs.split ? "collection_empty_convert" : "drop_file_or_upload")}</span></div>
+            <ul class="desk_folder_grid" aria-label={t(ctx, "folder_contents")}/>
+        </div>
+    }
     if (!mime && !path)
         return (
             <>
                 <div class={"desk_wbox_body_empty"}>
                     <div class="desk_wbox_body_empty_actions">
                         <button type="button" class="desk_wbox_body_empty_folder" title={attrs.files === "true" ? t(ctx, "choose_device_folder") : "/home/user"}>{t(ctx, "open_folder")}</button>
-                        <button type="button" class="desk_wbox_body_empty_choose">{t(ctx, "files_upload")}</button>
                         {attrs.files !== "true" && <button type="button" class="desk_wbox_body_empty_terminal">{t(ctx, "open_terminal")}</button>}
                     </div>
                     <label class={"desk_wbox_body_empty_upload"}>
@@ -335,6 +348,7 @@ export function render_window(ctx: render_ctx, info: window_info, columns: numbe
                 data-mode={info.node.attrs.edit === "true" ? "edit" : "view"}
                 data-mime={info.node.attrs.type ?? ""}
                 data-split={info.node.attrs.split}
+                data-folder-view={is_true(info.node.attrs.folder) ? "" : undefined}
                 data-files-only={is_true(info.node.attrs.files) ? "" : undefined}
                 data-name={info.node.attrs.name}
                 data-accept={info.node.attrs.accept}

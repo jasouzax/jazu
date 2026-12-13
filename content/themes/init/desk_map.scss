@@ -53,8 +53,9 @@
     .desk_option_buttons > button {
         display: grid; align-content: center; justify-items: center; flex: 0 0 auto;
         box-sizing: border-box; padding: 0 .5em; font-size: inherit; white-space: nowrap; line-height: 1em;
-        &:not(:last-child) { box-shadow: inset -1px 0 0 var(--line, currentColor); }
+        &:has(~ button:not([hidden])) { box-shadow: inset -1px 0 0 var(--line, currentColor); }
     }
+    &[data-compact="unavailable"] .desk_option_buttons > button:not(:has(~ button:enabled:not([hidden]))) { box-shadow: none; }
     .desk_option_buttons > [hidden] { display: none !important; }
     .desk_option_buttons > input {
         box-sizing: border-box; flex: 0 0 auto; width: 14em; min-width: 0;

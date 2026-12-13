@@ -33,6 +33,8 @@ Verify with `npm run make` followed by `npm run test:loading:browser` (needs Pla
 
 ## SPA navigation (`spa.ts`)
 
+Same-page fragment links keep native navigation and CSS `:target` updates. Shared layout enables smooth scrolling when reduced motion is off; the router honors that CSS behavior for fragment navigation while restoring saved history positions and new pages instantly.
+
 Eligible click = plain left click on a same-origin link (`should_intercept`): modified clicks, `target`, `download` and `/api` links are never intercepted. It fetches `{path}/index.json` (3 s timeout; on failure it navigates normally), swaps title/SEO tags/breadcrumbs/tabs/actions and main (built with `to_dom` from the vnode tree), updates history, moves focus to the main heading with a polite announcement, restores scroll, never replays the intro, rehydrates desk and expertise, and prefetches on hover/focus when allowed.
 
 ## Header menus and search

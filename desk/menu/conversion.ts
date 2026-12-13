@@ -24,7 +24,7 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
         const item = state.focused, child = item?.parent && !item.picks.own ? item : null
         const source = child?.parent || item
         tab.hidden = !item
-        const next = JSON.stringify([item?.id, source?.mime, source?.path, source?.mode, child?.mime, item?.conversion])
+        const next = JSON.stringify([item?.id, source?.mime, source?.path, source?.mode, child?.mime, child?.collection_mime, item?.conversion])
         if (next === key && selected === item) return
         key = next; selected = item; options.replaceChildren()
         if (!item || !source) return
@@ -40,7 +40,7 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
         const form = document.createElement("form"), label = document.createElement("label"), select = document.createElement("select")
         label.textContent = "Output MIME "; select.name = "mime"; select.setAttribute("aria-label", "Output MIME")
         const targets = [...new Set(graph.map(edge => edge.to))].filter(mime => route(graph, source.mime, mime))
-        const output_mime = child?.mime || item.mime
+        const output_mime = child?.collection_mime || child?.mime || item.collection_mime || item.mime
         if (output_mime && !targets.includes(output_mime)) targets.unshift(output_mime)
         const blank = document.createElement("option"); blank.value = ""; blank.textContent = "Choose a format"; select.append(blank)
         for (const mime of targets) { const option = document.createElement("option"); option.value = option.textContent = mime; select.append(option) }
