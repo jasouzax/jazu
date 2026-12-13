@@ -80,7 +80,7 @@ export function validate_nodes(value: unknown): asserts value is Node_Config[] {
 export function node_origin(base_url: string, id: string): string { validate_nodes([{ id, roles: [] }]); return `https://${id}-server.${new URL(base_url).hostname}` }
 export function role_nodes(nodes: Node_Config[], role: string): Node_Config[] { return nodes.filter(node => node.roles.includes(role)) }
 export function node_listener_port(node:Node_Config):number{
-    const selected=node.roles.filter(name=>["repo","api","pipeline"].includes(name))
+    const selected=node.roles.filter(name=>["repo","api","pipeline","editor"].includes(name))
     if(!selected.length)throw Error("The node has no HTTP role")
     const internal=node.deployment?.method==="container"&&node.deployment.site_directory?8788:node.deployment?.http_port??8788+Math.min(...selected.map(name=>roles.findIndex(role=>role.name===name)))
     if(!Number.isFinite(internal))throw Error("The node has no HTTP role")

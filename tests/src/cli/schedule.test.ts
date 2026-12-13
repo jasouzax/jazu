@@ -5,6 +5,15 @@ import { parse_cli } from "../../../src/cli/parse.ts"
 import { process_graph, run_graph, type Process_Node, type Ready_Info } from "../../../src/cli/schedule.ts"
 
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done }); return { promise, resolve } }
+test("make retains output options and a local editor attaches only after the local cloud is ready", () => {
+    const build = process_graph(parse_cli(["make", "--out", "dist-review"]))
+    assert.equal(build[0].request.values.out, "dist-review")
+    const graph = process_graph(parse_cli(["-s", ":8080", "-no"]))
+    const serve = graph.find(node => node.request.action === "serve")!, editor = graph.find(node => node.request.action === "node")!
+    assert.equal(serve.request.values.editor, "true")
+    assert.equal(editor.request.values.local_editor, "true")
+    assert(editor.needs.some(edge => edge.id === serve.id && edge.when === "ready"))
+})
 const flush = () => new Promise<void>(resolve => setImmediate(resolve))
 
 test("the scheduler preserves a service supervisor's restart exit status", async () => {

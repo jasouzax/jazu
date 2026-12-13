@@ -30,7 +30,7 @@ export function process_graph(invocation: Invocation): Process_Node[] {
     }
     for (const request of invocation.actions) {
         if (request.action === "make") {
-            make ??= add({ ...request, modifiers: [], values: {} }, "make", "task")
+            make ??= add({ ...request, modifiers: [], values: { ...request.values } }, "make", "task")
             if (request.modifiers.includes("watch")) make.request.values.dev = "true"
             if (request.modifiers.includes("watch") && !graph.some(node => node.label === "watch")) {
                 const watch = add(request, "watch", "service"); watch.skip_make = true; watch.needs.push({ id: make.id, when: "done" })
@@ -53,6 +53,13 @@ export function process_graph(invocation: Invocation): Process_Node[] {
             else add({ ...request, modifiers: roles, operands: [] }, remote ? `${target}:${roles.join("+")}` : roles.join("+"), remote ? "task" : "service", target)
         } else if (!operation) add(request, remote ? `${target}:node` : "node", remote ? "task" : "service", target)
         for (const node of graph.slice(first)) node.selected = remote
+    }
+    const local_editor = graph.find(node => node.request.action === "node" && !node.selected && node.request.modifiers.length === 1 && node.request.modifiers[0] === "editor")
+    const local_serve = graph.find(node => node.request.action === "serve")
+    if (local_editor && local_serve) {
+        local_serve.request.values.editor = "true"
+        local_editor.request.values.local_editor = "true"
+        local_editor.needs.push({ id: local_serve.id, when: "ready" })
     }
     for (const node of graph) {
         for (const name of action_def(node.request.action).needs) {

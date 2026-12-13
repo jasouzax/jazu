@@ -1,0 +1,31 @@
+import type { worker_env } from "../router/index.ts"
+import { read_session, valid_csrf } from "./auth.ts"
+import { api_error, sign_origin } from "../security/headers.ts"
+import { node_origin } from "./node_origin.ts"
+import { add_access_headers } from "../repo/front.ts"
+
+export async function editor_route(request: Request, env: worker_env, upstream: typeof fetch = fetch): Promise<Response> {
+    const session = await read_session(request, env)
+    if (session?.role !== "owner" || session.passkey_pending) return api_error("not_found", "Not found", 404)
+    if (request.method !== "POST") return api_error("method_not_allowed", "Use POST", 405)
+    if (!valid_csrf(request, session)) return api_error("forbidden", "Owner session and CSRF headers required", 403)
+    if (!request.headers.get("content-type")?.startsWith("application/json")) return api_error("unsupported_media_type", "Use JSON", 415)
+    const reader = request.body?.getReader(), chunks: Uint8Array[] = []; let size = 0
+    if (!reader) return api_error("invalid_request", "Command required", 400)
+    try {
+        while (true) { const part = await reader.read(); if (part.done) break; size += part.value.length; if (size > 512 * 1024) return api_error("body_too_large", "Content exceeds 512 KiB", 413); chunks.push(part.value) }
+        const bytes = new Uint8Array(size); let offset = 0
+        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length }
+        const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+        JSON.parse(body)
+        const origin = node_origin(env, new URL(request.url).searchParams.get("node"))
+        if (!origin || !env.ORIGIN_HMAC_SECRET) return api_error("editor_offline", "Editor node is unavailable", 503)
+        const target = new URL("/editor", origin)
+        const headers = await sign_origin(new Request(target, { method: "POST", body }), env.ORIGIN_HMAC_SECRET, "editor-owner")
+        headers.set("content-type", "application/json"); add_access_headers(headers, env)
+        const response = await upstream(new Request(target, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(20000) }))
+        if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
+        return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie" } })
+    } catch { return api_error("editor_offline", "Editor node is unavailable or returned invalid data", 503) }
+    finally { await reader.cancel().catch(() => {}) }
+}

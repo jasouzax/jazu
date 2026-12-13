@@ -11,9 +11,10 @@ import { existsSync } from "node:fs"
 import { hash_token, load_server_config, make_token } from "../../server/config/repositories.ts"
 import { start_runner } from "../../server/pipeline/runner.ts"
 import { sync_repositories } from "../../server/repo/git/hooks.ts"
+import { Editor } from "../../server/editor/index.ts"
 import { Api_Registration } from "../../server/api/registration.ts"
 
-export async function local_origin(root: string, secret: string): Promise<{ url: URL, repository_auth?: string, activate(origin: URL): Promise<void>, close(): Promise<void> }> {
+export async function local_origin(root: string, secret: string, editor = false, out = "dist"): Promise<{ url: URL, repository_auth?: string, activate(origin: URL): Promise<void>, close(): Promise<void> }> {
     const file = join(root, ".server/serve/server.json"), config = existsSync(file) ? load_server_config(file) : undefined
     const token = config ? make_token() : undefined
     if (config && token) config.collaborators["jazu-local-owner"] = { role: "owner", token_hash: hash_token(token) }
@@ -21,7 +22,7 @@ export async function local_origin(root: string, secret: string): Promise<{ url:
     const directory = join(root, ".server/serve/apis")
     const registration = new Api_Registration(directory, "personal", () => environment.JAZU_ORIGIN, secret)
     const apis = new Api_Manager(directory, fileURLToPath(new URL("../../server/api/child.ts", import.meta.url)), environment, registration)
-    const server = personal_server({ secret, repositories: {}, apis, config, local_owner: true, roles: ["repo", "api", "pipeline"], host: "127.0.0.1", port: 0 })
+    const server = personal_server({ secret, repositories: {}, apis, editor: editor ? new Editor(root, undefined, out) : undefined, config, local_owner: true, roles: ["repo", "api", "pipeline", ...(editor ? ["editor"] : [])], host: "127.0.0.1", port: 0 })
     let runner: ReturnType<typeof start_runner> | undefined
     const controller = new AbortController()
     try {

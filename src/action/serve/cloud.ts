@@ -14,7 +14,7 @@ import { local_origin, local_channels } from "./node.ts"
 import { api_proxy } from "./proxy.ts"
 import { host_login_required } from "../../../shared/host/login.ts"
 
-export async function cloud_serve(root: string, out: string, config: site_config, host: string, port: number, options: { proxy_token?: string, onion?: string, browser?: boolean, login_required?: boolean, identity?: Host_Identity, verify_password?: (username: string, password: string) => Promise<boolean> } = {}): Promise<{ url: URL, api_url: URL, close(): Promise<void>, miniflare: Miniflare }> {
+export async function cloud_serve(root: string, out: string, config: site_config, host: string, port: number, options: { proxy_token?: string, onion?: string, editor?: boolean, browser?: boolean, login_required?: boolean, identity?: Host_Identity, verify_password?: (username: string, password: string) => Promise<boolean> } = {}): Promise<{ url: URL, api_url: URL, close(): Promise<void>, miniflare: Miniflare }> {
     const source = fileURLToPath(new URL("../../../", import.meta.url)), assets = serve(out, 0, "127.0.0.1")
     let runtime: Miniflare | undefined, node: Awaited<ReturnType<typeof local_origin>> | undefined, channels: Awaited<ReturnType<typeof local_channels>> | undefined
     let api: Awaited<ReturnType<typeof api_proxy>> | undefined
@@ -25,7 +25,7 @@ export async function cloud_serve(root: string, out: string, config: site_config
         const bindings: Record<string, string> = { DOMAIN: "localhost", LOCAL_HOSTS: JSON.stringify(local_hosts(host, options.onion)), PAGES_ORIGIN: `http://127.0.0.1:${(assets.address() as { port: number }).port}`, PUBLIC_PROJECTS: "[]", ...(options.proxy_token ? { LOCAL_PROXY_TOKEN: options.proxy_token } : {}) }
         for (const name of ["AUTH_JWT_SECRET", "WORK_FALLBACK_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]) if (process.env[name]) bindings[name] = process.env[name]!
         bindings.ORIGIN_HMAC_SECRET = randomBytes(32).toString("hex"); bindings.SERVER_AGENT_SECRET = randomBytes(32).toString("hex")
-        node = await local_origin(root, bindings.ORIGIN_HMAC_SECRET)
+        node = await local_origin(root, bindings.ORIGIN_HMAC_SECRET, options.editor, out)
         bindings.PERSONAL_ORIGIN = node.url.origin
         bindings.NODE_ORIGINS = JSON.stringify({ personal: node.url.origin })
         if (node.repository_auth) bindings.LOCAL_REPO_AUTH = node.repository_auth

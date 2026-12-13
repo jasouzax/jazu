@@ -13,6 +13,13 @@ import { readFileSync } from "node:fs"
 import { node_lifetime } from "./node/lifetime.ts"
 
 export async function node_command(root: string, flags: flags, requested: string[], ready: () => void = () => {}): Promise<void> {
+    if (flags.local_editor) {
+        const lifetime = node_lifetime()
+        console.log("Editor node is attached to the local site's owner-authenticated origin")
+        ready()
+        try { await lifetime.stopped } finally { lifetime.close() }
+        return
+    }
     const config = await load_config(root, { file: flags.config_file ? String(flags.config_file) : undefined, overrides: flags.config_overrides ? JSON.parse(String(flags.config_overrides)) : undefined })
     if (requested.includes("new")) return (await import("./node/new.ts")).new_command(root,flags,config)
     if (requested.includes("disable")) return (await import("./node/disable.ts")).disable_command(root, flags, config.servers, requested)
@@ -39,16 +46,16 @@ export async function node_command(root: string, flags: flags, requested: string
     const lifetime = node_lifetime()
     const health = { id, commit, roles: selected, ready: false }, mark_ready = () => { if (!lifetime.stopping) { health.ready = true; ready() } }
     try {
-        const http_roles = selected.filter(name => ["repo", "api", "pipeline"].includes(name))
+        const http_roles = selected.filter(name => ["repo", "api", "pipeline", "editor"].includes(name))
         if (http_roles.length||process.env.JAZU_HTTP_PORT) {
             const port = Number(process.env.JAZU_HTTP_PORT??8788 + Math.min(...http_roles.map(name => roles.findIndex(role => role.name === name))))
             server = (await import("../server/main.ts")).start_listener(root, { ...flags, port: flags.port ?? String(port), ...(descriptor?.deployment || process.env.JAZU_ENGINE_BRANCH ? { engine_branch: descriptor?.deployment?.branch ?? process.env.JAZU_ENGINE_BRANCH! } : {}) }, http_roles, health, environment)
             await Promise.race([Promise.all([server.listening ? Promise.resolve() : once(server, "listening"), server.api_ready]), lifetime.stopped])
             if (lifetime.stopping) return
         }
-        if (descriptor?.serve) {
+        if (descriptor?.serve || selected.includes("editor")) {
             const { serve_command } = await import("./serve.ts")
-            lan = await serve_command(root, { ...flags, ...config.serve, ...descriptor.serve, ...(descriptor.serve.onion ? {tor:descriptor.serve.onion} : {}), port: String(descriptor.serve.port ?? config.serve.port) })
+            lan = await serve_command(root, { ...flags, ...config.serve, ...(selected.includes("editor") ? { static: true } : {}), ...descriptor?.serve, ...(descriptor?.serve?.onion ? {tor:descriptor.serve.onion} : {}), port: String(descriptor?.serve?.port ?? config.serve.port) })
             if (lifetime.stopping) return
             console.log(`Node ${id} LAN site: ${lan.url.origin}; cloud data remains separate`)
         }

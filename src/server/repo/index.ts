@@ -17,10 +17,12 @@ import { work_files } from "../net/work.ts"
 import { Readable } from "node:stream"
 import { pipeline_dispatch } from "../pipeline/dispatch.ts"
 import { registry_response } from "./docker/index.ts"
+import type { Editor } from "../editor/index.ts"
+import { editor_transport } from "../editor/http.ts"
 
 // `config` (server.json) enables smart-HTTP push and CI status; without it the node stays the read-only adapter it was.
 export type Management_Health = { id: string, commit: string, roles: string[], ready: boolean }
-export type personal_options = { secret: string, repositories: Record<string, string>, port: number, host?: string, config?: Server_Config, apis?: Api_Manager, roles?: string[], management?: Management_Health, local_owner?: boolean, client_homes?: string, engine_branch?: string }
+export type personal_options = { secret: string, repositories: Record<string, string>, port: number, host?: string, config?: Server_Config, apis?: Api_Manager, editor?: Editor, roles?: string[], management?: Management_Health, local_owner?: boolean, client_homes?: string, engine_branch?: string }
 
 export function git_read(repository: string, action: string, url: URL): Response {
     const ref = url.searchParams.get("ref") ?? "HEAD"
@@ -92,6 +94,10 @@ export function personal_server(options: personal_options) {
         try {
             const request = signed_view(incoming)
             const url = new URL(request.url)
+            if (url.pathname === "/editor") {
+                const response = options.editor ? await editor_transport(incoming, options.editor, options.secret, seen) : api_error("editor_offline", "Editor role is disabled", 503)
+                outgoing.writeHead(response.status, Object.fromEntries(response.headers)); outgoing.end(new Uint8Array(await response.arrayBuffer())); return
+            }
             if (/^\/v2(?:\/|$)/.test(url.pathname)) {
                 if (!options.config || options.roles && !options.roles.includes("repo") || request.headers.get("x-jazu-client") !== "registry" || request.headers.get("x-jazu-body") !== "stream" || !await verify_origin(request, options.secret, seen, Date.now(), true)) {
                     outgoing.writeHead(401, { "cache-control": "no-store", connection: "close" }); outgoing.end(); return

@@ -12,7 +12,7 @@ export async function install_tunnel(request:Tunnel_Request,run:Command=command,
     validate_nodes([request.node]);validate_tunnel_release(request.release)
     const {node,release,token}=request,d=node.deployment,home=`/opt/jazu/nodes/${node.id}`,config=`/etc/jazu/nodes/${node.id}`
     if(process.getuid?.()!==0)throw Error("Tunnel installation requires root")
-    if(!d||d.directory!==home+"/code"||d.site_directory!==home+"/site"||!existsSync(home)||!node.roles.some(role=>["repo","api","pipeline"].includes(role)))throw Error("Tunnel setup requires a provisioned HTTP node")
+    if(!d||d.directory!==home+"/code"||d.site_directory!==home+"/site"||!existsSync(home)||!node.roles.some(role=>["repo","api","pipeline","editor"].includes(role)))throw Error("Tunnel setup requires a provisioned HTTP node")
     if(release.architecture!==process.arch||!token||token.length>32768||!/^[A-Za-z0-9+/_=.-]+$/.test(token))throw Error("Invalid node connector credentials or architecture")
     for(const directory of ["/opt/jazu","/opt/jazu/toolchain","/etc/jazu","/etc/jazu/nodes",config]){
         mkdirSync(directory,{recursive:true,mode:0o755});const stat=lstatSync(directory)

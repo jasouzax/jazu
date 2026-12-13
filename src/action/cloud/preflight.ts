@@ -37,7 +37,7 @@ function append_generated(file: string, values: Record<string, string>, env: Nod
 export async function cloud_preflight(root: string, config: site_config, env: NodeJS.ProcessEnv = process.env, request: typeof fetch = fetch, options: { persist?: boolean } = {}): Promise<{ account: string, zone: string, token_id: string, access_service_token_id?: string, object_migrations: Object_Migration | null }> {
     const required = ["CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]
     const problems = required.filter(name => !env[name]?.trim()).map(name => `missing ${name}`)
-    for(const node of (config.servers??[]).filter(node=>node.roles.some(role=>["repo","api","pipeline"].includes(role)))){try{node_listener_port(node)}catch(error){problems.push(`node ${node.id}: ${error instanceof Error?error.message:"invalid HTTP listener"}`)}}
+    for(const node of (config.servers??[]).filter(node=>node.roles.some(role=>["repo","api","pipeline","editor"].includes(role)))){try{node_listener_port(node)}catch(error){problems.push(`node ${node.id}: ${error instanceof Error?error.message:"invalid HTTP listener"}`)}}
     const origin_secret = env.ORIGIN_HMAC_SECRET || env.TF_VAR_origin_hmac_secret
     if (origin_secret && origin_secret.length < 32) problems.push("ORIGIN_HMAC_SECRET must be at least 32 characters")
     const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -111,7 +111,7 @@ export async function cloud_preflight(root: string, config: site_config, env: No
         const details = await api<{ policies: unknown }>(`${token_base}/${token.id}`, "token policy inspection (requires API Tokens Read or Account API Tokens Read)")
         permission_errors.push(...permission_problems(details.policies, account, zones[0].id).map(problem => `Cloud preflight: ${problem}`))
     } catch (error) { permission_errors.push(error instanceof Error ? error.message : "Cloud preflight: token policy inspection failed") }
-    if (access_id && !access_service_token_id && config.servers?.some(node => node.roles.some(role => ["repo", "api", "pipeline"].includes(role)))) {
+    if (access_id && !access_service_token_id && config.servers?.some(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role)))) {
         try {
             const tokens = await api<{ id: string, client_id: string }[]>(`/accounts/${account}/access/service_tokens`, "existing Access service token")
             const matches = tokens.filter(token => token.client_id === access_id)
