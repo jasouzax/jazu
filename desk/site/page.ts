@@ -12,6 +12,7 @@ import { bind_desk } from "../index.ts"
 import { init_print } from "./print.ts"
 import { init_blog_media } from "../blog/player.ts"
 import { begin_loading, finish_loading, boot_css_ready, wait_resources } from "./loading.ts"
+import { init_header } from "./header.ts"
 
 type theme_switch_api = {
     switch_theme(name: string, mode: string): Promise<void>
@@ -64,6 +65,7 @@ bind_desk()
 init_print()
 init_blog_media()
 sync_theme_radios()
+init_header()
 
 begin_loading("boot")
 void (async () => {

@@ -216,10 +216,11 @@ export function render_window_head(ctx: render_ctx, info: window_info): html {
             {attrs.save !== "false" && head_button(ctx, "desk_wbox_head_save", t(ctx, "save"), "[save]", true)}
             {head_button(ctx, "desk_wbox_head_download", t(ctx, "window_download"), "[download]", true)}
         </div>,
-        attrs.flow !== "false" &&
-            head_button(ctx, "desk_wbox_head_split", t(ctx, "split_window"), "[split]", false),
-        head_button(ctx, "desk_wbox_head_fullscreen", t(ctx, "window_fullscreen"), "[fullscreen]", false),
-        tool_list(ctx, "desk_wbox_head_drop", t(ctx, "move_window"), "[move]", moves)
+        <div class="desk_wbox_head_tools" role="group" aria-label={t(ctx, "window_options")}>
+            {attrs.flow !== "false" && head_button(ctx, "desk_wbox_head_split", t(ctx, "split_window"), "[split]", false)}
+            {head_button(ctx, "desk_wbox_head_fullscreen", t(ctx, "window_fullscreen"), "[fullscreen]", false)}
+            {tool_list(ctx, "desk_wbox_head_drop", t(ctx, "move_window"), "[move]", moves)}
+        </div>
     ]
     return (
         <>

@@ -13,7 +13,7 @@ for (const theme of ["default", "memory", "fresh"]) test(`${theme} landscape cap
     expect(paint).toEqual({ opacity: "1", visibility: "visible" })
 })
 
-for (const size of [{ width: 320, height: 844 }, { width: 390, height: 844 }, { width: 500, height: 420 }, { width: 740, height: 420 }]) test(`Default narrow header trades breadcrumbs for menus at ${size.width}px`, async ({ page }) => {
+for (const size of [{ width: 320, height: 844 }, { width: 390, height: 844 }]) test(`Default narrow header trades breadcrumbs for menus at ${size.width}px`, async ({ page }) => {
     await page.setViewportSize(size)
     await page.goto("/desk/png-to-jpg")
     const path = page.locator("#head_path"), menu = page.locator("#head_menu > summary")
@@ -57,7 +57,7 @@ test("Memory portrait keeps New and Close beside a scrolling breadcrumb", async 
 })
 
 test("Default narrow pages without a desktop sidebar still expose their tray menus", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setViewportSize({ width: 200, height: 844 })
     await page.goto("/")
     const menu = page.locator("#head_menu > summary")
     await expect(menu).toBeVisible()
@@ -79,4 +79,65 @@ test("theme selection closes the dropdown including the already selected theme",
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme)
         await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "")
     }
+})
+
+for (const size of [{ width: 740, height: 1000 }, { width: 960, height: 420 }]) test(`Default keeps a contiguous full tray when its contents fit at ${size.width}px`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await page.goto("/desk")
+    await expect(page.locator("#head")).not.toHaveAttribute("data-header-compact", "")
+    for (const id of ["head_account", "head_language", "head_theme"]) await expect(page.locator(`#${id}`)).toBeVisible()
+    await page.locator("#head_menu > summary").click()
+    await expect(page.locator("#head_path")).toBeVisible()
+    const window = (await page.locator("#head_window").boundingBox())!, account = (await page.locator("#head_account").boundingBox())!
+    expect(account.x - (window.x + window.width)).toBeLessThan(4)
+    await page.screenshot({ path: `.cache/header-fit-${size.width}.png` })
+    await page.setViewportSize({ width: 200, height: 600 })
+    await expect(page.locator("#head")).toHaveAttribute("data-header-compact", "")
+    await page.setViewportSize(size)
+    await expect(page.locator("#head")).not.toHaveAttribute("data-header-compact", "")
+    await expect(page.locator("#head_theme")).toBeVisible()
+})
+
+test("Default cramped tray scrolls while its menu button stays reachable and dropdowns fit the screen", async ({ page }) => {
+    await page.setViewportSize({ width: 200, height: 600 })
+    await page.goto("/desk")
+    const head = page.locator("#head"), menu = page.locator("#head_menu > summary")
+    await expect(head).toHaveAttribute("data-header-compact", "")
+    await page.locator("#head_window > summary").click()
+    await page.locator("#head_window > .list_drop").evaluate(async node => { await Promise.allSettled(node.getAnimations({ subtree: true }).map(animation => animation.finished)) })
+    const viewport = await head.evaluate(node => node.clientWidth)
+    const drop = (await page.locator("#head_window > .list_drop").boundingBox())!
+    expect(drop.x).toBeGreaterThan(0); expect(drop.x + drop.width).toBeLessThan(viewport)
+    expect(drop.width).toBeGreaterThan(viewport * .8)
+    expect(Math.abs(drop.x - (viewport - drop.x - drop.width))).toBeLessThan(2)
+    await menu.click()
+    const tray = page.locator("#head_tray")
+    expect(await tray.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true)
+    await expect(tray).toHaveCSS("scrollbar-width", "none")
+    await tray.evaluate(node => { node.scrollLeft = node.scrollWidth })
+    expect(await tray.evaluate(node => node.scrollLeft)).toBeGreaterThan(0)
+    const button = (await menu.boundingBox())!
+    expect(button.x + button.width).toBeLessThanOrEqual(viewport)
+    await menu.click()
+    await expect(page.locator("#head_menu")).not.toHaveAttribute("open", "")
+    await expect(page.locator("#head_path")).toHaveCSS("display", "flex")
+    await page.screenshot({ path: ".cache/header-fit-200.png" })
+})
+
+test("Default very thin windows scroll history, actions and tools independently", async ({ page }) => {
+    await page.goto("/desk")
+    const window = page.locator(".desk_wbox").first()
+    await window.evaluate(node => { node.style.width = "240px"; node.style.maxWidth = "240px" })
+    for (const name of ["navigation", "actions", "tools"]) {
+        const group = window.locator(`.desk_wbox_head_${name}`)
+        await expect(group).toHaveCSS("scrollbar-width", "none")
+        const geometry = await group.evaluate(node => ({ width: node.clientWidth, content: node.scrollWidth, square: parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5 }))
+        expect(geometry.width).toBeLessThanOrEqual(geometry.square + 2)
+        expect(geometry.content).toBeGreaterThan(geometry.width)
+        await group.evaluate(node => { node.scrollLeft = node.scrollWidth })
+        expect(await group.evaluate(node => node.scrollLeft)).toBeGreaterThan(0)
+    }
+    const head = (await window.locator(".desk_wbox_head").boundingBox())!, tools = (await window.locator(".desk_wbox_head_tools").boundingBox())!
+    expect(tools.x + tools.width).toBeLessThanOrEqual(head.x + head.width)
+    await page.screenshot({ path: ".cache/header-thin-window.png" })
 })
