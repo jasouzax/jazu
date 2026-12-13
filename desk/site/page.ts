@@ -85,5 +85,17 @@ void (async () => {
 
 document.addEventListener("change", event => {
     if (!(event.target as HTMLElement).matches?.(".theme_radio")) return
+    if ((event.target as HTMLInputElement).name === "theme_name") {
+        const menu = (event.target as HTMLElement).closest<HTMLDetailsElement>("#head_theme")
+        if (menu) menu.open = false
+    }
     void load_theme_switch().then(api => api.switch_from_dom()).catch(() => { sync_theme_radios() })
+})
+
+document.addEventListener("click", event => {
+    const label = (event.target as Element).closest<HTMLLabelElement>('#head_theme label[for^="theme_name_"]')
+    const menu = label?.closest<HTMLDetailsElement>("#head_theme")
+    // Also close when selecting the already active radio. Let label activation
+    // finish first so hiding its input does not interrupt the native selection.
+    if (menu) queueMicrotask(() => { menu.open = false })
 })

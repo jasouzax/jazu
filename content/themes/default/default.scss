@@ -826,6 +826,7 @@ a {
 
         #head_window::details-content {
             content-visibility: visible;
+            opacity: 1;
         }
 
         #head_window>.list_drop {
@@ -8228,6 +8229,34 @@ body:has(#motion_pause:checked) {
 }
 @media (orientation: portrait) {
     #head_path { flex: 1 1 auto; }
+}
+
+// Default keeps its narrow caption bar focused on navigation. The menu trades
+// the breadcrumb space for account, language and theme controls.
+@media (width < 56em) {
+    :root[data-theme="default"] {
+        #head_menu { order: 9; flex: 0 0 auto; }
+        // On pages without a desktop sidebar, this control still switches the
+        // narrow header between breadcrumbs and its otherwise hidden menus.
+        #head_menu[hidden] { display: inline-block !important; }
+        #head_path { flex: 1 1 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+        #head_path::-webkit-scrollbar { display: none; }
+        #head_path > a { flex: 0 0 auto; overflow: visible; white-space: nowrap; }
+        #head_tray > .list:not(#head_window) { display: none; }
+        #head:has(#head_menu[open]) {
+            #head_path, #head_div { display: none; }
+            #head_tray > .list:not(#head_window) { display: inline-block; }
+            #head_window { margin-inline-start: auto; }
+        }
+        @media (orientation: landscape) {
+            // Window/page tabs keep their own row instead of squeezing the
+            // compact caption bar when a phone is turned sideways.
+            body { margin-bottom: calc(3em + var(--safe_bottom)); }
+            .article { min-height: calc(100dvh - 5.5em - var(--safe_bottom)); }
+            .desk { height: calc(100dvh - 5.5em - var(--safe_bottom)); }
+            #head_tabs { position: fixed; inset: auto 0 0; width: auto; height: calc(3em + var(--safe_bottom)); margin: 0; padding: 0 0 var(--safe_bottom); box-sizing: border-box; justify-content: center; }
+        }
+    }
 }
 
 // Shared code/hex editor: all columns use exactly the same row height.
