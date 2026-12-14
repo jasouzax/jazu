@@ -1,4 +1,4 @@
-/* Sandboxed preloads and the native host are compiled from the one installed codebase, into the site's cache. */
+/* The desktop entry, sandboxed preloads and native host are compiled into the site's cache. */
 import { build } from "esbuild"
 import { copyFileSync, mkdirSync, existsSync, statSync } from "node:fs"
 import { join } from "node:path"
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 export async function build_gui(root: string): Promise<string> {
     const directory = join(root, ".cache/gui"), source = fileURLToPath(new URL("../../", import.meta.url))
     mkdirSync(directory, { recursive: true })
-    for (const [entry, name] of [["src/gui/host/preload.ts", "preload"], ["src/gui/browser/preload.ts", "browser"], ["shared/host/main.ts", "host"]]) await build({ entryPoints: [join(source, entry)], outfile: join(directory, `${name}.cjs`), bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], logLevel: "error" })
+    for (const [entry, name] of [["src/gui/main.ts", "main"], ["src/gui/host/preload.ts", "preload"], ["src/gui/browser/preload.ts", "browser"], ["shared/host/main.ts", "host"]]) await build({ entryPoints: [join(source, entry)], outfile: join(directory, `${name}.cjs`), bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], logLevel: "error" })
     copyFileSync(join(source, "shared/host/pty_shim.py"), join(directory, "pty_shim.py"))
     if(process.platform==="win32") {
         const helper=join(source,"shared/host/pty_win.exe"),destination=join(directory,"pty_win.exe")

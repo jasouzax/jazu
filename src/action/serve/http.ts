@@ -42,7 +42,7 @@ export function resolve_request(out: string, url_path: string): string | null {
 }
 
 export function serve(out: string, port: number, host = "127.0.0.1") {
-    return createServer((request, response) => {
+    const server = createServer((request, response) => {
         if (!["GET", "HEAD"].includes(request.method ?? "GET")) { response.writeHead(405, { allow: "GET, HEAD" }); response.end(); return }
         if ((request.url ?? "").split("?")[0] === "/api/_/health") {
             response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" })
@@ -76,5 +76,6 @@ export function serve(out: string, port: number, host = "127.0.0.1") {
             response.on("close", () => stream.destroy())
             stream.pipe(response)
         }
-    }).listen(port, host, () => console.log(`serving ${out} at http://${host}:${port}`))
+    }).listen(port, host, () => console.log(`serving ${out} at http://${host.includes(":") ? `[${host}]` : host}:${(server.address() as { port: number }).port}`))
+    return server
 }
