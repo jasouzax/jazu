@@ -320,9 +320,9 @@
         color: #fff;
     }
 
-    /* footer = the title bar again at 75%, short, with its border towards the page above; room is left for the taskbar underneath */
+    /* The desktop, footer and taskbar share one viewport. */
     & .site_foot {
-        margin-bottom: 3em;
+        margin-bottom: 0;
         color: #fff;
         text-shadow: 0 1px 0 rgba(0, 0, 70, .6);
     }
@@ -598,7 +598,9 @@
 
     /* make room for the taskbar */
     & body {
+        margin-top: var(--m-top);
         margin-bottom: calc(var(--m-task) + var(--safe_bottom));
+        min-height: calc(100dvh - var(--m-top) - var(--m-task) - var(--safe_bottom));
     }
 
     & .article {
@@ -606,7 +608,8 @@
     }
 
     & .desk {
-        height: calc(100dvh - var(--m-top) - var(--m-task) - var(--safe_bottom));
+        height: calc(100dvh - var(--m-top) - var(--m-task) - var(--safe_bottom) - var(--site-foot-height));
+        min-height: 0;
     }
 
     /* the snap port is exactly the area between the title bar and the taskbar, i.e. the size of one article */
