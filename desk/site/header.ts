@@ -1,5 +1,5 @@
 import { init_menu_motion } from "./menu_motion.ts"
-import { remember_map_scroll, restore_map_scroll } from "./map_scroll.ts"
+import { state } from "../index.ts"
 
 // Measure the actual caption contents: translations, zoom and page tabs all
 // change how much room the header needs independently of viewport orientation.
@@ -25,6 +25,15 @@ export function init_header(): void {
     }
     const update = () => {
         pending = false
+        sync_menu_access()
+        // Cached pages can predate the generated Sitemap's icon metadata.
+        const glyph = state.data?.file_icon, prefix = document.querySelector<HTMLElement>(".desk_site_map")?.dataset.sitePrefix || ""
+        if (glyph) for (const link of header.querySelectorAll<HTMLAnchorElement>(".list_drop a[href]")) {
+            if (link.origin !== location.origin || link.pathname.replace(/\/$/, "") !== `${prefix}/sitemap`) continue
+            let icon = link.querySelector<HTMLElement>(".list_drop_icon")
+            if (!icon) { icon = document.createElement("span"); icon.className = "list_drop_icon"; icon.setAttribute("aria-hidden", "true"); link.prepend(icon) }
+            if (!icon.textContent?.trim()) icon.textContent = glyph
+        }
         measure_insets()
         header.removeAttribute("data-header-compact")
         if (document.documentElement.dataset.theme !== "default") return
@@ -44,6 +53,11 @@ export function init_header(): void {
     const schedule = () => {
         if (!pending) { pending = true; requestAnimationFrame(update) }
     }
+    const sync_menu_access = () => {
+        const menu = document.getElementById("head_menu") as HTMLDetailsElement | null
+        const map = document.querySelector<HTMLElement>(".desk_site_map")
+        if (map) map.inert = matchMedia("(orientation: portrait)").matches && !!menu?.open
+    }
     sizing.observe(header)
     new MutationObserver(schedule).observe(header, { childList: true, subtree: true, characterData: true })
     new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "lang"] })
@@ -52,13 +66,9 @@ export function init_header(): void {
     window.addEventListener("resize", schedule)
     document.addEventListener("jazu:page", schedule)
     document.addEventListener("jazu:background-ready", schedule)
-    document.addEventListener("click", event => {
-        if (!(event.target as Element).closest("#head_menu > summary") || !matchMedia("(orientation: portrait)").matches) return
-        if (!(document.getElementById("head_menu") as HTMLDetailsElement).open) remember_map_scroll(document.querySelector(".desk_site_map"))
-    }, true)
     document.addEventListener("toggle", event => {
         const menu = event.target as HTMLDetailsElement
-        if (menu.id === "head_menu" && !menu.open && matchMedia("(orientation: portrait)").matches) restore_map_scroll(document.querySelector(".desk_site_map"))
+        if (menu.id === "head_menu") sync_menu_access()
     }, true)
     schedule()
 }

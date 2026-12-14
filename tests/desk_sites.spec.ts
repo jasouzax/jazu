@@ -154,7 +154,7 @@ test("landscape menu precedes the signature and site sections fill and smoothly 
     const geometry = await page.evaluate(() => {
         const map = document.querySelector<HTMLElement>(".desk_site_map")!, expertise = document.querySelector<HTMLElement>(".expertise")!
         return { menu: document.querySelector("#head_menu")!.getBoundingClientRect().left, signature: document.querySelector("#head_signature")!.getBoundingClientRect().left,
-            viewport: innerHeight - document.querySelector("#head")!.getBoundingClientRect().height, section: expertise.getBoundingClientRect().height, width: map.clientWidth, sectionWidth: expertise.getBoundingClientRect().width,
+            viewport: innerHeight - document.querySelector("#head")!.getBoundingClientRect().height - document.querySelector(".site_foot")!.getBoundingClientRect().height - parseFloat(getComputedStyle(document.body).marginBottom), section: expertise.getBoundingClientRect().height, width: map.clientWidth, sectionWidth: expertise.getBoundingClientRect().width,
             snap: getComputedStyle(document.documentElement).scrollSnapType, behavior: getComputedStyle(document.documentElement).scrollBehavior, overflow: getComputedStyle(map).overflowY }
     })
     expect(geometry.menu).toBeLessThan(geometry.signature)

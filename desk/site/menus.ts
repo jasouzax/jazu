@@ -23,6 +23,12 @@ export function init_filters(): void {
         const details = event.target as HTMLDetailsElement
         if (!details.matches?.("details.list[open]:has(> .list_drop)")) return
         const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180
+        const drop = details.querySelector<HTMLElement>(":scope > .list_drop")
+        if (duration && drop && details.closest("#head") && matchMedia("(orientation: portrait)").matches) {
+            const origin = details.querySelector("summary")!.getBoundingClientRect(), destination = drop.getBoundingClientRect()
+            const offset = Math.max(-24, Math.min(24, origin.left + origin.width / 2 - destination.left - destination.width / 2))
+            drop.animate([{ opacity: 0, transform: `translate(${offset}px, -6px)` }, { opacity: 1, transform: "none" }], { duration, easing: "ease-out" })
+        }
         details.querySelectorAll<HTMLElement>(":scope > .list_drop > li:not([hidden])").forEach((row, index) => {
             row.animate([{ opacity: 0, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }], { duration, delay: Math.min(index, 6) * (duration ? 20 : 0), fill: "backwards" })
         })

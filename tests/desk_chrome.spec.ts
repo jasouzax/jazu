@@ -1,0 +1,80 @@
+import { test, expect } from "./desk_fixture.ts"
+
+test("scrollbar gutter and fixed footer stay stable across short and long pages", async ({ page }) => {
+    await page.goto("/privacy")
+    await expect(page.locator(".desk")).toHaveAttribute("data-display-mode", "map")
+    const before = await page.evaluate(() => ({
+        width: document.documentElement.clientWidth, header: document.querySelector("#head")!.getBoundingClientRect().width,
+        overflow: getComputedStyle(document.documentElement).overflowY, gutter: getComputedStyle(document.documentElement).scrollbarGutter,
+    }))
+    expect(before.overflow).toBe("scroll"); expect(before.gutter).toBe("stable")
+    await expect(page.locator(".site_foot")).toHaveCSS("position", "fixed")
+    expect((await page.locator(".site_foot").boundingBox())!.height).toBeGreaterThan(20)
+    await page.evaluate(() => { const link = document.createElement("a"); link.href = "/"; document.body.append(link); link.click(); link.remove() })
+    await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", "/")
+    expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(before.width)
+    expect(await page.locator("#head").evaluate(header => header.getBoundingClientRect().width)).toBe(before.header)
+    await page.locator("#head_menu > summary").click()
+    const tabs = page.locator(".desk_side_tabs_ul > li:not([hidden])")
+    await expect(tabs.last().locator("summary")).toHaveCSS("box-shadow", "none")
+    expect(await tabs.first().locator("summary").evaluate(tab => getComputedStyle(tab).boxShadow)).not.toBe("none")
+    await page.locator('#head_tabs a[href="#expertise"]').click()
+    await expect.poll(() => page.locator(".expertise").evaluate(section => Math.abs(section.getBoundingClientRect().bottom - document.querySelector(".site_foot")!.getBoundingClientRect().top))).toBeLessThan(2)
+    const sideTop = await page.locator(".desk_side").evaluate(side => side.getBoundingClientRect().top)
+    await page.locator('#head_tabs a[href="#contact"]').click()
+    await expect.poll(() => page.locator("#contact").evaluate(section => Math.abs(section.getBoundingClientRect().bottom - document.querySelector(".site_foot")!.getBoundingClientRect().top))).toBeLessThan(2)
+    expect(await page.locator(".desk_side").evaluate(side => side.getBoundingClientRect().top)).toBeCloseTo(sideTop, 0)
+    expect(await page.locator(".site_foot").evaluate(footer => footer.getBoundingClientRect().bottom)).toBeCloseTo(900, 0)
+})
+
+test("portrait footer reserves its row and the drawer leaves the map rendered", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.goto("/")
+    await expect(page.locator(".desk")).toHaveAttribute("data-display-mode", "map")
+    await page.locator('#head_tabs a[href="#expertise"]').click()
+    await expect.poll(() => page.locator(".expertise").evaluate(section => Math.abs(section.getBoundingClientRect().top - document.querySelector("#head")!.getBoundingClientRect().bottom))).toBeLessThan(2)
+    const before = await page.evaluate(() => ({ y: scrollY, height: document.documentElement.scrollHeight, width: document.documentElement.clientWidth }))
+    const footer = await page.locator(".site_foot").boundingBox(), tabs = await page.locator("#head_tabs").boundingBox()
+    expect(footer!.height).toBeGreaterThan(20)
+    expect(Math.abs(footer!.y + footer!.height - tabs!.y)).toBeLessThan(2)
+    expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".site_foot"), { x: footer!.x + footer!.width / 2, y: footer!.y + footer!.height / 2 })).toBe(true)
+    await page.locator("#head_menu > summary").click()
+    await expect(page.locator(".expertise")).toBeVisible()
+    await expect(page.locator(".desk_site_map")).toHaveJSProperty("inert", true)
+    await expect.poll(() => page.locator(".desk_side").evaluate(side => Math.abs(side.getBoundingClientRect().left))).toBeLessThan(2)
+    expect(await page.evaluate(() => ({ y: scrollY, height: document.documentElement.scrollHeight, width: document.documentElement.clientWidth }))).toEqual(before)
+    await page.locator("#head_menu > summary").click()
+    await expect(page.locator(".desk_site_map")).toHaveJSProperty("inert", false)
+    await expect.poll(() => page.locator(".desk_side").evaluate(side => side.getBoundingClientRect().left)).toBeGreaterThan(350)
+    expect(await page.evaluate(() => scrollY)).toBeCloseTo(before.y, 0)
+    await page.locator('#head_tabs a[href="#contact"]').click()
+    await expect.poll(() => page.locator("#contact").evaluate(section => Math.abs(section.getBoundingClientRect().bottom - document.querySelector(".site_foot")!.getBoundingClientRect().top))).toBeLessThan(2)
+    await page.locator("#theme_name_memory").evaluate((input: HTMLInputElement) => { input.checked = true; input.dispatchEvent(new Event("change", { bubbles: true })) })
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "memory")
+    await expect(page.locator("html")).not.toHaveAttribute("data-skeleton", /.+/)
+    await expect.poll(() => page.locator(".site_foot").evaluate(footer => Math.abs(footer.getBoundingClientRect().bottom - document.querySelector("#head_tabs")!.getBoundingClientRect().top))).toBeLessThan(2)
+})
+
+test("portrait breadcrumbs open centered with motion and Sitemap has an icon", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
+    // Exercise decoration of cached navigation markup too.
+    await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => document.querySelector('#head_div a[href="/sitemap"] .list_drop_icon')?.remove()))
+    await page.goto("/desk")
+    await expect(page.locator(".desk")).toHaveAttribute("data-display-mode", "window")
+    await expect(page.locator('#head_div a[href="/sitemap"] .list_drop_icon')).toHaveCount(1)
+    expect(await page.locator('#head_div a[href="/sitemap"] .list_drop_icon').textContent()).toBeTruthy()
+    await page.evaluate(() => {
+        const details = document.querySelector<HTMLDetailsElement>("#head_path .crumb")!
+        document.getElementById("head")!.removeAttribute("data-header-compact")
+        ;(window as any).dropdown_open = new Promise(resolve => document.addEventListener("toggle", function capture(event) {
+            if (event.target !== details || !details.open) return
+            document.removeEventListener("toggle", capture, true)
+            const drop = details.querySelector<HTMLElement>(":scope > .list_drop")!, style = getComputedStyle(drop)
+            resolve({ left: parseFloat(style.left), right: parseFloat(style.right), position: style.position, animations: drop.getAnimations().length })
+        }, true))
+    })
+    await page.locator("#head_path .crumb > summary").click()
+    const first = await page.evaluate(() => (window as any).dropdown_open)
+    expect(first.position).toBe("fixed"); expect(first.left).toBeCloseTo(first.right, 0); expect(first.animations).toBeGreaterThan(0)
+    await expect.poll(() => page.locator("#head_path .crumb > .list_drop").evaluate(drop => Math.abs(drop.getBoundingClientRect().left + drop.getBoundingClientRect().width / 2 - document.documentElement.clientWidth / 2))).toBeLessThan(2)
+})

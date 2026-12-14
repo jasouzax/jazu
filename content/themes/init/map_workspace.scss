@@ -187,7 +187,7 @@
 
 // Authored maps participate in document flow; windows and canvas maps keep their grid viewport.
 :root { --site-header-inset: var(--m-top, calc(2.5em + 1px)); --site-taskbar-inset: var(--m-task, 0px); --site-footer-inset: var(--site-foot-height); }
-.desk[data-site-desk] { --site-section-height: calc(100dvh - var(--site-header-inset) - var(--site-taskbar-inset)); }
+.desk[data-site-desk] { --site-section-height: calc(100dvh - var(--site-header-inset) - var(--site-taskbar-inset) - var(--site-footer-inset)); }
 .desk_site_map { grid-area: 1 / 2 / -1 / -1; min-width: 0; min-height: 0; overflow: visible; overflow-x: clip; position: relative; }
 .desk_site_map[hidden] { display: none !important; }
 .desk_site_map > .article { box-sizing: border-box; margin: 0; scroll-snap-align: start; scroll-snap-stop: always; }
@@ -195,15 +195,24 @@
 .desk_site_map .expertise_head { margin: 0; }
 .desk_site_map .expertise_box { margin-inline: 0; }
 @media screen {
+html { overflow-y: scroll !important; scrollbar-gutter: stable; }
+#head { z-index: 20; }
+.site_foot {
+    display: flex !important; position: fixed; inset: auto 0 var(--site-taskbar-inset); margin: 0 !important;
+    z-index: 20; scroll-snap-align: none; background: var(--panel, Canvas);
+}
+body:has(.desk[data-site-desk]) {
+    box-sizing: border-box; margin-top: var(--site-header-inset) !important; padding-bottom: var(--site-footer-inset);
+    min-height: calc(100dvh - var(--site-header-inset) - var(--site-taskbar-inset)) !important;
+}
+#main-content > .desk[data-site-desk] { height: var(--site-section-height) !important; min-height: var(--site-section-height) !important; }
+#head .list > .list_drop { max-height: calc(100dvh - var(--site-header-inset) - var(--site-taskbar-inset) - var(--site-footer-inset) - 1em) !important; }
 .desk_site_map > .article { min-height: var(--site-section-height) !important; }
-.desk_site_map > .article:last-child { min-height: calc(var(--site-section-height) - var(--site-footer-inset)) !important; }
 .desk_site_map > .expertise { height: var(--site-section-height); }
-.desk_site_map > .expertise:last-child { height: calc(var(--site-section-height) - var(--site-footer-inset)); }
-:root:has(.desk_site_map:not([hidden])) { scroll-padding-top: var(--site-header-inset) !important; scroll-padding-bottom: var(--site-taskbar-inset) !important; }
-body:has(.desk_site_map:not([hidden])) { margin-top: var(--site-header-inset) !important; min-height: calc(100dvh - var(--site-header-inset) - var(--site-taskbar-inset)) !important; }
+:root:has(.desk_site_map:not([hidden])) { scroll-padding-top: var(--site-header-inset) !important; scroll-padding-bottom: calc(var(--site-taskbar-inset) + var(--site-footer-inset)) !important; }
 // Named skins retain legacy viewport bounds; document-map mode owns these bounds.
 #main-content > .desk[data-site-desk]:has(> .desk_site_map:not([hidden])) {
-    height: auto !important; min-height: calc(var(--site-section-height) - var(--site-footer-inset)) !important; padding-block: 0;
+    height: auto !important; min-height: var(--site-section-height) !important; padding-block: 0;
     overflow: visible !important; overflow-x: clip !important; grid-template-rows: auto !important; scroll-snap-align: none; scroll-snap-stop: normal;
 }
 :root:has(.desk_site_map:not([hidden]) > .desk_site_editor) { scroll-snap-type: none; scroll-behavior: auto; }
@@ -226,7 +235,24 @@ body:has(.desk_site_map:not([hidden])) { margin-top: var(--site-header-inset) !i
 .desk_site_map { overflow-anchor: none; }
 .desk_site_tools:empty { display: none; }
 .desk_site_editor_status { white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (orientation: portrait) { html:has(#head_menu[open]) .desk_site_map { display: none; } }
+@media screen and (orientation: portrait) {
+    .desk[data-site-desk] > .desk_side {
+        position: fixed; inset: var(--site-header-inset) 0 calc(var(--site-taskbar-inset) + var(--site-footer-inset));
+        width: auto; height: auto; min-height: 0; overflow: auto; z-index: 10;
+        transform: translateX(100%); visibility: hidden;
+        transition: transform .22s ease, visibility .22s allow-discrete;
+    }
+    body:has(#head_menu[open]) .desk[data-site-desk] > .desk_side { transform: none; visibility: visible; min-height: 0; height: auto; overflow: auto; }
+    .desk[data-site-desk] > .desk_side > .desk_side_head { position: sticky; top: 0; }
+    .desk[data-site-desk] > .desk_side > .desk_side_page { flex: 0 0 auto; overflow: visible; }
+    #head details.list > .list_drop {
+        position: fixed !important; left: .75rem !important; right: .75rem !important; top: var(--site-header-inset) !important;
+        width: auto !important; min-width: 0 !important; max-width: none !important; box-sizing: border-box; overflow: auto;
+    }
+    #head details.list > .list_drop .list_drop_li > :is(a, button, label) { white-space: normal; overflow-wrap: anywhere; }
+    #head details.list > .list_drop .list_drop_search { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .desk[data-site-desk] > .desk_side { transition: none; } }
 .desk_site_editor_actions { position: sticky; top: var(--site-header-inset); z-index: 13; display: flex; align-items: center; flex-wrap: wrap; gap: .5em; padding: .5em; background: var(--panel); border-radius: .5em; }
 .desk_site_editor_actions .desk_site_editor_status { flex-basis: 100%; margin: 0; }
 @media print { .desk_site_map[hidden] { display: block !important; } }

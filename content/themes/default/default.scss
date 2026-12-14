@@ -1624,7 +1624,7 @@ a {
                 }
 
                 // The divider sits on the right of each tab, so the last tab (a lone "Files" group included) has none.
-                >li:last-child>details>summary {
+                >li:not([hidden]):not(:has(~ li:not([hidden])))>details>summary {
                     box-shadow: none;
                 }
             }
@@ -2969,10 +2969,6 @@ a {
 }
 
 @media (orientation: portrait) {
-    html:has(#head_menu[open]) .article:not(.desk) {
-        display: none;
-    }
-
     // One window at a time, picked by the head tabs (#window-N): the :target, or the first one while none is targeted.
     // (A runtime desk, data-runtime, has no :target windows: it shows the focused one itself.)
     .desk:not([data-runtime]) {
