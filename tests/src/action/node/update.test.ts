@@ -3,15 +3,17 @@ import { personal_server } from "../../../../src/server/repo/index.ts"
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, rmSync, existsSync, lstatSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { execFileSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
 import { manage_node, container_args, bootstrap_program, command, type Command } from "../../../../src/action/node/update.ts"
 import type { Node_Config } from "../../../../shared/nodes.ts"
 
 function fixture() {
-    const root = mkdtempSync(join(tmpdir(), "jazu-managed-")), origin = join(root, "origin"), local = join(root, "install")
+    // Deployment paths are POSIX on the host. Keep the simulated host on the
+    // working drive so stripping the drive does not retarget C: fixtures to D:.
+    const temporary = resolve(".cache"); mkdirSync(temporary, { recursive: true })
+    const root = mkdtempSync(join(temporary, "jazu-managed-")), origin = join(root, "origin"), local = join(root, "install")
     mkdirSync(origin); const git = (cwd: string, ...args: string[]) => execFileSync("git", args, {cwd, encoding:"utf8", stdio:["ignore","pipe","pipe"]}).trim()
     git(origin,"init","-b","master"); git(origin,"config","user.name","Test"); git(origin,"config","user.email","test@example.com")
     writeFileSync(join(origin,"config.json"),'{"servers":[]}'); writeFileSync(join(origin,"package.json"),'{}'); writeFileSync(join(origin,".gitignore"),'.env\n.cache/\n'); writeFileSync(join(origin,"site.txt"),'first')
