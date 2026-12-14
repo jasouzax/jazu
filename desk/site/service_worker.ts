@@ -53,8 +53,9 @@ worker.addEventListener("fetch", (event: Fetch_Event) => {
     if (!allowed.has(path)) path = path.endsWith("/") ? `${path}index.html` : `${path}/index.html`
     if (!allowed.has(path)) return
     event.respondWith((async () => {
-        // Network-first documents allow fresh releases online; cached snapshots remain complete offline.
-        if (event.request.mode === "navigate") try { return await fetch(event.request) } catch {}
+        // SPA content reads explicitly bypass old snapshots after owner edits.
+        // Cached documents remain available when the network is unavailable.
+        if (event.request.mode === "navigate" || event.request.cache === "no-store") try { return await fetch(event.request) } catch {}
         return (await (await caches.open(cache_name)).match(path)) ?? fetch(event.request)
     })())
 })

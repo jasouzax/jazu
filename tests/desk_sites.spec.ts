@@ -118,11 +118,11 @@ test("updated content refreshes shared layout and theme assets without discardin
     const theme = await (await page.request.get(theme_url!)).text()
     await page.route("**/assets/runtime/editor-layout.css", route => route.fulfill({ contentType: "text/css", body: layout + "\n:root { --editor-layout: updated; }" }))
     await page.route("**/assets/themes/default/editor-theme.css", route => route.fulfill({ contentType: "text/css", body: theme + "\n:root { --editor-theme: updated; }" }))
-    await page.route("**/privacy/index.json", async route => {
-        const payload = await (await route.fetch()).json()
-        payload.layout_style = "/assets/runtime/editor-layout.css"; payload.theme_styles = { default: "/assets/themes/default/editor-theme.css" }
-        await route.fulfill({ json: payload })
-    })
+    // Prepare the rebuilt response before navigation: route.fetch can exceed
+    // the SPA's request deadline on a busy machine and trigger a full reload.
+    const payload = await (await page.request.get("/privacy/index.json")).json()
+    payload.layout_style = "/assets/runtime/editor-layout.css"; payload.theme_styles = { default: "/assets/themes/default/editor-theme.css" }
+    await page.route("**/privacy/index.json", route => route.fulfill({ json: payload }))
     await page.locator("#head_new").click()
     const id = await page.locator(".desk > .desk_wbox").getAttribute("id")
     await page.evaluate(() => { const link = document.createElement("a"); link.href = "/privacy"; document.body.append(link); link.click(); link.remove() })
