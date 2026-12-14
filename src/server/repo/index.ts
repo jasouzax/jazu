@@ -42,8 +42,8 @@ export function git_read(repository: string, action: string, url: URL): Response
             catch { return api_error("bad_cursor", "Invalid history cursor", 400) }
             const revision = cursor?.revision ?? git(["rev-parse", "--verify", `${ref}^{commit}`]).toString("utf8").trim()
             const offset = cursor?.offset ?? 0
-            const commits = git(["log", "--topo-order", "--skip=" + offset, "-n", String(history_limit + 1), "--format=%H%x00%P%x00%ct%x00%s", revision, "--", ...(path ? [path] : [])]).toString("utf8").trim().split("\n").filter(Boolean).map(line => {
-                const [id, parents, timestamp, subject] = line.split("\0"); return { id, parents: parents ? parents.split(" ") : [], timestamp: Number(timestamp), subject }
+            const commits = git(["log", "--topo-order", "--skip=" + offset, "-n", String(history_limit + 1), "--format=%H%x00%P%x00%ct%x00%an%x00%ae%x00%s", revision, "--", ...(path ? [path] : [])]).toString("utf8").trim().split("\n").filter(Boolean).map(line => {
+                const [id, parents, timestamp, name, email, subject] = line.split("\0"); return { id, parents: parents ? parents.split(" ") : [], timestamp: Number(timestamp), subject, author: { name, email } }
             })
             const next = commits.length > history_limit ? `${revision}:${offset + history_limit}` : null
             return Response.json({ commits: commits.slice(0, history_limit), next })

@@ -78,6 +78,7 @@ const runtime_entries: Record<string, string> = {
     "sign": "desk/work/sign.ts",
     "spa": "desk/site/spa.ts",
     "theme_switch": "desk/site/theme_switch.ts",
+    "git_history": "desk/menu/version/local_history.ts",
     "wasm_host": "desk/kernel/wasm_host.ts",
     "wasm_procfs": "desk/kernel/procfs.ts",
     "wasm_protocol": "desk/kernel/wasm_protocol.ts",
@@ -87,11 +88,12 @@ const runtime_entries: Record<string, string> = {
     "work_session": "desk/work/session.ts"
 }
 
-async function bundle_script(root: string, entry: string, files: output_files, mode: string): Promise<string> {
+async function bundle_script(root: string, entry: string, files: output_files, mode: string, format: "iife" | "esm" = "iife"): Promise<string> {
     const outdir = join(root, ".cache", "runtime")
     const result = await esbuild_build({
-        entryPoints: [{ in: join(root, runtime_entries[entry]), out: entry }], outdir, write: false, bundle: true, format: "iife",
+        entryPoints: [{ in: join(root, runtime_entries[entry]), out: entry }], outdir, write: false, bundle: true, format,
         minify: mode === "production", entryNames: "assets/runtime/[name].[hash]", target: "es2020", logLevel: "silent",
+        inject: entry === "git_history" ? [join(root, "desk/menu/version/buffer.ts")] : undefined,
         external: ["node:*", "ws", "@wasmer/sdk"],
     })
     const output = result.outputFiles[0]
@@ -216,6 +218,7 @@ export async function bundle_runtime(files: output_files, mode: string): Promise
     files.set(`${pdf_base}/LICENSE`, readFileSync(join(pdf_root, "LICENSE")))
     files.set("assets/pdfjs.json", JSON.stringify({ base: `/${pdf_base}/`, module: `/${pdf_base}/build/pdf.min.mjs`, worker: `/${pdf_base}/build/pdf.worker.min.mjs` }))
     const page = await bundle_script(root, "page", files, mode)
+    files.set("assets/git-history.json", JSON.stringify({ module: await bundle_script(root, "git_history", files, mode, "esm") }))
     const theme_switch = await bundle_script(root, "theme_switch", files, mode)
     // Executable registration is small; WASM bytes remain lazy until a process starts.
     const desk_shell = await bundle_script(root, "desk_shell", files, mode)

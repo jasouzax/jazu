@@ -191,6 +191,9 @@ function make_tab(item: desk_window): HTMLAnchorElement {
 function restore_tabs(): void {
     const nav = document.getElementById("head_tabs")
     if (!nav) return
+    // A fresh route header includes static preset links. Runtime windows own
+    // their tabs after hydration, including when the existing desk is retained.
+    for (const tab of nav.querySelectorAll(':scope > a[href^="#window-"]:not([data-desk-tab])')) tab.remove()
     for (const item of state.windows) if (!item.tab.isConnected) nav.append(item.tab)
 }
 
@@ -958,7 +961,6 @@ export function init_desk(): void {
     restore_tabs()
     init_fs(desk)
     const initial = [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")]
-    for (const tab of document.querySelectorAll('#head_tabs a[href^="#window-"]')) tab.remove()
     hydrate_preset(initial)
     // A desk whose windows are all made by the runtime starts blank: it opens with one empty window (the first file opened fills it).
     if (state.windows.length === 0 && !desk.hasAttribute("data-site-desk")) new_window()

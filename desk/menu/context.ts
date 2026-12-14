@@ -5,6 +5,7 @@ import { selected_directory, filesystem_initialized } from "../fs/opfs.ts"
 import { resolve } from "../fs/vfs.ts"
 import { on_owner_link } from "../server/owner.ts"
 import { menu_order, menu_visible } from "../../shared/desk/menus.ts"
+import { version_icon } from "./version/icon.ts"
 
 const order: readonly string[] = menu_order
 export function menu_kind(path: string, name = ""): string {
@@ -47,6 +48,13 @@ export function init_context_menus(desk: HTMLElement): () => void {
             const path = toggle.dataset.path || "", panel = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")].find(panel => panel.dataset.path === path)
             const kind = menu_kind(path, panel?.dataset.menuName || toggle.querySelector("summary")?.textContent?.trim())
             item.dataset.menuKind = kind
+            if (kind === "versions") {
+                const summary = toggle.querySelector("summary")!
+                if (!summary.querySelector("[data-version-icon]")) {
+                    for (const icon of summary.querySelectorAll(':scope > [aria-hidden="true"], :scope > .list_drop_icon, :scope > .desk_menu_tab_icon')) icon.remove()
+                    summary.prepend(version_icon())
+                }
+            }
             const label = toggle.querySelector<HTMLElement>(".desk_menu_tab_name"), translated = text(`site_${kind === "sites" ? "menu" : kind}`)
             if (label && order.includes(kind) && label.textContent !== translated) label.textContent = translated
             const public_repository = [...side.querySelectorAll<HTMLElement>("[data-version-url]")].find(panel => directory === `/srv/projects/${new URL(panel.dataset.versionUrl!).pathname.split("/")[1]}`)

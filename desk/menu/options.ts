@@ -40,6 +40,9 @@ export function init_menu_options(desk: HTMLElement): () => void {
         const tabs = side.querySelector<HTMLElement>(".desk_side_tabs_ul")
         if (tabs) {
             for (const summary of tabs.querySelectorAll<HTMLElement>("summary")) {
+                for (const icon of summary.querySelectorAll<HTMLElement>(':scope > [aria-hidden="true"]')) {
+                    if (!icon.classList.contains("desk_menu_tab_icon")) icon.classList.add("desk_menu_tab_icon")
+                }
                 if (!summary.querySelector(".desk_menu_tab_name")) {
                     const label = document.createElement("span"); label.className = "desk_menu_tab_name"
                     for (const node of [...summary.childNodes]) if (node.nodeType === Node.TEXT_NODE) label.append(node)

@@ -225,6 +225,13 @@ body:has(.desk[data-site-desk]) {
 .desk_site_editor label { display: grid; gap: .25em; }
 .desk_site_editor textarea { width: 100%; min-height: 6em; }
 .desk_side_tabs_ul > [hidden] { display: none !important; }
+.desk_side_tabs_drop > summary > :is(.desk_menu_tab_icon, .list_drop_icon) { font-size: 1em; }
+.desk_side_tabs_ul[data-labels="none"] .desk_side_tabs_drop > summary > :is(.desk_menu_tab_icon, .list_drop_icon),
+.desk_side_tabs_ul[data-labels="active"] .desk_side_tabs_drop:not([open]) > summary > :is(.desk_menu_tab_icon, .list_drop_icon),
+.desk_side_tabs_drop > summary:has(> .desk_menu_tab_name:empty) > :is(.desk_menu_tab_icon, .list_drop_icon) { font-size: 1.5em; }
+.desk_menu_tab_icon > svg { display: block; }
+.version_entries .desk_side_item_name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.version_entries :is(.version_commit_author, .version_commit_id) { overflow-wrap: anywhere; }
 @media (orientation: portrait) { .desk_site_map { grid-area: 1 / 1 / -1 / -1; } }
 @media (orientation: portrait) {
     :root { --site-taskbar-inset: var(--m-task, calc(3em + var(--safe_bottom))); }

@@ -7,6 +7,7 @@ import { X509Certificate } from "node:crypto"
 import { open_browser } from "./browser.ts"
 import { browser_text } from "./browser/text.ts"
 import { host_login_required } from "../../shared/host/login.ts"
+import { load_desktop } from "./load.ts"
 
 export function launch_gui(address: string, directory: string): void {
     // Electron emits ready after the ESM entry finishes; awaiting it in the entry would deadlock startup.
@@ -47,7 +48,7 @@ export async function start_gui(address: string, directory: string): Promise<voi
     window.webContents.on("will-attach-webview", event => event.preventDefault())
     window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) => callback(contents === window.webContents && details.isMainFrame && new URL(details.requestingUrl).origin === url.origin && ["media", "clipboard-sanitized-write"].includes(permission)))
     app.on("second-instance", () => {const current=window.isDestroyed()?BrowserWindow.getAllWindows()[0]:window;if(current){if(current.isMinimized())current.restore();current.focus()}})
-    await window.loadURL(url.href)
+    await load_desktop(window, url.href)
     window.show();window.focus()
     process.send?.({ type: "ready", visible:window.isVisible() })
 }

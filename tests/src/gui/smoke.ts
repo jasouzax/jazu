@@ -110,10 +110,10 @@ test("the public GUI action launches a visible window before reporting scheduler
     const root = await mkdtemp(join(tmpdir(), "jazu-gui-action-"))
     let child: Awaited<ReturnType<ReturnType<typeof process_launcher>>> | undefined
     try {
-        await mkdir(join(root, "dist/desk"), { recursive: true })
+        await mkdir(join(root, "dist"), { recursive: true })
         await writeFile(join(root, "config.json"), '{"base_url":"https://example.com"}')
         await writeFile(join(root, "dist/.jazu_output.json"), "{}")
-        await writeFile(join(root, "dist/desk/index.html"), '<div id="desk">GUI action fixture</div>')
+        await writeFile(join(root, "dist/index.html"), '<main>Portfolio home fixture</main>')
         const invocation = parse_cli(["-g", `--user-data-dir=${join(root, "profile")}`, "--disable-gpu"]), loaded = await load_cli_config(invocation, root, root)
         child = await process_launcher(invocation, loaded)(process_graph(invocation)[0], new Map())
         await Promise.race([child.ready,child.done.then(code=>{throw new Error(`GUI exited before visible readiness (${code})`)})])

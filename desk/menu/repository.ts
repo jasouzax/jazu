@@ -1,37 +1,53 @@
-/** Files-selected repository metadata; public history remains supplied by the existing repository API. */
-import { selected_directory } from "../fs/opfs.ts"
-import { resolve } from "../fs/vfs.ts"
-import { can_read } from "../fs/permissions.ts"
-import type { file_handle } from "../fs/opfs.ts"
-import { active_compute } from "./computes.ts"
-import { text, new_window, focus_window } from "../index.ts"
-import { open_source } from "../window/index.ts"
+/** Commit items for the repository selected in Files. Git access is read-only. */
+import { selected_directory } from '../fs/opfs.ts'
+import { active_compute } from './computes.ts'
+import { text, new_window, focus_window } from '../index.ts'
+import { open_source } from '../window/index.ts'
+import { mount_options, option_button } from './options.ts'
+import { commit_entry, map_markup } from './version.ts'
+import { history_tree } from './version/model.ts'
+import { local_history } from './version/local.ts'
+import { version_icon } from './version/icon.ts'
 
 export function init_repository(desk: HTMLElement): () => void {
-    const abort = new AbortController(), signal = abort.signal, side = desk.querySelector(".desk_side")!, tabs = side.querySelector(".desk_side_tabs_ul")!
-    const li = document.createElement("li"), toggle = document.createElement("details"), summary = document.createElement("summary"), panel = document.createElement("div")
-    toggle.className = "desk_side_tabs_drop"; toggle.name = "desk_side_tab"; toggle.dataset.path = "desk:versions"; summary.textContent = text("site_versions"); toggle.append(summary); li.append(toggle); li.hidden = true; tabs.append(li)
-    panel.className = "desk_side_page"; panel.dataset.path = "desk:versions"; panel.dataset.menuName = "Versions"; panel.hidden = true; side.append(panel)
-    let revision = 0
+    const abort = new AbortController(), signal = abort.signal, side = desk.querySelector('.desk_side')!, tabs = side.querySelector('.desk_side_tabs_ul')!
+    const li = document.createElement('li'), toggle = document.createElement('details'), summary = document.createElement('summary'), panel = document.createElement('div')
+    toggle.className = 'desk_side_tabs_drop'; toggle.name = 'desk_side_tab'; toggle.dataset.path = 'desk:versions'
+    summary.append(version_icon(), document.createTextNode(text('site_versions'))); toggle.append(summary); li.append(toggle); li.hidden = true; tabs.append(li)
+    panel.className = 'desk_side_page'; panel.dataset.path = 'desk:versions'; panel.dataset.menuName = 'Versions'; panel.hidden = true; side.append(panel)
+    const entries = document.createElement('div'), status = document.createElement('p'), tools = document.createElement('nav')
+    entries.className = 'version_entries'; status.className = 'version_status'; status.setAttribute('role', 'status'); panel.append(entries)
+    let revision = 0, context = ''
     const load = async () => {
         if (!toggle.open) return
-        const mine = ++revision, directory = selected_directory() || "/", compute = active_compute().id, prefix = directory.replace(/\/$/, "") + "/.git"
-        const fragment = document.createDocumentFragment()
-        for (const name of ["HEAD", "packed-refs", "logs/HEAD"]) {
-            const node = await resolve(`${prefix}/${name}`)
-            if (!node || node.kind !== "file" || !can_read(node)) continue
-            const file = await (node.handle as file_handle).getFile()
-            if (file.size > 1024 * 1024) continue
-            const contents = await file.text(), heading = document.createElement("h3"), pre = document.createElement("pre")
-            heading.textContent = name === "logs/HEAD" ? text("site_ref_updates") : name; pre.textContent = name === "logs/HEAD" ? contents.split("\n").filter(Boolean).slice(-100).reverse().join("\n") : contents
-            fragment.append(heading, pre)
+        const mine = ++revision, directory = selected_directory() || '/', compute = active_compute().id, next = `${compute}:${directory}`
+        if (context !== next) { entries.replaceChildren(); panel.querySelector(':scope > .desk_map')?.remove(); context = next }
+        status.textContent = text('version_loading')
+        try {
+            const commits = await local_history(directory)
+            if (signal.aborted || revision !== mine || compute !== active_compute().id || directory !== (selected_directory() || '/')) return
+            entries.replaceChildren(...history_tree(commits).map(item => commit_entry(item, new Map())))
+            panel.querySelector(':scope > .desk_map')?.remove()
+            const map = map_markup(commits, [], location.href); map.dataset.mapKind = 'versions'; entries.after(map)
+            status.textContent = commits.length ? `${commits.length} ${text('version_commits')}` : text('version_empty')
+        } catch {
+            if (!signal.aborted && revision === mine) status.textContent = text('version_unavailable')
         }
-        const open = document.createElement("button"); open.type = "button"; open.textContent = text("site_open_repository")
-        open.addEventListener("click", () => { const item = new_window(); if (item) { focus_window(item); void open_source(item, `file://${directory}`) } })
-        fragment.append(open)
-        if (!signal.aborted && revision === mine && compute === active_compute().id && directory === (selected_directory() || "/")) panel.replaceChildren(fragment)
     }
-    const run = () => { void load().catch(error => { if (!signal.aborted) panel.textContent = error.message }) }
-    toggle.addEventListener("toggle", run, { signal }); document.addEventListener("jazu:files:selection", run, { signal }); document.addEventListener("jazu:compute-selected", run, { signal })
-    return () => { abort.abort(); li.remove(); panel.remove() }
+    const run = () => { void load() }
+    const refresh = option_button(text('folder_refresh'), 'refresh', run)
+    const open = option_button(text('site_open_repository'), 'folder_new', () => { const item = new_window(); if (item) { focus_window(item); void open_source(item, `file://${selected_directory() || '/'}`) } })
+    tools.append(refresh, open, status); const release = mount_options(panel, tools)
+    panel.addEventListener('click', event => {
+        const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#version-commit-"]')
+        if (!link) return
+        const target = panel.querySelector<HTMLElement>(`[id="${link.hash.slice(1)}"]`)
+        if (!target) return
+        event.preventDefault(); event.stopPropagation()
+        for (let node: HTMLElement | null = target; node && node !== panel; node = node.parentElement) if (node instanceof HTMLDetailsElement) node.open = true
+        target.querySelector('details')!.open = true; target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }, { signal })
+    toggle.addEventListener('toggle', run, { signal })
+    for (const name of ['jazu:files:selection', 'jazu:compute-selected', 'jazu:fs:changed']) document.addEventListener(name, run, { signal })
+    return () => { revision++; abort.abort(); release(); li.remove(); panel.remove() }
 }

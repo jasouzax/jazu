@@ -17,6 +17,10 @@ import { with_cloud_lock } from "./cloud/lock.ts"
 import { refresh_cloud_environment } from "./cloud/environment.ts"
 
 export async function cloud_command(root: string, flags: flags): Promise<void> {
+    if (flags.verify) {
+        if (flags.plan || flags.force || flags.dry_run || flags.reset_owner) throw new Error("cloud verify is read-only; run it separately from plan, force, dry_run or owner reset")
+        flags = { ...flags, preflight: true }
+    }
     if(flags.preflight&&flags.dry_run)throw Error("Choose --preflight for online read-only checks or --dry_run for offline deployment preparation")
     return with_cloud_lock(root,()=>run_cloud(root,flags))
 }
@@ -29,12 +33,12 @@ async function run_cloud(root:string,flags:flags):Promise<void>{
     let stamps: Awaited<ReturnType<typeof deployed_stamps>> | undefined
     let state: Remote_State | undefined
     let tunnel_nodes:Tunnel_Node[]=[]
-    const revision = flags.dry_run ? undefined : infra_revision(fileURLToPath(new URL("../../", import.meta.url)))
+    const revision = flags.dry_run || flags.preflight ? undefined : infra_revision(fileURLToPath(new URL("../../", import.meta.url)))
     if (!flags.dry_run) {
         load_env(root)
         const discovered = await cloud_preflight(root, config, process.env, fetch, { persist: false })
-        tunnel_nodes=await inspect_tunnel_nodes(root,config)
         if (flags.preflight) return
+        tunnel_nodes=await inspect_tunnel_nodes(root,config)
         process.env.TF_VAR_account_id ||= discovered.account; process.env.TF_VAR_zone_id ||= discovered.zone
         if (discovered.access_service_token_id) process.env.TF_VAR_access_service_token_id ||= discovered.access_service_token_id
         process.env.TF_VAR_r2_access_key_id ||= process.env.R2_ACCESS_KEY_ID || discovered.token_id

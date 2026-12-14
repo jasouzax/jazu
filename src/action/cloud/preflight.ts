@@ -77,14 +77,18 @@ export async function cloud_preflight(root: string, config: site_config, env: No
     if (problems.length) throw new Error(`Cloud preflight:\n${problems.map(problem => `- ${problem}`).join("\n")}`)
     const api = async <T>(path: string, label: string): Promise<T> => {
         const response = await request(`https://api.cloudflare.com/client/v4${path}`, { headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` }, redirect: "error", signal: AbortSignal.timeout(15000) })
-        if (!response.ok) throw new provider_error(`Cloud preflight: ${label} denied (${response.status}); check token permissions and resource scope`, response.status)
+        if (!response.ok) {
+            await response.arrayBuffer()
+            throw new provider_error(`Cloud preflight: ${label} denied (${response.status}); check token permissions and resource scope`, response.status)
+        }
         const body = await response.json() as { success: boolean, result: T }
         if (!body.success) throw new Error(`Cloud preflight: ${label} failed`)
         return body.result
     }
-    const accounts = await api<{ id: string }[]>("/accounts?per_page=50", "account discovery")
-    const account = account_input || (accounts.length === 1 ? accounts[0].id : "")
-    if (!account || !accounts.some(item => item.id === account)) throw new Error("Cloud preflight: set CLOUDFLARE_ACCOUNT_ID to an account accessible to this token")
+    // A configured account lets us check token status even when expired credentials cannot list accounts.
+    const accounts = account_input ? undefined : await api<{ id: string }[]>("/accounts?per_page=50", "account discovery")
+    const account = account_input || (accounts?.length === 1 ? accounts[0].id : "")
+    if (!account) throw new Error("Cloud preflight: set CLOUDFLARE_ACCOUNT_ID to an account accessible to this token")
     if (!/^[a-f0-9]{32}$/i.test(account)) throw new Error("Cloud preflight: invalid account ID")
     // Account-owned and user-owned tokens have different verification endpoints.
     let token: { id: string, status: string }, token_base = `/accounts/${account}/tokens`
@@ -94,8 +98,12 @@ export async function cloud_preflight(root: string, config: site_config, env: No
         token_base = "/user/tokens"
         token = await api(`${token_base}/verify`, "user token verification")
     }
-    if (token.status !== "active") throw new Error("Cloud preflight: Cloudflare token is not active")
+    if (token.status !== "active") throw new Error(`Cloud preflight: Cloudflare token is not active (${["expired", "disabled"].includes(token.status) ? token.status : "inactive"}); renew or replace CLOUDFLARE_API_TOKEN in your environment file`)
     if (!/^[a-f0-9]{32}$/i.test(token.id)) throw new Error("Cloud preflight: token verification returned no valid token identifier")
+    if (account_input) {
+        const selected = await api<{ id: string }>(`/accounts/${account}`, "selected account")
+        if (selected.id !== account) throw new Error("Cloud preflight: set CLOUDFLARE_ACCOUNT_ID to an account accessible to this token")
+    }
     const host = new URL(config.base_url).hostname
     const labels = host.split(".")
     let zones: { id: string, name: string, account?: { id: string } }[] = []

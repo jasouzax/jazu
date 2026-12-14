@@ -1,10 +1,31 @@
 /** Lazy public Version menu loading, merge nesting, immutable map, refs and offline snapshot retention. */
-import { test, expect } from "./desk_fixture.ts"
+import { test, expect, type Page } from "./desk_fixture.ts"
+
+async function select_repository(page: Page): Promise<void> {
+    const toggle = page.locator('#head_menu')
+    if (await toggle.getAttribute('open') === null) await toggle.locator(':scope > summary').click()
+    await page.locator('.desk_side_tabs_drop[data-path="file:///"] > summary').click()
+    for (const path of ['/srv', '/srv/projects']) {
+        const item = page.locator(`.desk_side_page[data-path="file:///"] .desk_side_item[data-path="${path}"] > details`)
+        if (!await item.evaluate(node => (node as HTMLDetailsElement).open)) await item.locator(':scope > summary').click()
+    }
+    await page.locator('.desk_side_item[data-path="/srv/projects/stesis"] > details > summary').click()
+    await page.locator('[data-menu-kind="versions"]:not([hidden]) summary').click()
+}
+
+test.beforeEach(async ({ page }) => {
+    // A public log menu is eligible only while Files selects a Git directory.
+    await page.route('**/assets/fs/public.json', async route => {
+        const response = await route.fetch(), manifest = await response.json()
+        if (!manifest.directories.includes('/srv/projects/stesis/.git')) manifest.directories.push('/srv/projects/stesis/.git')
+        await route.fulfill({ response, json: manifest })
+    })
+})
 
 test("Version displays merge groups, refs and a read-only graph; failed refresh preserves history", async ({ page }) => {
     const oid = (digit: string) => digit.repeat(40)
     const commits = [
-        { id: oid("f"), parents: [oid("d"), oid("e")], timestamp: 1700000040, subject: "Merge feature" },
+        { id: oid("f"), parents: [oid("d"), oid("e")], timestamp: 1700000040, subject: "  Merge feature  ", author: { name: "Commit author", email: "author@example.invalid" } },
         { id: oid("d"), parents: [oid("a")], timestamp: 1700000030, subject: "Main change" },
         { id: oid("e"), parents: [oid("a")], timestamp: 1700000020, subject: "Feature change" },
         { id: oid("a"), parents: [], timestamp: 1700000010, subject: "Initial" },
@@ -24,11 +45,29 @@ test("Version displays merge groups, refs and a read-only graph; failed refresh 
     })
     await page.goto('/projects/stesis')
     expect(requests).toBe(0)
-    const toggle = page.locator('#head_menu')
-    if (!(await toggle.getAttribute('open') !== null)) await toggle.locator(':scope > summary').click()
-    await page.locator('.desk_side_tabs_drop > summary').filter({ hasText: /Version$/ }).click()
+    await select_repository(page)
     const panel = page.locator('.desk_side_page[data-version-url]'), options = page.locator('.version_tools')
     await expect(panel.locator('.version_entries > .desk_side_item')).toHaveCount(3)
+    const merge = panel.locator('.version_entries > .desk_side_item').first()
+    await expect(merge.locator(':scope > details > summary .desk_side_item_name')).toHaveText('Merge feature')
+    await expect(merge.locator(':scope > details > .desk_side_item_body')).toContainText('author@example.invalid')
+    await expect(merge.locator(':scope > details > .desk_side_item_body time')).toHaveAttribute('datetime', new Date(1700000040 * 1000).toISOString())
+    await expect(merge.locator(':scope > details > .desk_side_item_body time')).toBeVisible()
+    await expect(merge.locator(':scope > details > .desk_side_item_body time')).toContainText('2023')
+    await expect(merge.locator(':scope > details > .desk_side_item_body')).toContainText(oid('f'))
+    await expect(page.locator('[data-menu-kind="versions"]:not([hidden]) [data-version-icon] svg')).toHaveCount(1)
+    await expect(page.locator('[data-menu-kind="versions"]:not([hidden]) summary > [aria-hidden="true"]')).toHaveCount(1)
+    const ratios = await page.locator('.desk_side_tabs_ul').evaluate(tabs => {
+        const previous = (tabs as HTMLElement).dataset.labels
+        const icons = [...tabs.querySelectorAll('.desk_side_tabs_drop > summary > [aria-hidden="true"]')]
+        ;(tabs as HTMLElement).dataset.labels = 'all'; const base = icons.map(icon => parseFloat(getComputedStyle(icon).fontSize))
+        ;(tabs as HTMLElement).dataset.labels = 'none'; const bigger = icons.map(icon => parseFloat(getComputedStyle(icon).fontSize))
+        ;(tabs as HTMLElement).dataset.labels = previous
+        return bigger.map((size, index) => size / base[index])
+    })
+    expect(ratios.length).toBeGreaterThan(3)
+    expect(ratios.every(ratio => Math.abs(ratio - 1.5) < .01)).toBe(true)
+    await page.screenshot({ path: '.cache/version-commit-items.png' })
     await expect(panel.locator('.version_entries > .desk_side_item').first().locator('.desk_side_item_sub .desk_side_item_name')).toHaveText('Feature change')
     await expect(options.getByLabel('Branch or tag')).toBeVisible()
     await page.locator('.desk_side_mode').click()
@@ -64,9 +103,7 @@ test("Version appends pinned older pages, retains failed loads and resets on bra
         return route.fulfill({ headers, json: url.searchParams.get('ref') === commits[101].id ? { commits: commits.slice(101), next: null } : { commits: commits.slice(0, 100), next: cursor } })
     })
     await page.goto('/projects/stesis')
-    const toggle = page.locator('#head_menu')
-    if (await toggle.getAttribute('open') === null) await toggle.locator(':scope > summary').click()
-    await page.locator('.desk_side_tabs_drop > summary').filter({ hasText: /Version$/ }).click()
+    await select_repository(page)
     const panel = page.locator('.desk_side_page[data-version-url]'), options = page.locator('.version_tools')
     const entries = panel.locator('.version_entries .desk_side_item'), older = options.getByRole('button', { name: 'Load older commits', exact: true })
     await expect(entries).toHaveCount(100)
@@ -120,9 +157,7 @@ test("Version browses a selected historical tree and opens pinned file bytes wit
         ] } })
     })
     await page.goto('/projects/stesis')
-    const toggle = page.locator('#head_menu')
-    if (await toggle.getAttribute('open') === null) await toggle.locator(':scope > summary').click()
-    await page.locator('.desk_side_tabs_drop > summary').filter({ hasText: /Version$/ }).click()
+    await select_repository(page)
     const panel = page.locator('.desk_side_page[data-version-url]'), options = page.locator('.version_tools')
     await panel.locator('.desk_side_item_head').filter({ hasText: 'Original document' }).click()
     await options.getByRole('button', { name: 'Browse files at selected commit', exact: true }).click()
@@ -147,6 +182,7 @@ test("Version browses a selected historical tree and opens pinned file bytes wit
     expect(calls.filter(call => ['tree', 'blob'].includes(call.operation)).every(call => call.ref === older && call.method === 'GET')).toBe(true)
     expect(calls.find(call => call.operation === 'blob')?.path).toBe('docs/old file.txt')
     await page.setViewportSize({ width: 390, height: 844 })
+    const toggle = page.locator('#head_menu')
     if (await toggle.getAttribute('open') === null) await toggle.locator(':scope > summary').click()
     await expect(options.getByRole('button', { name: 'Browse files at selected commit', exact: true })).toBeVisible()
     await expect.poll(() => options.evaluate(toolbar => [...toolbar.querySelectorAll('button:not([hidden]), select')].every(control => {
