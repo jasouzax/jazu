@@ -29,6 +29,30 @@ test("every page opens Sites, discards untouched windows across navigation and r
     expect(errors).toEqual([])
 })
 
+test("Desktop navigation replaces static window tabs with usable live tabs", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.goto("/desk")
+    const verify_tabs = async () => {
+        await expect(page.locator(".desk > .desk_wbox")).toHaveCount(1)
+        await expect(page.locator("#head_tabs > a")).toHaveCount(1)
+        const tab = page.locator("#head_tabs > a[data-desk-tab]")
+        await expect(tab).toHaveCount(1)
+        const href = await tab.getAttribute("href")
+        await expect(page.locator(href!)).toBeVisible()
+        await tab.click()
+        await expect(page.locator(href!)).toBeHidden()
+        await tab.click()
+        await expect(page.locator(href!)).toBeVisible()
+    }
+    await verify_tabs()
+    for (const path of ["/privacy", "/desk", "/", "/desk"]) {
+        await page.evaluate(path => { const link = document.createElement("a"); link.href = path; document.body.append(link); link.click(); link.remove() }, path)
+        await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", path)
+        await expect(page.locator("html")).not.toHaveAttribute("data-spa", "")
+        if (path === "/desk") await verify_tabs()
+    }
+})
+
 test("menus follow resource conditions and Rooms can open on Privacy", async ({ page }) => {
     await page.goto("/privacy")
     const visible = () => page.locator(".desk_side_tabs_ul > li:not([hidden])").evaluateAll(items => items.map(item => (item as HTMLElement).dataset.menuKind))
