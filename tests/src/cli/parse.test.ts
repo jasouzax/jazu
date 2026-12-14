@@ -3,6 +3,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { parse_cli, Syntax_Error } from "../../../src/cli/parse.ts"
 import { actions, completion_words } from "../../../src/cli/registry.ts"
+import { run_action } from "../../../src/cli/run.ts"
 
 test("registry action and modifier words and letters are unique in their scopes", () => {
     for (const entries of [actions, ...actions.map(action => action.modifiers)]) {
@@ -11,6 +12,10 @@ test("registry action and modifier words and letters are unique in their scopes"
     assert.equal(new Set(completion_words()).size, completion_words().length)
 })
 test("three grammar forms normalize to the same requests", () => {
+    const verify = parse_cli(["cloud", "verify"])
+    assert.deepEqual(parse_cli(["-cv"]).actions, verify.actions)
+    assert.deepEqual(parse_cli(["--cloud-verify"]).actions, verify.actions)
+    assert.equal(verify.options.plan, false)
     for (const forms of [["make watch", "-mw", "--make-watch"], ["test components abc123", "-tp abc123", "--test-components=abc123"], ["help test", "-ht", "--help-test"], ["serve static :8080", "-ss :8080", "--serve-static=:8080"], ["node repo api", "-nra", "--node-repo-api"]]) {
         const parsed = forms.map(form => parse_cli(form.split(" ")).actions)
         assert.deepEqual(parsed[1], parsed[0]); assert.deepEqual(parsed[2], parsed[0])
@@ -29,6 +34,13 @@ test("clusters scope modifiers, node selection remains ordered and GUI captures 
     assert.deepEqual(parse_cli(["node", "go", "home", "node", "repo"]).actions, parse_cli(["-ng", "home", "-nr"]).actions)
     assert.deepEqual(parse_cli(["--gui", "--", "--kiosk"]).electron_args, ["--", "--kiosk"])
 })
+test("cloud verify cannot dispatch a combined publishing or deployment operation", async () => {
+    for (const modifier of ["publish", "plan", "force", "keys"]) {
+        const invocation = parse_cli(["cloud", "verify", modifier])
+        await assert.rejects(run_action(invocation.actions[0], invocation, "unused"), /cannot be combined/)
+    }
+})
+
 test("global configuration paths, scoped values and secret overrides preserve literal operands", () => {
     const parsed = parse_cli(["--serve-cert=cert file.pem", "--serve-key", "key file.pem", "-fc", "site.json", "-fe", "private.env", "--config.serve.port=9000", "--SERVER_SSH=user:a=@host:22", "--yes", "--detach", "--cli"])
     assert.equal(parsed.actions[0].values.cert, "cert file.pem")

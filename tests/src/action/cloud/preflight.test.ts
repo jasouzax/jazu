@@ -9,6 +9,7 @@ import { cloud_preflight, persist_generated } from "../../../../src/action/cloud
 import { write_permissions } from "../../../../src/action/cloud/permissions.ts"
 import { cloud_command } from "../../../../src/action/cloud.ts"
 import type { site_config } from "../../../../shared/config.ts"
+import { with_environment } from "../../../../src/cli/config.ts"
 
 const token_id = "c".repeat(32)
 const token_details = { policies: [{ effect: "allow", resources: { "com.cloudflare.api.account.*": "*" }, permission_groups: write_permissions.flatMap(permission => permission.alternatives[0].map(id => ({ id }))) }] }
@@ -21,7 +22,7 @@ test("cloud preflight discovers one account, checks services and preserves gener
     const root = mkdtempSync(join(tmpdir(), "jazu-preflight-")), id = "a".repeat(32), zone = "b".repeat(32)
     const config = { base_url: "https://example.com", owner: { email: "owner@example.com" } } as site_config
     const env = { CLOUDFLARE_API_TOKEN: "synthetic", ORIGIN_HMAC_SECRET: "h".repeat(32), GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret" } as NodeJS.ProcessEnv
-    const request = (async (url: string) => Response.json({ success: true, result: url.endsWith("/tokens/verify") ? { id: token_id, status: "active" } : url.endsWith(`/tokens/${token_id}`) ? token_details : url.includes("/accounts?") ? [{ id }] : url.includes("/zones?") ? [{ id: zone, name: "example.com" }] : [] })) as typeof fetch
+    const request = (async (url: string) => Response.json({ success: true, result: url.endsWith("/tokens/verify") ? { id: token_id, status: "active" } : url.endsWith(`/tokens/${token_id}`) ? token_details : /\/accounts\/[a-f0-9]{32}$/.test(url) ? { id } : url.includes("/accounts?") ? [{ id }] : url.includes("/zones?") ? [{ id: zone, name: "example.com" }] : [] })) as typeof fetch
     try {
         await assert.rejects(cloud_preflight(root, config, {}, request), /missing/)
         await cloud_preflight(root, config, env, request)
@@ -47,7 +48,7 @@ function fixture(t: { after: (cleanup: () => void) => void }) {
     t.after(() => rmSync(root, { recursive: true, force: true }))
     const config = { base_url: "https://example.com", owner: { email: "owner@example.com" }, deploy: { worker_name: "synthetic-worker" } } as site_config
     const env: NodeJS.ProcessEnv = { CLOUDFLARE_API_TOKEN: "synthetic", ORIGIN_HMAC_SECRET: "h".repeat(32), GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret" }
-    const request = (async (url: string) => Response.json({ success: true, result: url.endsWith("/tokens/verify") ? { id: token_id, status: "active" } : url.endsWith(`/tokens/${token_id}`) ? token_details : url.includes("/accounts?") ? [{ id }] : url.includes("/zones?") ? [{ id: zone }] : url.endsWith("/settings") ? { bindings: [{ name: "AUTH_JWT_SECRET", type: "secret_text" }, { name: "VAPID_PRIVATE_KEY", type: "secret_text" }] } : [] })) as typeof fetch
+    const request = (async (url: string) => Response.json({ success: true, result: url.endsWith("/tokens/verify") ? { id: token_id, status: "active" } : url.endsWith(`/tokens/${token_id}`) ? token_details : /\/accounts\/[a-f0-9]{32}$/.test(url) ? { id } : url.includes("/accounts?") ? [{ id }] : url.includes("/zones?") ? [{ id: zone }] : url.endsWith("/settings") ? { bindings: [{ name: "AUTH_JWT_SECRET", type: "secret_text" }, { name: "VAPID_PRIVATE_KEY", type: "secret_text" }] } : [] })) as typeof fetch
     return { root, config, env, request }
 }
 
@@ -60,6 +61,42 @@ test("read-only preflight preserves the restored file and environment, including
     assert.equal(readFileSync(join(root, ".env"), "utf8"), source)
     assert.deepEqual(env, before)
     assert(!existsSync(join(root, ".env.generated.tmp")))
+})
+
+test("an expired configured token is diagnosed before account discovery or any writes", async t => {
+    const { root, config, env } = fixture(t)
+    env.CLOUDFLARE_ACCOUNT_ID = "a".repeat(32)
+    const before = { ...env }, calls: string[] = []
+    const request = (async (url: string) => {
+        calls.push(url)
+        return url.endsWith("/tokens/verify")
+            ? Response.json({ success: true, result: { id: token_id, status: "expired" } })
+            : new Response("denied", { status: 403 })
+    }) as typeof fetch
+    await assert.rejects(cloud_preflight(root, config, env, request, { persist: false }), /expired.*renew or replace CLOUDFLARE_API_TOKEN/)
+    assert.equal(calls.length, 1)
+    assert.deepEqual(env, before)
+    assert(!existsSync(join(root, ".env")))
+})
+
+test("cloud verify rejects deployment options before reading configuration", async () => {
+    for (const option of ["plan", "force", "dry_run", "reset_owner"]) {
+        await assert.rejects(cloud_command("unused", { verify: true, [option]: true }), /cloud verify is read-only/)
+    }
+})
+
+test("cloud verify runs real preflight without building, deploying or updating private configuration", async t => {
+    const { root, config, env, request } = fixture(t)
+    writeFileSync(join(root, "config.json"), JSON.stringify(config))
+    const private_source = '# verification must preserve this file\n'
+    writeFileSync(join(root, ".env"), private_source)
+    t.mock.method(globalThis, "fetch", request)
+    await with_environment({ ...env, JAZU_ENV_SCOPED: "1" }, () => cloud_command(root, { verify: true }))
+    assert.equal(readFileSync(join(root, ".env"), "utf8"), private_source)
+    assert(!existsSync(join(root, "dist")))
+    assert(!existsSync(join(root, ".cache/deploy")))
+    assert(!existsSync(join(root, ".cache/cloud")))
+    assert(!existsSync(join(root, ".cache/cloud-operation.lock")))
 })
 
 test("configuration generation cannot replace keys already bound on the deployed Worker", async t => {
