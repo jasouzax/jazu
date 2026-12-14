@@ -4004,13 +4004,13 @@ $other: (
 );
 
 @each $s in $nondefault {
-    $other: list.append($other, '#' + esc($s) + ':target', comma);
-    $other: list.append($other, '#' + esc(tlid($s)) + ':target', comma);
+    $other: list.append($other, '#' + esc($s) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))', comma);
+    $other: list.append($other, '#' + esc(tlid($s)) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))', comma);
 }
 
 @each $k, $m in $slides {
     @each $s in map.get($m, states) {
-        $other: list.append($other, '#' + esc($s + '/' + $k) + ':target', comma);
+        $other: list.append($other, '#' + esc($s + '/' + $k) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))', comma);
     }
 }
 
@@ -4018,14 +4018,14 @@ $elsewhere: (
 );
 
 @each $s in $nondefault {
-    $elsewhere: list.append($elsewhere, '#' + esc($s) + ':target', comma);
-    $elsewhere: list.append($elsewhere, '#' + esc(tlid($s)) + ':target', comma);
+    $elsewhere: list.append($elsewhere, '#' + esc($s) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))', comma);
+    $elsewhere: list.append($elsewhere, '#' + esc(tlid($s)) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))', comma);
 }
 
 @each $k, $m in $slides {
     @each $s in map.get($m, states) {
         @if $s !=$default {
-            $elsewhere: list.append($elsewhere, '#' + esc($s + '/' + $k) + ':target', comma);
+            $elsewhere: list.append($elsewhere, '#' + esc($s + '/' + $k) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))', comma);
         }
     }
 }
@@ -4088,7 +4088,7 @@ $elsewhere: (
     );
 
 @each $s in map.get($m, states) {
-    $ids: list.append($ids, '#' + esc($s + '/' + $k) + ':target', comma);
+    $ids: list.append($ids, '#' + esc($s + '/' + $k) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))', comma);
 }
 
 body:has(#{$ids}) & .p_#{$k} {
@@ -4122,10 +4122,10 @@ body:has(#{$ids}) & .d_#{$k} .dot_a {
 // the first slide's chip sits at z-index 4 and the chip under the pointer is hovered behind it.
 // The default state has no id of its own to match (no hash at all is normal), so it is "no other state, slide or timeline is the target".
 @each $s in $all {
-    $head: 'body:not(:has(#{$other}, #timeline:target)):not(:has(.expertise.is_searching))';
+    $head: 'body:not(:has(#{$other}, #timeline:is(:target, [data-passive-target]):where(:not([data-passive-off])))):not(:has(.expertise.is_searching))';
 
     @if $s !=$default {
-        $head: 'body:has(##{esc($s)}:target):not(:has(.expertise.is_searching))';
+        $head: 'body:has(##{esc($s)}:is(:target, [data-passive-target]):where(:not([data-passive-off]))):not(:has(.expertise.is_searching))';
     }
 
     $earlier_off: '';
@@ -4200,7 +4200,7 @@ $pin_ids: (
 
 @each $k, $m in $slides {
     @each $s in map.get($m, states) {
-        $pin_ids: list.append($pin_ids, '#' + esc($s + '/' + $k) + ':target', comma);
+        $pin_ids: list.append($pin_ids, '#' + esc($s + '/' + $k) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))', comma);
     }
 }
 
@@ -4211,7 +4211,7 @@ body:has(#{$pin_ids}) &_track::before {
 // a slide is :target -> every other slide drops out
 @each $k, $m in $slides {
     @each $s in map.get($m, states) {
-        $id: '#' + esc($s + '/' + $k) + ':target';
+        $id: '#' + esc($s + '/' + $k) + ':is(:target, [data-passive-target]):where(:not([data-passive-off]))';
 
         body:has(#{$id}) & .slide:not(:has(#{$id})) {
             animation: expertise_fade .4s,
@@ -4222,7 +4222,7 @@ body:has(#{$pin_ids}) &_track::before {
 
 // a skill / experience (or its timeline) is :target but no slide -> every slide drops out, the home point takes over
 @each $s in $nondefault {
-    body:has(##{esc($s)}:target, ##{esc(tlid($s))}:target) & .slide {
+    body:has(##{esc($s)}:is(:target, [data-passive-target]):where(:not([data-passive-off])), ##{esc(tlid($s))}:is(:target, [data-passive-target]):where(:not([data-passive-off]))) & .slide {
         animation: expertise_fade .4s,
         expertise_snap_#{slug($s)} $snap-time;
     }
@@ -8234,6 +8234,7 @@ body:has(#motion_pause:checked) {
 // Only Default uses a caption tray; taskbar themes keep their own placement.
 :root[data-theme="default"] {
     #head_menu { order: 9; flex: 0 0 auto; }
+    @media (orientation: landscape) { #head_menu { order: -1; } }
     #head_path { flex: 1 1 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
     #head_path::-webkit-scrollbar { display: none; }
     #head_path > a { flex: 0 0 auto; overflow: visible; white-space: nowrap; }

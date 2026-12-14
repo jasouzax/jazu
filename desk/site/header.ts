@@ -1,8 +1,11 @@
+import { init_menu_motion } from "./menu_motion.ts"
+
 // Measure the actual caption contents: translations, zoom and page tabs all
 // change how much room the header needs independently of viewport orientation.
 export function init_header(): void {
     const header = document.getElementById("head")
     if (!header) return
+    init_menu_motion()
     let pending = false
     const update = () => {
         pending = false

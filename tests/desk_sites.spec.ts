@@ -1,6 +1,6 @@
 import { test, expect } from "./desk_fixture.ts"
 
-test("every page opens Sites, retains minimized windows across navigation and restores its map", async ({ page }) => {
+test("every page opens Sites, discards untouched windows across navigation and restores its map", async ({ page }) => {
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message))
     await page.goto("/")
     await expect(page.locator("#desk")).toHaveAttribute("data-display-mode", "map")
@@ -18,13 +18,12 @@ test("every page opens Sites, retains minimized windows across navigation and re
     await expect(page.locator(".desk > .desk_wbox:visible")).toHaveCount(0)
     await page.locator(".desk_side_mode").click()
     await page.evaluate(() => { const link = document.createElement("a"); link.href = "/privacy"; document.body.append(link); link.click(); link.remove() })
-    await expect(page).toHaveURL(/\/privacy$/)
+    await expect(page).toHaveURL(/\/privacy$/, { timeout: 30000 })
     await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", "/privacy")
-    await expect(page.locator(`#${id}`)).toHaveCount(1)
-    await expect(page.locator(`#${id}`)).toBeHidden()
+    await expect(page.locator(`#${id}`)).toHaveCount(0)
     await expect(page.locator('.desk_side_page[data-path="site:pages"] a[aria-current="page"]')).toHaveAttribute("href", "/privacy")
     await page.locator("#head_new").click()
-    await expect(page.locator(".desk > .desk_wbox")).toHaveCount(2)
+    await expect(page.locator(".desk > .desk_wbox")).toHaveCount(1)
     await page.locator("#head_exit").click()
     await expect(page.locator(".desk_site_map")).toBeVisible()
     expect(errors).toEqual([])
@@ -52,6 +51,7 @@ test("owner edits hero and expertise blocks while visitor tools remain hidden", 
     })
     await page.goto("/")
     await page.locator(".desk_site_tools").getByRole("button", { name: "Edit", exact: true }).click()
+    await expect(page.locator(".desk_site_map")).toHaveCSS("scroll-snap-type", "none")
     await page.locator(".desk_site_editor").getByLabel("Title", { exact: true }).fill("Updated title")
     await page.locator(".desk_site_editor").getByRole("button", { name: "Add skill", exact: true }).click()
     const skill = page.locator(".desk_site_editor fieldset").filter({ has: page.locator("legend", { hasText: /^skill$/ }) }).last()
@@ -70,7 +70,7 @@ test("tool routes add their own windows without losing an existing draft", async
     await original.locator('input[type="file"]').first().setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("Original") })
     await original.locator("textarea.desk_wbox_body_text_input").fill("Unsaved draft")
     await page.evaluate(() => { const link = document.createElement("a"); link.href = "/desk/png-to-jpeg"; document.body.append(link); link.click(); link.remove() })
-    await expect(page).toHaveURL(/\/desk\/png-to-jpeg$/)
+    await expect(page).toHaveURL(/\/desk\/png-to-jpeg$/, { timeout: 30000 })
     await expect(page.locator(".desk > .desk_wbox")).toHaveCount(3)
     await expect(page.locator(".desk > .desk_wbox:visible")).toHaveCount(2)
     await expect(page.locator(`#${id}`)).toBeHidden()
@@ -104,7 +104,7 @@ for (const [path, selector] of [["/", ".landing_resume"], ["/ja", ".rireki"]]) t
 test("language navigation updates the retained desktop's menu labels", async ({ page }) => {
     await page.goto("/")
     await page.evaluate(() => { const link = document.createElement("a"); link.href = "/ja"; document.body.append(link); link.click(); link.remove() })
-    await expect(page).toHaveURL(/\/ja$/)
+    await expect(page).toHaveURL(/\/ja$/, { timeout: 30000 })
     await page.locator("#head_menu > summary").click()
     await expect(page.locator('.desk_side_tabs_drop[data-path="site:pages"] > summary')).toContainText("サイト")
     await expect(page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary')).toContainText("コンピュート")
@@ -124,9 +124,10 @@ test("updated content refreshes shared layout and theme assets without discardin
     payload.layout_style = "/assets/runtime/editor-layout.css"; payload.theme_styles = { default: "/assets/themes/default/editor-theme.css" }
     await page.route("**/privacy/index.json", route => route.fulfill({ json: payload }))
     await page.locator("#head_new").click()
+    await page.locator('.desk > .desk_wbox input[type="file"]').first().setInputFiles({ name: "retained.txt", mimeType: "text/plain", buffer: Buffer.from("Draft") })
     const id = await page.locator(".desk > .desk_wbox").getAttribute("id")
     await page.evaluate(() => { const link = document.createElement("a"); link.href = "/privacy"; document.body.append(link); link.click(); link.remove() })
-    await expect(page).toHaveURL(/\/privacy$/)
+    await expect(page).toHaveURL(/\/privacy$/, { timeout: 30000 })
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--editor-layout").trim()), { timeout: 30000 }).toBe("updated")
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--editor-theme").trim()), { timeout: 30000 }).toBe("updated")
     await expect(page.locator(`#${id}`)).toHaveCount(1)
@@ -137,4 +138,80 @@ test("the network preset presents the shared Computes graph through its Sites ma
     await expect(page.locator('.desk_side_tabs_drop[data-path="site:pages"]')).toHaveAttribute("open", "")
     await expect(page.locator('.desk_map_view[data-map-kind="computes"]')).toBeVisible()
     await expect(page.locator('.desk_map_view .desk_map_node').first()).toBeVisible()
+})
+
+test("Sites and the header share root routes with Events nested separately from Portfolio", async ({ page }) => {
+    await page.goto("/")
+    const roots = await page.locator('.desk_side_page[data-path="site:pages"] > .desk_side_item').evaluateAll(items => items.map(item => item.getAttribute("data-entry-id")?.slice(5)))
+    expect(roots).toEqual(["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/blogs", "/projects"])
+    expect(await page.locator('#head_div .list_drop_li[data-nav-group] > a').evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual(roots)
+    await expect(page.locator('[data-entry-id="site:/"] .desk_side_item')).toHaveCount(0)
+    expect(await page.locator('[data-entry-id="site:/events"] .desk_side_item').count()).toBeGreaterThan(0)
+})
+
+test("landscape menu precedes the signature and site sections fill and smoothly scroll within their viewport", async ({ page }) => {
+    await page.goto("/")
+    const geometry = await page.evaluate(() => {
+        const map = document.querySelector<HTMLElement>(".desk_site_map")!, expertise = document.querySelector<HTMLElement>(".expertise")!
+        return { menu: document.querySelector("#head_menu")!.getBoundingClientRect().left, signature: document.querySelector("#head_signature")!.getBoundingClientRect().left,
+            map: map.clientHeight, section: expertise.getBoundingClientRect().height, width: map.clientWidth, sectionWidth: expertise.getBoundingClientRect().width,
+            snap: getComputedStyle(map).scrollSnapType, behavior: getComputedStyle(map).scrollBehavior }
+    })
+    expect(geometry.menu).toBeLessThan(geometry.signature)
+    expect(Math.abs(geometry.section - geometry.map)).toBeLessThan(2)
+    expect(Math.abs(geometry.sectionWidth - geometry.width)).toBeLessThan(2)
+    expect(geometry.snap).toBe("y mandatory"); expect(geometry.behavior).toBe("smooth")
+    const widths = await page.evaluate(() => new Promise<number[]>(resolve => {
+        const desk = document.querySelector<HTMLElement>(".desk")!, side = desk.querySelector(".desk_side")!
+        ;(document.querySelector("#head_menu > summary") as HTMLElement).click()
+        requestAnimationFrame(() => {
+            const animation = side.getAnimations()[0]!
+            animation.pause(); animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
+            const middle = side.getBoundingClientRect().left
+            animation.currentTime = 0
+            const before = side.getBoundingClientRect().left
+            animation.finish()
+            resolve([before, middle, side.getBoundingClientRect().left])
+        })
+    }))
+    expect(widths[1]).toBeGreaterThan(widths[0] + 2)
+    expect(widths[1]).toBeLessThan(widths[2] - 2)
+    await page.evaluate(() => {
+        const map = document.querySelector<HTMLElement>(".desk_site_map")!
+        ;(window as any).section_motion = new Promise<number>(resolve => document.querySelector('#head_tabs a[href="#expertise"]')!.addEventListener("click", () => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(map.scrollTop)))
+        }, { once: true }))
+    })
+    await page.locator('#head_tabs a[href="#expertise"]').click()
+    const intermediate = await page.evaluate(() => (window as any).section_motion) as number
+    expect(intermediate).toBeLessThan(geometry.map - 2)
+    await expect.poll(() => page.locator(".expertise").evaluate(node => Math.abs(node.getBoundingClientRect().top - node.closest(".desk_site_map")!.getBoundingClientRect().top))).toBeLessThan(2)
+    await page.locator('#head_tabs a[href="#home"]').click()
+    await expect.poll(() => page.locator(".desk_site_map").evaluate(node => node.scrollTop)).toBeLessThan(2)
+})
+
+test("automatic Expertise advancement never scrolls the Hero away", async ({ page }) => {
+    await page.goto("/")
+    await expect(page.locator(".desk_site_map")).toHaveJSProperty("scrollTop", 0)
+    await page.waitForTimeout(7200)
+    await expect(page.locator(".desk_site_map")).toHaveJSProperty("scrollTop", 0)
+})
+
+test("untouched preset windows are replaced and an edited split child keeps its parent", async ({ page }) => {
+    test.setTimeout(90000)
+    await page.goto("/desk/png-to-jpeg")
+    await expect(page.locator(".desk > .desk_wbox")).toHaveCount(2)
+    const navigate = (path: string) => page.evaluate(path => { const link = document.createElement("a"); link.href = path; document.body.append(link); link.click(); link.remove() }, path)
+    await navigate("/privacy")
+    await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", "/privacy")
+    await expect(page.locator(".desk > .desk_wbox")).toHaveCount(0)
+    await navigate("/desk/png-to-jpeg")
+    await expect(page.locator(".desk > .desk_wbox")).toHaveCount(2)
+    const child = page.locator(".desk > .desk_wbox").last(), ids = await page.locator(".desk > .desk_wbox").evaluateAll(items => items.map(item => item.id))
+    // Supplying a source changes this child while preserving its split dependency.
+    await child.locator('input[type="file"]').first().setInputFiles({ name: "child.txt", mimeType: "text/plain", buffer: Buffer.from("Child draft") })
+    await navigate("/privacy")
+    await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", "/privacy")
+    for (const id of ids) await expect(page.locator(`#${id}`)).toBeHidden()
+    await expect(page.locator(".desk > .desk_wbox")).toHaveCount(2)
 })

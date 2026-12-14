@@ -11,6 +11,17 @@ const snap_time = 900
 let quiet_until = 0
 let timer = 0
 
+// Preserve the CSS state machine without native fragment scrolling. A genuine
+// fragment navigation hands control back to :target (including browser history).
+function passive_pin(pin: HTMLElement): void {
+    const article = pin.closest(".expertise")!
+    for (const active of article.querySelectorAll("[data-passive-target]")) active.removeAttribute("data-passive-target")
+    for (const target of article.querySelectorAll(":target")) target.setAttribute("data-passive-off", "")
+    pin.removeAttribute("data-passive-off"); pin.setAttribute("data-passive-target", "")
+    history.replaceState(history.state, "", `#${pin.id}`)
+    dispatchEvent(new HashChangeEvent("hashchange"))
+}
+
 function current_state(): string | null {
     const hash = decodeURIComponent(location.hash.slice(1))
     if (hash === "" || hash === "timeline") return hash === "" ? default_state : null
@@ -56,7 +67,7 @@ function settle(track: HTMLElement): void {
     if (!pin || location.hash === `#${pin.id}` || decodeURIComponent(location.hash) === `#${pin.id}`) return
     quiet_until = performance.now() + snap_time
     // replace, not assign: scrolling through slides must not fill the back button with entries
-    location.replace(`#${pin.id}`)
+    passive_pin(pin)
 }
 
 // ---- the fixed Previous / Next pair ----
@@ -266,7 +277,7 @@ export function init_expertise(): void {
             if (!next) return
             const pin = [...next.querySelectorAll<HTMLElement>(".pin")].find(pin => pin.id.startsWith(`${nav_state()}/`))
             if (!pin) return
-            location.replace(`#${pin.id}`)
+            passive_pin(pin)
             const card = next.getBoundingClientRect(), viewport = track.getBoundingClientRect()
             track.scrollTo({ left: track.scrollLeft + card.left + card.width / 2 - viewport.left - viewport.width / 2, behavior: "smooth" })
         }, 6000)
@@ -286,7 +297,10 @@ export function init_expertise(): void {
         settle(track)
     }, true)
     // a hash that came from a click: the track is about to animate to the slide, do not read that as the reader scrolling
-    addEventListener("hashchange", () => {
+    addEventListener("hashchange", event => {
+        if (event.isTrusted) for (const pin of document.querySelectorAll(".expertise [data-passive-target], .expertise [data-passive-off]")) {
+            pin.removeAttribute("data-passive-target"); pin.removeAttribute("data-passive-off")
+        }
         quiet_until = Math.max(quiet_until, performance.now() + snap_time)
     })
 }

@@ -43,7 +43,7 @@ export function json_url(url: URL): string {
 async function fetch_payload(url: URL, controller: AbortController): Promise<page_payload | null> {
     const timer = setTimeout(() => controller.abort(), 15000)
     try {
-        const response = await fetch(json_url(url), { signal: controller.signal, cache: "no-store" })
+        const response = await fetch(json_url(url), { signal: controller.signal, cache: "no-store", priority: "high" })
         if (!response.ok) return null
         const payload = await response.json() as page_payload
         return typeof payload.title === "string" && typeof payload.body_class === "string" &&

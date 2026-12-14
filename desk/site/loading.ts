@@ -349,12 +349,15 @@ export function wipe_page(direction: "out" | "in"): { finished: Promise<unknown>
     const gradient = direction === "out"
         ? "linear-gradient(135deg, transparent 40%, #000 60%)"
         : "linear-gradient(135deg, #000 40%, transparent 60%)"
-    const animations = Array.from(targets, target => {
+    const animations = Array.from(targets).filter(target => target.getClientRects().length).map(target => {
         const rect = target.getBoundingClientRect()
         return target.animate([
             { maskImage: gradient, maskSize: "300vw 300vh", maskPosition: `${-2 * innerWidth - rect.left}px ${-2 * innerHeight - rect.top}px`, maskRepeat: "no-repeat" },
             { maskImage: gradient, maskSize: "300vw 300vh", maskPosition: `${-rect.left}px ${-rect.top}px`, maskRepeat: "no-repeat" }
         ], { duration: 360, easing: "ease-in-out", fill: "both" })
     })
-    return { finished: Promise.allSettled(animations.map(animation => animation.finished)), cancel: () => animations.forEach(animation => animation.cancel()) }
+    let timer: ReturnType<typeof setTimeout>
+    const deadline = new Promise<void>(done => { timer = setTimeout(done, 1500) })
+    const finished = Promise.race([Promise.allSettled(animations.map(animation => animation.finished)), deadline]).finally(() => clearTimeout(timer))
+    return { finished, cancel: () => { clearTimeout(timer); animations.forEach(animation => animation.cancel()) } }
 }
