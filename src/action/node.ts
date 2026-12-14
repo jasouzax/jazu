@@ -55,7 +55,7 @@ export async function node_command(root: string, flags: flags, requested: string
         }
         if (descriptor?.serve || selected.includes("editor")) {
             const { serve_command } = await import("./serve.ts")
-            lan = await serve_command(root, { ...flags, ...config.serve, ...(selected.includes("editor") ? { static: true } : {}), ...descriptor?.serve, ...(descriptor?.serve?.onion ? {tor:descriptor.serve.onion} : {}), port: String(descriptor?.serve?.port ?? config.serve.port) })
+            lan = await serve_command(root, { ...flags, ...config.serve, ...descriptor?.serve, ...(selected.includes("editor") ? { static: true, editor: false } : {}), ...(descriptor?.serve?.onion ? {tor:descriptor.serve.onion} : {}), port: String(descriptor?.serve?.port ?? config.serve.port) })
             if (lifetime.stopping) return
             console.log(`Node ${id} LAN site: ${lan.url.origin}; cloud data remains separate`)
         }

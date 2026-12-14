@@ -67,9 +67,12 @@ export class Editor {
         if (this.git(["branch", "--show-current"]).trim() !== this.branch) throw new Error("Editor branch changed; restart the editor")
         const config = await load_config(this.root)
         const { load_site, source_files } = await import("../../../engine/load/model.ts")
+        const { synthesize } = await import("../../../engine/routes/model.ts")
         if (!config.languages[input.lang]) throw new Error("Unknown page language")
         const diag = new_diagnostics(), model = load_site(this.root, config, diag, new Date(), "production", true)
+        synthesize(model)
         fail_on_errors(diag)
+        if (!inside(this.root, realpathSync(model.content_dir))) throw new Error("Editor content must belong to this Git checkout")
         const sources = source_files(model.content_dir)
         let target: { file: string, source: string, roots: xml_node[], page: xml_node } | undefined
         for (const file of sources) {
@@ -84,7 +87,7 @@ export class Editor {
         if (input.action !== "create" && !target) throw new Error("Generated or missing pages cannot be edited here")
         if (target && input.revision !== revision(target.source)) throw new Error("This page changed; reload it before saving")
         if (input.action === "delete" && (input.path === "/" || model.pages.some(page => page.path.startsWith(input.path + "/")))) throw new Error("Delete or move child pages first; the root page cannot be deleted")
-        if (input.action === "create" && /^\/(?:api|assets|people)(?:\/|$)/.test(input.path)) throw new Error("Reserved page path")
+        if (input.action === "create" && (/^\/(?:api|assets|people)(?:\/|$)/.test(input.path) || input.path === "/404")) throw new Error("Reserved page path")
         if (input.action === "create" && input.path !== "/") {
             const parent = input.path.slice(0, input.path.lastIndexOf("/")) || "/"
             if (!model.pages.some(page => page.path === parent && page.lang === input.lang)) throw new Error("Create the parent page first")
@@ -115,18 +118,21 @@ export class Editor {
         const previous_head = this.git(["rev-parse", "HEAD"])
         mkdirSync(dirname(file), { recursive: true })
         writeFileSync(file, updated)
+        let staged = false
         try {
             await this.build()
             if (this.git(["branch", "--show-current"]).trim() !== this.branch || this.git(["rev-parse", "HEAD"]) !== previous_head) throw new Error("Repository changed during the build; retry")
             if (readFileSync(file, "utf8") !== updated) throw new Error("Content changed during the build; reload before retrying")
             this.git(["add", "--", file])
+            staged = true
             this.git(["commit", "--only", "-m", `content(${input.path}): edited through website`, "--", file])
         } catch (error) {
-            if (existsSync(file) && readFileSync(file, "utf8") === updated && this.git(["rev-parse", "HEAD"]) === previous_head) {
+            const stable = this.git(["branch", "--show-current"]).trim() === this.branch && this.git(["rev-parse", "HEAD"]) === previous_head
+            if (stable && existsSync(file) && readFileSync(file, "utf8") === updated) {
                 if (target) writeFileSync(file, target.source); else rmSync(file)
             }
             // Only unstage our path. Never touch the user's other staged changes.
-            this.git(["reset", "--quiet", "HEAD", "--", file])
+            if (stable && staged) this.git(["reset", "--quiet", "HEAD", "--", file])
             throw error
         }
         const stage = output_directory(this.root, "dist-editor"), out = output_directory(this.root, this.out), previous = join(this.root, "dist-editor-previous")

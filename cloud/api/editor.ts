@@ -20,6 +20,8 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         JSON.parse(body)
         const origin = node_origin(env, new URL(request.url).searchParams.get("node"))
         if (!origin || !env.ORIGIN_HMAC_SECRET) return api_error("editor_offline", "Editor node is unavailable", 503)
+        const configured = new URL(origin)
+        if (configured.origin !== origin || configured.username || configured.password || configured.protocol !== "https:" && !(configured.protocol === "http:" && ["127.0.0.1", "localhost"].includes(configured.hostname))) return api_error("editor_offline", "Editor origin must be HTTPS or loopback", 503)
         const target = new URL("/editor", origin)
         const headers = await sign_origin(new Request(target, { method: "POST", body }), env.ORIGIN_HMAC_SECRET, "editor-owner")
         headers.set("content-type", "application/json"); add_access_headers(headers, env)

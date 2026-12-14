@@ -56,10 +56,23 @@ test("nested page creation blocks parent deletion and failed builds roll content
         assert.equal(f.git(["status", "--porcelain"]), "")
         await assert.rejects(editor.command({ action: "create", path: "/../escape", lang: "en", name: "Escape", info: "", blocks: [] }), /Invalid page/)
         await assert.rejects(editor.command({ action: "create", path: "/missing/child", lang: "en", name: "Missing", info: "", blocks: [] }), /parent page/)
+        await assert.rejects(editor.command({ action: "create", path: "/sitemap", lang: "en", name: "Sitemap", info: "", blocks: [] }), /already exists/)
     } finally { f.cleanup() }
 })
 test("content serialization preserves mixed text and escapes owner-authored attributes", () => {
     assert.equal(serialize_content({ tag: "hero", attrs: { name: '<"&' }, text: "Hello world", parts: ["Hello ", 0, "!"], children: [{ tag: "strong", attrs: {}, text: "world", children: [] }] }), '<hero name="&lt;&quot;&amp;">Hello <strong>world</strong>!</hero>')
+})
+
+test("failed builds preserve concurrent source edits and their staged index entries", async () => {
+    const f = fixture()
+    try {
+        const path = join(f.root, "content/pages.xml"), outside = '<page path="/" name="Concurrent edit"/>'
+        const editor = new Editor(f.root, async () => { writeFileSync(path, outside); f.git(["add", "content/pages.xml"]); throw new Error("Concurrent change") })
+        const source = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
+        await assert.rejects(editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Edited", info: "", blocks: source.blocks }), /Concurrent change/)
+        assert.equal(readFileSync(path, "utf8"), outside)
+        assert.equal(f.git(["show", ":content/pages.xml"]), outside)
+    } finally { f.cleanup() }
 })
 
 test("signed HTTP operations are polled, replay-protected and replace the served build after committing", async () => {
