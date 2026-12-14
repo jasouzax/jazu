@@ -189,7 +189,7 @@ export function in_menu(page: page): boolean {
 export function menu_pages(model: site_model, container_path: string, lang: string): page[] {
     const depth = path_depth(container_path)
     const prefix = container_path === "/" ? "/" : container_path + "/"
-    const children = pages_in(model, lang).filter(page => page.path !== container_path && in_menu(page) && page.path.startsWith(prefix) && path_depth(page.path) === depth + 1)
+    const children = pages_in(model, lang).filter(page => page.path !== container_path && (in_menu(page) || page.path === "/sitemap") && page.path.startsWith(prefix) && path_depth(page.path) === depth + 1)
     const self = find_page(model, container_path, lang)
     return [...(self ? [self] : []), ...order_pages(children)]
 }

@@ -6,11 +6,15 @@ import { page_url, ui_text } from "../load/model.ts"
 export function site_desk(ctx: render_ctx, authored?: xml_node): xml_node {
     const text = (key: string) => ui_text(ctx.model, ctx.lang, `site_${key}`)
     const node = (tag: string, attrs: Record<string, string>, children: xml_node[] = []): xml_node => ({ tag, attrs, children, text: "", line: 0, file: ctx.page.node.file, parent: null })
-    const pages = ctx.model.pages.filter(page => page.lang === ctx.lang && page.path !== "/people").sort((a, b) => a.path.localeCompare(b.path))
+    const order = ["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/blogs", "/projects"]
+    const pages = ctx.model.pages.filter(page => page.lang === ctx.lang && !["/people", "/404"].includes(page.path)).sort((a, b) => {
+        const rank = (path: string) => order.includes(path) ? order.indexOf(path) : order.length
+        return rank(a.path) - rank(b.path) || a.path.localeCompare(b.path)
+    })
     const by_path = new Map(pages.map(page => [page.path, node("entry", { id: `site:${page.path}`, name: page.name, link: page_url(ctx.model, page), icon: page.icon || "[file]", info: page.info })]))
     const entries: xml_node[] = []
     for (const page of pages) {
-        const parent = page.path === "/" ? undefined : pages.filter(candidate => candidate.path !== page.path && (candidate.path === "/" || page.path.startsWith(candidate.path + "/"))).sort((a, b) => b.path.length - a.path.length)[0]
+        const parent = pages.filter(candidate => candidate.path !== "/" && candidate.path !== page.path && page.path.startsWith(candidate.path + "/")).sort((a, b) => b.path.length - a.path.length)[0]
         const entry = by_path.get(page.path)!
         if (parent) by_path.get(parent.path)!.children.push(entry)
         else entries.push(entry)

@@ -43,8 +43,9 @@ function crumb_menu(ctx: render_ctx, container: page, id?: string): child {
     const general = new Set(["/desk/convert", "/desk/edit", "/desk/view", "/desk/compare", "/desk/network", "/desk/python", "/desk/c"])
     const all = desktop ? ctx.model.pages.filter(page => page.lang === ctx.lang && page.path.startsWith("/desk/") && !page.path.slice(6).includes("/")) : menu_pages(ctx.model, container.path, ctx.lang),
         limit = ctx.model.config.dropdown_limit
-    const group = (path: string) => ["/", "/privacy"].includes(path) ? "main" : ["/desk", "/work", "/server"].includes(path) ? "public" : "personal"
-    if (main) all.sort((a, b) => ["main", "public", "personal"].indexOf(group(a.path)) - ["main", "public", "personal"].indexOf(group(b.path)))
+    const group = (path: string) => ["/", "/privacy", "/sitemap"].includes(path) ? "main" : ["/desk", "/work", "/server"].includes(path) ? "public" : "personal"
+    const roots = ["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/blogs", "/projects"]
+    if (main) all.sort((a, b) => (roots.includes(a.path) ? roots.indexOf(a.path) : roots.length) - (roots.includes(b.path) ? roots.indexOf(b.path) : roots.length))
     return (
         <details class="list crumb" id={id} name="droplist">
             <summary class="list_summ" title={t(ctx, "site_pages")} aria-label={t(ctx, "site_pages")}>
