@@ -51,7 +51,7 @@ test("owner edits hero and expertise blocks while visitor tools remain hidden", 
     })
     await page.goto("/")
     await page.locator(".desk_site_tools").getByRole("button", { name: "Edit", exact: true }).click()
-    await expect(page.locator(".desk_site_map")).toHaveCSS("scroll-snap-type", "none")
+    await expect(page.locator("html")).toHaveCSS("scroll-snap-type", "none")
     await page.locator(".desk_site_editor").getByLabel("Title", { exact: true }).fill("Updated title")
     await page.locator(".desk_site_editor").getByRole("button", { name: "Add skill", exact: true }).click()
     const skill = page.locator(".desk_site_editor fieldset").filter({ has: page.locator("legend", { hasText: /^skill$/ }) }).last()
@@ -154,13 +154,14 @@ test("landscape menu precedes the signature and site sections fill and smoothly 
     const geometry = await page.evaluate(() => {
         const map = document.querySelector<HTMLElement>(".desk_site_map")!, expertise = document.querySelector<HTMLElement>(".expertise")!
         return { menu: document.querySelector("#head_menu")!.getBoundingClientRect().left, signature: document.querySelector("#head_signature")!.getBoundingClientRect().left,
-            map: map.clientHeight, section: expertise.getBoundingClientRect().height, width: map.clientWidth, sectionWidth: expertise.getBoundingClientRect().width,
-            snap: getComputedStyle(map).scrollSnapType, behavior: getComputedStyle(map).scrollBehavior }
+            viewport: innerHeight - document.querySelector("#head")!.getBoundingClientRect().height, section: expertise.getBoundingClientRect().height, width: map.clientWidth, sectionWidth: expertise.getBoundingClientRect().width,
+            snap: getComputedStyle(document.documentElement).scrollSnapType, behavior: getComputedStyle(document.documentElement).scrollBehavior, overflow: getComputedStyle(map).overflowY }
     })
     expect(geometry.menu).toBeLessThan(geometry.signature)
-    expect(Math.abs(geometry.section - geometry.map)).toBeLessThan(2)
+    expect(Math.abs(geometry.section - geometry.viewport)).toBeLessThan(2)
     expect(Math.abs(geometry.sectionWidth - geometry.width)).toBeLessThan(2)
     expect(geometry.snap).toBe("y mandatory"); expect(geometry.behavior).toBe("smooth")
+    expect(geometry.overflow).toBe("visible")
     const widths = await page.evaluate(() => new Promise<number[]>(resolve => {
         const desk = document.querySelector<HTMLElement>(".desk")!, side = desk.querySelector(".desk_side")!
         ;(document.querySelector("#head_menu > summary") as HTMLElement).click()
@@ -177,24 +178,23 @@ test("landscape menu precedes the signature and site sections fill and smoothly 
     expect(widths[1]).toBeGreaterThan(widths[0] + 2)
     expect(widths[1]).toBeLessThan(widths[2] - 2)
     await page.evaluate(() => {
-        const map = document.querySelector<HTMLElement>(".desk_site_map")!
         ;(window as any).section_motion = new Promise<number>(resolve => document.querySelector('#head_tabs a[href="#expertise"]')!.addEventListener("click", () => {
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve(map.scrollTop)))
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(scrollY)))
         }, { once: true }))
     })
     await page.locator('#head_tabs a[href="#expertise"]').click()
     const intermediate = await page.evaluate(() => (window as any).section_motion) as number
-    expect(intermediate).toBeLessThan(geometry.map - 2)
-    await expect.poll(() => page.locator(".expertise").evaluate(node => Math.abs(node.getBoundingClientRect().top - node.closest(".desk_site_map")!.getBoundingClientRect().top))).toBeLessThan(2)
+    expect(intermediate).toBeLessThan(geometry.viewport - 2)
+    await expect.poll(() => page.locator(".expertise").evaluate(node => Math.abs(node.getBoundingClientRect().top - document.querySelector("#head")!.getBoundingClientRect().bottom))).toBeLessThan(2)
     await page.locator('#head_tabs a[href="#home"]').click()
-    await expect.poll(() => page.locator(".desk_site_map").evaluate(node => node.scrollTop)).toBeLessThan(2)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(2)
 })
 
 test("automatic Expertise advancement never scrolls the Hero away", async ({ page }) => {
     await page.goto("/")
-    await expect(page.locator(".desk_site_map")).toHaveJSProperty("scrollTop", 0)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(2)
     await page.waitForTimeout(7200)
-    await expect(page.locator(".desk_site_map")).toHaveJSProperty("scrollTop", 0)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(2)
 })
 
 test("untouched preset windows are replaced and an edited split child keeps its parent", async ({ page }) => {

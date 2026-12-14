@@ -5,6 +5,7 @@ import { paint_corners } from "./corners.ts"
 /** Menu-specific map workspace. World coordinates and persisted documents never depend on viewport size. */
 import { state, text, arrange, focus_window, new_window } from "../../index.ts"
 import { open_source } from "../../window/index.ts"
+import { remember_map_scroll, restore_map_scroll } from "../../site/map_scroll.ts"
 import { filesystem_initialized, fs_root, is_shared_filesystem, select_file_path, selected_directory } from "../../fs/opfs.ts"
 import { account_identity } from "../../fs/account.ts"
 import { subscribe_processes } from "../../kernel/process.ts"
@@ -741,7 +742,20 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         else if (["+", "=", "-", "0"].includes(event.key)) { event.preventDefault(); event.key === "0" ? center() : zoom(event.key === "-" ? 1 / 1.2 : 1.2) }
         else if (event.target === surface && event.key.startsWith("Arrow")) { event.preventDefault(); view.x += event.key === "ArrowLeft" ? cell : event.key === "ArrowRight" ? -cell : 0; view.y += event.key === "ArrowUp" ? cell : event.key === "ArrowDown" ? -cell : 0; transform() }
     }, { signal })
-    function mode(on: boolean): void { if (!on && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); const was_hidden = viewport.hidden, visible = on && !!map && kind !== "options"; desk.dataset.displayMode = visible ? "map" : "window"; viewport.hidden = !visible || kind === "sites"; const site = desk.querySelector<HTMLElement>(".desk_site_map"); if (site) site.hidden = !visible || kind !== "sites"; toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map"); changing_mode = true; try { arrange() } finally { changing_mode = false }; if (visible && was_hidden && kind === "files") { save_now(); void context() }; if (kind !== "sites") render() }
+    function mode(on: boolean): void {
+        if (!on && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
+        const was_hidden = viewport.hidden, visible = on && !!map && kind !== "options", site = desk.querySelector<HTMLElement>(".desk_site_map")
+        const site_visible = visible && kind === "sites", was_site_visible = !!site && !site.hidden
+        if (was_site_visible && !site_visible) remember_map_scroll(site)
+        desk.dataset.displayMode = visible ? "map" : "window"
+        viewport.hidden = !visible || kind === "sites"
+        if (site) site.hidden = !site_visible
+        toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map")
+        changing_mode = true; try { arrange() } finally { changing_mode = false }
+        if (site_visible && !was_site_visible) restore_map_scroll(site)
+        if (visible && was_hidden && kind === "files") { save_now(); void context() }
+        if (kind !== "sites") render()
+    }
     function sync(): void {
         const active = side.querySelector<HTMLDetailsElement>(".desk_side_tabs_drop[open]"), pages = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")]
         pages.forEach(item => { const visible = item.dataset.path === active?.dataset.path; item.hidden = !visible; item.style.display = visible ? "block" : "none" })
