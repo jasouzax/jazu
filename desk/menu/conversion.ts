@@ -2,7 +2,7 @@ import { append_settings, settings_item } from "./fields.ts"
 /** Conversion controls follow the selected child; settings persist with desktop groups. */
 import { latest_bytes } from "../plugin/flow.ts"
 import { load_pdf_tools } from "../conversion/pdf.ts"
-import { state, new_window, focus_window, type desk_window } from "../index.ts"
+import { state, text, new_window, focus_window, type desk_window } from "../index.ts"
 import { set_mime } from "../action/resource.ts"
 import { converters, available_converters } from "../conversion/index.ts"
 import { route } from "../conversion/graph.ts"
@@ -13,13 +13,17 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
     toggle.className = "desk_side_tabs_drop"; toggle.name = "desk_side_tab"; toggle.dataset.path = "desk:conversion"
     const summary = document.createElement("summary"), icon = document.createElement("span")
     icon.className = "desk_menu_tab_icon"; icon.setAttribute("aria-hidden", "true"); icon.textContent = state.data?.icons?.menu || state.data?.icons?.window || ""
-    summary.append(icon, "Options")
+    summary.append(icon, text("site_options"))
     toggle.append(summary); tab.append(toggle); tabs.append(tab)
     const panel = document.createElement("div")
     panel.className = "desk_side_page desk_conversion_menu"; panel.dataset.path = "desk:conversion"; panel.hidden = true
     side.append(panel)
     const options = document.createElement("div"); options.className = "desk_settings"; panel.append(options)
     let selected: desk_window | null = null, key = "", graph_key = "", graph = converters
+    const availability = (available: boolean) => {
+        if (toggle.dataset.hasOptions === String(available)) return
+        toggle.dataset.hasOptions = String(available); document.dispatchEvent(new Event("jazu:desk:change"))
+    }
     const draw = () => {
         const item = state.focused, child = item?.parent && !item.picks.own ? item : null
         const source = child?.parent || item
@@ -27,7 +31,7 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
         const next = JSON.stringify([item?.id, source?.mime, source?.path, source?.mode, child?.mime, child?.collection_mime, item?.conversion])
         if (next === key && selected === item) return
         key = next; selected = item; options.replaceChildren()
-        if (!item || !source) return
+        if (!item || !source) { availability(false); return }
         const source_key = JSON.stringify([source.mime, source.path, source.mode])
         if (source_key !== graph_key) {
             graph_key = source_key; graph = converters
@@ -49,6 +53,7 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
         info.dataset.conversionRoute = ""
         info.textContent = !output_mime ? "Choose an output format." : path ? [source.mime, ...path.map(edge => edge.to)].join(" → ") : "No conversion route available."
         const fields = new Map(path?.flatMap(edge => edge.fields ?? []).map(field => [field.key, field]) ?? [])
+        availability(targets.some(mime => mime !== source.mime) || fields.size > 0 || !!child)
         const output = settings_item("Output", "file_new", true)
         output.body.append(label, info); form.append(output.article)
         append_settings(form, [...fields.values()], item.conversion)

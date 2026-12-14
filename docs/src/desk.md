@@ -1,5 +1,7 @@
 # Desktop (`desk`): runtime and WASM toolchain
 
+All routes now share this runtime. Sites maps, retained windows, contextual menu eligibility and owner page editing are described in the [website editor guide](editor.md). Rooms and authorized server Computes are independent of the current route.
+
 The [QA review 00 changes](../feat/qa-review-00.md) cover shared menu geometry, adaptive labels/tools, available-width window layouts, preset upload policies and map navigation. `desk/menu/options.ts` measures tabs and toolbars against the side panel; window chrome uses an inline-size container. `desk/index.ts` switches to a single focused tile when equal columns would have less than 400px after reserving the open menu. Resizing one tile keeps that tile's own responsive header.
 
 Files selection and map directories synchronize through `jazu:files:selection` and `select_file_path`, without recursively emitting navigation. Map view mode uses an 85% content scale. Resource cards stay connected across selection, geometry and camera updates, preserving animated image previews. Camera-only navigation never modifies the serialized map document; content changes still use guarded persistence and unsaved recovery. Multi-selection Delete removes decorations only.

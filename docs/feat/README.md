@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; owner content edits use a local editor node with content-only commits and staged builds.
+
 - [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Ordinary empty windows use one upload area and expose Terminal only on computers.
 
 - [?] [QA review 00](qa-review-00.md): the 24 requested menu, window, expertise, background, workflow and map changes are implemented; human acceptance remains pending.

@@ -11,6 +11,7 @@ import { serialize, type serialized_node } from "../../../shared/vnode/vnode.tsx
 import { fail_on_errors, jazu_error } from "../../../shared/diag.ts"
 import { emit_page_styles } from "../../style/page.tsx"
 import { compile_plugins } from "../../tags/plugin.ts"
+import { short_hash } from "../../../shared/util.ts"
 
 export async function prepare_assets(model: site_model, files: output_files, mode: "production" | "development") {
     const config = model.config, diag = model.diag
@@ -20,6 +21,8 @@ export async function prepare_assets(model: site_model, files: output_files, mod
     const data_scss = scss_data(expertise_by_lang.get(config.default_language) ?? null)
     const layout = compile_inline_layout(model, data_scss, files)
     const inline_css = (await transform(layout.css + skeleton_css, { loader: "css", minify: true })).code.trim()
+    const layout_style = `/assets/runtime/layout.${short_hash(inline_css)}.css`
+    files.set(layout_style.slice(1), inline_css)
     const built = model.themes.filter(node => node.attrs.name && (config.themes === "all" || config.themes.includes(node.attrs.name)))
     const themes: Record<string, theme_assets> = {}
     const manifest: Record<string, { css: string, js: string | null, label: string, colors: [string, string], background: serialized_node }> = {}
@@ -35,6 +38,6 @@ export async function prepare_assets(model: site_model, files: output_files, mod
     const runtime = await bundle_runtime(files, mode)
     const nav = JSON.stringify(nav_index(model))
     files.set("assets/nav_index.json", nav)
-    const assets: page_assets = { themes, inline_css, runtime_page: runtime.page, runtime_theme_switch: runtime.theme_switch, runtime_desk_shell: runtime.desk_shell, boot_script: runtime.boot, nav_index: nav, page_styles }
+    const assets: page_assets = { themes, inline_css, layout_style, runtime_page: runtime.page, runtime_theme_switch: runtime.theme_switch, runtime_desk_shell: runtime.desk_shell, boot_script: runtime.boot, nav_index: nav, page_styles }
     return { assets, expertise_by_lang, manifest, inline_css, runtime, themes }
 }

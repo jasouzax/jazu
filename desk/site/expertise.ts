@@ -43,6 +43,9 @@ function centered_slide(track: HTMLElement): HTMLElement | null {
 
 function settle(track: HTMLElement): void {
     if (performance.now() < quiet_until) return
+    if (document.documentElement.hasAttribute("data-spa") || document.getElementById("main-content")?.hasAttribute("inert")) return
+    const box = track.getBoundingClientRect()
+    if (box.top >= innerHeight || box.bottom <= 0 || !track.getClientRects().length) return
     // a search result list is not a state: the fragment must not be moved by scrolling it (client_search.ts follows the scroll itself)
     if (track.closest(".expertise.is_searching")) return
     const state = current_state()
@@ -253,7 +256,7 @@ export function init_expertise(): void {
         const stop = () => clearInterval(auto_timer)
         for (const name of ["pointerdown", "keydown", "wheel", "touchstart"]) article.addEventListener(name, stop, { signal: abort.signal, passive: true })
         auto_timer = window.setInterval(() => {
-            if (document.hidden || !article.isConnected || article.classList.contains("is_searching")) return
+            if (document.hidden || !article.isConnected || article.classList.contains("is_searching") || document.documentElement.hasAttribute("data-spa") || document.getElementById("main-content")?.hasAttribute("inert")) return
             const box = article.getBoundingClientRect()
             if (box.top >= innerHeight || box.bottom <= 0) return
             const track = article.querySelector<HTMLElement>(".expertise_track")

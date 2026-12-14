@@ -69,20 +69,17 @@ async function rooms(context: Work_Context): Promise<Work_Room[]> {
 }
 function clients_panel(context: Work_Context): void {
     const desk = state.desk
-    if (!desk || !document.body.classList.contains("page_work")) return
+    if (!desk) return
     const aside = desk.querySelector<HTMLElement>(".desk_side")
     const tabs = aside?.querySelector(".desk_side_tabs_ul")
     if (!aside || !tabs || aside.querySelector("[data-work-clients]")) return
     panel_abort?.abort(); panel_abort = new AbortController()
     const panel_signal = panel_abort.signal
     const revision = ++panel_revision
-    const side_toggle = document.querySelector<HTMLDetailsElement>("#head_menu")
-    if (side_toggle) side_toggle.open = true
-    const tab = element("li")
-    const details = element("details", "", "desk_side_tabs_drop"); details.name = "desk_side_tab"; details.dataset.path = "im:clients"
-    details.append(element("summary", label("clients"))); tab.append(details); tabs.append(tab)
-    const page = element("div", "", "desk_side_page"); page.dataset.workClients = ""; page.dataset.path = "im:clients"; page.style.display = "block"; page.hidden = true
-    page.setAttribute("role", "feed"); page.setAttribute("aria-label", label("clients"))
+    const details = [...tabs.querySelectorAll<HTMLDetailsElement>("details[data-path]")].find(tab => tab.dataset.path?.startsWith("im:"))
+    const host = [...aside.querySelectorAll<HTMLElement>(".desk_side_page")].find(page => page.dataset.path === details?.dataset.path)
+    if (!details || !host) return
+    const page = element("div"); page.dataset.workClients = ""; host.append(page)
     const status = element("p"); status.setAttribute("role", "status")
     const entries = element("div", "", "desk_clients_entities")
     const guest_entity = element("article", "", "desk_side_item"); guest_entity.dataset.kind = "dir"
@@ -91,10 +88,7 @@ function clients_panel(context: Work_Context): void {
     guest_head.append(element("span", state.data?.folder_icon ?? "", "desk_side_item_icon"), element("h3", label("guests"), "desk_side_item_name"))
     const guest_count = element("span", "0", "desk_side_item_code"); guest_head.append(guest_count)
     const guest_entries = element("div", "", "desk_side_item_sub"); guests.append(guest_head, guest_entries); guest_entity.append(guests)
-    entries.append(guest_entity); page.append(status, entries); aside.append(page)
-    const sync = () => { for (const entry of aside.querySelectorAll<HTMLElement>(".desk_side_page")) entry.hidden = entry === page ? !details.open : details.open }
-    details.addEventListener("toggle", sync)
-    for (const other of aside.querySelectorAll<HTMLDetailsElement>(".desk_side_tabs_drop")) if (other !== details) other.addEventListener("toggle", sync)
+    entries.append(guest_entity); page.append(status, entries)
     const open = (room: Work_Room) => {
         const uri = `im:${room.email}`
         const focus = (item: desk_window) => { if (state.maximized && state.maximized !== item) toggle_maximize(item); else focus_window(item) }
@@ -136,7 +130,7 @@ function clients_panel(context: Work_Context): void {
     document.addEventListener("jazu:realtime", event => { if (["notification", "conversation-updated"].includes((event as CustomEvent).detail.type)) refresh_live() }, { signal: panel_signal })
     document.addEventListener("jazu:realtime-state", refresh_live, { signal: panel_signal })
     document.addEventListener("jazu:page", refresh_live, { signal: panel_signal })
-    details.open = true; sync(); void refresh()
+    void refresh()
 }
 function remove_panel(): void {
     panel_revision++; clearTimeout(panel_timer); panel_abort?.abort()
@@ -146,9 +140,13 @@ function remove_panel(): void {
     for (const page of aside?.querySelectorAll<HTMLElement>(".desk_side_page") ?? []) page.hidden = false
 }
 
+export async function init_room_list(): Promise<void> {
+    if ((await get_auth()).user?.role !== "owner") return
+    clients_panel(await work_context())
+}
+
 export function message_body(item: desk_window, signal: AbortSignal): HTMLElement {
     const root = element("section", "", "desk_messages"); root.setAttribute("aria-label", label("messages"))
-    if (!document.body.classList.contains("page_work")) { root.append(element("p", label("work_only"))); return root }
     let current: AbortController | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let generation = 0

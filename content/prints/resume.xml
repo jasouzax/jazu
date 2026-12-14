@@ -57,11 +57,23 @@ body.page_portfolio > main {
 }
 
 /* Only the landing and expertise articles take part; the contact article is not on a resume */
-body.page_portfolio > main > :not(.landing):not(.expertise) {
+body.page_portfolio > main > :not(.landing):not(.expertise):not(.desk),
+body.page_portfolio .desk > :not(.desk_site_map),
+body.page_portfolio .desk_site_map > :not(.landing):not(.expertise) {
     display: none !important;
 }
 
-body.page_portfolio > main > .article {
+body.page_portfolio .desk_site_map {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    visibility: visible !important;
+}
+
+body.page_portfolio > main > .article,
+body.page_portfolio .desk_site_map > .article {
     display: block !important;
     position: static !important;
     width: auto !important;

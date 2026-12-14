@@ -14,7 +14,7 @@ import { connected_directory, mount_overlay, mount_path, default_mount_point } f
 import { settings_item } from "./fields.ts"
 import { option_button, option_group, mount_options } from "./options.ts"
 
-type Compute = { id: string, name: string, kind: "wasm" | "filesystem" | "server", root: fs_node, removable: boolean, saved?: Saved_Compute, connect?: () => Promise<dir_handle>, connection?: dir_handle, base_root?: memory_handle }
+type Compute = { id: string, name: string, kind: "wasm" | "filesystem" | "server", root: fs_node, removable: boolean, sessions?: boolean, saved?: Saved_Compute, connect?: () => Promise<dir_handle>, connection?: dir_handle, base_root?: memory_handle }
 const computes = new Map<string, Compute>()
 let restored: Promise<void> | null = null
 let initialized: Promise<void> = Promise.resolve()
@@ -43,9 +43,14 @@ async function restore_computes(): Promise<void> {
     network()
 }
 export function selected_compute(): string { return selected }
+export function active_compute(): { id: string, kind: string, sessions: boolean } {
+    if (picked.startsWith("router:")) return { id: picked, kind: "router", sessions: false }
+    const compute = computes.get(selected)
+    return { id: selected, kind: compute?.kind || "wasm", sessions: compute?.kind === "server" && compute.sessions !== false }
+}
 export function selected_computer(): boolean { return computes.get(selected)?.kind !== "filesystem" }
-export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server"): () => void {
-    const compute: Compute = { id, name, kind, root: filesystem_node(handle), removable: kind !== "server" }
+export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server", sessions = true): () => void {
+    const compute: Compute = { id, name, kind, root: filesystem_node(handle), removable: kind !== "server", sessions }
     computes.set(id, compute); network(); changed()
     return () => {
         computes.delete(id); network()
@@ -127,11 +132,11 @@ export function init_computes_menu(desk: HTMLElement): () => void {
     const abort = new AbortController(), signal = abort.signal
     const tab = document.createElement("li"), toggle = document.createElement("details"), summary = document.createElement("summary"), icon = document.createElement("span")
     toggle.className = "desk_side_tabs_drop"; toggle.name = "desk_side_tab"; toggle.dataset.path = "desk:computes"
-    icon.className = "desk_menu_tab_icon"; icon.textContent = state.data?.icons?.compute || ""; icon.setAttribute("aria-hidden", "true"); summary.append(icon, "Computes"); toggle.append(summary); tab.append(toggle); tabs.append(tab)
+    icon.className = "desk_menu_tab_icon"; icon.textContent = state.data?.icons?.compute || ""; icon.setAttribute("aria-hidden", "true"); summary.append(icon, text("site_computes")); toggle.append(summary); tab.append(toggle); tabs.append(tab)
     const panel = document.createElement("div"), entries = document.createElement("div"), map = document.createElement("div")
     panel.className = "desk_side_page desk_computes_menu"; panel.dataset.path = "desk:computes"; panel.hidden = true; panel.setAttribute("role", "feed")
     map.className = "desk_map"; map.setAttribute("data-map-auto", ""); panel.append(map, entries); side.append(panel)
-    if (desk.dataset.network === "true") { toggle.open = true; desk.setAttribute("data-map-initial", "") }
+    if (desk.dataset.network === "true" && !desk.hasAttribute("data-site-desk")) { toggle.open = true; desk.setAttribute("data-map-initial", "") }
     const bar = document.createElement("div"), row = document.createElement("div"), notice = document.createElement("p")
     row.className = "desk_files_buttons"; notice.setAttribute("role", "status")
     const report = (error: unknown) => { notice.textContent = error instanceof Error ? error.message : String(error) }
@@ -303,7 +308,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             head.addEventListener("dragover", event => { if (event.dataTransfer?.types.includes("application/x-jazu-compute")) event.preventDefault() }, { signal: drawing.signal })
             head.addEventListener("drop", event => { const compute = computes.get(event.dataTransfer?.getData("application/x-jazu-compute") || ""); if (!compute || compute.kind === "filesystem") return; event.preventDefault(); event.stopPropagation(); try { virtual_network.connect(compute.id, router.id); save_network(); network(); draw() } catch (error) { report(error) } }, { signal: drawing.signal })
             rename_input(head, id, router.name, async name => { router.name = name; save_network() })
-            head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = picked === id ? selected : id; draw() }, { signal: drawing.signal })
+            head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = picked === id ? selected : id; draw(); document.dispatchEvent(new Event("jazu:compute-selected")) }, { signal: drawing.signal })
             const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = `Internet: ${router.internet ? "enabled" : "disabled"} · Gateway: ${router.gateway} · Subnet mask: ${router.mask}`
             item.body.append(info)
             if (picked === id) {

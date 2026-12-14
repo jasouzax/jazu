@@ -39,6 +39,7 @@ export function init_scroll(): void {
     mark()
     addEventListener("scroll", mark, { passive: true })
     addEventListener("scroll", queue, { passive: true })
+    document.addEventListener("scroll", event => { if ((event.target as Element)?.classList?.contains("desk_site_map")) queue() }, { capture: true, passive: true })
     addEventListener("resize", queue)
     addEventListener("hashchange", queue)
     setTimeout(() => {

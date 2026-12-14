@@ -71,7 +71,8 @@ export function page_hash(model: site_model, page: page, shared: string, experti
     const strings = { ...model.config.languages[model.config.default_language], ...model.config.languages[page.lang] }
     const language = Object.fromEntries(Object.keys(strings).sort().map(key => [key, strings[key]]))
     const repository = page.path.startsWith("/projects/") && page.node.attrs.id ? model.sources?.repository_hash(page.node.attrs.id) ?? "" : ""
-    const parts = [objects, serialize_node(page.node), book, print ? serialize_node(print) : "", hero ? serialize_node(hero) : "", chain.map(item => item.name).join(">"), menus.join(";"), siblings.join(","), window_sources(model, page), shared, page_style_text(page), styles_key, JSON.stringify(language), page_description(model, page), repository]
+    const sites = model.pages.filter(item => item.lang === page.lang && item.path !== "/people").map(item => [item.path, item.name, item.info, item.icon])
+    const parts = [objects, serialize_node(page.node), book, print ? serialize_node(print) : "", hero ? serialize_node(hero) : "", chain.map(item => item.name).join(">"), menus.join(";"), JSON.stringify(sites), siblings.join(","), window_sources(model, page), shared, page_style_text(page), styles_key, JSON.stringify(language), page_description(model, page), repository]
     return sha256(parts.join("\u0001"))
 }
 

@@ -35,6 +35,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
     viewport.id = "desk_map_view"; viewport.hidden = true; viewport.setAttribute("aria-label", text("desk_map")); surface.tabIndex = 0; surface.setAttribute("aria-label", text("desk_map")); crumbs.setAttribute("aria-label", text("map_directory")); status.setAttribute("role", "status")
     axes.setAttribute("aria-hidden", "true"); surface.append(grid, axes, canvas); viewport.append(surface, crumbs, tools, status); desk.append(viewport); toggle.setAttribute("aria-controls", viewport.id)
     let map: HTMLElement | null = null, page: HTMLElement | null = null, kind = "generic", readonly = false, loaded = false, serial = 0, graph_key = "", storage: Map_Storage | null = null, document_state = empty_document()
+    let changing_mode = false
     let editing = false, focused_node = "", pending_image = "", image_revision = 0
     let text_range: Range | null = null
     let view = { x: 0, y: 0, scale: 1 }, file_path = "", desktop_scope = "", desktop_name = "", config = "", selected = "", suppress_click = false
@@ -740,24 +741,25 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         else if (["+", "=", "-", "0"].includes(event.key)) { event.preventDefault(); event.key === "0" ? center() : zoom(event.key === "-" ? 1 / 1.2 : 1.2) }
         else if (event.target === surface && event.key.startsWith("Arrow")) { event.preventDefault(); view.x += event.key === "ArrowLeft" ? cell : event.key === "ArrowRight" ? -cell : 0; view.y += event.key === "ArrowUp" ? cell : event.key === "ArrowDown" ? -cell : 0; transform() }
     }, { signal })
-    function mode(on: boolean): void { if (!on && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); const was_hidden = viewport.hidden, visible = on && !!map && kind !== "options"; desk.dataset.displayMode = visible ? "map" : "window"; viewport.hidden = !visible; toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map"); arrange(); if (visible && was_hidden && kind === "files") { save_now(); void context() }; render() }
+    function mode(on: boolean): void { if (!on && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); const was_hidden = viewport.hidden, visible = on && !!map && kind !== "options"; desk.dataset.displayMode = visible ? "map" : "window"; viewport.hidden = !visible || kind === "sites"; const site = desk.querySelector<HTMLElement>(".desk_site_map"); if (site) site.hidden = !visible || kind !== "sites"; toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map"); changing_mode = true; try { arrange() } finally { changing_mode = false }; if (visible && was_hidden && kind === "files") { save_now(); void context() }; if (kind !== "sites") render() }
     function sync(): void {
-        const tabs = [...side.querySelectorAll<HTMLDetailsElement>(".desk_side_tabs_drop")], index = tabs.findIndex(tab => tab.open), pages = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")]
-        pages.forEach((item, i) => { item.hidden = i !== index; item.style.display = i === index ? "block" : "none" })
-        const next_page = pages[index] || null, next_map = next_page?.querySelector<HTMLElement>(".desk_map") || null
+        const active = side.querySelector<HTMLDetailsElement>(".desk_side_tabs_drop[open]"), pages = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")]
+        pages.forEach(item => { const visible = item.dataset.path === active?.dataset.path; item.hidden = !visible; item.style.display = visible ? "block" : "none" })
+        const next_page = pages.find(item => item.dataset.path === active?.dataset.path) || null, next_map = next_page?.querySelector<HTMLElement>(".desk_map") || null
         if (next_map !== map || next_page !== page) {
             if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
             save_now(); map = next_map; page = next_page; config = ""; selected = ""; desktop_scope = ""; file_path = ""
             kind = map?.dataset.mapKind || (page?.dataset.path === "desk:computes" ? "computes" : page?.dataset.path === "desk:windows" ? "windows" : page?.dataset.versionUrl ? "versions" : page?.dataset.path?.startsWith("file:") && map?.hasAttribute("data-map-auto") ? "files" : /people/i.test(page?.dataset.menuName || "") ? "people" : page?.dataset.path === "desk:options" ? "options" : "generic")
             readonly = !!map?.hasAttribute("data-map-readonly") || ["versions", "people"].includes(kind)
             viewport.dataset.mapKind = kind; controls()
-            if (map) void context()
+            if (map && kind !== "sites") void context()
         }
         toggle!.disabled = !map || kind === "options"; toggle!.hidden = false; mode(desk.dataset.displayMode === "map")
     }
-    toggle.addEventListener("click", () => { mode(desk.dataset.displayMode !== "map"); if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open") }, { signal })
+    toggle.addEventListener("click", () => { const on = desk.dataset.displayMode !== "map"; desk.toggleAttribute("data-map-preferred", on); mode(on); if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open") }, { signal })
     document.addEventListener("jazu:map-desktop-opened", event => { const detail = (event as CustomEvent<{ id: string, name: string }>).detail; desktop_scope = detail.id; desktop_name = detail.name; void context().then(() => mode(true)) }, { signal })
-    document.addEventListener("jazu:desk:change", () => { if (!drag) render() }, { signal })
+    document.addEventListener("jazu:desk:change", () => { if (!changing_mode && desk.dataset.displayMode !== "map" && desk.hasAttribute("data-map-preferred") && !state.windows.some(item => !item.minimized && !item.hidden)) { mode(true); return }; if (!drag && kind !== "sites") render() }, { signal })
+    document.addEventListener("jazu:site-selected", () => { sync(); desk.setAttribute("data-map-preferred", ""); mode(true) }, { signal })
     document.addEventListener("jazu:files:selection", event => {
         if (kind !== "files") return
         const path = (event as CustomEvent<{ path: string }>).detail.path
@@ -767,7 +769,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
     document.addEventListener("jazu:account-home", () => { if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); save_now(); file_path = ""; void context() }, { signal })
     const observer = new MutationObserver(sync); observer.observe(side, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open"] })
     const unsubscribe = subscribe_processes(render)
-    desk.setAttribute("data-map-ready", ""); sync(); if (desk.hasAttribute("data-map-initial")) mode(true)
+    desk.setAttribute("data-map-ready", ""); sync(); if (desk.hasAttribute("data-map-initial")) { desk.setAttribute("data-map-preferred", ""); mode(true) }
     return { mode, refresh: render, dispose() { if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); save_now(); serial++; clearTimeout(save_timer); abort.abort(); observer.disconnect(); unsubscribe(); disconnect_processes(); for (const preview of previews.values()) URL.revokeObjectURL(preview.url); viewport.remove(); desk.removeAttribute("data-map-ready") } }
 }
 function safe_link(link: string): string { try { return ["http:", "https:", "file:", "window:", "pid:", "im:", "desktop:"].includes(new URL(link, location.href).protocol) || link.startsWith("#") ? link : "#" } catch { return "#" } }

@@ -2,22 +2,21 @@ import { Node_Network } from "./network.ts"
 import { register_compute } from "../menu/computes.ts"
 import { Server_Computes } from "./owner/computes.ts"
 /*
- * The /server desk for the signed-in owner: the Pi's real file system replaces the desk's root while the agent is online.
+ * The signed-in owner's route-independent node network and remote Computes.
  *
  * Entities
  *   owner_link      the open Server_Link while the owner's desk is shown (null otherwise); terminals, scripts and site windows use it
  *   on_owner_link   subscribe to the link appearing and disappearing
  *   init_server_owner  starts and stops the owner mode as pages come and go
  * Scope
- *   Only on /server (and /ja/server) and only when GET /api/_/server says owner + online. Leaving the page closes the socket and puts the
- *   shared virtual file system back exactly as it was; the Pi is never reachable from any other page.
+ *   Only when GET /api/_/server grants owner authority. Site navigation retains the same network;
+ *   sign-out closes it and removes private server roots. Files remain pinned to their selected node.
  * Limits
  *   One socket per tab. While the agent is away the root keeps the Pi's tree and operations fail with a readable error until it returns.
  */
 import { filesystem_initialized, load_children, fs_root, redraw, remote_root_active } from "../fs/opfs.ts"
 import type { dir_handle } from "../fs/opfs.ts"
 import { load_status, note_snapshot, server } from "./desk.ts"
-import { is_server_page } from "./text.ts"
 import { Server_Link, default_socket_url } from "./link.ts"
 import { remote_directory } from "./fs.ts"
 import { Window_Store } from "./windows.ts"
@@ -70,7 +69,7 @@ async function start_owner(): Promise<void> {
         const url = new URL(default_socket_url()); url.searchParams.set("tab", page_tab)
         network = new Node_Network({ url: url.href })
         const active_network = network
-        server_computes = new Server_Computes(register_compute, id => active_network.root(remote_directory({ fs: async (request, timeout) => (await active_network.connect(id)).fs(request, timeout) }, "/") as dir_handle))
+        server_computes = new Server_Computes((id, name, handle, sessions) => register_compute(id, name, handle, "server", sessions), id => active_network.root(remote_directory({ fs: async (request, timeout) => (await active_network.connect(id)).fs(request, timeout) }, "/") as dir_handle))
         const current = new Server_Link({ url: url.href })
         link = current
         release_sessions = mount_sessions(current, owner_windows)
@@ -110,9 +109,9 @@ export async function stop_owner(): Promise<void> {
 }
 
 async function sync_owner(force = false): Promise<void> {
-    if (!is_server_page(location.pathname) || !document.querySelector(".desk[data-runtime]")) { await stop_owner(); return }
+    if (!document.querySelector(".desk[data-runtime]")) { await stop_owner(); return }
     await load_status(force)
-    if (!is_server_page(location.pathname) || !document.querySelector(".desk[data-runtime]")) { await stop_owner(); return }
+    if (!document.querySelector(".desk[data-runtime]")) { await stop_owner(); return }
     if (server.mode === "owner") await start_owner()
     else await stop_owner()
 }
@@ -120,6 +119,6 @@ async function sync_owner(force = false): Promise<void> {
 export function init_server_owner(): void {
     document.addEventListener("jazu:auth", () => { void sync_owner(true) })
     document.addEventListener("jazu:fs:init", () => { void sync_owner() })
-    document.addEventListener("jazu:page", () => { if (!is_server_page(location.pathname) || !document.querySelector(".desk[data-runtime]")) void stop_owner() }, { capture: true })
+    document.addEventListener("jazu:page", () => { if (!document.querySelector(".desk[data-runtime]")) void stop_owner() }, { capture: true })
     window.addEventListener("pagehide", () => { link?.close() })
 }
