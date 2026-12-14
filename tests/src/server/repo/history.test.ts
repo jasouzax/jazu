@@ -9,6 +9,14 @@ import { git_read } from "../../../../src/server/repo/index.ts"
 import { history_commits, history_page, history_refs } from "../../../../shared/repo/history.ts"
 import { repository_tree } from "../../../../shared/repo/tree.ts"
 
+test("history retains authors and accepts snapshots from older origins", () => {
+    const commit = { id: "a".repeat(40), parents: [], timestamp: 1700000000, subject: "Legacy commit" }
+    assert.deepEqual(history_commits({ commits: [commit] }), [commit])
+    const author = { name: "Author", email: "author@example.invalid" }
+    assert.deepEqual(history_commits({ commits: [{ ...commit, author }] })[0].author, author)
+    assert.throws(() => history_commits({ commits: [{ ...commit, author: { name: "Author", email: 42 } }] }), /author/)
+})
+
 test("repository history returns a real no-ff DAG and annotated tag commit", async () => {
     const root = mkdtempSync(join(tmpdir(), "jazu-history-"))
     const git = (...args: string[]) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }).trim()
@@ -21,6 +29,7 @@ test("repository history returns a real no-ff DAG and annotated tag commit", asy
         const url = new URL("https://repo.example.com/example/_/log")
         const commits = history_commits(await git_read(root, "log", url).json())
         assert.equal(commits[0].subject, "Merge feature")
+        assert.deepEqual(commits[0].author, { name: "History test", email: "history@example.invalid" })
         assert.equal(commits[0].parents.length, 2)
         assert.equal(commits.length, 4)
         const tag = history_refs(await git_read(root, "refs", url).json()).find(ref => ref.name === "refs/tags/v1")!

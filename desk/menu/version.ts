@@ -15,7 +15,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, class_name = "",
     return node
 }
 
-function entry(item: Commit_Entry, labels: Map<string, string[]>): HTMLElement {
+export function commit_entry(item: Commit_Entry, labels: Map<string, string[]>): HTMLElement {
     const commit = item.commit
     const article = element("article", "desk_side_item")
     article.id = `version-commit-${commit.id}`
@@ -24,26 +24,29 @@ function entry(item: Commit_Entry, labels: Map<string, string[]>): HTMLElement {
     const details = element("details", "desk_side_item_box")
     details.open = item.children.length > 0
     const head = element("summary", "desk_side_item_head")
-    head.append(element("span", "desk_side_item_icon", state.data?.file_icon ?? ""), element("h3", "desk_side_item_name", commit.subject || commit.id.slice(0, 8)))
-    const date = element("time", "desk_side_item_date", new Date(commit.timestamp * 1000).toLocaleDateString(document.documentElement.lang || "en"))
+    const name = element("h3", "desk_side_item_name", commit.subject.trim() || commit.id.slice(0, 8))
+    name.title = commit.subject.trim()
+    head.append(element("span", "desk_side_item_icon", state.data?.file_icon ?? ""), name)
+    const date = element("time", "version_commit_date", new Date(commit.timestamp * 1000).toLocaleString(document.documentElement.lang || "en"))
     date.dateTime = new Date(commit.timestamp * 1000).toISOString()
-    head.append(element("span", "desk_side_item_code", commit.id.slice(0, 8)), date)
     details.append(head)
     const body = element("div", "desk_side_item_body")
+    body.append(date)
+    if (commit.author) body.append(element("p", "version_commit_author", [commit.author.name.trim(), commit.author.email.trim() ? `<${commit.author.email.trim()}>` : ""].filter(Boolean).join(" ")))
     body.append(element("p", "version_commit_id", commit.id))
     if (labels.has(commit.id)) body.append(element("p", "", labels.get(commit.id)!.join(", ")))
     if (commit.parents.length) body.append(element("p", "", `${text("version_parents")}: ${commit.parents.map(id => id.slice(0, 8)).join(", ")}`))
     details.append(body)
     if (item.children.length) {
         const list = element("ul", "desk_side_item_sub")
-        for (const child of item.children) { const li = element("li"); li.append(entry(child, labels)); list.append(li) }
+        for (const child of item.children) { const li = element("li"); li.append(commit_entry(child, labels)); list.append(li) }
         details.append(list)
     }
     article.append(details)
     return article
 }
 
-function map_markup(commits: History_Commit[], refs: History_Ref[], base: string): HTMLElement {
+export function map_markup(commits: History_Commit[], refs: History_Ref[], base: string): HTMLElement {
     const map = element("details", "desk_map")
     map.dataset.mapLayout = "graph"; map.dataset.mapReadonly = ""
     map.setAttribute("open", "")
@@ -121,7 +124,7 @@ export function init_versions(desk: HTMLElement): () => void {
                 }
                 const labels = new Map<string, string[]>()
                 for (const ref of refs) { const id = ref.commit ?? ref.hash; labels.set(id, [...(labels.get(id) ?? []), ref.name.replace(/^refs\//, "")]) }
-                list.replaceChildren(...history_tree(commits).map(item => entry(item, labels)))
+                list.replaceChildren(...history_tree(commits).map(item => commit_entry(item, labels)))
                 panel.querySelector(":scope > .desk_map")?.remove()
                 list.after(map_markup(commits, refs, url.href))
                 select_commit(append ? undefined : commits[0]?.id ?? "")
@@ -136,9 +139,8 @@ export function init_versions(desk: HTMLElement): () => void {
             } finally { clearTimeout(timer); requests.delete(controller); if (ticket === serial) { refresh.disabled = false; older.disabled = loaded_ref !== select.value } }
         }
         const activate = () => {
-            const pages = [...panel.parentElement!.querySelectorAll(":scope > .desk_side_page")]
-            const tabs = [...desk.querySelectorAll<HTMLDetailsElement>(".desk_side_tabs_drop")]
-            if (!started && tabs[pages.indexOf(panel)]?.open) { started = true; void load(true) }
+            const tab = [...desk.querySelectorAll<HTMLDetailsElement>(".desk_side_tabs_drop")].find(tab => tab.dataset.path === panel.dataset.path)
+            if (!started && tab?.open) { started = true; void load(true) }
         }
         select.addEventListener("change", () => { void load(false) }, { signal })
         refresh.addEventListener("click", () => { void load(true) }, { signal })

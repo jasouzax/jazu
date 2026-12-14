@@ -1,5 +1,5 @@
 /** Bounded public repository history contract shared by the origin and desktop. */
-export type History_Commit = { id: string, parents: string[], timestamp: number, subject: string }
+export type History_Commit = { id: string, parents: string[], timestamp: number, subject: string, author?: { name: string, email: string } }
 export type History_Ref = { name: string, hash: string, commit?: string }
 export const history_limit = 100
 export const git_oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
@@ -30,8 +30,11 @@ export function history_commits(value: unknown): History_Commit[] {
         if (!item || !git_oid.test(item.id) || ids.has(item.id) || typeof item.subject !== "string" || item.subject.length > 4096
             || typeof item.timestamp !== "number" || !Number.isFinite(new Date(item.timestamp * 1000).getTime())
             || !Array.isArray(item.parents) || item.parents.length > 32 || !item.parents.every((id: unknown) => typeof id === "string" && git_oid.test(id))) throw new Error("Invalid repository commit")
+        if (item.author !== undefined && (!item.author || typeof item.author.name !== "string" || typeof item.author.email !== "string"
+            || item.author.name.length > 1024 || item.author.email.length > 1024)) throw new Error("Invalid repository author")
         ids.add(item.id)
-        return { id: item.id, parents: [...new Set<string>(item.parents)], timestamp: item.timestamp, subject: item.subject }
+        return { id: item.id, parents: [...new Set<string>(item.parents)], timestamp: item.timestamp, subject: item.subject,
+            ...(item.author ? { author: { name: item.author.name, email: item.author.email } } : {}) }
     })
 }
 
