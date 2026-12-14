@@ -75,6 +75,19 @@ test("failed builds preserve concurrent source edits and their staged index entr
     } finally { f.cleanup() }
 })
 
+test("a concurrent change to another content file cannot enter the committed build", async () => {
+    const f = fixture()
+    try {
+        const path = join(f.root, "content/pages.xml"), before = readFileSync(path, "utf8"), head = f.git(["rev-parse", "HEAD"])
+        const editor = new Editor(f.root, async () => { writeFileSync(join(f.root, "content/outside.xml"), '<page path="/outside" name="Outside draft"/>') })
+        const source = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
+        await assert.rejects(editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Edited", info: "", blocks: source.blocks }), /Other content changed/)
+        assert.equal(readFileSync(path, "utf8"), before)
+        assert.equal(f.git(["rev-parse", "HEAD"]), head)
+        assert.match(readFileSync(join(f.root, "content/outside.xml"), "utf8"), /Outside draft/)
+    } finally { f.cleanup() }
+})
+
 test("signed HTTP operations are polled, replay-protected and replace the served build after committing", async () => {
     const f = fixture(), secret = "test-secret".repeat(4)
     const out = join(f.root, "dist-test"), stage = join(f.root, "dist-editor")

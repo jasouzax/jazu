@@ -123,6 +123,8 @@ export class Editor {
             await this.build()
             if (this.git(["branch", "--show-current"]).trim() !== this.branch || this.git(["rev-parse", "HEAD"]) !== previous_head) throw new Error("Repository changed during the build; retry")
             if (readFileSync(file, "utf8") !== updated) throw new Error("Content changed during the build; reload before retrying")
+            const changed = this.git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", relative(this.root, model.content_dir), "config.json"]).split("\0").filter(Boolean)
+            if (changed.some(entry => entry.slice(3) !== relative(this.root, file).replaceAll("\\", "/"))) throw new Error("Other content changed during the build; reload before retrying")
             this.git(["add", "--", file])
             staged = true
             this.git(["commit", "--only", "-m", `content(${input.path}): edited through website`, "--", file])
