@@ -1,7 +1,7 @@
 # Desk-wide sites and owner editing
 
 - [?] Every route renders a shared desktop with a hierarchical Sites menu and its page content as the active site map.
-- [?] Site navigation minimizes retained windows, preserves their drafts/processes and compute/filesystem selection, and adds only the destination's window preset.
+- [?] Site navigation discards untouched new/preset windows and minimizes changed windows with required split/merge ancestors; drafts/processes and compute/filesystem selection survive, and only the destination's preset is added.
 - [?] Menus follow the required order and project, authorization, compute, repository, session, window and option conditions; Rooms and server Computes work across routes.
 - [?] Explicit map toggling preserves the empty-desktop state; temporarily covering a selected map with windows restores it after the last visible window closes/minimizes.
 - [?] Owner Sites controls edit hero attributes/body/items/actions and expertise skills/stacks, create nested pages and block deleting parents. Generated routes stay source-managed.

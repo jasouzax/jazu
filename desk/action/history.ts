@@ -81,6 +81,7 @@ export function sync_navigation(item: desk_window): void {
 
 export function bind_navigation(item: desk_window, open: (uri: string) => Promise<void>, refresh: () => void): void {
     const open_uri = (uri: string) => {
+        if (uri !== (live_navigation.get(item)?.path || item.path)) item.interacted = true
         const live = live_navigation.get(item)
         if (live) live.open(uri)
         else void open(uri)
@@ -96,12 +97,13 @@ export function bind_navigation(item: desk_window, open: (uri: string) => Promis
     })
     const navigate = (action: string) => {
         const live = live_navigation.get(item)
-        if (live) { live.navigate(action); return }
+        if (live) { item.interacted = true; live.navigate(action); return }
         if (action === "refresh") { refresh(); return }
         const history = histories.get(item)
         if (!history) return
         const index = history.index + (action === "previous" ? -1 : 1)
         if (index < 0 || index >= history.entries.length) return
+        item.interacted = true
         history.index = index
         void open(history.entries[index])
     }

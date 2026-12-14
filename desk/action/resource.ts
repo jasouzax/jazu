@@ -59,6 +59,7 @@ export function fill_mime_list(item: desk_window, query: string = ""): void {
 }
 
 export function set_mime(item: desk_window, mime: string): void {
+    if (item.mime !== mime) item.interacted = true
     if (item.folder_view && item.parent && !item.picks.own) { item.collection_mime = mime; item.collection_index = null }
     if (item.parent) item.picks.mime = true
     if (flow_kind_of(item) === "convert") {
@@ -73,6 +74,7 @@ export function set_mime(item: desk_window, mime: string): void {
 
 export function set_mode(item: desk_window, mode: string): void {
     if (item.mode === mode) return
+    item.interacted = true
     if (item.parent) item.picks.mode = true
     item.mode = mode
     render_window(item)

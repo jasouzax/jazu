@@ -25,6 +25,7 @@ import { init_rooms } from "./menu/rooms.ts"
 import { init_people } from "./menu/people.ts"
 import { init_repository } from "./menu/repository.ts"
 import type { Desktop_Layout } from "./menu/windows/model.ts"
+import { retained_windows } from "../shared/desk/retention.ts"
 
 export type desk_data = {
     confidential_projects?: string[]
@@ -36,6 +37,8 @@ export type desk_data = {
 }
 
 export type desk_window = {
+    preset?: boolean
+    interacted?: boolean
     native?: { id: string, body: HTMLElement, focus(): void, close(): Promise<void>, closing?: boolean }
     id: number
     el: HTMLElement
@@ -421,6 +424,22 @@ export function new_window(existing?: HTMLElement, parent: desk_window | null = 
     item.files_only = element.hasAttribute("data-files-only") || Boolean(parent?.files_only)
     element.toggleAttribute("data-files-only", item.files_only)
     item.tab = make_tab(item)
+    item.preset = !!existing
+    const edited = (event: Event) => {
+        if ((event.target as Element).closest(".desk_wbox_head_mime .list_drop_search")) return
+        item.interacted = true
+    }
+    element.addEventListener("input", edited, true)
+    element.addEventListener("change", edited, true)
+    element.addEventListener("drop", edited, true)
+    element.addEventListener("click", event => {
+        if (!event.isTrusted) return
+        const target = event.target as Element, mode = target.closest<HTMLElement>("button[data-mode]"), mime = target.closest<HTMLElement>("button[data-mime]")
+        if (mode && mode.dataset.mode !== item.mode || mime && mime.dataset.mime !== item.mime || target.closest('[data-navigation], .desk_wbox_body a[href], .desk_wbox_body button')) item.interacted = true
+    }, true)
+    element.addEventListener("keydown", event => {
+        if (event.isTrusted && (event.target as Element).closest(".desk_wbox_head_mode") && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) item.interacted = true
+    }, true)
     if (parent) {
         adopt(parent, item)
         // the child's tab and place in the list follow its parent
@@ -964,6 +983,8 @@ export function preserve_site_desk(next: Node): void {
     const incoming = (next as ParentNode).querySelector?.<HTMLElement>(".desk[data-site-desk]")
     const desk = state.desk
     if (!incoming || !desk?.hasAttribute("data-site-desk")) return
+    const retained = retained_windows(state.windows, item => !!item.interacted || item.dirty || (!item.preset && (!!item.file || !!item.path || item.pid !== null)))
+    for (const item of [...state.windows].reverse()) if (!retained.has(item)) close_window(item)
     const initial = [...incoming.querySelectorAll<HTMLElement>(":scope > .desk_wbox")]
     for (const id of ["desk_data", "desk_window_template"]) {
         const replacement = incoming.querySelector(`#${id}`), previous = desk.querySelector(`#${id}`)

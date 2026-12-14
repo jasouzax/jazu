@@ -68,6 +68,7 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
             event.preventDefault()
             const target = child || new_window(undefined, item)
             if (!target) return
+            target.interacted = true
             target.conversion = { ...Object.fromEntries([...new FormData(form)].filter(([key]) => key !== "mime").map(([key, value]) => [key, String(value)])), _run: crypto.randomUUID() }
             target.mode ||= "view"; target.picks.own = false; target.picks.mime = true
             set_mime(target, select.value); focus_window(target)
@@ -89,6 +90,7 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
                     for (let index = 0; index < count; index++) {
                         const target = index === 0 ? child : new_window(undefined, parent)
                         if (!target) break
+                        target.interacted = true
                         target.conversion = { ...child.conversion, pdf_pages: String(index + 1) }
                         target.picks.own = false; set_mime(target, "application/pdf")
                     }
