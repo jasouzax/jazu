@@ -14,7 +14,7 @@ import { ui_text } from "../load/model.ts"
 import { is_true } from "../../shared/content/schema.ts"
 import { mime_table } from "../../shared/mime.ts"
 import { scene_heading, scene_player, scene_timeline } from "./scene.tsx"
-import { collection_icons } from "../../desk/window/collection/icons.ts"
+import { collection_icons } from "../../shared/window/collection.ts"
 
 // Words the desk runtime needs in the browser (it builds windows, lists and messages itself). Keys are supplied by the configured language dictionaries.
 const runtime_keys = [
@@ -205,7 +205,7 @@ function action_icons(ctx: render_ctx): Record<string, string> {
 function render_runtime_data(ctx: render_ctx): html {
     const text: Record<string, string> = {}
     for (const key of runtime_keys) text[key] = ui_text(ctx.model, ctx.lang, key)
-    for (const key of Object.keys(ctx.model.config.languages[ctx.model.config.default_language] ?? {}).filter(key => key.startsWith("work_") || key.startsWith("native_"))) text[key] = ui_text(ctx.model, ctx.lang, key)
+    for (const key of Object.keys(ctx.model.config.languages[ctx.model.config.default_language] ?? {}).filter(key => key.startsWith("work_") || key.startsWith("native_") || key.startsWith("site_"))) text[key] = ui_text(ctx.model, ctx.lang, key)
     const mimes = mime_table.map((info) => ({
         mime: info.mime,
         label: info.label,
@@ -222,14 +222,14 @@ function render_runtime_data(ctx: render_ctx): html {
     })
 }
 
-export function render_desk(ctx: render_ctx, desk: xml_node): html {
+export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: child): html {
     const sides = child_nodes(desk, "menu")
     const pages = sides.map((side, index) => render_menu(ctx, side, index))
     const windows = window_infos(ctx, desk)
-    const scenes = desk.children.some(child => child.tag === "scene")
+    const scenes = !site_content && desk.children.some(child => child.tag === "scene")
     const map_only = !windows.length && sides.some(side => child_nodes(side, "map").length)
     // Match init_desk's initial empty window before the boot skeleton is captured.
-    if (!windows.length) windows.push(empty_window_info(ctx))
+    if (!windows.length && !site_content) windows.push(empty_window_info(ctx))
     const columns = Math.max(1, Math.ceil(Math.sqrt(windows.length)))
     const rows = Math.ceil(windows.length / columns)
     const initial_columns = ["var(--desk-menu-track, 1fr)", ".5em", ...Array.from({ length: columns }, () => "minmax(0, 9999fr)").flatMap((track, index) => index ? [".5em", track] : [track]), ".25em"].join(" ")
@@ -242,10 +242,11 @@ export function render_desk(ctx: render_ctx, desk: xml_node): html {
         "data-environment": desk.attrs.environment,
         "data-network": desk.attrs.network,
         "data-cwd": desk.attrs.cwd,
-        "data-auto": is_true(desk.attrs.auto) ? "" : undefined,
-        "data-fixed": is_true(desk.attrs.fixed) || scenes ? "" : undefined,
+        "data-auto": !site_content && is_true(desk.attrs.auto) ? "" : undefined,
+        "data-fixed": !site_content && (is_true(desk.attrs.fixed) || scenes) ? "" : undefined,
         "data-runtime": runtime ? "" : undefined,
-        "data-map-initial": map_only ? "" : undefined
+        "data-map-initial": map_only || site_content ? "" : undefined,
+        "data-site-desk": site_content ? "" : undefined
     }
     const side = (
         <>
@@ -266,6 +267,7 @@ export function render_desk(ctx: render_ctx, desk: xml_node): html {
         <>
             <article class={"desk article"} id={"desk"} data-blog-scenes={scenes ? "" : undefined} style={`--desk-initial-columns: ${initial_columns}; --desk-initial-rows: ${initial_rows}`} {...flags}>
                 {side}
+                {site_content}
                 {scenes ? [scene_player(ctx, scene_timeline(ctx, desk)), ...desk.children.map(node => reading(node))] : windows.map((info) => render_window(ctx, info, columns, windows.length))}
                 {extra}
             </article>

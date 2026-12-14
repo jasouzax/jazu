@@ -1,5 +1,7 @@
 # Node runtime
 
+The optional `editor` role validates owner content operations, commits on the current branch, builds and serves without publishing externally. Use `node src/main.ts -s -no` for an attached local editor. See the [editor protocol and lifecycle](editor.md).
+
 The personal server lives in `src/server/`, uses the root package and starts through `node src/main.ts node`. It has no separate package or installation. Run `npm ci` once at the repository root. Public settings come from the selected site config; private values are scoped by the CLI registry. The runtime never loads a second `.env`.
 
 `node repo`, `node api`, `node pipeline` and `node browser` select local roles. `node repo api` composes them through the scheduler. No role selects the configured roles for this hostname, otherwise every role. `services` explicitly selects all roles. The people service is not implemented and selection fails clearly before startup. Exclusive assignments are checked against public configuration; live ownership enforcement and one shared registration across separate role processes are incomplete. Remote provisioning and node management remain unimplemented.

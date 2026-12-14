@@ -1538,8 +1538,9 @@ export function init_fs(desk: HTMLElement): void {
         const li = document.createElement("li"), tab = document.createElement("details"), summary = document.createElement("summary"), mark = document.createElement("span")
         tab.className = "desk_side_tabs_drop"; tab.name = "desk_side_tab"; tab.dataset.path = "file:///"
         mark.className = "desk_menu_tab_icon"; mark.textContent = state.data?.folder_icon || ""
-        mark.setAttribute("aria-hidden", "true"); summary.append(mark, "Files"); tab.append(summary); li.append(tab); tabs.append(li)
+        mark.setAttribute("aria-hidden", "true"); summary.append(mark, text("site_files")); tab.append(summary); li.append(tab); tabs.append(li)
         page = document.createElement("div"); page.className = "desk_side_page"; page.dataset.path = "file:///"; page.setAttribute("role", "feed"); side.append(page)
+        const map = document.createElement("details"); map.className = "desk_map"; map.dataset.mapAuto = ""; map.dataset.mapKind = "files"; page.append(map)
     }
     const root_box = page.querySelector(":scope > .desk_side_item")
     const root = shared_root ?? (root_box ? read_markup(root_box, null) : filesystem_node(memory_directory("/"), false))

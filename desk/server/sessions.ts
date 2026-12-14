@@ -1,5 +1,5 @@
 import { restart_session } from "./sessions/control.ts"
-import { select_compute } from "../menu/computes.ts"
+import { select_compute, active_compute } from "../menu/computes.ts"
 import { mount_options, option_group, option_button } from "../menu/options.ts"
 import { session_description } from "./sessions_model.ts"
 import { new_window, state, text, focus_window, toggle_maximize } from "../index.ts"
@@ -31,7 +31,8 @@ export function mount_sessions(link: Server_Link, windows: Window_Store): () => 
         if (link.node && !link.servers.some(server => server.id === link.node)) server_choice.append(new Option(`${link.node} (offline)`, link.node))
         server_choice.value = link.node; server_choice.hidden = server_choice.options.length < 2
     }
-    server_choice.addEventListener("change", () => { link.select_node(server_choice.value) }, { signal: control_abort.signal })
+    server_choice.addEventListener("change", () => { link.select_node(server_choice.value); void select_compute(`server-${server_choice.value}`) }, { signal: control_abort.signal })
+    document.addEventListener("jazu:compute-selected", () => { const compute = active_compute(); if (compute.sessions && compute.id.startsWith("server-")) link.select_node(compute.id.slice(7)) }, { signal: control_abort.signal })
     draw_servers()
     notice.setAttribute("role", "status"); options.append(server_choice, row_tools, notice, api_tools)
     const release_options = mount_options(page, options)

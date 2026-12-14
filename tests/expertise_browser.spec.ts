@@ -7,6 +7,10 @@ for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 })
         await page.goto("/#web-app/gdsc")
         await expect(page.locator("html")).not.toHaveAttribute("data-skeleton", /.+/, { timeout: 30000 })
+        if (width === 390) {
+            const gap = await page.locator(".expertise").evaluate(section => document.querySelector("#contact")!.getBoundingClientRect().top - section.getBoundingClientRect().bottom)
+            expect(gap).toBeGreaterThanOrEqual(-1)
+        }
         const web = page.locator('.slide[data-project="gdsc"] .variant_in_web-app')
         const cloud = page.locator('.slide[data-project="gdsc"] .variant_in_cloud')
         await expect(web).toBeVisible()

@@ -1,6 +1,7 @@
 import { init_reveal, update_tab_spy } from "./scroll.ts"
 import { prepare_navigation } from "./navigation.ts"
 import { sync_theme_radios } from "./menus.ts"
+import { preserve_site_desk } from "../index.ts"
 import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vnode.tsx"
 import { begin_loading, finish_loading, cancel_page_loading, wait_resources, wipe_page, page_signature, motion_reduced } from "./loading.ts"
 
@@ -14,6 +15,8 @@ type page_payload = {
     footer?: serialized_node
     body_class: string
     styles?: { href: string, media: string }[]
+    layout_style?: string
+    theme_styles?: Record<string, string>
     dir?: string
     head?: serialized_node
 }
@@ -28,7 +31,7 @@ export function should_intercept(event: MouseEvent, link: HTMLAnchorElement): bo
     if (link.origin !== location.origin) return false
     // files (pdf, images, the .json payloads themselves) are real downloads, not pages
     if (/\.[a-z0-9]{2,5}$/i.test(link.pathname) && !/\.html$/i.test(link.pathname)) return false
-    if (/^\/(?:api|work)(?:\/|$)/.test(link.pathname)) return false
+    if (/^\/api(?:\/|$)/.test(link.pathname)) return false
     return !(link.pathname === location.pathname && link.search === location.search && (link.hash || link.href.endsWith("#")))
 }
 
@@ -40,7 +43,7 @@ export function json_url(url: URL): string {
 async function fetch_payload(url: URL, controller: AbortController): Promise<page_payload | null> {
     const timer = setTimeout(() => controller.abort(), 15000)
     try {
-        const response = await fetch(json_url(url), { signal: controller.signal })
+        const response = await fetch(json_url(url), { signal: controller.signal, cache: "no-store", priority: "high" })
         if (!response.ok) return null
         const payload = await response.json() as page_payload
         return typeof payload.title === "string" && typeof payload.body_class === "string" &&
@@ -87,6 +90,30 @@ function swap_page_styles(styles: { href: string, media: string }[]): Promise<un
     return Promise.all(pending)
 }
 
+let shared_styles_revision = 0
+/** A content rebuild can change expertise selectors and theme/font assets too. */
+function swap_shared_styles(payload: page_payload): Promise<unknown[]> {
+    const revision = ++shared_styles_revision, theme = document.documentElement.dataset.theme || "default"
+    const replace = (id: string, href: string | undefined, theme_name?: string): Promise<void> => {
+        const previous = id === "theme_css" ? [...document.querySelectorAll<HTMLLinkElement>("link[data-theme-css]")].find(link => link.dataset.themeCss === theme_name) || document.getElementById(id) : document.getElementById(id)
+        if (!href || previous?.dataset.sharedHref === href || previous?.getAttribute("href") === href) return Promise.resolve()
+        return new Promise(done => {
+            const link = document.createElement("link")
+            link.rel = "stylesheet"; link.href = href; link.media = "all"; link.dataset.sharedHref = href
+            if (theme_name) link.dataset.themeCss = theme_name
+            const cancel = () => { clearTimeout(timer); link.remove(); done() }
+            const timer = setTimeout(cancel, 20000)
+            link.onerror = cancel
+            link.onload = () => {
+                if (revision !== shared_styles_revision || theme_name && document.documentElement.dataset.theme !== theme_name) { cancel(); return }
+                clearTimeout(timer); link.media = "all"; previous?.remove(); link.id = id; done()
+            }
+            document.head.append(link)
+        })
+    }
+    return Promise.all([replace("layout_css", payload.layout_style), replace("theme_css", payload.theme_styles?.[theme], theme)])
+}
+
 function swap_header(tree: serialized_node): void {
     const header = document.getElementById("head")!
     const signature = document.getElementById("head_signature")!
@@ -120,9 +147,11 @@ function swap_page(payload: page_payload): Promise<unknown[]> {
         document.head.append(to_dom(deserialize(payload.head)))
     }
     document.body.className = payload.body_class
-    const styles = swap_page_styles(payload.styles ?? [])
+    const styles = Promise.all([swap_page_styles(payload.styles ?? []), swap_shared_styles(payload)])
     swap_header(payload.header)
-    document.getElementById("main-content")!.replaceChildren(to_dom(deserialize(payload.main)))
+    const next_main = to_dom(deserialize(payload.main))
+    preserve_site_desk(next_main)
+    document.getElementById("main-content")!.replaceChildren(next_main)
     if (payload.footer !== undefined) document.querySelector(".site_foot")?.replaceWith(to_dom(deserialize(payload.footer)))
     sync_theme_radios()
     document.dispatchEvent(new Event("jazu:page"))

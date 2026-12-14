@@ -1,0 +1,158 @@
+import { state, text } from "../index.ts"
+import { get_auth } from "../work/sign.ts"
+import { navigate } from "../site/spa.ts"
+import { register_navigation_guard } from "../site/navigation.ts"
+import { owner_link } from "../server/owner.ts"
+import { active_compute } from "./computes.ts"
+import { mount_options, option_button, option_group } from "./options.ts"
+import { hero_rule } from "../../shared/content/tags/hero.ts"
+import { expertise_rule } from "../../shared/content/tags/expertise.ts"
+import { skill_rule } from "../../shared/content/tags/skill.ts"
+import { stack_rule } from "../../shared/content/tags/stack.ts"
+import { action_rule } from "../../shared/content/tags/action.ts"
+import { item_rule } from "../../shared/content/tags/item.ts"
+import type { Tag_Rule } from "../../shared/content/rule.ts"
+import type { Content_Block, Editor_Command, Editor_Page } from "../../shared/content/editor.ts"
+
+const vocabulary: Record<string, Tag_Rule> = { hero: hero_rule, expertise: expertise_rule, skill: skill_rule, stack: stack_rule, action: action_rule, item: item_rule }
+const t = (key: string) => text(`site_${key}`)
+const kind_name = (tag: string) => vocabulary[tag] ? t(`kind_${tag}`) : tag
+const field_name = (key: string) => { const label = t(`field_${key}`); return label === `site_field_${key}` ? key : label }
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = "") => { const node = document.createElement(tag); node.textContent = value; return node }
+async function command(input: Editor_Command, polling = false, pinned_endpoint?: string): Promise<any> {
+    const auth = await get_auth()
+    const editors = owner_link()?.servers.filter(server => server.roles.includes("editor")) || []
+    const selected = editors.find(server => `server-${server.id}` === active_compute().id) || editors[0]
+    const endpoint = pinned_endpoint || "/api/_/editor" + (selected ? `?node=${encodeURIComponent(selected.id)}` : "")
+    const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-jazu-work": "1", "x-jazu-csrf": auth.csrf }, credentials: "same-origin", body: JSON.stringify(input), signal: AbortSignal.timeout(25000) })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error?.message || t("editor_unavailable"))
+    if (!polling && result.data?.job) {
+        for (let count = 0; count < 900; count++) {
+            await new Promise(done => setTimeout(done, 1000))
+            const job = await command({ action: "status", path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint)
+            if (job.state === "failed") throw new Error(job.error || t("operation_failed"))
+            if (job.state === "done") return job.result
+        }
+        throw new Error(t("still_building"))
+    }
+    return result.data
+}
+
+export function init_sites(desk: HTMLElement): () => void {
+    const abort = new AbortController(), signal = abort.signal
+    const panel = desk.querySelector<HTMLElement>('.desk_side_page[data-path="site:pages"]')
+    if (!panel) return () => {}
+    const tools = el("div"), status = el("p"); status.setAttribute("role", "status")
+    let owner = false, dirty = false, saving = false
+    const current = () => { const site = desk.querySelector<HTMLElement>(".desk_site_map")!; return { path: site.dataset.sitePath!, lang: site.dataset.siteLang!, prefix: site.dataset.sitePrefix || "" } }
+    const report = (error: unknown) => { const message = error instanceof Error ? error.message : String(error); status.textContent = message; const inline = desk.querySelector(".desk_site_editor_status"); if (inline) inline.textContent = message }
+    register_navigation_guard(async () => {
+        if (saving || dirty && !window.confirm(t("discard"))) return false
+        dirty = false; return true
+    }, signal)
+    const button = (label: string, run: () => void) => { const node = el("button", label); node.type = "button"; node.addEventListener("click", run); return node }
+    async function edit(create = false): Promise<void> {
+        if (!owner || saving) return
+        const toggle = desk.querySelector<HTMLDetailsElement>('.desk_side_tabs_drop[data-path="site:pages"]'); if (toggle) toggle.open = true
+        document.dispatchEvent(new Event("jazu:site-selected"))
+        const site = desk.querySelector<HTMLElement>(".desk_site_map")!, address = current()
+        if (dirty && !window.confirm(t("discard"))) return
+        const source: Editor_Page = create ? { editable: true, name: t("new_page"), info: "", blocks: [{ tag: "hero", attrs: { name: t("new_page"), info: "" }, text: "", children: [] }] } : await command({ action: "read", ...address })
+        if (signal.aborted) return
+        if (!source.editable) throw new Error(source.reason)
+        dirty = false
+        site.querySelector(".desk_site_editor")?.remove()
+        const form = el("form"), blocks = structuredClone(source.blocks || [])
+        form.className = "desk_site_editor"
+        const heading = el("h2", create ? t("create_page") : t("edit_page")), block_list = el("div")
+        form.append(heading)
+        function field(parent: HTMLElement, label: string, value: string, change: (value: string) => void, multiline = false) {
+            const wrap = el("label", label), input = multiline ? el("textarea") : el("input")
+            input.value = value; input.addEventListener("input", () => { dirty = true; change(input.value) }); wrap.append(input); parent.append(wrap); return input
+        }
+        let path = address.path, name = source.name || "", info = source.info || ""
+        if (create) field(form, t("path"), address.path === "/" ? "/new-page" : address.path + "/new-page", value => path = value).dispatchEvent(new Event("input"))
+        field(form, t("page_name"), name, value => name = value)
+        field(form, t("description"), info, value => info = value, true)
+        function draw() {
+            block_list.replaceChildren()
+            function block(node: Content_Block, list: Content_Block[], parent: HTMLElement, owner_block?: Content_Block) {
+                const box = el("fieldset"), legend = el("legend", kind_name(node.tag))
+                box.append(legend)
+                const rule = vocabulary[node.tag]
+                for (const key of rule?.attrs || Object.keys(node.attrs)) {
+                    if (rule?.bools?.includes(key)) {
+                        const label = el("label", field_name(key)), input = el("input"); input.type = "checkbox"; input.checked = node.attrs[key] === "true"
+                        input.addEventListener("change", () => { dirty = true; node.attrs[key] = String(input.checked) }); label.append(input); box.append(label)
+                    } else field(box, key === "name" && node.tag === "hero" ? t("title") : key === "info" ? t("paragraph") : field_name(key), node.attrs[key] || "", value => { if (value) node.attrs[key] = value; else delete node.attrs[key] }, key === "info")
+                }
+                if (node.tag === "hero" || !rule) field(box, t("body"), node.text, value => {
+                    node.text = value
+                    if (node.parts) { let first = true; node.parts = node.parts.map(part => { if (typeof part !== "string") return part; const text = first ? value : ""; first = false; return text }); if (first) node.parts.unshift(value) }
+                }, true)
+                const remove = button(t("remove").replace("{kind}", kind_name(node.tag)), () => { const index = list.indexOf(node); list.splice(index, 1); if (owner_block?.parts) owner_block.parts = owner_block.parts.filter(part => part !== index).map(part => typeof part === "number" && part > index ? part - 1 : part); dirty = true; draw() })
+                box.append(remove, button(t("move_up"), () => { const index = list.indexOf(node); if (index > 0) { list.splice(index, 1); list.splice(index - 1, 0, node); dirty = true; draw() } }))
+                for (const child of node.children) block(child, node.children, box, node)
+                const addable = node.tag === "hero" ? ["item", "action"] : node.tag === "expertise" ? ["skill", "stack"] : []
+                for (const tag of addable) box.append(button(t("add").replace("{kind}", kind_name(tag)), () => { node.parts?.push(node.children.length); node.children.push({ tag, attrs: {}, text: "", children: [] }); dirty = true; draw() }))
+                parent.append(box)
+            }
+            for (const node of blocks) block(node, blocks, block_list)
+        }
+        form.append(block_list); draw()
+        for (const tag of ["hero", "expertise"]) form.append(button(t("add").replace("{kind}", kind_name(tag)), () => { blocks.push({ tag, attrs: {}, text: "", children: [] }); dirty = true; draw() }))
+        const save = el("button", t("save")), cancel = button(t("cancel"), () => { if (!dirty || window.confirm(t("discard"))) { dirty = false; form.remove() } }), inline_status = el("p")
+        inline_status.className = "desk_site_editor_status"; inline_status.setAttribute("role", "status")
+        const actions = el("div"); actions.className = "desk_site_editor_actions"; actions.append(save, cancel, inline_status)
+        save.type = "submit"; form.insertBefore(actions, block_list)
+        form.addEventListener("submit", event => {
+            event.preventDefault(); saving = true; save.disabled = cancel.disabled = true; inline_status.textContent = status.textContent = t("saving")
+            void command({ action: create ? "create" : "edit", path, lang: address.lang, revision: source.revision, name, info, blocks }).then(async () => {
+                dirty = false; saving = false; form.remove(); status.textContent = t("saved")
+                const url = new URL(location.href); url.pathname = address.prefix + (path === "/" ? "/" : path)
+                if (!create) url.pathname = location.pathname
+                await navigate(url, create)
+            }).catch(report).finally(() => { saving = false; save.disabled = cancel.disabled = false })
+        })
+        site.prepend(form); form.scrollIntoView(); heading.tabIndex = -1; heading.focus()
+    }
+    const edit_button = option_button(t("edit_page"), "edit", () => { void edit().catch(report) })
+    const create_button = option_button(t("new_page"), "file_new", () => { void edit(true).catch(report) })
+    const remove_button = option_button(t("delete_page"), "delete", () => {
+        if (!owner || saving || !window.confirm(t("delete_confirm"))) return
+        saving = true
+        void (async () => { const address = current(), source = await command({ action: "read", ...address }); await command({ action: "delete", ...address, revision: source.revision }); dirty = false; saving = false; const url = new URL(location.href); url.pathname = url.pathname.slice(0, url.pathname.replace(/\/$/, "").lastIndexOf("/")) || "/"; await navigate(url, true) })().catch(report).finally(() => saving = false)
+    })
+    const controls = option_group(t("menu"), edit_button, create_button, remove_button)
+    tools.append(controls, status)
+    const release = mount_options(panel, tools)
+    function paint() {
+        controls.hidden = !owner
+        for (const [button, key] of [[edit_button, "edit_page"], [create_button, "new_page"], [remove_button, "delete_page"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
+        controls.querySelector(".desk_option_caption")!.textContent = t("menu")
+        if (!owner) { desk.querySelector(".desk_site_editor")?.remove(); dirty = false }
+        const site = desk.querySelector<HTMLElement>(".desk_site_map")
+        const bar = site?.querySelector(".desk_site_tools")
+        if (bar) { bar.replaceChildren(); if (owner) bar.append(button(text("mode_edit"), () => { void edit().catch(report) })) }
+        for (const link of panel!.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+            const selected = new URL(link.href).pathname.replace(/\/$/, "") === location.pathname.replace(/\/$/, "")
+            if (selected) { link.setAttribute("aria-current", "page"); let parent = link.parentElement; while (parent && parent !== panel) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement } }
+            else link.removeAttribute("aria-current")
+        }
+    }
+    const auth = () => { void get_auth().then(value => { if (signal.aborted) return; owner = value.user?.role === "owner" && !value.user.step_up; paint() }).catch(() => { owner = false; paint() }) }
+    document.addEventListener("click", event => {
+        const link = (event.target as Element).closest?.<HTMLAnchorElement>('a[href^="#"]')
+        if (!link?.hash || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        let target: HTMLElement | null = null
+        try { target = document.getElementById(decodeURIComponent(link.hash.slice(1))) } catch { return }
+        if (!target?.closest(".desk_site_map")) return
+        const toggle = desk.querySelector<HTMLDetailsElement>('.desk_side_tabs_drop[data-path="site:pages"]')
+        if (toggle) toggle.open = true
+        if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open")
+        document.dispatchEvent(new Event("jazu:site-selected"))
+    }, { signal })
+    document.addEventListener("jazu:auth", auth, { signal }); document.addEventListener("jazu:site-selected", paint, { signal }); auth(); paint()
+    return () => { abort.abort(); release(); tools.remove() }
+}

@@ -1,0 +1,2 @@
+import { defineConfig } from "@playwright/test"
+export default defineConfig({ testDir: ".", testMatch: "desk_sites.spec.ts", workers: 1, timeout: 60000, use: { serviceWorkers: "block", baseURL: "http://127.0.0.1:8125", channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL, viewport: { width: 1440, height: 1000 } }, webServer: { command: "node src/main.ts -m --out dist-review -ss :8125 --out dist-review", url: "http://127.0.0.1:8125/", reuseExistingServer: !process.env.CI, timeout: 600000 }, outputDir: "../.cache/desk-sites-results", reporter: "line" })

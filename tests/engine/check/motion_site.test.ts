@@ -12,5 +12,6 @@ test('every authored theme and the skeleton avoid continuous layout and keep onl
     assert.deepEqual(rows.filter(row => row.category === 'layout' || row.category === 'dynamic/unresolved'), [])
     const paint = rows.filter(row => row.category === 'paint')
     assert(paint.length > 0)
-    assert.deepEqual(paint.filter(row => row.file !== 'inline/loading.css' || !(row.property === 'clip-path' && /^@keyframes role_type_\d+ /.test(row.selector) || row.property === 'mask-position' && /^@keyframes spa_wipe /.test(row.selector))), [])
+    // SPA rebuilds load the same reviewed inline layout through its hashed CSS copy.
+    assert.deepEqual(paint.filter(row => !(row.file === 'inline/loading.css' || /^assets\/runtime\/layout\.[a-f\d]+\.css$/.test(row.file)) || !(row.property === 'clip-path' && /^@keyframes role_type_\d+ /.test(row.selector) || row.property === 'mask-position' && /^@keyframes spa_wipe /.test(row.selector))), [])
 })

@@ -7,6 +7,7 @@ export const roles: Role_Def[] = [
     { name: "api", letter: "a", kind: "overlay", env: [] },
     { name: "pipeline", letter: "p", kind: "overlay", env: [...identity, "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "JAZU_ASSETS_BUCKET"] },
     { name: "browser", letter: "b", kind: "overlay", env: identity },
+    { name: "editor", letter: "o", kind: "overlay", env: [] },
 ]
 export function role_environment(names: readonly string[]): string[] {
     const selected = names.map(name => { const role = roles.find(role => role.name === name); if (!role) throw new Error(`Unknown node role ${name}`); return role })

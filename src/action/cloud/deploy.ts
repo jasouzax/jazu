@@ -36,7 +36,7 @@ export async function prepare_deploy(root: string, out: string, result: build_re
         worker_bundle,
         migration_runner: [process.execPath],
         work_owner_email: result.model.config.owner.email,
-        nodes: Object.fromEntries(result.model.config.servers.filter(node => node.roles.some(role => ["repo", "api", "pipeline"].includes(role))).map(node => [node.id, { port:node_listener_port(node) }])),
+        nodes: Object.fromEntries(result.model.config.servers.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port:node_listener_port(node) }])),
         manage_access_service_token: process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id),
         large_assets: uploads.map(upload => ({ key: upload.key, file: upload.file, content_type: upload.content_type })),
     }, null, 2))

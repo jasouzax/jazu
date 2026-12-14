@@ -1,12 +1,13 @@
 /** Page presets use ordinary desk windows and the same live split graph as manual work. */
-import { state, focus_window } from "./index.ts"
+import { state, focus_window, type desk_window } from "./index.ts"
 import { set_sources } from "./plugin/flow.ts"
 import { load_file, open_source, render_window } from "./window/index.ts"
 import { filesystem_initialized } from "./fs/opfs.ts"
 import { make_fs } from "./fs/vfs.ts"
 import { computes_initialized } from "./menu/computes.ts"
-export function init_workflow(desk: HTMLElement): void {
-    const [parent, child, merged] = [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")].map(element => state.windows.find(item => item.el === element)!)
+export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void {
+    const preset = desk.querySelector(".desk_site_map")
+    const [parent, child, merged] = windows || [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")].map(element => state.windows.find(item => item.el === element)!)
     if (!parent || !child) return
     if (desk.dataset.options) focus_window(parent)
     if (desk.dataset.workflow === "pdf-merge" && merged) {
@@ -22,7 +23,7 @@ export function init_workflow(desk: HTMLElement): void {
     child.development = language; child.picks = { mime: false, mode: true, own: false }; child.mode = "view"
     const path = `/tmp/code.${language === "python" ? "py" : "c"}`
     const source = language === "python" ? 'print("Hello, world!")\n' : '#include <stdio.h>\nint main(void) { printf("Hello, world!\\n"); return 0; }\n'
-    const current = () => state.desk === desk && desk.isConnected && parent.el.isConnected && child.el.isConnected && state.windows.includes(parent) && state.windows.includes(child)
+    const current = () => state.desk === desk && desk.querySelector(".desk_site_map") === preset && desk.isConnected && parent.el.isConnected && child.el.isConnected && state.windows.includes(parent) && state.windows.includes(child)
     void (async () => {
         await filesystem_initialized()
         await computes_initialized()

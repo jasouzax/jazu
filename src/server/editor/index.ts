@@ -1,0 +1,148 @@
+/** Owner content transactions. No Git remotes, deployment commands or branch changes. */
+import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs"
+import { resolve, join, relative, dirname } from "node:path"
+import { execFileSync } from "node:child_process"
+import { createHash, randomUUID } from "node:crypto"
+import { parse_xml, type xml_node } from "../../../shared/content/xml.ts"
+import { validate_roots } from "../../../shared/content/schema.ts"
+import { new_diagnostics, fail_on_errors } from "../../../shared/diag.ts"
+import { load_config } from "../../../shared/config.ts"
+import { inside, output_directory } from "../../../shared/paths.ts"
+
+import type { Content_Block, Editor_Command } from "../../../shared/content/editor.ts"
+export type { Content_Block, Editor_Command } from "../../../shared/content/editor.ts"
+const revision = (source: string) => createHash("sha256").update(source).digest("hex")
+const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\ufdd0/g, "&#91;")
+export function serialize_content(node: Content_Block): string {
+    const attrs = Object.entries(node.attrs).map(([key, value]) => ` ${key}="${escape(value)}"`).join("")
+    const parts = node.parts ?? [node.text, ...node.children.map((_, index) => index)]
+    const body = parts.map(part => typeof part === "string" ? escape(part) : node.children[part] ? serialize_content(node.children[part]) : "").join("")
+    return body ? `<${node.tag}${attrs}>${body}</${node.tag}>` : `<${node.tag}${attrs}/>`
+}
+function portable(node: xml_node): Content_Block { return { tag: node.tag, attrs: node.attrs, text: node.text, parts: node.parts, children: node.children.map(portable) } }
+function check_block(value: Content_Block, depth = 0): void {
+    if (depth > 24 || !value || typeof value !== "object" || !/^[a-z][a-z0-9_-]*$/.test(value.tag) || typeof value.text !== "string" || !value.attrs || Array.isArray(value.attrs) || !Array.isArray(value.children) || value.children.length > 512) throw new Error("Invalid content block")
+    for (const [name, text] of Object.entries(value.attrs)) if (!/^[a-z][a-z0-9_-]*$/.test(name) || typeof text !== "string") throw new Error("Invalid block attribute")
+    if (value.parts && (!Array.isArray(value.parts) || value.parts.some(part => typeof part !== "string" && (!Number.isInteger(part) || part < 0 || part >= value.children.length)))) throw new Error("Invalid block text")
+    for (const child of value.children) check_block(child, depth + 1)
+}
+
+export class Editor {
+    root: string
+    branch: string
+    out: string
+    queue: Promise<unknown> = Promise.resolve()
+    jobs = new Map<string, { job: string, state: string, result?: unknown, error?: string }>()
+    build: () => Promise<void>
+    constructor(root: string, build?: () => Promise<void>, out = "dist") {
+        this.root = realpathSync(root)
+        this.out = output_directory(this.root, out)
+        this.branch = this.git(["branch", "--show-current"]).trim()
+        if (!this.branch) throw new Error("Editor requires a named Git branch")
+        this.build = build ?? (async () => {
+            const { build_site } = await import("../../../engine/build/build.ts")
+            await build_site({ root: this.root, out: join(this.root, "dist-editor"), mode: "production", force: true, build_date: new Date(), only_check: false })
+        })
+    }
+    git(args: string[]): string { return execFileSync("git", ["-C", this.root, ...args], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"], timeout: 30000 }).trimEnd() }
+    submit(input: Editor_Command): unknown {
+        for (const [id, job] of this.jobs) if (this.jobs.size >= 64 && ["done", "failed"].includes(job.state)) this.jobs.delete(id)
+        if (this.jobs.size >= 64) throw new Error("Editor queue is full")
+        const job = { job: randomUUID(), state: "queued" } as { job: string, state: string, result?: unknown, error?: string }
+        this.jobs.set(job.job, job)
+        void this.command(input).then(result => { job.state = "done"; job.result = result }, error => { job.state = "failed"; job.error = error instanceof Error ? error.message : "Content operation failed" })
+        return { job: job.job, state: job.state }
+    }
+    status(operation: string | undefined): unknown {
+        const job = operation ? this.jobs.get(operation) : undefined
+        if (!job) throw new Error("Editor operation is unavailable; reload the page before retrying")
+        return job
+    }
+    command(input: Editor_Command): Promise<unknown> {
+        const task = this.queue.catch(() => {}).then(() => this.run(input))
+        this.queue = task; return task
+    }
+    async run(input: Editor_Command): Promise<unknown> {
+        if (!input || !["read", "edit", "create", "delete"].includes(input.action) || typeof input.path !== "string" || !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(input.path) || !/^[a-zA-Z0-9-]{2,20}$/.test(input.lang)) throw new Error("Invalid page command")
+        if (this.git(["branch", "--show-current"]).trim() !== this.branch) throw new Error("Editor branch changed; restart the editor")
+        const config = await load_config(this.root)
+        const { load_site, source_files } = await import("../../../engine/load/model.ts")
+        const { synthesize } = await import("../../../engine/routes/model.ts")
+        if (!config.languages[input.lang]) throw new Error("Unknown page language")
+        const diag = new_diagnostics(), model = load_site(this.root, config, diag, new Date(), "production", true)
+        synthesize(model)
+        fail_on_errors(diag)
+        if (!inside(this.root, realpathSync(model.content_dir))) throw new Error("Editor content must belong to this Git checkout")
+        const sources = source_files(model.content_dir)
+        let target: { file: string, source: string, roots: xml_node[], page: xml_node } | undefined
+        for (const file of sources) {
+            const source = readFileSync(file, "utf8"), roots = parse_xml(source, file)
+            const page = roots.find(node => node.tag === "page" && (node.attrs.path || "/") === input.path && (node.attrs.lang || config.default_language) === input.lang)
+            if (page) { target = { file, source, roots, page }; break }
+        }
+        const existing = model.pages.some(page => page.path === input.path && page.lang === input.lang)
+        if (input.action === "read") return target ? { editable: true, revision: revision(target.source), name: target.page.attrs.name || "", info: target.page.attrs.info || "", blocks: target.page.children.filter(node => ["hero", "expertise"].includes(node.tag)).map(portable) } : { editable: false, reason: existing ? "This page is generated; edit its source resource." : "Page not found" }
+        if (this.git(["status", "--porcelain", "--", relative(this.root, model.content_dir), "config.json"])) throw new Error("Commit or restore local content/config changes before website editing")
+        if (input.action === "create" && existing) throw new Error("Page already exists")
+        if (input.action !== "create" && !target) throw new Error("Generated or missing pages cannot be edited here")
+        if (target && input.revision !== revision(target.source)) throw new Error("This page changed; reload it before saving")
+        if (input.action === "delete" && (input.path === "/" || model.pages.some(page => page.path.startsWith(input.path + "/")))) throw new Error("Delete or move child pages first; the root page cannot be deleted")
+        if (input.action === "create" && (/^\/(?:api|assets|people)(?:\/|$)/.test(input.path) || input.path === "/404")) throw new Error("Reserved page path")
+        if (input.action === "create" && input.path !== "/") {
+            const parent = input.path.slice(0, input.path.lastIndexOf("/")) || "/"
+            if (!model.pages.some(page => page.path === parent && page.lang === input.lang)) throw new Error("Create the parent page first")
+        }
+        const file = target?.file || join(model.content_dir, `editor-${input.lang}-${revision(input.path).slice(0, 20)}.xml`)
+        if (!target && existsSync(file) && readFileSync(file, "utf8").trim()) throw new Error("The new page's content file already contains another resource")
+        if (!inside(realpathSync(model.content_dir), existsSync(file) ? realpathSync(file) : realpathSync(dirname(file)))) throw new Error("Content path escapes the content directory")
+        const roots = target?.roots || [], page = target?.page || parse_xml(`<page path="${escape(input.path)}" lang="${escape(input.lang)}" name="New page"/>`, file)[0]
+        if (input.action === "edit" && input.name === page.attrs.name && input.info === (page.attrs.info || "") && Array.isArray(input.blocks)) {
+            for (const block of input.blocks) check_block(block)
+            if (input.blocks.map(serialize_content).join("\n") === page.children.filter(node => ["hero", "expertise"].includes(node.tag)).map(node => serialize_content(portable(node))).join("\n")) return { unchanged: true }
+        }
+        if (input.action === "create") roots.push(page)
+        if (input.action === "delete") roots.splice(roots.indexOf(page), 1)
+        else {
+            if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 512 || typeof input.info !== "string") throw new Error("Page name and description are required")
+            page.attrs.name = input.name; page.attrs.info = input.info
+            const blocks = input.blocks || []
+            for (const block of blocks) { check_block(block); if (!["hero", "expertise"].includes(block.tag)) throw new Error("Only hero and expertise blocks can be edited") }
+            const parsed = parse_xml(blocks.map(serialize_content).join("\n"), file)
+            let index = 0
+            page.children = page.children.flatMap(child => ["hero", "expertise"].includes(child.tag) ? parsed[index++] || [] : child)
+            page.children.push(...parsed.slice(index)); page.parts = undefined
+        }
+        const validation = new_diagnostics(); validate_roots(roots, validation); fail_on_errors(validation)
+        const updated = roots.map(node => serialize_content(portable(node))).join("\n\n") + "\n"
+        if (target?.source === updated) return { unchanged: true }
+        const previous_head = this.git(["rev-parse", "HEAD"])
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, updated)
+        let staged = false
+        try {
+            await this.build()
+            if (this.git(["branch", "--show-current"]).trim() !== this.branch || this.git(["rev-parse", "HEAD"]) !== previous_head) throw new Error("Repository changed during the build; retry")
+            if (readFileSync(file, "utf8") !== updated) throw new Error("Content changed during the build; reload before retrying")
+            const changed = this.git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", relative(this.root, model.content_dir), "config.json"]).split("\0").filter(Boolean)
+            if (changed.some(entry => entry.slice(3) !== relative(this.root, file).replaceAll("\\", "/"))) throw new Error("Other content changed during the build; reload before retrying")
+            this.git(["add", "--", file])
+            staged = true
+            this.git(["commit", "--only", "-m", `content(${input.path}): edited through website`, "--", file])
+        } catch (error) {
+            const stable = this.git(["branch", "--show-current"]).trim() === this.branch && this.git(["rev-parse", "HEAD"]) === previous_head
+            if (stable && existsSync(file) && readFileSync(file, "utf8") === updated) {
+                if (target) writeFileSync(file, target.source); else rmSync(file)
+            }
+            // Only unstage our path. Never touch the user's other staged changes.
+            if (stable && staged) this.git(["reset", "--quiet", "HEAD", "--", file])
+            throw error
+        }
+        const stage = output_directory(this.root, "dist-editor"), out = output_directory(this.root, this.out), previous = join(this.root, "dist-editor-previous")
+        if (existsSync(stage)) {
+            if (existsSync(previous)) { if (!inside(this.root, realpathSync(previous))) throw new Error("Unsafe previous output directory"); rmSync(previous, { recursive: true }) }
+            if (existsSync(out)) renameSync(out, previous)
+            try { renameSync(stage, out) } catch (error) { if (existsSync(previous)) renameSync(previous, out); throw error }
+        }
+        return { commit: this.git(["rev-parse", "HEAD"]), path: input.path, lang: input.lang }
+    }
+}

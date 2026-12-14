@@ -2,7 +2,7 @@ import type { Collection_Entry, Collection_Edit } from "./window/collection/mode
 import { init_menu_options } from "./menu/options.ts"
 import { init_workflow } from "./workflow.ts"
 import { init_computes_menu } from "./menu/computes.ts"
-// The /desk runtime: the windows of a file-system desk. A desk marked data-runtime starts with no window; "New window" in the window menu
+// The shared website desktop. Every route supplies its Sites map and optional initial windows. "New window" in the window menu
 // (#head_new) clones the empty window from <template id="desk_window_template">. This file owns the list of windows, their tabs in the
 // header and the layout of the desk (a grid, see arrange()). What a window shows lives in client_desk_view.ts, the files in client_desk_fs.ts.
 
@@ -19,7 +19,13 @@ import { init_versions } from "./menu/version.ts"
 import { init_conversion_menu } from "./menu/conversion.ts"
 import type { Options } from "./conversion/graph.ts"
 import { init_windows_menu } from "./menu/windows.ts"
+import { init_sites } from "./menu/sites.ts"
+import { init_context_menus } from "./menu/context.ts"
+import { init_rooms } from "./menu/rooms.ts"
+import { init_people } from "./menu/people.ts"
+import { init_repository } from "./menu/repository.ts"
 import type { Desktop_Layout } from "./menu/windows/model.ts"
+import { retained_windows } from "../shared/desk/retention.ts"
 
 export type desk_data = {
     confidential_projects?: string[]
@@ -31,6 +37,8 @@ export type desk_data = {
 }
 
 export type desk_window = {
+    preset?: boolean
+    interacted?: boolean
     native?: { id: string, body: HTMLElement, focus(): void, close(): Promise<void>, closing?: boolean }
     id: number
     el: HTMLElement
@@ -116,6 +124,11 @@ let dispose_map: (() => void) | null = null
 let dispose_versions: (() => void) | null = null
 let dispose_conversion_menu: (() => void) | null = null
 let dispose_windows_menu: (() => void) | null = null
+let dispose_sites: (() => void) | null = null
+let dispose_context: (() => void) | null = null
+let dispose_rooms: (() => void) | null = null
+let dispose_people: (() => void) | null = null
+let dispose_repository: (() => void) | null = null
 
 const portrait = matchMedia("(orientation: portrait)")
 function compact_desk(): boolean { return portrait.matches || !!state.desk?.hasAttribute("data-constrained") }
@@ -398,7 +411,7 @@ export function new_window(existing?: HTMLElement, parent: desk_window | null = 
         focus_window(item)
         return item
     }
-    const template = document.getElementById("desk_window_template") as HTMLTemplateElement | null
+    const template = desk?.querySelector<HTMLTemplateElement>("#desk_window_template")
     if (!desk || !template) return null
     const element = existing ?? template.content.firstElementChild!.cloneNode(true) as HTMLElement
     element.tabIndex = -1
@@ -411,6 +424,22 @@ export function new_window(existing?: HTMLElement, parent: desk_window | null = 
     item.files_only = element.hasAttribute("data-files-only") || Boolean(parent?.files_only)
     element.toggleAttribute("data-files-only", item.files_only)
     item.tab = make_tab(item)
+    item.preset = !!existing
+    const edited = (event: Event) => {
+        if ((event.target as Element).closest(".desk_wbox_head_mime .list_drop_search")) return
+        item.interacted = true
+    }
+    element.addEventListener("input", edited, true)
+    element.addEventListener("change", edited, true)
+    element.addEventListener("drop", edited, true)
+    element.addEventListener("click", event => {
+        if (!event.isTrusted) return
+        const target = event.target as Element, mode = target.closest<HTMLElement>("button[data-mode]"), mime = target.closest<HTMLElement>("button[data-mime]")
+        if (mode && mode.dataset.mode !== item.mode || mime && mime.dataset.mime !== item.mime || target.closest('[data-navigation], .desk_wbox_body a[href], .desk_wbox_body button')) item.interacted = true
+    }, true)
+    element.addEventListener("keydown", event => {
+        if (event.isTrusted && (event.target as Element).closest(".desk_wbox_head_mode") && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) item.interacted = true
+    }, true)
     if (parent) {
         adopt(parent, item)
         // the child's tab and place in the list follow its parent
@@ -443,6 +472,11 @@ export const window_hooks = {
 }
 
 function dispose(): void {
+    dispose_people?.(); dispose_people = null
+    dispose_repository?.(); dispose_repository = null
+    dispose_rooms?.(); dispose_rooms = null
+    dispose_sites?.(); dispose_sites = null
+    dispose_context?.(); dispose_context = null
     dispose_options?.(); dispose_options = null
     dispose_computes?.(); dispose_computes = null
     dispose_conversion_menu?.(); dispose_conversion_menu = null
@@ -884,18 +918,7 @@ export function activate(item: desk_window): void {
     else focus_window(item)
 }
 
-export function init_desk(): void {
-    dispose()
-    const desk = document.querySelector<HTMLElement>(".desk[data-runtime]")
-    if (!desk) return
-    state.desk = desk
-    for (const control of document.querySelectorAll<HTMLButtonElement>("#head_new, #head_mini, #head_full, #head_exit")) control.disabled = desk.hasAttribute("data-fixed")
-    state.data = read_data()
-    state.next_id = 1
-    restore_tabs()
-    init_fs(desk)
-    const initial = [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")]
-    for (const tab of document.querySelectorAll('#head_tabs a[href^="#window-"]')) tab.remove()
+function hydrate_preset(initial: HTMLElement[]): Map<number, desk_window> {
     const initial_windows = new Map<number, desk_window>()
     for (const [index, element] of initial.entries()) {
         const parent = element.dataset.split ? initial_windows.get(Number(element.dataset.split)) ?? null : null
@@ -920,8 +943,25 @@ export function init_desk(): void {
         else if (source !== undefined) void load_file(item, new Blob([source], { type: mime || "text/plain" }), text("new_window"), "", current).then(ready)
         else if (parent) render_window(item)
     }
+    return initial_windows
+}
+
+export function init_desk(): void {
+    if (state.desk?.isConnected && state.desk === document.querySelector(".desk[data-runtime]")) { restore_tabs(); arrange(); return }
+    dispose()
+    const desk = document.querySelector<HTMLElement>(".desk[data-runtime]")
+    if (!desk) return
+    state.desk = desk
+    for (const control of document.querySelectorAll<HTMLButtonElement>("#head_new, #head_mini, #head_full, #head_exit")) control.disabled = desk.hasAttribute("data-fixed")
+    state.data = read_data()
+    state.next_id = 1
+    restore_tabs()
+    init_fs(desk)
+    const initial = [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")]
+    for (const tab of document.querySelectorAll('#head_tabs a[href^="#window-"]')) tab.remove()
+    hydrate_preset(initial)
     // A desk whose windows are all made by the runtime starts blank: it opens with one empty window (the first file opened fills it).
-    if (state.windows.length === 0) new_window()
+    if (state.windows.length === 0 && !desk.hasAttribute("data-site-desk")) new_window()
     arrange()
     dispose_computes = init_computes_menu(desk)
     init_workflow(desk)
@@ -930,6 +970,64 @@ export function init_desk(): void {
     dispose_windows_menu = init_windows_menu(desk)
     dispose_conversion_menu = init_conversion_menu(desk)
     dispose_options = init_menu_options(desk)
+    dispose_sites = init_sites(desk)
+    dispose_people = init_people(desk)
+    dispose_repository = init_repository(desk)
+    dispose_context = init_context_menus(desk)
+    dispose_rooms = init_rooms(desk)
+    if (initial.length && desk.hasAttribute("data-site-desk") && desk.dataset.network !== "true") focus_window(state.windows.find(item => item.el === initial[0]) || null)
+}
+
+/** Carry the live desktop into the next route, retaining processes, viewers and filesystem selection. */
+export function preserve_site_desk(next: Node): void {
+    const incoming = (next as ParentNode).querySelector?.<HTMLElement>(".desk[data-site-desk]")
+    const desk = state.desk
+    if (!incoming || !desk?.hasAttribute("data-site-desk")) return
+    const retained = retained_windows(state.windows, item => !!item.interacted || item.dirty || (!item.preset && (!!item.file || !!item.path || item.pid !== null)))
+    for (const item of [...state.windows].reverse()) if (!retained.has(item)) close_window(item)
+    const initial = [...incoming.querySelectorAll<HTMLElement>(":scope > .desk_wbox")]
+    for (const id of ["desk_data", "desk_window_template"]) {
+        const replacement = incoming.querySelector(`#${id}`), previous = desk.querySelector(`#${id}`)
+        if (replacement && previous) previous.replaceWith(replacement)
+    }
+    state.data = read_data()
+    for (const item of state.windows) { item.minimized = true; refresh_tab(item) }
+    state.maximized = null; state.focused = null
+    for (const selector of [".desk_site_map", '.desk_side_page[data-path="site:pages"]']) {
+        const replacement = incoming.querySelector(selector), previous = desk.querySelector(selector)
+        if (replacement && previous) {
+            if (selector.startsWith(".desk_side_page")) previous.replaceChildren(...replacement.childNodes)
+            else previous.replaceWith(replacement)
+        }
+    }
+    const side = desk.querySelector(".desk_side")!, tabs = side.querySelector(".desk_side_tabs_ul")!
+    // Route-specific overview and history are replaced; shared service menus remain mounted.
+    for (const panel of [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")]) {
+        if (!panel.dataset.versionUrl && panel.dataset.path !== "desk:overview" && !/overview/i.test(panel.dataset.menuName || "")) continue
+        const path = panel.dataset.path
+        for (const tab of tabs.querySelectorAll<HTMLDetailsElement>("details")) if (tab.dataset.path === path) tab.closest("li")?.remove()
+        panel.remove()
+    }
+    for (const panel of incoming.querySelectorAll<HTMLElement>(".desk_side_page")) {
+        if (!panel.dataset.versionUrl && panel.dataset.path !== "desk:overview" && !/overview/i.test(panel.dataset.menuName || "")) continue
+        const tab = [...incoming.querySelectorAll<HTMLDetailsElement>(".desk_side_tabs_drop")].find(tab => tab.dataset.path === panel.dataset.path)
+        if (tab) tabs.append(tab.closest("li")!)
+        side.append(panel)
+    }
+    for (const key of ["workflow", "options", "environment", "cwd", "network"]) {
+        if (incoming.dataset[key] !== undefined) desk.dataset[key] = incoming.dataset[key]
+        else delete desk.dataset[key]
+    }
+    desk.removeAttribute("data-fixed"); desk.removeAttribute("data-blog-scenes")
+    const head_name = side.querySelector(".desk_side_name"), next_name = incoming.querySelector(".desk_side_name")
+    if (head_name && next_name) head_name.textContent = next_name.textContent
+    incoming.replaceWith(desk)
+    const added = hydrate_preset(initial)
+    for (const toggle of tabs.querySelectorAll<HTMLDetailsElement>("details")) toggle.open = toggle.dataset.path === "site:pages"
+    dispose_versions?.(); dispose_versions = init_versions(desk)
+    init_workflow(desk, [...added.values()])
+    document.dispatchEvent(new Event("jazu:site-selected"))
+    if (added.size && desk.dataset.network !== "true") focus_window(added.values().next().value || null)
 }
 
 let bound = false

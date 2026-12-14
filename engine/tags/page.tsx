@@ -8,6 +8,7 @@ import { build_expertise } from "./expertise/model.ts"
 import { render_expertise } from "./expertise.tsx"
 import { render_hero } from "./hero.tsx"
 import { render_desk, window_infos } from "./desk.tsx"
+import { site_desk, site_map } from "./sites.tsx"
 import { render_head, type tab } from "./page/head.tsx"
 import { fixed_head, managed_head, page_title, canonical_url } from "../seo/head.tsx"
 import { text_direction } from "../seo/model.tsx"
@@ -30,6 +31,7 @@ export type theme_assets = {
 }
 export type page_assets = {
     inline_css?: string
+    layout_style?: string
     themes: Record<string, theme_assets>
     runtime_page: string
     runtime_theme_switch: string
@@ -80,17 +82,18 @@ function section_tabs(ctx: render_ctx): tab[] {
 function main_content(ctx: render_ctx): { body: child; tabs: tab[]; has_desk: boolean } {
     const tabs = section_tabs(ctx),
         parts: child[] = []
-    let has_desk = false
+    const has_desk = true
+    const authored_desk = ctx.page.node.children.find(node => node.tag === "desk")
     for (const node of ctx.page.node.children) {
         if (node.tag === "hero") parts.push(render_hero(ctx, node, node === ctx.page.node.children.find(child => child.tag === "hero") ? tabs[1]?.href.slice(1) ?? "" : ""))
         if (node.tag === "expertise" && ctx.expertise) parts.push(render_expertise(ctx, node, ctx.expertise))
         if (node.tag === "desk") {
-            has_desk = true
-            parts.push(render_desk(ctx, node))
             for (const info of window_infos(ctx, node))
                 tabs.push({ href: `#window-${info.index}`, icon: info.icon, label: info.label })
         }
     }
+    const content = parts.splice(0)
+    parts.push(render_desk(ctx, site_desk(ctx, authored_desk), site_map(ctx, content)))
     parts.push(render_research_paper(ctx))
     parts.push(render_book(ctx))
     parts.push(render_quotation(ctx))
@@ -135,7 +138,7 @@ export function render_page(
                 <title>{title}</title>
                 {fixed_head(model, theme.colors)}
                 {managed}
-                <style id="layout_css">{raw_text(assets.inline_css ?? skeleton_css)}</style>
+                <style id="layout_css" data-shared-href={assets.layout_style}>{raw_text(assets.inline_css ?? skeleton_css)}</style>
                 <script>{raw_text(assets.boot_script)}</script>
                 {theme.fonts.map((href) => (
                     <link rel="preload" href={href} as="font" type="font/woff2" crossorigin="" />
@@ -201,6 +204,8 @@ export function render_page(
             main: serialize(main.body),
             footer: serialize(footer(ctx)),
             styles,
+            layout_style: assets.layout_style,
+            theme_styles: Object.fromEntries(Object.entries(assets.themes).map(([name, theme]) => [name, theme.css])),
             tabs: main.tabs.map((item) => ({ href: item.href, label: item.label })),
             hreflang: model.pages
                 .filter((item) => item.path === page.path)

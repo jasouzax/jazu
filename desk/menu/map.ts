@@ -84,7 +84,10 @@ function auto_graph(page: HTMLElement, windows = page.dataset.path === "desk:win
 }
 
 export function init_map(desk: HTMLElement): () => void {
-    const controller = map_workspace(desk, { graph: (map, page) => map.hasAttribute("data-map-auto") ? auto_graph(page, map.dataset.mapKind === "windows" || page.dataset.path === "desk:windows") : manual_graph(map) })
+    const controller = map_workspace(desk, { graph: (map, page) => {
+        const source = page.dataset.path === "site:pages" && map.dataset.mapKind === "computes" ? desk.querySelector<HTMLElement>('.desk_side_page[data-path="desk:computes"]') || page : page
+        return map.hasAttribute("data-map-auto") ? auto_graph(source, map.dataset.mapKind === "windows" || source.dataset.path === "desk:windows") : manual_graph(map)
+    } })
     current = controller
     return () => { controller.dispose(); if (current === controller) current = null }
 }

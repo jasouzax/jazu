@@ -13,7 +13,7 @@ import { host_probe_program,parse_host_probe,type Host_Probe } from "../node/pre
 import { tunnel_release,type Tunnel_Release } from "../node/tunnel_release.ts"
 export type Tunnel_Node={node:Node_Config,target?:SSH_Target,host:Host_Probe,release:Tunnel_Release}
 export function managed_tunnel_nodes(config:Pick<site_config,"servers">):Node_Config[]{
-    return config.servers.filter(node=>node.deployment?.directory===`/opt/jazu/nodes/${node.id}/code`&&node.deployment.site_directory===`/opt/jazu/nodes/${node.id}/site`&&node.roles.some(role=>["repo","api","pipeline"].includes(role)))
+    return config.servers.filter(node=>node.deployment?.directory===`/opt/jazu/nodes/${node.id}/code`&&node.deployment.site_directory===`/opt/jazu/nodes/${node.id}/site`&&node.roles.some(role=>["repo","api","pipeline","editor"].includes(role)))
 }
 export async function inspect_tunnel_nodes(root:string,config:site_config,environment:NodeJS.ProcessEnv=process.env,deps:{shell?:(node:Node_Config,target:SSH_Target|undefined,program:string,privileged:boolean)=>Promise<string>,release?:typeof tunnel_release}={}):Promise<Tunnel_Node[]>{
     const selected=managed_tunnel_nodes(config),releases=new Map<string,Promise<Tunnel_Release>>()

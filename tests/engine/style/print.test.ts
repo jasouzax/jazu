@@ -26,9 +26,9 @@ test("rirekisho print css overrides [hidden]", () => {
     assert.match(rule_body(css, "body.page_portfolio .rireki"), /display:\s*block\s*!important/)
 })
 
-test("skeleton [hidden] rule exempts the resume containers in print", () => {
+test("skeleton [hidden] rule exempts resume containers and their site map in print", () => {
     const xml = readFileSync(new URL("../../../content/themes/init/layout.xml", import.meta.url), "utf8")
-    assert.match(xml, /\[hidden\]:not\(\.landing_resume\):not\(\.expertise_resume\)\s*\{\s*display:\s*none\s*!important/)
+    assert.match(xml, /\[hidden\]:not\(\.landing_resume\):not\(\.expertise_resume\):not\(\.desk_site_map\)\s*\{\s*display:\s*none\s*!important/)
     assert.match(xml, /@media screen\s*\{[^}]*\.landing_resume[^}]*\.expertise_resume[^}]*\[hidden\]/)
 })
 
