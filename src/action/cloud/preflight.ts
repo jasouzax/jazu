@@ -34,8 +34,8 @@ function append_generated(file: string, values: Record<string, string>, env: Nod
     return added
 }
 
-export async function cloud_preflight(root: string, config: site_config, env: NodeJS.ProcessEnv = process.env, request: typeof fetch = fetch, options: { persist?: boolean } = {}): Promise<{ account: string, zone: string, token_id: string, access_service_token_id?: string, object_migrations: Object_Migration | null }> {
-    const required = ["CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]
+export async function cloud_preflight(root: string, config: site_config, env: NodeJS.ProcessEnv = process.env, request: typeof fetch = fetch, options: { persist?: boolean, inherit?: boolean, rotate_jwt?: boolean } = {}): Promise<{ account: string, zone: string, token_id: string, access_service_token_id?: string, object_migrations: Object_Migration | null, inherited_secrets?: string[] }> {
+    const required = options.inherit ? ["CLOUDFLARE_API_TOKEN"] : ["CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]
     const problems = required.filter(name => !env[name]?.trim()).map(name => `missing ${name}`)
     for(const node of (config.servers??[]).filter(node=>node.roles.some(role=>["repo","api","pipeline","editor"].includes(role)))){try{node_listener_port(node)}catch(error){problems.push(`node ${node.id}: ${error instanceof Error?error.message:"invalid HTTP listener"}`)}}
     const origin_secret = env.ORIGIN_HMAC_SECRET || env.TF_VAR_origin_hmac_secret
@@ -131,24 +131,30 @@ export async function cloud_preflight(root: string, config: site_config, env: No
     if (config.deploy?.worker_name) try { object_migrations = await inspect_object_migrations(account, config.deploy.worker_name, env.CLOUDFLARE_API_TOKEN!, request) }
     catch (error) { permission_errors.push(error instanceof Error ? error.message : "Cloud preflight: Durable Object metadata inspection failed") }
     if (permission_errors.length) throw new Error(permission_errors.join("\n"))
-    const absent = [!jwt && "AUTH_JWT_SECRET", !vapid_private && "VAPID_PRIVATE_KEY", !env.ORIGIN_HMAC_SECRET && !env.TF_VAR_origin_hmac_secret && "ORIGIN_HMAC_SECRET", !env.SERVER_AGENT_SECRET && !env.TF_VAR_server_agent_secret && "SERVER_AGENT_SECRET", !env.WORK_FALLBACK_KEY && !env.TF_VAR_work_fallback_key && "WORK_FALLBACK_KEY"].filter((name): name is string => Boolean(name))
+    const aliases: Record<string, string> = { AUTH_JWT_SECRET: "auth_jwt_secret", VAPID_PRIVATE_KEY: "vapid_private_key", VAPID_PUBLIC_KEY: "vapid_public_key", ORIGIN_HMAC_SECRET: "origin_hmac_secret", SERVER_AGENT_SECRET: "server_agent_secret", WORK_FALLBACK_KEY: "work_fallback_key", GOOGLE_CLIENT_ID: "google_client_id", GOOGLE_CLIENT_SECRET: "google_client_secret", GOOGLE_ADMIN_SUB: "google_admin_sub", OWNER_CLAIM_HASH: "owner_claim_hash", PIPELINE_SECRET: "pipeline_secret", ACCESS_CLIENT_ID: "access_client_id", ACCESS_CLIENT_SECRET: "access_client_secret" }
+    const absent = options.inherit ? Object.keys(aliases).filter(name => !env[name] && !env[`TF_VAR_${aliases[name]}`]) : [!jwt && "AUTH_JWT_SECRET", !vapid_private && "VAPID_PRIVATE_KEY", !env.ORIGIN_HMAC_SECRET && !env.TF_VAR_origin_hmac_secret && "ORIGIN_HMAC_SECRET", !env.SERVER_AGENT_SECRET && !env.TF_VAR_server_agent_secret && "SERVER_AGENT_SECRET", !env.WORK_FALLBACK_KEY && !env.TF_VAR_work_fallback_key && "WORK_FALLBACK_KEY"].filter((name): name is string => Boolean(name))
     let deployed: string[] = []
     if (absent.length && config.deploy?.worker_name) {
         try {
             const settings = await api<{ bindings?: { name: string, type: string }[] }>(`/accounts/${account}/workers/scripts/${encodeURIComponent(config.deploy.worker_name)}/settings`, "existing Worker signing keys")
-            deployed = absent.filter(name => settings.bindings?.some(binding => binding.name === name && binding.type === "secret_text"))
+            deployed = absent.filter(name => settings.bindings?.some(binding => binding.name === name && (binding.type === "secret_text" || options.inherit && ["VAPID_PUBLIC_KEY", "GOOGLE_CLIENT_ID"].includes(name))))
         } catch (error) {
             if (!(error instanceof provider_error) || error.status !== 404) throw error
         }
     }
-    if (deployed.length) {
+    if (options.inherit) {
+        if (options.rotate_jwt) deployed = deployed.filter(name => name !== "AUTH_JWT_SECRET")
+        const missing_google = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"].filter(name => !env[name] && !env[`TF_VAR_${aliases[name]}`] && !deployed.includes(name))
+        if (missing_google.length) throw new Error(`Cloud setup requires human Google OAuth setup: supply ${missing_google.join(", ")} from Google Cloud Console; a Cloudflare token cannot create Google credentials`)
+        if (deployed.length) console.log(`Cloud preflight: preserving deployed bindings ${deployed.join(", ")} without exporting their values.`)
+    } else if (deployed.length) {
         const message = `Cloud preflight: existing Worker has ${deployed.join(", ")} without local copies; restore the original keys or use a deployment path with inherited secret bindings. No replacement keys were generated.`
         if (options.persist !== false) throw new Error(message)
         console.log(message)
     }
     if (options.persist === false) {
         console.log("Cloud preflight passed token, account, zone, service reads and scoped write-policy checks. Configuration and infrastructure unchanged; Google consent is not exercised.")
-        return { account, zone: zones[0].id, token_id: token.id, object_migrations, ...(access_service_token_id ? { access_service_token_id } : {}) }
+        return { account, zone: zones[0].id, token_id: token.id, object_migrations, ...(access_service_token_id ? { access_service_token_id } : {}), ...(options.inherit ? { inherited_secrets: deployed } : {}) }
     }
     const generated: Record<string, string> = { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_ZONE_ID: zones[0].id, VAPID_SUBJECT: `mailto:${config.owner.email}`, AUTH_JWT_SECRET: jwt || randomBytes(32).toString("base64url") }
     for (const [name, alias] of [["ORIGIN_HMAC_SECRET", "origin_hmac_secret"], ["SERVER_AGENT_SECRET", "server_agent_secret"], ["WORK_FALLBACK_KEY", "work_fallback_key"]]) generated[name] = env[name] || env[`TF_VAR_${alias}`] || randomBytes(32).toString("base64url")
@@ -163,8 +169,10 @@ export async function cloud_preflight(root: string, config: site_config, env: No
         generated.VAPID_PUBLIC_KEY = Buffer.concat([Buffer.from([4]), Buffer.from(public_key.x!, "base64url"), Buffer.from(public_key.y!, "base64url")]).toString("base64url")
         generated.VAPID_PRIVATE_KEY = private_key.d!
     }
+    for (const name of deployed) if (options.inherit) delete generated[name]
+    if (options.inherit && deployed.includes("VAPID_PRIVATE_KEY")) { delete generated.VAPID_PRIVATE_KEY; delete generated.VAPID_PUBLIC_KEY }
     persist_generated(root, generated, env)
     env.TF_VAR_account_id ||= account; env.TF_VAR_zone_id ||= zones[0].id
     console.log("Cloud preflight passed account, zone, service reads and scoped write-policy checks.")
-    return { account, zone: zones[0].id, token_id: token.id, object_migrations, ...(access_service_token_id ? { access_service_token_id } : {}) }
+    return { account, zone: zones[0].id, token_id: token.id, object_migrations, ...(access_service_token_id ? { access_service_token_id } : {}), ...(options.inherit ? { inherited_secrets: deployed } : {}) }
 }

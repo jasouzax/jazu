@@ -37,7 +37,7 @@ export async function prepare_deploy(root: string, out: string, result: build_re
         migration_runner: [process.execPath],
         work_owner_email: result.model.config.owner.email,
         nodes: Object.fromEntries(result.model.config.servers.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port:node_listener_port(node) }])),
-        manage_access_service_token: process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id),
+        manage_access_service_token: process.env.TF_VAR_manage_access_service_token !== undefined ? process.env.TF_VAR_manage_access_service_token === "true" : process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id),
         large_assets: uploads.map(upload => ({ key: upload.key, file: upload.file, content_type: upload.content_type })),
     }, null, 2))
     writeFileSync(join(stage, "uploads.json"), JSON.stringify(uploads, null, 2))
@@ -60,12 +60,14 @@ export function load_env(root: string): void {
 }
 
 function run(root: string, command: string, args: string[], env: NodeJS.ProcessEnv = {}, capture = false): string | void {
-    const result = spawnSync(command, args, { cwd: root, stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit", encoding: "utf8", env: { ...process.env, ...env }, windowsHide: true })
+    const environment = { ...process.env, ...env }
+    if (environment.JAZU_DEPLOY_API_TOKEN) environment.CLOUDFLARE_API_TOKEN = environment.JAZU_DEPLOY_API_TOKEN
+    const result = spawnSync(command, args, { cwd: root, stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit", encoding: "utf8", env: environment, windowsHide: true })
     if (result.status !== 0) throw new Error(`${command} ${args[0] ?? ""} failed (${result.status ?? result.error?.message})`)
     if (capture) return result.stdout
 }
 
-function terraform(root: string, args: string[], execute = run, capture = false, env: NodeJS.ProcessEnv = {}): string | void {
+export function terraform(root: string, args: string[], execute = run, capture = false, env: NodeJS.ProcessEnv = {}): string | void {
     const source = fileURLToPath(new URL("../../../cloud/", import.meta.url)), workspace = join(root, ".cache/cloud/source"), copied: string[] = []
     const copy = (relative: string): void => {
         const directory = join(source, relative)
@@ -86,7 +88,7 @@ function terraform(root: string, args: string[], execute = run, capture = false,
         if (existsSync(target)) unlinkSync(target)
     }
     writeFileSync(manifest, JSON.stringify(copied))
-    return execute(root, "terraform", [`-chdir=${join(workspace, "cloud/infra")}`, ...args], env, capture)
+    return execute(root, process.env.TERRAFORM_BIN || "terraform", [`-chdir=${join(workspace, "cloud/infra")}`, ...args], env, capture)
 }
 
 // Terraform resources each target covers (dependencies such as the R2 bucket come along automatically).

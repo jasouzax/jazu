@@ -36,7 +36,7 @@ async function bounded_json(response: Response): Promise<unknown> {
     } finally { await reader.cancel() }
 }
 
-export async function inspect_state(root: string, config: site_config, env: NodeJS.ProcessEnv, options: { plan: boolean, deployed: boolean }, request: typeof fetch = fetch): Promise<Remote_State> {
+export async function inspect_state(root: string, config: site_config, env: NodeJS.ProcessEnv, options: { plan: boolean, deployed: boolean, recover?: boolean }, request: typeof fetch = fetch): Promise<Remote_State> {
     const account = env.CLOUDFLARE_ACCOUNT_ID || env.TF_VAR_account_id || "", token = env.CLOUDFLARE_API_TOKEN || ""
     const access = env.R2_ACCESS_KEY_ID || env.TF_VAR_r2_access_key_id || "", secret = env.R2_SECRET_ACCESS_KEY || env.TF_VAR_r2_secret_access_key || ""
     const bucket = env.JAZU_TF_STATE_BUCKET || `jazu-state-${sha(`${account}/${new URL(config.base_url).hostname}`).slice(0, 20)}`
@@ -46,13 +46,14 @@ export async function inspect_state(root: string, config: site_config, env: Node
     if (bucket === (env.TF_VAR_assets_bucket_name || env.JAZU_ASSETS_BUCKET || "jazu-assets")) throw new Error("Terraform state cannot share the published assets bucket")
     const headers = { authorization: `Bearer ${token}` }
     const inspected = await request(`https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${bucket}`, { headers, redirect: "error", signal: AbortSignal.timeout(15000) })
+    await inspected.arrayBuffer()
     if (!inspected.ok && inspected.status !== 404) throw new Error(`Cannot inspect Terraform state bucket (${inspected.status}); no state changed`)
     let remote: State | undefined
     if (inspected.ok) {
         const url = new URL(`https://${account}.r2.cloudflarestorage.com/${bucket}/${key}`)
         const response = await request(url, { headers: s3_headers(url, access, secret), redirect: "error", signal: AbortSignal.timeout(15000) })
         if (response.ok) remote = state(await bounded_json(response))
-        else if (response.status !== 404) throw new Error(`Cannot inspect remote Terraform state (${response.status}); no state changed`)
+        else { await response.arrayBuffer(); if (response.status !== 404) throw new Error(`Cannot inspect remote Terraform state (${response.status}); no state changed`) }
     }
     const directory = join(root, ".cache/cloud/source/cloud/infra"), local_file = join(directory, "terraform.tfstate"), metadata = join(directory, ".terraform/terraform.tfstate")
     const local = existsSync(local_file) ? state(JSON.parse(readFileSync(local_file, "utf8"))) : undefined
@@ -63,7 +64,7 @@ export async function inspect_state(root: string, config: site_config, env: Node
     const marker = join(directory, "jazu_state_migration.json")
     const pending = existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : null
     const resumable = migration && pending?.bucket === bucket && pending?.key === key && canonical(pending.migration) === canonical(migration)
-    if (!remote && (existsSync(metadata) && JSON.parse(readFileSync(metadata, "utf8")).backend?.type === "s3" && !resumable || !local && options.deployed)) throw new Error("An existing deployment has no recoverable Terraform state; restore or import its original state before deployment")
+    if (!remote && (existsSync(metadata) && JSON.parse(readFileSync(metadata, "utf8")).backend?.type === "s3" && !resumable || !local && options.deployed && !options.recover)) throw new Error("An existing deployment has no recoverable Terraform state; run cloud recover --dry_run to inspect recovery, then cloud recover to import existing resources without deploying")
     return { root, account, bucket, key, token, access, secret, exists: inspected.ok, mode: remote ? "remote" : local ? "migrate" : "new", plan: options.plan, ...(migration ? { migration } : {}) }
 }
 

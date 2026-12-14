@@ -30,13 +30,18 @@ async function run_cloud(root:string,flags:flags):Promise<void>{
     if (flags.reset_owner) process.env.TF_VAR_google_admin_sub = process.env.GOOGLE_ADMIN_SUB
     if (flags.preflight && flags.dry_run) throw new Error("Choose --preflight for online read-only checks or --dry_run for offline deployment preparation")
     const config = await load_config(root, { file: flags.config_file ? String(flags.config_file) : undefined, overrides: flags.config_overrides ? JSON.parse(String(flags.config_overrides)) : undefined })
+    if (flags.setup || flags.recover) {
+        load_env(root)
+        return (await import("./cloud/setup.ts")).setup_cloud(root, config, flags)
+    }
     let stamps: Awaited<ReturnType<typeof deployed_stamps>> | undefined
     let state: Remote_State | undefined
     let tunnel_nodes:Tunnel_Node[]=[]
     const revision = flags.dry_run || flags.preflight ? undefined : infra_revision(fileURLToPath(new URL("../../", import.meta.url)))
     if (!flags.dry_run) {
         load_env(root)
-        const discovered = await cloud_preflight(root, config, process.env, fetch, { persist: false })
+        const discovered = await cloud_preflight(root, config, process.env, fetch, { persist: false, inherit: true })
+        process.env.TF_VAR_inherited_secret_names = JSON.stringify(discovered.inherited_secrets ?? [])
         if (flags.preflight) return
         tunnel_nodes=await inspect_tunnel_nodes(root,config)
         process.env.TF_VAR_account_id ||= discovered.account; process.env.TF_VAR_zone_id ||= discovered.zone
@@ -47,7 +52,11 @@ async function run_cloud(root:string,flags:flags):Promise<void>{
         if(process.env.JAZU_NODE_ENROLL==="1"&&revision!<stamps.revision)throw Error("The installed CLI's cloud source is older than the deployed infrastructure; update the CLI before enrolling this node")
         if ((flags.plan || flags.force || revision! > stamps.revision) && process.env.TF_VAR_object_migrations === undefined) process.env.TF_VAR_object_migrations = JSON.stringify(discovered.object_migrations)
         if (flags.plan || flags.force || revision! > stamps.revision) state = await inspect_state(root, config, process.env, { plan: Boolean(flags.plan), deployed: stamps.revision > 0 || stamps.published > 0 })
-        if (!flags.plan && (flags.force || revision! > stamps.revision)) await cloud_preflight(root, config, process.env)
+        if (!flags.plan && (flags.force || revision! > stamps.revision)) {
+            const generated = await cloud_preflight(root, config, process.env, fetch, { inherit: true })
+            process.env.TF_VAR_inherited_secret_names = JSON.stringify(generated.inherited_secrets ?? [])
+            load_env(root)
+        }
     }
     const apply = !flags.dry_run && !flags.plan && (flags.force || revision! > stamps!.revision)
     const owner = apply ? owner_bootstrap(process.env,stamps!.revision>0) : {}

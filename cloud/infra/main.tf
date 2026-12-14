@@ -95,10 +95,14 @@ resource "cloudflare_workers_script" "router" {
   content             = file(var.worker_bundle)
   compatibility_date  = var.compatibility_date
   compatibility_flags = ["enable_request_signal"]
+  bindings_inherit    = "strict"
   # A clean account needs both cloud transports on the first Worker deployment.
   migrations = var.object_migrations
 
-  bindings      = concat(local.plain_bindings, local.resource_bindings, local.secret_bindings)
+  bindings = concat(
+    [for binding in concat(local.plain_bindings, local.resource_bindings, local.secret_bindings) : binding if !contains(var.inherited_secret_names, binding.name)],
+    [for name in var.inherited_secret_names : { name = name, type = "inherit" }],
+  )
   keep_bindings = ["secret_text"]
 }
 
