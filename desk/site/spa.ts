@@ -187,6 +187,41 @@ function transition_names(active: boolean): void {
     })
 }
 
+// The destination's trail is known from its URL, so show it before the payload arrives.
+// Reuse the current names for shared ancestors and the clicked link's text for the leaf.
+function preview_page(url: URL, label?: string): () => void {
+    const path = document.getElementById("head_path"), main = document.getElementById("main-content")
+    const undo: (() => void)[] = []
+    if (path && url.pathname !== current_path.split("?")[0]) {
+        const before = Array.from(path.childNodes)
+        const known = new Map(Array.from(path.querySelectorAll<HTMLAnchorElement>(":scope > a"), link => [new URL(link.href).pathname.replace(/\/$/, ""), link.textContent!.trim()]))
+        const parts = url.pathname.replace(/(index)?\.html$/, "").split("/").filter(Boolean)
+        const next = parts.map((part, index) => {
+            const link = document.createElement("a"), href = "/" + parts.slice(0, index + 1).join("/")
+            link.href = href
+            link.textContent = known.get(href) ?? (index === parts.length - 1 && label ? label : decodeURIComponent(part).replace(/[-_]+/g, " "))
+            if (index === parts.length - 1) link.setAttribute("aria-current", "page")
+            return link
+        })
+        path.replaceChildren(...next)
+        undo.push(() => path.replaceChildren(...before))
+    }
+    let placeholder: HTMLElement | undefined
+    const timer = setTimeout(() => {
+        if (!main) return
+        placeholder = document.createElement("div")
+        placeholder.className = "page_placeholder"
+        placeholder.setAttribute("aria-hidden", "true")
+        for (const width of [45, 90, 80, 85, 60]) placeholder.appendChild(document.createElement("i")).style.width = `${width}%`
+        main.prepend(placeholder)
+    }, 140)
+    return () => {
+        clearTimeout(timer)
+        placeholder?.remove()
+        for (const restore of undo) restore()
+    }
+}
+
 export async function navigate(url: URL, push: boolean, position?: [number, number]): Promise<void> {
     const mine = ++navigation
     if (!await prepare_navigation()) { if (!push && mine === navigation) history.replaceState(history.state, "", current_path); return }
@@ -203,14 +238,11 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         void signature.show()
     }
     root.dataset.spa = ""
-    // A warm response gets one continuous old/new wipe and no loader flash.
-    // While a request is slow, wipe the old page and move the live SVG to center.
-    const slow = setTimeout(() => {
-        outgoing = wipe_page("out")
-        show_signature()
-    }, 140)
+    // Breadcrumbs update at once; a slow payload gets a content skeleton after 140ms.
+    const label = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).find(link => link.href === url.href)?.textContent?.trim()
+    const restore_preview = preview_page(url, label && label.length < 40 ? label : undefined)
     cancel_navigation = () => {
-        clearTimeout(slow)
+        restore_preview()
         controller.abort()
         transition?.skipTransition()
         outgoing?.cancel()
@@ -241,7 +273,6 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
     }
     try {
         const payload = await fetch_payload(url, controller)
-        clearTimeout(slow)
         if (mine !== navigation) return
         if (!payload) { cancel_navigation(); location.assign(url.href); return }
         let resources: Promise<unknown>, resources_ready = false

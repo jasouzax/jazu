@@ -34,7 +34,13 @@ function load_theme_module(url: string, name: string): Promise<theme_module> {
     return scripts.get(name)!
 }
 
-async function load_manifest(): Promise<theme_manifest> {
+let manifest_request: Promise<theme_manifest> | null = null
+function load_manifest(): Promise<theme_manifest> {
+    manifest_request ??= request_manifest().catch(error => { manifest_request = null; throw error })
+    return manifest_request
+}
+
+async function request_manifest(): Promise<theme_manifest> {
     const response = await fetch("/assets/themes/manifest.json", { signal: AbortSignal.timeout(5000) })
     if (!response.ok) throw new Error("Theme manifest failed to load")
     return await response.json() as theme_manifest
@@ -110,6 +116,8 @@ async function apply_theme(name: string, mode: string): Promise<void> {
         current?.pause()
         root.dataset.theme = ""
         root.dataset.mode = mode
+        // Download the script alongside the stylesheet; failures are handled at the await below.
+        if (next.js) load_theme_module(next.js, name).catch(() => {})
         next_link = await load_css(next.css, name)
         // Font-face names overlap. Keep the removed nodes for exact rollback.
         for (const link of previous_links) if (link !== next_link) link.remove()
