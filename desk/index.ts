@@ -968,26 +968,29 @@ export function init_desk(): void {
     // The windows above are what the page needs to look right. The menus and services below are set up one task at a time,
     // so a navigation keeps painting (background, wipe, skeleton) instead of freezing for the whole setup.
     const token = ++init_token
-    const steps: (() => void)[] = [
-        () => { dispose_computes = init_computes_menu(desk) },
-        () => init_workflow(desk),
-        () => { dispose_map = init_map(desk) },
-        () => { dispose_versions = init_versions(desk) },
-        () => { dispose_windows_menu = init_windows_menu(desk) },
-        () => { dispose_conversion_menu = init_conversion_menu(desk) },
-        () => { dispose_options = init_menu_options(desk) },
-        () => { dispose_sites = init_sites(desk) },
-        () => { dispose_people = init_people(desk) },
-        () => { dispose_repository = init_repository(desk) },
-        () => { dispose_context = init_context_menus(desk) },
-        () => { dispose_rooms = init_rooms(desk) },
+    const steps: [string, () => void][] = [
+        ["computes", () => { dispose_computes = init_computes_menu(desk) }],
+        ["workflow", () => init_workflow(desk)],
+        ["map", () => { dispose_map = init_map(desk) }],
+        ["versions", () => { dispose_versions = init_versions(desk) }],
+        ["windows_menu", () => { dispose_windows_menu = init_windows_menu(desk) }],
+        ["conversion_menu", () => { dispose_conversion_menu = init_conversion_menu(desk) }],
+        ["options", () => { dispose_options = init_menu_options(desk) }],
+        ["sites", () => { dispose_sites = init_sites(desk) }],
+        ["people", () => { dispose_people = init_people(desk) }],
+        ["repository", () => { dispose_repository = init_repository(desk) }],
+        ["context", () => { dispose_context = init_context_menus(desk) }],
+        ["rooms", () => { dispose_rooms = init_rooms(desk) }],
     ]
     if (initial.length && desk.hasAttribute("data-site-desk") && desk.dataset.network !== "true") focus_window(state.windows.find(item => item.el === initial[0]) || null)
     void (async () => {
-        for (const step of steps) {
+        const perf = (() => { try { return location.search.includes("perf") || !!localStorage.getItem("jazu_perf") } catch { return false } })()
+        for (const [name, step] of steps) {
             await next_task()
             if (token !== init_token || state.desk !== desk || !desk.isConnected) return
+            const started = performance.now()
             step()
+            if (perf && performance.now() - started > 30) console.warn(`[perf] desk init ${name} ${Math.round(performance.now() - started)}ms`)
         }
     })()
 }

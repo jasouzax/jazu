@@ -135,6 +135,15 @@ function swap_header(tree: serialized_node): void {
     }
 }
 
+const perf_on = (): boolean => { try { return location.search.includes("perf") || !!localStorage.getItem("jazu_perf") } catch { return false } }
+// With ?perf (or localStorage.jazu_perf) every phase of a page swap slower than 20ms is logged by name.
+function timed<T>(name: string, run: () => T): T {
+    if (!perf_on()) return run()
+    const started = performance.now(), result = run(), took = performance.now() - started
+    if (took > 20) console.warn(`[perf] ${name} ${Math.round(took)}ms`)
+    return result
+}
+
 function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
     document.title = payload.title
     // switching language swaps the page without a reload: keep <html lang> (fonts, hyphenation, screen readers) and the spinner label in step
@@ -148,12 +157,12 @@ function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
     }
     document.body.className = payload.body_class
     const styles = Promise.all([swap_page_styles(payload.styles ?? []), swap_shared_styles(payload)])
-    swap_header(payload.header)
+    timed("swap_header", () => swap_header(payload.header))
     const next_main = prepared ?? to_dom(deserialize(payload.main))
-    preserve_site_desk(next_main)
-    document.getElementById("main-content")!.replaceChildren(next_main)
+    timed("preserve_site_desk", () => preserve_site_desk(next_main))
+    timed("replaceChildren", () => document.getElementById("main-content")!.replaceChildren(next_main))
     if (payload.footer !== undefined) document.querySelector(".site_foot")?.replaceWith(to_dom(deserialize(payload.footer)))
-    sync_theme_radios()
+    timed("sync_theme_radios", sync_theme_radios)
     // Page scripts (desk, header, expertise...) start after the new page has had a chance to paint.
     requestAnimationFrame(() => setTimeout(() => document.dispatchEvent(new Event("jazu:page"))))
     return styles
@@ -279,8 +288,8 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         const styles = swap_page(payload, prepared)
         if (position) scrollTo({ left: position[0], top: position[1], behavior: "instant" })
         else scroll_to_hash(url.hash)
-        init_reveal()
-        update_tab_spy()
+        timed("init_reveal", init_reveal)
+        timed("update_tab_spy", update_tab_spy)
         // Styles can introduce fonts; wait for them after the CSS has applied.
         return styles.then(() => wait_resources(document, paint))
     }
