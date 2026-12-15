@@ -965,20 +965,34 @@ export function init_desk(): void {
     // A desk whose windows are all made by the runtime starts blank: it opens with one empty window (the first file opened fills it).
     if (state.windows.length === 0 && !desk.hasAttribute("data-site-desk")) new_window()
     arrange()
-    dispose_computes = init_computes_menu(desk)
-    init_workflow(desk)
-    dispose_map = init_map(desk)
-    dispose_versions = init_versions(desk)
-    dispose_windows_menu = init_windows_menu(desk)
-    dispose_conversion_menu = init_conversion_menu(desk)
-    dispose_options = init_menu_options(desk)
-    dispose_sites = init_sites(desk)
-    dispose_people = init_people(desk)
-    dispose_repository = init_repository(desk)
-    dispose_context = init_context_menus(desk)
-    dispose_rooms = init_rooms(desk)
+    // The windows above are what the page needs to look right. The menus and services below are set up one task at a time,
+    // so a navigation keeps painting (background, wipe, skeleton) instead of freezing for the whole setup.
+    const token = ++init_token
+    const steps: (() => void)[] = [
+        () => { dispose_computes = init_computes_menu(desk) },
+        () => init_workflow(desk),
+        () => { dispose_map = init_map(desk) },
+        () => { dispose_versions = init_versions(desk) },
+        () => { dispose_windows_menu = init_windows_menu(desk) },
+        () => { dispose_conversion_menu = init_conversion_menu(desk) },
+        () => { dispose_options = init_menu_options(desk) },
+        () => { dispose_sites = init_sites(desk) },
+        () => { dispose_people = init_people(desk) },
+        () => { dispose_repository = init_repository(desk) },
+        () => { dispose_context = init_context_menus(desk) },
+        () => { dispose_rooms = init_rooms(desk) },
+    ]
     if (initial.length && desk.hasAttribute("data-site-desk") && desk.dataset.network !== "true") focus_window(state.windows.find(item => item.el === initial[0]) || null)
+    void (async () => {
+        for (const step of steps) {
+            await next_task()
+            if (token !== init_token || state.desk !== desk || !desk.isConnected) return
+            step()
+        }
+    })()
 }
+let init_token = 0
+const next_task = (): Promise<void> => (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler?.yield?.() ?? new Promise(done => setTimeout(done))
 
 /** Carry the live desktop into the next route, retaining processes, viewers and filesystem selection. */
 export function preserve_site_desk(next: Node): void {

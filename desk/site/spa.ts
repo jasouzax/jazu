@@ -135,7 +135,7 @@ function swap_header(tree: serialized_node): void {
     }
 }
 
-function swap_page(payload: page_payload): Promise<unknown[]> {
+function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
     document.title = payload.title
     // switching language swaps the page without a reload: keep <html lang> (fonts, hyphenation, screen readers) and the spinner label in step
     if (payload.loading) document.documentElement.dataset.loading = payload.loading
@@ -149,12 +149,13 @@ function swap_page(payload: page_payload): Promise<unknown[]> {
     document.body.className = payload.body_class
     const styles = Promise.all([swap_page_styles(payload.styles ?? []), swap_shared_styles(payload)])
     swap_header(payload.header)
-    const next_main = to_dom(deserialize(payload.main))
+    const next_main = prepared ?? to_dom(deserialize(payload.main))
     preserve_site_desk(next_main)
     document.getElementById("main-content")!.replaceChildren(next_main)
     if (payload.footer !== undefined) document.querySelector(".site_foot")?.replaceWith(to_dom(deserialize(payload.footer)))
     sync_theme_radios()
-    document.dispatchEvent(new Event("jazu:page"))
+    // Page scripts (desk, header, expertise...) start after the new page has had a chance to paint.
+    requestAnimationFrame(() => setTimeout(() => document.dispatchEvent(new Event("jazu:page"))))
     return styles
 }
 
@@ -190,9 +191,9 @@ function transition_names(active: boolean): void {
 // The destination's trail is known from its URL, so show it before the payload arrives.
 // Reuse the current names for shared ancestors and the clicked link's text for the leaf.
 // After 140ms without a payload, show the destination's remembered layout (or a generic one on a first visit).
-function preview_page(url: URL, label?: string): { stop: () => void, restore: () => void } {
+function preview_page(url: URL, label?: string): { stop: () => Promise<void>, restore: () => void } {
     const path = document.getElementById("head_path")
-    let undo: (() => void) | undefined, remove: (() => void) | undefined
+    let undo: (() => void) | undefined, remove: (() => void) | undefined, shown_at = 0
     if (path && url.pathname !== current_path.split("?")[0]) {
         const before = Array.from(path.childNodes)
         const known = new Map(Array.from(path.querySelectorAll<HTMLAnchorElement>(":scope > a"), link => [new URL(link.href).pathname.replace(/\/$/, ""), link.textContent!.trim()]))
@@ -206,9 +207,15 @@ function preview_page(url: URL, label?: string): { stop: () => void, restore: ()
         }))
         undo = () => path.replaceChildren(...before)
     }
-    const timer = setTimeout(() => { remove = show_shape(stored_shape(url.pathname) ?? default_shape()) }, 140)
-    const stop = (): void => { clearTimeout(timer); remove?.(); remove = undefined }
-    return { stop, restore: () => { stop(); undo?.() } }
+    const timer = setTimeout(() => { shown_at = performance.now(); remove = show_shape(stored_shape(url.pathname) ?? default_shape()) }, 140)
+    const hide = (): void => { clearTimeout(timer); remove?.(); remove = undefined }
+    // A skeleton that appears and vanishes within a frame or two reads as a flicker: once shown, keep it ~300ms.
+    const stop = async (): Promise<void> => {
+        clearTimeout(timer)
+        if (remove && !motion_reduced()) await new Promise<void>(done => setTimeout(done, Math.max(0, 300 - (performance.now() - shown_at))))
+        hide()
+    }
+    return { stop, restore: () => { hide(); undo?.() } }
 }
 
 // Hovering or touching a link starts the download early, so the click often finds the page ready.
@@ -229,23 +236,24 @@ function take_payload(url: URL, controller: AbortController): Promise<page_paylo
 
 export async function navigate(url: URL, push: boolean, position?: [number, number]): Promise<void> {
     const mine = ++navigation
-    if (!await prepare_navigation()) { if (!push && mine === navigation) history.replaceState(history.state, "", current_path); return }
-    if (mine !== navigation) return
     cancel_navigation()
+    // Feedback first: breadcrumbs and skeleton must not wait for guards (a pending save can take seconds).
+    const label = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).find(link => link.href === url.href)?.textContent?.trim()
+    const preview = preview_page(url, label && label.length < 40 ? label : undefined)
+    cancel_navigation = () => preview.restore()
+    if (!await prepare_navigation()) { if (mine === navigation) { preview.restore(); cancel_navigation = () => {}; if (!push) history.replaceState(history.state, "", current_path) } return }
+    if (mine !== navigation) return
     const root = document.documentElement, controller = new AbortController(), signature = page_signature()
     let outgoing: ReturnType<typeof wipe_page> | undefined
     let incoming: ReturnType<typeof wipe_page> | undefined
     let transition: ViewTransition | undefined
-    let loading = false, showing_signature = false
+    let loading = false, showing_signature = false, prepared: Node | undefined
     const show_signature = (): void => {
         if (showing_signature) return
         showing_signature = true
         void signature.show()
     }
     root.dataset.spa = ""
-    // Breadcrumbs update at once; a slow payload gets a content skeleton after 140ms.
-    const label = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).find(link => link.href === url.href)?.textContent?.trim()
-    const preview = preview_page(url, label && label.length < 40 ? label : undefined)
     cancel_navigation = () => {
         preview.restore()
         controller.abort()
@@ -268,7 +276,7 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
             history.pushState({}, "", url)
         }
         current_path = url.pathname + url.search
-        const styles = swap_page(payload)
+        const styles = swap_page(payload, prepared)
         if (position) scrollTo({ left: position[0], top: position[1], behavior: "instant" })
         else scroll_to_hash(url.hash)
         init_reveal()
@@ -278,8 +286,10 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
     }
     try {
         const payload = await take_payload(url, controller)
-        // The payload is here: drop the skeleton (and its timer) before the real content renders.
-        preview.stop()
+        // The payload is here: build the page, then drop the skeleton before the real content renders.
+        // Build the new DOM now, while the skeleton or old page still animates, so the swap itself is short.
+        prepared = payload && mine === navigation ? to_dom(deserialize(payload.main)) : undefined
+        await preview.stop()
         if (mine !== navigation) return
         if (!payload) { cancel_navigation(); location.assign(url.href); return }
         let resources: Promise<unknown>, resources_ready = false
@@ -333,6 +343,10 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
 }
 
 export function init_spa(): void {
+    // Diagnostics: localStorage.jazu_perf = "1" (or ?perf) logs every main-thread block over 50ms, with the navigation phase it fell in.
+    if (new URLSearchParams(location.search).has("perf") || localStorage.getItem("jazu_perf")) {
+        new PerformanceObserver(list => { for (const task of list.getEntries()) console.warn(`[perf] long task ${Math.round(task.duration)}ms at ${Math.round(task.startTime)}ms`, task) }).observe({ entryTypes: ["longtask"] })
+    }
     for (const type of ["pointerover", "touchstart", "focusin"]) document.addEventListener(type, event => {
         const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]")
         if (link) prefetch(link)
