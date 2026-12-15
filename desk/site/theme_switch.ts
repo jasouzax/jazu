@@ -1,7 +1,7 @@
 import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vnode.tsx"
 import { begin_loading, finish_loading, motion_reduced, wait_resources } from "./loading.ts"
 import { sync_theme_radios } from "./menus.ts"
-import { site_url, link_url } from "./root.ts"
+import { site_url, link_url, is_file_site } from "./root.ts"
 import { set_url_resolver } from "../../shared/vnode/vnode.tsx"
 set_url_resolver((attribute, value) => site_url(value, attribute))
 
@@ -37,10 +37,34 @@ function load_theme_module(url: string, name: string): Promise<theme_module> {
     return scripts.get(name)!
 }
 
+let manifest_script: Promise<theme_manifest> | undefined
+
+/** Script-tag copy of the catalog for file://, where fetch() is blocked; only requested when the JSON cannot be fetched. */
+function load_manifest_script(): Promise<theme_manifest> {
+    manifest_script ??= new Promise<theme_manifest>((done, fail) => {
+        const script = document.createElement("script")
+        const timer = setTimeout(() => { script.remove(); fail(new Error("Theme manifest script timed out")) }, 8000)
+        script.src = site_url("/assets/themes/manifest.js")
+        script.onload = () => {
+            clearTimeout(timer)
+            const manifest = (window as unknown as { jazu_theme_manifest?: theme_manifest }).jazu_theme_manifest
+            if (manifest) done(manifest)
+            else fail(new Error("Theme manifest script did not register"))
+        }
+        script.onerror = () => { clearTimeout(timer); script.remove(); fail(new Error("Theme manifest script failed to load")) }
+        document.head.append(script)
+    }).catch(error => { manifest_script = undefined; throw error })
+    return manifest_script
+}
+
 async function load_manifest(): Promise<theme_manifest> {
-    const response = await fetch(site_url("/assets/themes/manifest.json"), { signal: AbortSignal.timeout(5000) })
-    if (!response.ok) throw new Error("Theme manifest failed to load")
-    return await response.json() as theme_manifest
+    if (!is_file_site()) {
+        try {
+            const response = await fetch(site_url("/assets/themes/manifest.json"), { signal: AbortSignal.timeout(5000) })
+            if (response.ok) return await response.json() as theme_manifest
+        } catch { /* blocked or offline: fall back to the script copy */ }
+    }
+    return await load_manifest_script()
 }
 
 function load_css(href: string, name: string): Promise<HTMLLinkElement> {
