@@ -10,6 +10,7 @@ import {
     network_address,
     broadcast_address,
     mac_for,
+    normalize_hostname,
     type Router,
 } from "../menu/computes/network.ts"
 
@@ -39,10 +40,6 @@ function default_sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 function is_ipv4(value: string): boolean {
     try { ipv4(value); return true } catch { return false }
-}
-
-function sanitize_hostname(name: string): string {
-    return name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "computer"
 }
 
 function default_current_id(p: proc_api): string {
@@ -98,9 +95,8 @@ export function create_network_programs(deps: Network_Deps = {}): Record<string,
     const compute_hostname = (id: string): string => {
         const stored = get_stored_hostname(id)
         if (stored) return stored
-        if (id === "vfs") return "jasouza"
         const info = computes().find(c => c.id === id)
-        return info ? sanitize_hostname(info.name) : sanitize_hostname(id)
+        return normalize_hostname(id, info?.name)
     }
 
     const find_compute = (query: string): Compute_Info | undefined => {
@@ -110,7 +106,7 @@ export function create_network_programs(deps: Network_Deps = {}): Record<string,
 
     const find_router = (query: string): Router | undefined => {
         const q = query.toLowerCase()
-        return net.routers.find(r => r.id.toLowerCase() === q || r.name.toLowerCase() === q || r.gateway === query || sanitize_hostname(r.name) === q)
+        return net.routers.find(r => r.id.toLowerCase() === q || r.name.toLowerCase() === q || r.gateway === query || normalize_hostname(r.id, r.name) === q)
     }
 
     const parse_ip_cidr = (value: string): { ip: string, prefix?: number } => {

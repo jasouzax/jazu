@@ -24,6 +24,11 @@ export function mask_from_cidr(prefix: number): string {
 }
 export const network_address = (ip: string, mask: string) => ip_text((ipv4(ip) & ipv4(mask)) >>> 0)
 export const broadcast_address = (ip: string, mask: string) => ip_text(((ipv4(ip) & ipv4(mask)) | ~ipv4(mask)) >>> 0)
+export function normalize_hostname(id: string, name?: string): string {
+    if (id === "vfs") return "jasouza"
+    const normalized = (name || id).toLowerCase().replace(/\s+/g, "").replace(/[^a-z0-9.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "")
+    return normalized || "computer"
+}
 export function mac_for(id: string): string {
     let hash = 0x811c9dc5
     for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193) >>> 0

@@ -10,6 +10,7 @@ import {
     network_address,
     broadcast_address,
     mac_for,
+    normalize_hostname,
 } from "../../../desk/menu/computes/network.ts"
 test("virtual LAN allocates unique usable addresses and isolates routers", () => {
     const network = new Virtual_Network()
@@ -36,6 +37,9 @@ test("routing, subnet math, and router lifecycle helpers", () => {
     assert.equal(network_address("192.168.1.42", "255.255.255.0"), "192.168.1.0")
     assert.equal(broadcast_address("192.168.1.42", "255.255.255.0"), "192.168.1.255")
     assert.match(mac_for("vfs"), /^02:4a:[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}$/)
+    assert.equal(normalize_hostname("vfs", "Computer 1"), "jasouza")
+    assert.equal(normalize_hostname("c2", "Computer 2"), "computer2")
+    assert.equal(normalize_hostname("c3", "  My Dev Box! "), "mydevbox")
 
     const network = new Virtual_Network()
     network.connect("c2", "router-1")

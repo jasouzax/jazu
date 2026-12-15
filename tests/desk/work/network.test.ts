@@ -71,6 +71,11 @@ test("ip, ifconfig, route, arp, and hostname inspect and configure the virtual n
         assert.equal(r.out().trim(), "jasouza")
     }
     {
+        const r = make_proc(["hostname"], "c2")
+        assert.equal(await programs.hostname(r.proc), 0)
+        assert.equal(r.out().trim(), "computer2")
+    }
+    {
         const r = make_proc(["hostname", "workstation"])
         assert.equal(await programs.hostname(r.proc), 0)
         const r2 = make_proc(["hostname"])

@@ -23,8 +23,9 @@ async function su(p: proc_api): Promise<number> {
     const found = (await users(p)).find(user => user.name === name)
     if (!found) { p.stderr.write(`su: unknown user ${name}\n`); return 1 }
     if (!(await p.fs.stat(found.shell))) { p.stderr.write(`su: ${found.shell}: no such file\n`); return 1 }
-    const env = { ...(login ? { PATH: "/bin", TERM: p.env.TERM || "xterm-256color" } : p.env), HOME: found.home, USER: found.name, LOGNAME: found.name, SHELL: found.shell,
-        PS1: `\\[\\033[1;${found.uid === 0 ? 31 : 32}m\\]${found.name}@jasouza\\[\\033[0m\\]:\\[\\033[1;34m\\]$PWD\\[\\033[0m\\]${found.uid === 0 ? "#" : "$"} ` }
+    const host = p.env.HOSTNAME || "jasouza"
+    const env = { ...(login ? { PATH: "/bin", TERM: p.env.TERM || "xterm-256color" } : p.env), HOME: found.home, USER: found.name, LOGNAME: found.name, HOSTNAME: host, SHELL: found.shell,
+        PS1: `\\[\\033[1;${found.uid === 0 ? 31 : 32}m\\]${found.name}@${host}\\[\\033[0m\\]:\\[\\033[1;34m\\]$PWD\\[\\033[0m\\]${found.uid === 0 ? "#" : "$"} ` }
     const descriptors = p.wasm?.descriptors ? inherit_descriptors(p.wasm.descriptors) : undefined
     const child = p.spawn([found.shell.split("/").pop()!, ...(command === null ? ["-i", "+m"] : ["-c", command])], {
         uid: found.uid, gid: found.gid, env, cwd: login ? found.home : p.cwd,

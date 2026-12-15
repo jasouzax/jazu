@@ -1,6 +1,6 @@
 import { saved_computes, save_compute, forget_compute, computer_directory, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
 import { get_auth } from "../work/sign.ts"
-import { virtual_network, load_network, save_network, validate_router, type Router } from "./computes/network.ts"
+import { virtual_network, load_network, save_network, validate_router, normalize_hostname, type Router } from "./computes/network.ts"
 import { account_identity } from "../fs/account.ts"
 import { outlined_field } from "./outlined.ts"
 import { kernel, kill } from "../kernel/process.ts"
@@ -43,6 +43,13 @@ async function restore_computes(): Promise<void> {
     network()
 }
 export function selected_compute(): string { return selected }
+export function selected_hostname(): string {
+    try {
+        const stored = localStorage.getItem(`jazu:hostname:${selected}`)
+        if (stored) return stored
+    } catch {}
+    return normalize_hostname(selected, computes.get(selected)?.name)
+}
 export function active_compute(): { id: string, kind: string, sessions: boolean } {
     if (picked.startsWith("router:")) return { id: picked, kind: "router", sessions: false }
     const compute = computes.get(selected)
