@@ -42,3 +42,18 @@
 .desk_save_dialog [role="status"], .desk_save_dialog [role="alert"] { padding: .5rem .65rem; border-inline-start: 2px solid var(--focus); background: var(--tint-1); font-size: .9em; }
 @media (prefers-reduced-transparency: reduce) { .desk_save_dialog::backdrop { background: #000b; backdrop-filter: none; } }
 @media (forced-colors: active) { :where(button, a, summary, input, select, textarea, [tabindex]):focus-visible { outline-color: Highlight !important; } .desk_save_dialog { border-color: CanvasText; box-shadow: none; } .desk_dialog_actions > button[type="submit"] { border-color: ButtonText; background: ButtonFace; color: ButtonText; } }
+
+.page_placeholder {
+    display: grid;
+    gap: 1rem;
+    padding: 1.5rem;
+}
+.page_placeholder i {
+    height: 1.1rem;
+    border-radius: .4rem;
+    background: currentColor;
+    opacity: .12;
+}
+.page_placeholder ~ * {
+    display: none !important;
+}

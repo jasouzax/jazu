@@ -8767,3 +8767,21 @@ body:has(#motion_pause:checked) {
     .desk[data-constrained] > .desk_gap { display: none; }
     .desk[data-constrained] > .desk_map_view { grid-area: 1 / 1; min-height: 0; }
 }
+
+// Static pre-rendered background for slow devices (see contour.js go_static)
+.background.static > :not(.background_canvas),
+.background.static ~ .background_globe {
+    display: none;
+}
+
+.background.static {
+    background: url('poster-light.webp') center / cover no-repeat !important;
+}
+:root[data-mode="dark"] .background.static {
+    background-image: url('poster-dark.webp') !important;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-mode="light"]) .background.static {
+        background-image: url('poster-dark.webp') !important;
+    }
+}
