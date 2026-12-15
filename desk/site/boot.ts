@@ -1,5 +1,17 @@
 import { capture_skeleton, start_signature_intro } from "./loading.ts"
 const root = document.documentElement
+// A page served at its directory URL without the trailing slash ("/demo/jazu/projects") would resolve every
+// relative URL one level too high. Servers normally redirect; this covers the ones that do not. The page's own
+// canonical path tells a directory URL apart from a dynamic route that merely falls back to this page.
+try {
+    const path = location.pathname, last = path.slice(path.lastIndexOf("/") + 1)
+    if (/^https?:$/.test(location.protocol) && last && !last.includes(".")) {
+        const depth = (document.querySelector<HTMLMetaElement>('meta[name="jazu-root"]')?.content ?? "").split("../").length - 1
+        const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href
+        const own = canonical ? new URL(canonical).pathname.replace(/\/$/, "") : ""
+        if (depth === 0 || (own && path.endsWith(own))) { location.replace(path + "/" + location.search + location.hash); throw 0 }
+    }
+} catch (stop) { if (stop === 0) throw stop }
 // Learn where the site lives before anything can change the address bar. Pages are relative to their own
 // directory, so the root is the jazu-root prefix resolved against the page that was actually loaded.
 try { root.dataset.siteRoot = new URL(document.querySelector<HTMLMetaElement>('meta[name="jazu-root"]')?.content || "./", location.href).href } catch {}
