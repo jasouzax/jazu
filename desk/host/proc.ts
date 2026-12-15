@@ -96,10 +96,11 @@ function detach(item: desk_window): void {
 function new_shell(): proc {
     const stdin = make_stream()
     kernel.terminals.add(stdin)
-    const account = selected_compute() === "vfs" ? account_identity() : { name: "user", home: "/home/user" }
+    const compute = selected_compute()
+    const account = compute === "vfs" ? account_identity() : { name: "user", home: "/home/user" }
     const host = selected_hostname()
     const cwd = working_directory() === "/home/user" ? account.home : working_directory()
-    return start_process(["sh", "-i", "+m"], { root: true, stdin, cwd, env: { HOME: account.home, USER: account.name, LOGNAME: account.name, HOSTNAME: host, PATH: "/bin", SHELL: "/bin/sh", TERM: "xterm-256color", PS1: `\\[\\033[1;32m\\]${account.name}@${host}\\[\\033[0m\\]:\\[\\033[1;34m\\]$PWD\\[\\033[0m\\]$ ` }, interactive: true })
+    return start_process(["sh", "-i", "+m"], { root: true, stdin, cwd, env: { HOME: account.home, USER: account.name, LOGNAME: account.name, HOSTNAME: host, JAZU_COMPUTE: compute, PATH: "/bin", SHELL: "/bin/sh", TERM: "xterm-256color", PS1: `\\[\\033[1;32m\\]${account.name}@${host}\\[\\033[0m\\]:\\[\\033[1;34m\\]$PWD\\[\\033[0m\\]$ ` }, interactive: true })
 }
 
 // a real shell on the device through the extension bridge; the process only relays bytes, the shell itself runs on the machine

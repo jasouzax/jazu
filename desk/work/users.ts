@@ -10,6 +10,18 @@ async function users(p: proc_api): Promise<user[]> {
     })
 }
 
+function current_compute(p: proc_api): string {
+    if (p.env.JAZU_COMPUTE) return p.env.JAZU_COMPUTE
+    if (typeof window !== "undefined") {
+        const snap = (window as unknown as { jazu_computes_snapshot?: { selected?: string } }).jazu_computes_snapshot
+        if (snap?.selected) return snap.selected
+    }
+    try {
+        if (typeof sessionStorage !== "undefined") return sessionStorage.getItem("jazu:compute") || "vfs"
+    } catch {}
+    return "vfs"
+}
+
 async function su(p: proc_api): Promise<number> {
     let name = "root", login = false, command: string | null = null
     for (let index = 1; index < p.argv.length; index++) {
@@ -19,6 +31,10 @@ async function su(p: proc_api): Promise<number> {
         else if (arg === "-h" || arg === "--help") { p.stdout.write("Usage: su [-l] [USER] [-c COMMAND]\nSwitch browser-local user; these accounts have no passwords.\n"); return 0 }
         else if (arg.startsWith("-")) { p.stderr.write(`su: unsupported option ${arg}\n`); return 1 }
         else name = arg
+    }
+    if (current_compute(p) === "vfs") {
+        p.stderr.write("su: permission denied on shared computer\n")
+        return 1
     }
     const found = (await users(p)).find(user => user.name === name)
     if (!found) { p.stderr.write(`su: unknown user ${name}\n`); return 1 }
