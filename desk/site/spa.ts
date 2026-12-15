@@ -200,7 +200,7 @@ function transition_names(active: boolean): void {
 // The destination's trail is known from its URL, so show it before the payload arrives.
 // Reuse the current names for shared ancestors and the clicked link's text for the leaf.
 // After 140ms without a payload, show the destination's remembered layout (or a generic one on a first visit).
-function preview_page(url: URL, label?: string): { stop: () => Promise<void>, restore: () => void } {
+function preview_page(url: URL, label?: string): { show: () => void, stop: () => Promise<void>, restore: () => void } {
     const path = document.getElementById("head_path")
     let undo: (() => void) | undefined, remove: (() => void) | undefined, shown_at = 0
     if (path && url.pathname !== current_path.split("?")[0]) {
@@ -216,15 +216,14 @@ function preview_page(url: URL, label?: string): { stop: () => Promise<void>, re
         }))
         undo = () => path.replaceChildren(...before)
     }
-    const timer = setTimeout(() => { shown_at = performance.now(); remove = show_shape(stored_shape(url.pathname) ?? default_shape()) }, 140)
-    const hide = (): void => { clearTimeout(timer); remove?.(); remove = undefined }
+    const show = (): void => { if (remove) return; shown_at = performance.now(); remove = show_shape(stored_shape(url.pathname) ?? default_shape()) }
+    const hide = (): void => { remove?.(); remove = undefined }
     // A skeleton that appears and vanishes within a frame or two reads as a flicker: once shown, keep it ~300ms.
     const stop = async (): Promise<void> => {
-        clearTimeout(timer)
         if (remove && !motion_reduced()) await new Promise<void>(done => setTimeout(done, Math.max(0, 300 - (performance.now() - shown_at))))
         hide()
     }
-    return { stop, restore: () => { hide(); undo?.() } }
+    return { show, stop, restore: () => { hide(); undo?.() } }
 }
 
 // Hovering or touching a link starts the download early, so the click often finds the page ready.
@@ -294,48 +293,34 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         return styles.then(() => wait_resources(document, paint))
     }
     try {
-        const payload = await take_payload(url, controller)
-        // The payload is here: build the page, then drop the skeleton before the real content renders.
-        // Build the new DOM now, while the skeleton or old page still animates, so the swap itself is short.
-        prepared = payload && mine === navigation ? to_dom(deserialize(payload.main)) : undefined
-        await preview.stop()
+        // 1. Wipe the old page away right now (0.5s) while the download runs in the background,
+        //    so the wait is never spent staring at frozen old content.
+        outgoing ??= wipe_page("out", 500)
+        let settled = false
+        const pending = take_payload(url, controller)
+        void pending.then(() => { settled = true }, () => { settled = true })
+        await outgoing.finished
+        if (mine !== navigation) return
+        // 2. Still downloading: the wiped screen shows the destination's skeleton.
+        if (!settled) preview.show()
+        const payload = await pending
         if (mine !== navigation) return
         if (!payload) { cancel_navigation(); location.assign(url.href); return }
-        let resources: Promise<unknown>, resources_ready = false
-        if (!outgoing && document.startViewTransition && !motion_reduced()) {
-            transition_names(true)
-            transition = document.startViewTransition(async () => {
-                if (mine !== navigation) return
-                resources = render(payload, false).then(() => { resources_ready = true })
-                transition_names(true)
-                const ready = await Promise.race([resources.then(() => true), delay(140).then(() => false)])
-                if (mine !== navigation) return
-                if (!ready) start_loading(false)
-            })
-            // Skipped transitions still run their DOM update; they must not
-            // trigger a second render or create a second history entry.
-            await transition.updateCallbackDone
-            await transition.finished.catch(() => {})
-            if (mine !== navigation) return
-            transition_names(false)
-            if (loading && !resources_ready) show_signature()
-            await resources!
-        } else {
-            outgoing ??= wipe_page("out")
-            await outgoing.finished
-            if (mine !== navigation) return
-            resources = render(payload)
-            // Let cached images, styles and fonts settle without painting a
-            // skeleton. Slow resources get placeholders before the incoming wipe.
-            const ready = await Promise.race([resources.then(() => true), delay(140).then(() => false)])
-            if (mine !== navigation) return
-            if (!ready) start_loading()
-            outgoing.cancel()
-            incoming = wipe_page("in")
-            await Promise.all([incoming.finished, resources])
-            if (mine !== navigation) return
-            incoming.cancel()
-        }
+        // Build the new DOM while the skeleton shows, so the swap itself is short.
+        prepared = to_dom(deserialize(payload.main))
+        await preview.stop()
+        if (mine !== navigation) return
+        // 3. Swap behind the mask (the old wipe still hides the page), then wipe the new page in.
+        const resources = render(payload)
+        // Let cached images, styles and fonts settle without painting a skeleton. Slow resources get placeholders before the incoming wipe.
+        const ready = await Promise.race([resources.then(() => true), delay(140).then(() => false)])
+        if (mine !== navigation) return
+        if (!ready) start_loading()
+        outgoing.cancel()
+        incoming = wipe_page("in", 500)
+        await Promise.all([incoming.finished, resources])
+        if (mine !== navigation) return
+        incoming.cancel()
         if (mine !== navigation) return
         await Promise.all([loading ? finish_loading("page") : Promise.resolve(), showing_signature ? signature.finish() : Promise.resolve()])
         if (mine !== navigation) return

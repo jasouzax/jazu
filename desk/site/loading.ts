@@ -13,7 +13,8 @@ function busy(value: boolean): void {
 }
 
 const content_targets = "#main-content, #head > :not(#head_signature):not(#head_tray), #head_tray > *, .site_foot"
-const page_targets = "#main-content, #head > :not(#head_signature):not(#head_tray), .site_foot"
+// #head_path is excluded so the breadcrumbs, updated at click time, stay put while the page wipes
+const page_targets = "#main-content, #head > :not(#head_signature):not(#head_tray):not(#head_path), .site_foot"
 
 // Navigation may finish at any point in the signature's entrance. Every effect
 // belongs to this navigation so a subsequent click can cancel it synchronously.
@@ -342,7 +343,7 @@ export function boot_css_ready(): Promise<void> {
     return (window as loading_window).jazu_boot_css ?? Promise.resolve()
 }
 
-export function wipe_page(direction: "out" | "in"): { finished: Promise<unknown>; cancel(): void } {
+export function wipe_page(direction: "out" | "in", duration = 360): { finished: Promise<unknown>; cancel(): void } {
     if (motion_reduced()) return { finished: Promise.resolve(), cancel() {} }
     const targets = document.querySelectorAll<HTMLElement>(page_targets + (direction === "in" ? ", #loading_overlay" : ""))
     const gradient = direction === "out"
@@ -353,7 +354,7 @@ export function wipe_page(direction: "out" | "in"): { finished: Promise<unknown>
         return target.animate([
             { maskImage: gradient, maskSize: "300vw 300vh", maskPosition: `${-2 * innerWidth - rect.left}px ${-2 * innerHeight - rect.top}px`, maskRepeat: "no-repeat" },
             { maskImage: gradient, maskSize: "300vw 300vh", maskPosition: `${-rect.left}px ${-rect.top}px`, maskRepeat: "no-repeat" }
-        ], { duration: 360, easing: "ease-in-out", fill: "both" })
+        ], { duration, easing: "ease-in-out", fill: "both" })
     })
     let timer: ReturnType<typeof setTimeout>
     const deadline = new Promise<void>(done => { timer = setTimeout(done, 1500) })
