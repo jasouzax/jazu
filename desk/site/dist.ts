@@ -48,17 +48,32 @@ async function read(path: string): Promise<File | undefined> {
     return files.get(path)
 }
 
+const missing = new Set<string>()
+function unavailable(reason: string): Response {
+    return new Response(JSON.stringify({ error: { message: `Unavailable on file://: ${reason}` } }), { status: 503, statusText: "Unavailable on file://", headers: { "content-type": "application/json" } })
+}
+
+/*
+ * Installed for every file:// page, before anything can fetch. Requests that the browser would only answer with a
+ * CORS error never leave the page: files inside the dist come from the connected folder (a 503 until it is
+ * connected), and everything else (the /api routes of the origin's Worker) gets a quiet 503 as well.
+ */
 function install_fetch(): void {
     const native = window.fetch.bind(window)
     const root = new URL(site_root())
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         let url: URL
         try { url = new URL(input instanceof Request ? input.url : String(input), location.href) } catch { return native(input, init) }
-        if (url.protocol !== "file:" || !url.pathname.startsWith(root.pathname)) return native(input, init)
+        if (url.protocol !== "file:") return native(input, init)
+        if (!url.pathname.startsWith(root.pathname)) return unavailable("the API is not part of a local copy")
+        if (!dist_connected()) return unavailable("connect the dist folder first")
         let path = url.pathname.slice(root.pathname.length)
         try { path = decodeURIComponent(path) } catch { /* keep the literal path */ }
         const file = await read(path)
-        if (!file) return new Response("Not found", { status: 404 })
+        if (!file) {
+            if (!missing.has(path)) { missing.add(path); console.warn(`[jazu] "${path}" is not in the connected dist folder`) }
+            return new Response("Not found", { status: 404 })
+        }
         const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase()
         return new Response(file, { status: 200, headers: { "content-type": mime_types[extension] ?? file.type ?? "application/octet-stream" } })
     }
@@ -86,7 +101,6 @@ function store(mode: "get" | "set", handle?: FileSystemDirectoryHandle): Promise
 
 function connected(): void {
     ;(window as dist_window).jazu_dist = true
-    install_fetch()
     document.querySelector(".dist_connect")?.remove()
     document.dispatchEvent(new Event("jazu:dist"))
 }
@@ -153,8 +167,11 @@ function show_button(): void {
     footer.append(wrapper)
 }
 
+if (is_file_site()) install_fetch()
+
 export function init_dist(): void {
     if (!is_file_site()) return
+    console.info("[jazu] Opened from file://: API calls are skipped, and files load from the dist folder once it is connected.")
     show_button()
     // Chromium can keep the permission between visits; reconnect quietly when it does.
     void (async () => {

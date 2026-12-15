@@ -6,6 +6,7 @@ import { filesystem_initialized, swap_root } from "../fs/opfs.ts"
 import { native_windows } from "./native_windows.ts"
 import { native_audio_controls } from "./audio.ts"
 import { native_text } from "./text.ts"
+import { message_origin, message_target } from "../site/root.ts"
 
 const pending = new Map<number, { resolve: (value: any) => void, reject: (error: Error) => void, timer: number }>()
 let next_id = 1, initialized = false, info: Desktop_Info | null = null, starting = false
@@ -21,7 +22,7 @@ export function desktop_request<T = unknown>(request: Desktop_Request): Promise<
     return new Promise((resolve, reject) => {
         const timer = window.setTimeout(() => { pending.delete(id); reject(new Error(native_text("timeout"))) }, 15000)
         pending.set(id, { resolve, reject, timer })
-        window.postMessage({ channel: "jazu-host", direction: "to_host", message: { type: "desktop", id, request } }, location.origin)
+        window.postMessage({ channel: "jazu-host", direction: "to_host", message: { type: "desktop", id, request } }, message_target())
     })
 }
 
@@ -110,7 +111,7 @@ export function init_native_desktop(): void {
     if (initialized) return
     initialized = true
     window.addEventListener("message", event => {
-        if (event.source !== window || event.origin !== location.origin || event.data?.channel !== "jazu-host" || event.data.direction !== "to_page") return
+        if (event.source !== window || event.origin !== message_origin() || event.data?.channel !== "jazu-host" || event.data.direction !== "to_page") return
         const message = event.data.message
         if (message?.type === "desktop_result") {
             const current = pending.get(message.id)

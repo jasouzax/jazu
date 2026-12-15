@@ -13,6 +13,7 @@
 import type { proc_api, program } from "../kernel/types.ts"
 import { terminal_hooks } from "../window/index.ts"
 import { text } from "../index.ts"
+import { message_origin, message_target } from "../site/root.ts"
 
 export type Host_Info = { version: string, user: string, hostname: string, home: string, shell: string, pty: string, sessions?: number[] }
 export const host_restore = { sessions: (_ids: number[]): void => {} }
@@ -35,7 +36,7 @@ let pending: Pending | null = null
 let connection: Promise<Host_Info> | null = null
 
 function post(message: Record<string, unknown>): void {
-    window.postMessage({ channel, direction: "to_host", message }, location.origin)
+    window.postMessage({ channel, direction: "to_host", message }, message_target())
 }
 
 function to_base64(bytes: Uint8Array): string {
@@ -88,7 +89,7 @@ function listen(): void {
     listening = true
     window.addEventListener("message", event => {
         // only the extension's content script, in this very window and origin, may speak for the host
-        if (event.source !== window || event.origin !== location.origin) return
+        if (event.source !== window || event.origin !== message_origin()) return
         const data = event.data
         if (!data || data.channel !== channel || data.direction !== "to_page" || !data.message || typeof data.message !== "object") return
         handle(data.message as Record<string, unknown>)

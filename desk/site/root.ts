@@ -62,3 +62,7 @@ export function absolutize_document(root: ParentNode = document): void {
 export function runtime_root(): string {
     return typeof document !== "undefined" ? site_root() : new URL("../../", location.href).href
 }
+
+/** On a file page location.origin is "file://", but message events report the opaque origin "null" and postMessage cannot target "file://". */
+export function message_origin(): string { return location.protocol === "file:" ? "null" : location.origin }
+export function message_target(): string { return location.protocol === "file:" ? "*" : location.origin }
