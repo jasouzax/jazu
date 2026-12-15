@@ -90,9 +90,10 @@ const runtime_entries: Record<string, string> = {
 
 async function bundle_script(root: string, entry: string, files: output_files, mode: string, format: "iife" | "esm" = "iife"): Promise<string> {
     const outdir = join(root, ".cache", "runtime")
+    const entryNames = mode === "development" ? "assets/runtime/[name].dev" : "assets/runtime/[name].[hash]"
     const result = await esbuild_build({
         entryPoints: [{ in: join(root, runtime_entries[entry]), out: entry }], outdir, write: false, bundle: true, format,
-        minify: mode === "production", entryNames: "assets/runtime/[name].[hash]", target: "es2020", logLevel: "silent",
+        minify: mode === "production", entryNames, target: "es2020", logLevel: "silent",
         inject: entry === "git_history" ? [join(root, "desk/menu/version/buffer.ts")] : undefined,
         external: ["node:*", "ws", "@wasmer/sdk"],
     })
@@ -102,64 +103,86 @@ async function bundle_script(root: string, entry: string, files: output_files, m
     return "/" + rel
 }
 
-export async function bundle_runtime(files: output_files, mode: string): Promise<{ page: string, theme_switch: string, desk_shell: string, boot: string }> {
-    const root = source_root
-    const build_dir = join(root, "build")
+const static_bundle_cache = new Map<string, { fingerprint: string, assets: [string, string | Buffer][] }>()
+
+function static_fingerprint(root: string, build_dir: string): string {
+    const parts: string[] = []
+    for (const file of [join(root, "package-lock.json"), join(build_dir, "busybox", "busybox.wasm"), join(build_dir, "busybox", "commands.json")]) {
+        try { const s = statSync(file); parts.push(`${file}:${s.mtimeMs}:${s.size}`) } catch {}
+    }
+    const prog_dir = join(root, "desk", "program")
+    if (existsSync(prog_dir)) {
+        for (const entry of readdirSync(prog_dir, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue
+            const p = join(prog_dir, entry.name, "program.json")
+            try { const s = statSync(p); parts.push(`${entry.name}:${s.mtimeMs}:${s.size}`) } catch {}
+        }
+    }
+    return parts.join("|")
+}
+
+async function build_static_assets(root: string, build_dir: string, mode: string): Promise<[string, string | Buffer][]> {
+    const fingerprint = static_fingerprint(root, build_dir)
+    const cached = static_bundle_cache.get(mode)
+    if (cached && cached.fingerprint === fingerprint) return cached.assets
+
+    const static_files: output_files = new Map()
     const bb_dir = join(build_dir, "busybox")
     const ffmpeg_wrapper = dirname(fileURLToPath(import.meta.resolve("@ffmpeg/ffmpeg")))
-    for (const name of readdirSync(ffmpeg_wrapper).filter(name => name.endsWith(".js"))) files.set(`assets/ffmpeg/wrapper/${name}`, readFileSync(join(ffmpeg_wrapper, name)))
-    for (const name of ["ffmpeg-core.js", "ffmpeg-core.wasm"]) files.set(name.endsWith(".wasm") ? `assets/wasm/${name}` : `assets/ffmpeg/core/${name}`, readFileSync(join(dirname(fileURLToPath(import.meta.resolve("@ffmpeg/core"))), name)))
-    files.set("assets/ffmpeg/NOTICE.txt", Buffer.from("Genuine FFmpeg WebAssembly via @ffmpeg/core 0.12.10 (GPL-2.0-or-later). Source and build instructions: https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10 and https://github.com/ffmpegwasm/ffmpeg.wasm/tree/main/packages/core. Wrapper: @ffmpeg/ffmpeg (MIT). No emulated converters.\n"))
-    files.set("assets/ffmpeg/COPYING.GPLv2", readFileSync(join(bb_dir, "LICENSE")))
-    const worker = await bundle_script(root, "wasm_worker", files, mode)
+    for (const name of readdirSync(ffmpeg_wrapper).filter(name => name.endsWith(".js"))) static_files.set(`assets/ffmpeg/wrapper/${name}`, readFileSync(join(ffmpeg_wrapper, name)))
+    for (const name of ["ffmpeg-core.js", "ffmpeg-core.wasm"]) static_files.set(name.endsWith(".wasm") ? `assets/wasm/${name}` : `assets/ffmpeg/core/${name}`, readFileSync(join(dirname(fileURLToPath(import.meta.resolve("@ffmpeg/core"))), name)))
+    static_files.set("assets/ffmpeg/NOTICE.txt", Buffer.from("Genuine FFmpeg WebAssembly via @ffmpeg/core 0.12.10 (GPL-2.0-or-later). Source and build instructions: https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10 and https://github.com/ffmpegwasm/ffmpeg.wasm/tree/main/packages/core. Wrapper: @ffmpeg/ffmpeg (MIT). No emulated converters.\n"))
+    static_files.set("assets/ffmpeg/COPYING.GPLv2", readFileSync(join(bb_dir, "LICENSE")))
+    const worker = await bundle_script(root, "wasm_worker", static_files, mode)
     const wasm_bytes = readFileSync(join(bb_dir, "busybox.wasm"))
     const hash = sha256(wasm_bytes)
     const wasm_path = `assets/wasm/busybox-${hash.slice(0, 10)}.wasm`
-    files.set(wasm_path, wasm_bytes)
-    files.set("assets/wasm/busybox-LICENSE", readFileSync(join(bb_dir, "LICENSE")))
-    files.set("assets/wasm/busybox.config", readFileSync(join(bb_dir, "busybox.config")))
-    files.set("assets/terminal/xterm-5.5.0.css", readFileSync(fileURLToPath(import.meta.resolve("@xterm/xterm/css/xterm.css"))))
+    static_files.set(wasm_path, wasm_bytes)
+    static_files.set("assets/wasm/busybox-LICENSE", readFileSync(join(bb_dir, "LICENSE")))
+    static_files.set("assets/wasm/busybox.config", readFileSync(join(bb_dir, "busybox.config")))
+    static_files.set("assets/terminal/xterm-5.5.0.css", readFileSync(fileURLToPath(import.meta.resolve("@xterm/xterm/css/xterm.css"))))
     const media_root = join(dirname(fileURLToPath(import.meta.resolve("mediabunny"))), "../../..")
     const media_version = JSON.parse(readFileSync(join(media_root, "package.json"), "utf8")).version as string
-    files.set("assets/vendor/mediabunny-LICENSE.txt", readFileSync(join(media_root, "LICENSE")))
-    files.set("assets/vendor/mediabunny-NOTICE.txt", `Mediabunny ${media_version}\nUnmodified library bundled for blog video export.\nLicense: Mozilla Public License 2.0 (mediabunny-LICENSE.txt).\nSource package: https://registry.npmjs.org/mediabunny/-/mediabunny-${media_version}.tgz\n`)
-    files.set("assets/wasm/busybox-source.tar.bz2", readFileSync(join(bb_dir, "busybox-source.tar.bz2")))
+    static_files.set("assets/vendor/mediabunny-LICENSE.txt", readFileSync(join(media_root, "LICENSE")))
+    static_files.set("assets/vendor/mediabunny-NOTICE.txt", `Mediabunny ${media_version}\nUnmodified library bundled for blog video export.\nLicense: Mozilla Public License 2.0 (mediabunny-LICENSE.txt).\nSource package: https://registry.npmjs.org/mediabunny/-/mediabunny-${media_version}.tgz\n`)
+    static_files.set("assets/wasm/busybox-source.tar.bz2", readFileSync(join(bb_dir, "busybox-source.tar.bz2")))
     for (const name of ["build.sh", "port.py", "host.c"]) {
         const p = join(root, "desk/program/busybox", name)
-        if (existsSync(p)) files.set(`assets/wasm/busybox-port/${name}`, readFileSync(p))
+        if (existsSync(p)) static_files.set(`assets/wasm/busybox-port/${name}`, readFileSync(p))
     }
     const loader = async (name: string): Promise<string> => {
         const bundled = await esbuild_build({ entryPoints: [join(build_dir, name, `${name}.js`)], bundle: true, write: false, format: "esm", minify: mode === "production", target: "es2020", external: ["node:*", "ws", "@wasmer/sdk"], logLevel: "silent" })
         const bytes = bundled.outputFiles[0].contents
         const path = `assets/wasm/${name}-${sha256(bytes).slice(0, 10)}.mjs`
-        files.set(path, Buffer.from(bytes))
+        static_files.set(path, Buffer.from(bytes))
         return "/" + path
     }
-    const images: { id: string, version: string, worker: string, loader: string, runtime?: string, applet: boolean, wasm: string, sha256: string, commands: string[], license: string, source: string }[] = [{ id: "busybox", loader: await loader("busybox"), applet: true, version: "1.36.1-jazu.2", worker, wasm: "/" + wasm_path, sha256: hash,
-        commands: JSON.parse(readFileSync(join(bb_dir, "commands.json"), "utf8")) as string[], license: "/assets/wasm/busybox-LICENSE", source: "/assets/wasm/busybox-source.tar.bz2" }]
+    const busybox_image = { id: "busybox", loader: await loader("busybox"), applet: true, version: "1.36.1-jazu.2", worker, wasm: "/" + wasm_path, sha256: hash,
+        commands: JSON.parse(readFileSync(join(bb_dir, "commands.json"), "utf8")) as string[], license: "/assets/wasm/busybox-LICENSE", source: "/assets/wasm/busybox-source.tar.bz2" }
     const programs = readdirSync(join(root, "desk/program"), { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== "busybox" && existsSync(join(root, "desk/program", entry.name, "program.json"))).map(entry => JSON.parse(readFileSync(join(root, "desk/program", entry.name, "program.json"), "utf8")))
-    for (const program of programs) {
+    const program_images = await Promise.all(programs.map(async program => {
         const { name, version, extension, commands: cmd_list } = program
-
         const pkg_dir = join(build_dir, name)
-        const bytes = readFileSync(join(pkg_dir, `${name}.wasm`)), hash = sha256(bytes)
-        if (hash !== program.sha256) throw new Error(`Program integrity differs from desk/program/${name}/program.json`)
-        const path = `assets/wasm/${name}-${hash.slice(0, 10)}.wasm`
-        files.set(path, bytes)
+        const bytes = readFileSync(join(pkg_dir, `${name}.wasm`)), prog_hash = sha256(bytes)
+        if (prog_hash !== program.sha256) throw new Error(`Program integrity differs from desk/program/${name}/program.json`)
+        const path = `assets/wasm/${name}-${prog_hash.slice(0, 10)}.wasm`
+        static_files.set(path, bytes)
         const lic_path = existsSync(join(pkg_dir, `${name}-LICENSE`)) ? join(pkg_dir, `${name}-LICENSE`) : join(pkg_dir, "LICENSE")
-        files.set(`assets/wasm/${name}-LICENSE`, readFileSync(lic_path))
-        files.set(`assets/wasm/${name}-source.${extension}`, readFileSync(join(pkg_dir, `${name}-source.${extension}`)))
+        static_files.set(`assets/wasm/${name}-LICENSE`, readFileSync(lic_path))
+        static_files.set(`assets/wasm/${name}-source.${extension}`, readFileSync(join(pkg_dir, `${name}-source.${extension}`)))
         const port = join(pkg_dir, `${name}-port.tar.gz`)
-        if (existsSync(port)) files.set(`assets/wasm/${name}-port.tar.gz`, readFileSync(port))
-        let runtime: string | undefined
-        if (program.runtime) {
-            const compiled = await esbuild_build({ entryPoints: [join(root, program.runtime)], bundle: true, write: false, format: "esm", minify: mode === "production", external: ["node:*", "ws", "@wasmer/sdk"], logLevel: "silent" })
-            const path = `assets/wasm/${name}-runtime-${sha256(compiled.outputFiles[0].contents).slice(0, 10)}.mjs`
-            files.set(path, Buffer.from(compiled.outputFiles[0].contents))
-            runtime = "/" + path
-        }
-        images.push({ runtime, id: name, version, worker, loader: await loader(name), applet: false, wasm: "/" + path, sha256: hash, commands: cmd_list ?? [name], license: `/assets/wasm/${name}-LICENSE`, source: `/assets/wasm/${name}-source.${extension}` })
-    }
+        if (existsSync(port)) static_files.set(`assets/wasm/${name}-port.tar.gz`, readFileSync(port))
+        const [runtime_path, loader_path] = await Promise.all([
+            program.runtime ? (async () => {
+                const compiled = await esbuild_build({ entryPoints: [join(root, program.runtime)], bundle: true, write: false, format: "esm", minify: mode === "production", external: ["node:*", "ws", "@wasmer/sdk"], logLevel: "silent" })
+                const rpath = `assets/wasm/${name}-runtime-${sha256(compiled.outputFiles[0].contents).slice(0, 10)}.mjs`
+                static_files.set(rpath, Buffer.from(compiled.outputFiles[0].contents))
+                return "/" + rpath
+            })() : Promise.resolve(undefined),
+            loader(name),
+        ])
+        return { runtime: runtime_path, id: name, version, worker, loader: loader_path, applet: false, wasm: "/" + path, sha256: prog_hash, commands: cmd_list ?? [name], license: `/assets/wasm/${name}-LICENSE`, source: `/assets/wasm/${name}-source.${extension}` }
+    }))
     const extra_assets: [string, string][] = [
         ["htop", "ncurses-source.tar.gz"],
         ["tcc", "tcc-sysroot.json"],
@@ -173,12 +196,12 @@ export async function bundle_runtime(files: output_files, mode: string): Promise
     ]
     for (const [pkg, asset] of extra_assets) {
         const p = join(build_dir, pkg, asset)
-        if (existsSync(p)) files.set(`assets/wasm/${asset}`, readFileSync(p))
+        if (existsSync(p)) static_files.set(`assets/wasm/${asset}`, readFileSync(p))
     }
     const common_custom = join(root, "desk/program/common")
     for (const name of ["build.sh", "port.py", "compat.c", "package.ts"]) {
         const p = join(common_custom, name)
-        if (existsSync(p)) files.set(`assets/wasm/programs-port/${name}`, readFileSync(p))
+        if (existsSync(p)) static_files.set(`assets/wasm/programs-port/${name}`, readFileSync(p))
     }
     const wasmer_root = join(root, "node_modules", "@wasmer", "sdk")
     if (existsSync(wasmer_root)) {
@@ -189,21 +212,19 @@ export async function bundle_runtime(files: output_files, mode: string): Promise
                     const full = join(dir_path, String(file))
                     if (statSync(full).isFile()) {
                         const rel = relative(wasmer_root, full).replace(/\\/g, "/")
-                        files.set(`assets/wasmer/${rel}`, readFileSync(full))
+                        static_files.set(`assets/wasmer/${rel}`, readFileSync(full))
                     }
                 }
             }
         }
     }
-    files.set("assets/wasm/manifest.json", JSON.stringify(images))
-    // PDF editing is lazy and versioned independently of the desk shell.
+    static_files.set("assets/wasm/manifest.json", JSON.stringify([busybox_image, ...program_images]))
     const tools_root = dirname(fileURLToPath(import.meta.resolve("pdf-lib/package.json")))
     const tools_version = JSON.parse(readFileSync(join(tools_root, "package.json"), "utf8")).version
     const tools_path = `assets/pdf-tools/${tools_version}/pdf-lib.mjs`
-    files.set(tools_path, readFileSync(join(tools_root, "dist/pdf-lib.esm.min.js")))
-    files.set(`assets/pdf-tools/${tools_version}/LICENSE`, readFileSync(join(tools_root, "LICENSE.md")))
-    files.set("assets/pdf-tools.json", JSON.stringify({ module: "/" + tools_path }))
-    // PDF.js stays out of the page bundle and is fetched only when a PDF is opened.
+    static_files.set(tools_path, readFileSync(join(tools_root, "dist/pdf-lib.esm.min.js")))
+    static_files.set(`assets/pdf-tools/${tools_version}/LICENSE`, readFileSync(join(tools_root, "LICENSE.md")))
+    static_files.set("assets/pdf-tools.json", JSON.stringify({ module: "/" + tools_path }))
     const pdf_root = dirname(fileURLToPath(import.meta.resolve("pdfjs-dist/package.json")))
     const pdf_version = JSON.parse(readFileSync(join(pdf_root, "package.json"), "utf8")).version
     const pdf_base = `assets/pdfjs/${pdf_version}`
@@ -211,17 +232,30 @@ export async function bundle_runtime(files: output_files, mode: string): Promise
         for (const name of readdirSync(join(pdf_root, folder), { recursive: true })) {
             const path = join(pdf_root, folder, String(name))
             if (statSync(path).isFile() && !String(name).endsWith(".map") && (folder !== "build" || ["pdf.min.mjs", "pdf.worker.min.mjs"].includes(String(name)))) {
-                files.set(`${pdf_base}/${folder}/${String(name).replace(/\\/g, "/")}`, readFileSync(path))
+                static_files.set(`${pdf_base}/${folder}/${String(name).replace(/\\/g, "/")}`, readFileSync(path))
             }
         }
     }
-    files.set(`${pdf_base}/LICENSE`, readFileSync(join(pdf_root, "LICENSE")))
-    files.set("assets/pdfjs.json", JSON.stringify({ base: `/${pdf_base}/`, module: `/${pdf_base}/build/pdf.min.mjs`, worker: `/${pdf_base}/build/pdf.worker.min.mjs` }))
-    const page = await bundle_script(root, "page", files, mode)
-    files.set("assets/git-history.json", JSON.stringify({ module: await bundle_script(root, "git_history", files, mode, "esm") }))
-    const theme_switch = await bundle_script(root, "theme_switch", files, mode)
-    // Executable registration is small; WASM bytes remain lazy until a process starts.
-    const desk_shell = await bundle_script(root, "desk_shell", files, mode)
-    const boot = await esbuild_build({ entryPoints: [join(root, "desk/site/boot.ts")], bundle: true, write: false, format: "iife", minify: true, logLevel: "silent" })
+    static_files.set(`${pdf_base}/LICENSE`, readFileSync(join(pdf_root, "LICENSE")))
+    static_files.set("assets/pdfjs.json", JSON.stringify({ base: `/${pdf_base}/`, module: `/${pdf_base}/build/pdf.min.mjs`, worker: `/${pdf_base}/build/pdf.worker.min.mjs` }))
+
+    const assets = [...static_files.entries()]
+    static_bundle_cache.set(mode, { fingerprint, assets })
+    return assets
+}
+
+export async function bundle_runtime(files: output_files, mode: string): Promise<{ page: string, theme_switch: string, desk_shell: string, boot: string }> {
+    const root = source_root
+    const build_dir = join(root, "build")
+    const [static_assets, page, git_history, theme_switch, desk_shell, boot] = await Promise.all([
+        build_static_assets(root, build_dir, mode),
+        bundle_script(root, "page", files, mode),
+        bundle_script(root, "git_history", files, mode, "esm"),
+        bundle_script(root, "theme_switch", files, mode),
+        bundle_script(root, "desk_shell", files, mode),
+        esbuild_build({ entryPoints: [join(root, "desk/site/boot.ts")], bundle: true, write: false, format: "iife", minify: true, logLevel: "silent" }),
+    ])
+    for (const [k, v] of static_assets) files.set(k, v)
+    files.set("assets/git-history.json", JSON.stringify({ module: git_history }))
     return { page, theme_switch, desk_shell, boot: boot.outputFiles[0].text.trim() }
 }

@@ -26,10 +26,13 @@ export async function prepare_assets(model: site_model, files: output_files, mod
     const built = model.themes.filter(node => node.attrs.name && (config.themes === "all" || config.themes.includes(node.attrs.name)))
     const themes: Record<string, theme_assets> = {}
     const manifest: Record<string, { css: string, js: string | null, label: string, colors: [string, string], background: serialized_node }> = {}
-    for (const node of built) {
+    const compiled_themes = await Promise.all(built.map(async node => {
         const result = await compile_theme(model, node, data_scss, files, layout.sources)
+        return { result, background: serialize(background_html(model, result)) }
+    }))
+    for (const { result, background } of compiled_themes) {
         themes[result.name] = result
-        manifest[result.name] = { css: result.css, js: result.js, label: result.label, colors: result.colors, background: serialize(background_html(model, result)) }
+        manifest[result.name] = { css: result.css, js: result.js, label: result.label, colors: result.colors, background }
     }
     if (!themes[config.default_theme]) throw new jazu_error(`default theme "${config.default_theme}" is not built`, 2)
     files.set("assets/themes/manifest.json", JSON.stringify(manifest))
