@@ -361,3 +361,65 @@ export function wipe_page(direction: "out" | "in"): { finished: Promise<unknown>
     const finished = Promise.race([Promise.allSettled(animations.map(animation => animation.finished)), deadline]).finally(() => clearTimeout(timer))
     return { finished, cancel: () => { clearTimeout(timer); animations.forEach(animation => animation.cancel()) } }
 }
+
+// ---- Page shapes: what a page looked like last time, so the next visit can show the right skeleton ----
+// Boxes are fractions of the content area (viewport minus the header), keyed by path and orientation.
+type shape = [number, number, number, number][]
+const SHAPES_KEY = "jazu_page_shapes"
+const persistent_groups = new Set(["head-tray", "breadcrumbs", "head-tabs", "footer"])
+const shape_key = (path: string): string => `${path.replace(/\/$/, "") || "/"}|${innerWidth > innerHeight ? "l" : "p"}`
+const read_shapes = (): Record<string, shape> => { try { return JSON.parse(localStorage.getItem(SHAPES_KEY) ?? "{}") } catch { return {} } }
+
+export function default_shape(): shape {
+    return [[.03, .04, .4, .05], [.03, .14, .9, .04], [.03, .2, .8, .04], [.03, .26, .85, .04], [.03, .32, .6, .04]]
+}
+
+export function stored_shape(path: string): shape | undefined {
+    return read_shapes()[shape_key(path)]
+}
+
+// Called once a page has settled. Reuses the live-DOM capture, keeps only the page's own content boxes, then discards the overlay.
+export function record_shape(path: string): void {
+    const root = document.documentElement
+    if (root.hasAttribute("data-skeleton") || root.hasAttribute("data-spa") || scrollY > 40 || document.getElementById("loading_overlay")) return
+    capture_skeleton()
+    const overlay = document.getElementById("loading_overlay")
+    if (!overlay) return
+    const top = document.getElementById("head")?.getBoundingClientRect().height ?? 0
+    const height = Math.max(1, innerHeight - top), boxes: shape = []
+    for (const item of overlay.querySelectorAll<HTMLElement>(".loading_placeholder")) {
+        if (persistent_groups.has(item.dataset.skeletonGroup ?? "")) continue
+        const left = parseFloat(item.style.left), y = parseFloat(item.style.top) - top, width = parseFloat(item.style.width), box_height = parseFloat(item.style.height)
+        if (y + box_height < 0 || y > height) continue
+        boxes.push([left / innerWidth, Math.max(0, y) / height, width / innerWidth, Math.min(box_height, height - Math.max(0, y)) / height].map(value => Math.round(value * 1000) / 1000) as shape[number])
+    }
+    overlay.remove()
+    if (!boxes.length) return
+    const shapes = read_shapes(), key = shape_key(path)
+    delete shapes[key]
+    shapes[key] = boxes.slice(0, 40)
+    for (const old of Object.keys(shapes).slice(0, Math.max(0, Object.keys(shapes).length - 40))) delete shapes[old]
+    try { localStorage.setItem(SHAPES_KEY, JSON.stringify(shapes)) } catch {}
+}
+
+// Content-area skeleton under the live header, so the breadcrumbs stay interactive. Returns its remover.
+export function show_shape(boxes: shape): () => void {
+    const overlay = document.createElement("div")
+    overlay.id = "page_skeleton"
+    overlay.setAttribute("aria-hidden", "true")
+    const shapes = document.createElement("div")
+    shapes.className = "loading_shapes"
+    overlay.append(shapes)
+    const width = innerWidth, height = Math.max(1, innerHeight - (document.getElementById("head")?.getBoundingClientRect().height ?? 0))
+    const bounds: string[] = []
+    for (const [x, y, w, h] of boxes) {
+        const item = document.createElement("div")
+        item.className = "loading_placeholder"
+        Object.assign(item.style, { left: `${x * width}px`, top: `${y * height}px`, width: `${w * width}px`, height: `${h * height}px`, boxSizing: "border-box" })
+        bounds.push(`M${x * width},${y * height}h${w * width}v${h * height}h${-w * width}Z`)
+        shapes.append(item)
+    }
+    shapes.style.clipPath = `path("${bounds.join(" ")}")`
+    document.body.append(overlay)
+    return () => overlay.remove()
+}

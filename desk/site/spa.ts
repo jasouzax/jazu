@@ -3,7 +3,7 @@ import { prepare_navigation } from "./navigation.ts"
 import { sync_theme_radios } from "./menus.ts"
 import { preserve_site_desk } from "../index.ts"
 import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vnode.tsx"
-import { begin_loading, finish_loading, cancel_page_loading, wait_resources, wipe_page, page_signature, motion_reduced } from "./loading.ts"
+import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, wait_resources, wipe_page, page_signature, motion_reduced } from "./loading.ts"
 
 type page_payload = {
     path: string
@@ -189,37 +189,42 @@ function transition_names(active: boolean): void {
 
 // The destination's trail is known from its URL, so show it before the payload arrives.
 // Reuse the current names for shared ancestors and the clicked link's text for the leaf.
-function preview_page(url: URL, label?: string): () => void {
-    const path = document.getElementById("head_path"), main = document.getElementById("main-content")
-    const undo: (() => void)[] = []
+// After 140ms without a payload, show the destination's remembered layout (or a generic one on a first visit).
+function preview_page(url: URL, label?: string): { stop: () => void, restore: () => void } {
+    const path = document.getElementById("head_path")
+    let undo: (() => void) | undefined, remove: (() => void) | undefined
     if (path && url.pathname !== current_path.split("?")[0]) {
         const before = Array.from(path.childNodes)
         const known = new Map(Array.from(path.querySelectorAll<HTMLAnchorElement>(":scope > a"), link => [new URL(link.href).pathname.replace(/\/$/, ""), link.textContent!.trim()]))
         const parts = url.pathname.replace(/(index)?\.html$/, "").split("/").filter(Boolean)
-        const next = parts.map((part, index) => {
+        path.replaceChildren(...parts.map((part, index) => {
             const link = document.createElement("a"), href = "/" + parts.slice(0, index + 1).join("/")
             link.href = href
             link.textContent = known.get(href) ?? (index === parts.length - 1 && label ? label : decodeURIComponent(part).replace(/[-_]+/g, " "))
             if (index === parts.length - 1) link.setAttribute("aria-current", "page")
             return link
-        })
-        path.replaceChildren(...next)
-        undo.push(() => path.replaceChildren(...before))
+        }))
+        undo = () => path.replaceChildren(...before)
     }
-    let placeholder: HTMLElement | undefined
-    const timer = setTimeout(() => {
-        if (!main) return
-        placeholder = document.createElement("div")
-        placeholder.className = "page_placeholder"
-        placeholder.setAttribute("aria-hidden", "true")
-        for (const width of [45, 90, 80, 85, 60]) placeholder.appendChild(document.createElement("i")).style.width = `${width}%`
-        main.prepend(placeholder)
-    }, 140)
-    return () => {
-        clearTimeout(timer)
-        placeholder?.remove()
-        for (const restore of undo) restore()
-    }
+    const timer = setTimeout(() => { remove = show_shape(stored_shape(url.pathname) ?? default_shape()) }, 140)
+    const stop = (): void => { clearTimeout(timer); remove?.(); remove = undefined }
+    return { stop, restore: () => { stop(); undo?.() } }
+}
+
+// Hovering or touching a link starts the download early, so the click often finds the page ready.
+const prefetched = new Map<string, { at: number, payload: Promise<page_payload | null> }>()
+function prefetch(link: HTMLAnchorElement): void {
+    const url = new URL(link.href)
+    if (url.origin !== location.origin || url.pathname === location.pathname || link.target || link.hasAttribute("download")) return
+    const key = json_url(url), found = prefetched.get(key)
+    if (found && Date.now() - found.at < 30000) return
+    prefetched.set(key, { at: Date.now(), payload: fetch_payload(url, new AbortController()) })
+    for (const [old, entry] of prefetched) if (Date.now() - entry.at > 30000) prefetched.delete(old)
+}
+function take_payload(url: URL, controller: AbortController): Promise<page_payload | null> {
+    const key = json_url(url), found = prefetched.get(key)
+    prefetched.delete(key)
+    return found && Date.now() - found.at < 30000 ? found.payload.then(payload => payload ?? fetch_payload(url, controller)) : fetch_payload(url, controller)
 }
 
 export async function navigate(url: URL, push: boolean, position?: [number, number]): Promise<void> {
@@ -240,9 +245,9 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
     root.dataset.spa = ""
     // Breadcrumbs update at once; a slow payload gets a content skeleton after 140ms.
     const label = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).find(link => link.href === url.href)?.textContent?.trim()
-    const restore_preview = preview_page(url, label && label.length < 40 ? label : undefined)
+    const preview = preview_page(url, label && label.length < 40 ? label : undefined)
     cancel_navigation = () => {
-        restore_preview()
+        preview.restore()
         controller.abort()
         transition?.skipTransition()
         outgoing?.cancel()
@@ -272,7 +277,9 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         return styles.then(() => wait_resources(document, paint))
     }
     try {
-        const payload = await fetch_payload(url, controller)
+        const payload = await take_payload(url, controller)
+        // The payload is here: drop the skeleton (and its timer) before the real content renders.
+        preview.stop()
         if (mine !== navigation) return
         if (!payload) { cancel_navigation(); location.assign(url.href); return }
         let resources: Promise<unknown>, resources_ready = false
@@ -316,6 +323,7 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         delete root.dataset.spa
         cancel_navigation = () => {}
         announce(payload.title)
+        setTimeout(() => requestIdleCallback?.(() => { if (current_path.split("?")[0] === url.pathname) record_shape(url.pathname) }), 900)
         document.getElementById("main-content")!.focus({ preventScroll: true })
     } catch {
         if (mine !== navigation) return
@@ -325,6 +333,12 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
 }
 
 export function init_spa(): void {
+    for (const type of ["pointerover", "touchstart", "focusin"]) document.addEventListener(type, event => {
+        const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]")
+        if (link) prefetch(link)
+    }, { passive: true })
+    // Remember the layout of the page that was loaded directly, too.
+    addEventListener("load", () => setTimeout(() => requestIdleCallback?.(() => record_shape(location.pathname)), 1200), { once: true })
     history.scrollRestoration = "manual"
     let scroll_timer = 0
     addEventListener("scroll", () => {

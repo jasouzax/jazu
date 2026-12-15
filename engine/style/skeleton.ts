@@ -21,6 +21,7 @@ export const skeleton_css = `
 #head_path_logo { transform-box: view-box; transform-origin: center; }
 :root[data-signature-intro] #head_signature::before { content: ''; display: block; width: calc(2em * 19 / 6.4); height: 2em; }
 :root[data-signature-intro] #head_path_logo { position: fixed !important; left: 50vw !important; top: 50vh !important; translate: -50% -50% !important; width: 25vmin !important; height: auto !important; max-width: none !important; z-index: 1003; color: var(--text, var(--loading-ink)); filter: drop-shadow(0 0 2px var(--loading-bg)) drop-shadow(0 0 6px var(--loading-bg)) drop-shadow(0 0 12px var(--loading-bg)) !important; }
+#page_skeleton { position: fixed; left: 0; right: 0; bottom: 0; top: var(--site-header-inset, 2.5em); z-index: 3; pointer-events: none; overflow: hidden; animation: skeleton_enter .3s ease both; }
 #loading_overlay { position: fixed; inset: 0; z-index: 999; pointer-events: none; overflow: hidden; animation: skeleton_enter .3s ease both; }
 #loading_overlay::before { content: ''; position: absolute; inset: 0; background: var(--loading-bg); transition: opacity .45s ease; }
 #loading_overlay.background_fade::before { opacity: 0; }
