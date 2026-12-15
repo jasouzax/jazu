@@ -312,7 +312,7 @@ export function cancel_page_loading(): void {
 
 // Bound every optional resource: broken fonts/media must not trap a visitor in a
 // skeleton. Lazy images, videos and below-the-fold media remain lazy.
-export async function wait_resources(scope: ParentNode = document, paint = true): Promise<void> {
+export async function wait_resources(scope: ParentNode = document, paint = true, limit = 4000): Promise<void> {
     const pending: Promise<unknown>[] = []
     // Applying a new skin may request a different font only during layout.
     document.documentElement.getBoundingClientRect()
@@ -333,7 +333,7 @@ export async function wait_resources(scope: ParentNode = document, paint = true)
             image.addEventListener("error", () => done(), { once: true })
         }))
     }
-    await Promise.race([Promise.allSettled(pending), delay(1500)])
+    await Promise.race([Promise.allSettled(pending), delay(limit)])
     // Give styles and fonts a layout/paint opportunity before removing the cover.
     // View-transition updates suspend painting until their callback returns.
     // Waiting for animation frames inside that callback would force even a
@@ -388,13 +388,17 @@ export function record_shape(path: string): void {
     const root = document.documentElement, main = document.getElementById("main-content")
     if (!main || root.hasAttribute("data-skeleton") || root.hasAttribute("data-spa") || scrollY > 40) return
     const targets = Array.from(main.querySelectorAll(shape_selector)).filter(element => !element.parentElement?.closest(shape_selector)).slice(0, 60)
+    const head_targets = Array.from(document.querySelectorAll("#head > *:not(#head_signature):not(#head_skip)"))
     if (!targets.length) return
     const top = document.getElementById("head")?.offsetHeight ?? 0, height = Math.max(1, innerHeight - top)
     const observer = new IntersectionObserver(entries => {
         observer.disconnect()
-        const boxes: shape = []
+        const boxes: shape = [], head: shape = []
         for (const { boundingClientRect: box, target } of entries) {
             if (!box.width || !box.height || target.closest("[hidden]")) continue
+            if (target.closest("#head")) { if (box.width > 8 && box.top < top) head.push([box.left / innerWidth, box.top, box.width / innerWidth, box.height].map(value => Math.round(value * 1000) / 1000) as shape[number]); continue }
+            // Skip slivers, invisible controls and anything in the footer strip: they are not real content blocks.
+            if (box.width < 40 || box.height < 16 || box.top > innerHeight - 44 || target.closest(".site_foot")) continue
             const y = box.top - top
             if (y + box.height < 0 || y > height || box.left > innerWidth) continue
             boxes.push([box.left / innerWidth, Math.max(0, y) / height, box.width / innerWidth, Math.min(box.height, height - Math.max(0, y)) / height].map(value => Math.round(value * 1000) / 1000) as shape[number])
@@ -404,10 +408,11 @@ export function record_shape(path: string): void {
         const shapes = read_shapes(), key = shape_key(path)
         delete shapes[key]
         shapes[key] = boxes.slice(0, 40)
+        shapes[key + "|h"] = head.slice(0, 12)
         for (const old of Object.keys(shapes).slice(0, Math.max(0, Object.keys(shapes).length - 40))) delete shapes[old]
         try { localStorage.setItem(SHAPES_KEY, JSON.stringify(shapes)) } catch {}
     })
-    for (const target of targets) observer.observe(target)
+    for (const target of [...targets, ...head_targets]) observer.observe(target)
 }
 const current_shape_path = (): string => location.pathname
 
@@ -458,6 +463,12 @@ export function capture_boot_skeleton(): void {
     let top = 44
     try { top = Number(localStorage.getItem("jazu_head_h")) || top } catch {}
     const height = Math.max(1, innerHeight - top)
+    for (const [x, y, w, h] of read_shapes()[shape_key(location.pathname) + "|h"] ?? []) {
+        const item = document.createElement("div")
+        item.className = "loading_placeholder"
+        Object.assign(item.style, { left: `${x * innerWidth}px`, top: `${y}px`, width: `${w * innerWidth}px`, height: `${h}px`, boxSizing: "border-box" })
+        shapes.append(item)
+    }
     for (const [x, y, w, h] of boxes ?? []) {
         const item = document.createElement("div")
         item.className = "loading_placeholder"

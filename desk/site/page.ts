@@ -79,7 +79,8 @@ void (async () => {
             await api.switch_theme(theme, document.documentElement.dataset.mode ?? "auto")
         }
         sync_theme_radios()
-        await wait_resources()
+        // Slow connections: wait for fonts and stylesheets for as long as the boot safety timer allows, so the reveal never shows half-styled content.
+        await wait_resources(document, true, 10000)
     } finally {
         await finish_loading("boot")
     }
