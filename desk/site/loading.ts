@@ -223,7 +223,6 @@ export function capture_skeleton(): void {
         add_box(element.getBoundingClientRect())
     }
     // One viewport-sized light layer, clipped to the union of all boxes.
-    shapes.style.clipPath = `path("${shine_bounds.join(" ")}")`
     document.body.append(overlay)
 }
 
@@ -331,7 +330,7 @@ export async function wait_resources(scope: ParentNode = document, paint = true)
             image.addEventListener("error", () => done(), { once: true })
         }))
     }
-    await Promise.race([Promise.allSettled(pending), delay(4000)])
+    await Promise.race([Promise.allSettled(pending), delay(1500)])
     // Give styles and fonts a layout/paint opportunity before removing the cover.
     // View-transition updates suspend painting until their callback returns.
     // Waiting for animation frames inside that callback would force even a
