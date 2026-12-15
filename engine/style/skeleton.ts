@@ -24,6 +24,8 @@ export const skeleton_css = `
 #page_skeleton { position: fixed; left: 0; right: 0; bottom: 0; top: var(--site-header-inset, 2.5em); z-index: 3; pointer-events: none; overflow: hidden; animation: skeleton_enter .3s ease both; }
 /* While any skeleton is up, blur-behind effects are off: each one makes the GPU re-blur everything under it on every frame. */
 :root[data-skeleton] *, :root[data-skeleton] *::before, :root[data-skeleton] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+#page_signature_ghost { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; opacity: .5; }
+#page_signature_ghost svg { width: 25vmin; height: auto; max-width: none; color: var(--text, var(--loading-ink)); transform-box: view-box; transform-origin: center; }
 #page_skeleton .loading_shapes::after, #loading_overlay .loading_shapes::after { display: none; }
 #page_skeleton .loading_placeholder, #loading_overlay .loading_placeholder { animation: skeleton_pulse 1.4s ease-in-out infinite; }
 @keyframes skeleton_pulse { 50% { opacity: .35; } }

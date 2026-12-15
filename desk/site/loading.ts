@@ -16,61 +16,55 @@ const content_targets = "#main-content, #head > :not(#head_signature):not(#head_
 // #head_path is excluded so the breadcrumbs, updated at click time, stay put while the page wipes
 const page_targets = "#main-content, #head > :not(#head_signature):not(#head_tray):not(#head_path), .site_foot"
 
-// Navigation may finish at any point in the signature's entrance. Every effect
-// belongs to this navigation so a subsequent click can cancel it synchronously.
+// During a page change a second, translucent signature draws itself in the middle of the screen while the page wipes away,
+// then scales to 0.9 and fades out. The header signature is never touched, so nothing jumps between header and center.
+// (The one-time intro on first load still moves the real signature: see start_signature_intro.)
 export function page_signature(): { show(): Promise<void>; finish(): Promise<void>; cancel(): void } {
-    const source = document.getElementById("head_path_logo") as SVGSVGElement | null
-    const root = document.documentElement
-    const effects = new Set<Animation>()
-    let stopped = false, centered = false
-    const animate = async (from: number, to: number, duration: number): Promise<void> => {
-        if (!source || motion_reduced()) return
-        const effect = source.animate([{ transform: `scale(${from})` }, { transform: `scale(${to})` }],
-            { duration, easing: "ease-in-out", fill: "both" })
-        effects.add(effect)
-        await effect.finished.catch(() => {})
-    }
-    const clear = (): void => { effects.forEach(effect => effect.cancel()); effects.clear() }
-    const complete_drawing = (): void => {
-        if (!source) return
-        const seconds = (value: string | null): number => value ? parseFloat(value) * (value.endsWith("ms") ? .001 : 1) : 0
-        source.pauseAnimations()
-        source.setCurrentTime(Math.max(0, ...Array.from(source.querySelectorAll("animate,set"), tag =>
-            seconds(tag.getAttribute("begin")) + seconds(tag.getAttribute("dur")))) + .05)
-    }
+    let ghost: HTMLElement | null = null
+    const remove = (): void => { ghost?.remove(); ghost = null }
     return {
         async show() {
-            await animate(1, 0, 180)
-            if (stopped || !source) return
-            centered = true
-            root.dataset.signatureIntro = ""
-            // Reuse the initial loader's drawing, on the original SVG paths.
-            delete (window as loading_window).jazu_signature_done
-            start_signature_intro()
-            for (const effect of source.getAnimations({ subtree: true })) effects.add(effect)
-            await animate(0, 1, 220)
-        },
-        async finish() {
-            stopped = true
-            clear()
-            if (centered) {
-                await animate(1, 0, 160)
-                if (!centered) return
+            const logo = document.getElementById("head_path_logo")
+            if (ghost || motion_reduced() || !(logo instanceof SVGSVGElement)) return
+            const clone = logo.cloneNode(true) as SVGSVGElement
+            clone.removeAttribute("id")
+            const box = document.createElement("div")
+            box.id = "page_signature_ghost"
+            box.setAttribute("aria-hidden", "true")
+            box.append(clone)
+            document.body.append(box)
+            ghost = box
+            const seconds = (value: string | null): number => value ? parseFloat(value) * (value.endsWith("ms") ? .001 : 1) : 0
+            // Same frame-by-frame drawing as the intro, on the clone's own paths.
+            clone.pauseAnimations()
+            clone.setCurrentTime(0)
+            const drawing: Animation[] = []
+            let end = 0
+            for (const tag of clone.querySelectorAll("animate,set")) {
+                const target = tag.parentElement
+                if (!target) continue
+                const begin = seconds(tag.getAttribute("begin")) * 1000, length = seconds(tag.getAttribute("dur")) * 1000
+                if (tag.getAttribute("attributeName") === "d") {
+                    const values = tag.getAttribute("values")?.split(";") ?? []
+                    const offsets = tag.getAttribute("keyTimes")?.split(";").map(Number)
+                    if (!values.length) continue
+                    drawing.push(target.animate(values.map((value, index) => ({ d: `path(${JSON.stringify(value)})`, offset: offsets?.[index] ?? index / Math.max(1, values.length - 1) })), { duration: length, delay: begin, fill: "forwards" }))
+                } else if (tag.getAttribute("attributeName") === "visibility") {
+                    drawing.push(target.animate([{ visibility: tag.getAttribute("to") ?? "visible" }], { duration: 0, delay: begin, fill: "forwards" }))
+                }
+                end = Math.max(end, begin + length)
             }
-            complete_drawing()
-            delete root.dataset.signatureIntro
-            centered = false
-            clear()
-            await animate(0, 1, 180)
-            clear()
+            // Squeeze the whole drawing into ~420ms so it completes inside the 500ms wipe.
+            const rate = end > 420 ? end / 420 : 1
+            for (const animation of drawing) animation.playbackRate = rate
+            await Promise.allSettled(drawing.map(animation => animation.finished))
+            if (ghost !== box) return
+            const fade = box.animate([{ opacity: .5, transform: "scale(1)" }, { opacity: 0, transform: "scale(.9)" }], { duration: 180, easing: "ease-out", fill: "forwards" })
+            await fade.finished.catch(() => {})
+            if (ghost === box) remove()
         },
-        cancel() {
-            stopped = true
-            centered = false
-            complete_drawing()
-            clear()
-            delete root.dataset.signatureIntro
-        }
+        async finish() { remove() },
+        cancel() { remove() }
     }
 }
 

@@ -273,7 +273,7 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         transition_names(false)
         delete root.dataset.spa
     }
-    const start_loading = (center = true): void => {
+    const start_loading = (center = false): void => {
         loading = true
         if (center) show_signature()
         begin_loading("page")
@@ -296,6 +296,7 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         // 1. Wipe the old page away right now (0.5s) while the download runs in the background,
         //    so the wait is never spent staring at frozen old content.
         outgoing ??= wipe_page("out", 500)
+        show_signature()
         let settled = false
         const pending = take_payload(url, controller)
         void pending.then(() => { settled = true }, () => { settled = true })
