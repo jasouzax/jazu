@@ -3,7 +3,7 @@ import { prepare_navigation } from "./navigation.ts"
 import { sync_theme_radios } from "./menus.ts"
 import { preserve_site_desk } from "../index.ts"
 import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vnode.tsx"
-import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, wait_resources, wipe_page, page_signature, motion_reduced } from "./loading.ts"
+import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, mark_media_loading, wipe_page, page_signature, motion_reduced } from "./loading.ts"
 
 type page_payload = {
     path: string
@@ -236,10 +236,24 @@ function prefetch(link: HTMLAnchorElement): void {
     prefetched.set(key, { at: Date.now(), payload: fetch_payload(url, new AbortController()) })
     for (const [old, entry] of prefetched) if (Date.now() - entry.at > 30000) prefetched.delete(old)
 }
+// The last 3 pages come back instantly (and are refreshed in the background), so going back and forth has no download.
+const recent = new Map<string, { at: number, payload: page_payload }>()
+function remember(key: string, payload: page_payload | null): page_payload | null {
+    if (!payload) return null
+    recent.delete(key)
+    recent.set(key, { at: Date.now(), payload })
+    while (recent.size > 3) recent.delete(recent.keys().next().value!)
+    return payload
+}
 function take_payload(url: URL, controller: AbortController): Promise<page_payload | null> {
-    const key = json_url(url), found = prefetched.get(key)
+    const key = json_url(url), found = prefetched.get(key), cached = recent.get(key)
     prefetched.delete(key)
-    return found && Date.now() - found.at < 30000 ? found.payload.then(payload => payload ?? fetch_payload(url, controller)) : fetch_payload(url, controller)
+    if (cached && Date.now() - cached.at < 300000) {
+        void fetch_payload(url, new AbortController()).then(payload => remember(key, payload))
+        return Promise.resolve(cached.payload)
+    }
+    const request = found && Date.now() - found.at < 30000 ? found.payload.then(payload => payload ?? fetch_payload(url, controller)) : fetch_payload(url, controller)
+    return request.then(payload => remember(key, payload))
 }
 
 export async function navigate(url: URL, push: boolean, position?: [number, number]): Promise<void> {
@@ -285,12 +299,14 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         }
         current_path = url.pathname + url.search
         const styles = swap_page(payload, prepared)
+        mark_media_loading(document.getElementById("main-content")!)
         if (position) scrollTo({ left: position[0], top: position[1], behavior: "instant" })
         else scroll_to_hash(url.hash)
         timed("init_reveal", init_reveal)
         timed("update_tab_spy", update_tab_spy)
         // Styles can introduce fonts; wait for them after the CSS has applied.
-        return styles.then(() => wait_resources(document, paint))
+        // Don't hold the page for fonts or images: images and videos show their own placeholders and fade in.
+        return styles.then(() => new Promise<void>(done => requestAnimationFrame(() => done())))
     }
     try {
         // 1. Wipe the old page away right now (0.5s) while the download runs in the background,
@@ -318,12 +334,13 @@ export async function navigate(url: URL, push: boolean, position?: [number, numb
         if (mine !== navigation) return
         if (!ready) start_loading()
         outgoing.cancel()
-        incoming = wipe_page("in", 500)
+        incoming = wipe_page("in", 350)
+        void signature.finish()
         await Promise.all([incoming.finished, resources])
         if (mine !== navigation) return
         incoming.cancel()
         if (mine !== navigation) return
-        await Promise.all([loading ? finish_loading("page") : Promise.resolve(), showing_signature ? signature.finish() : Promise.resolve()])
+        await (loading ? finish_loading("page") : Promise.resolve())
         if (mine !== navigation) return
         delete root.dataset.spa
         cancel_navigation = () => {}

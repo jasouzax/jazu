@@ -20,8 +20,13 @@ const page_targets = "#main-content, #head > :not(#head_signature):not(#head_tra
 // then scales to 0.9 and fades out. The header signature is never touched, so nothing jumps between header and center.
 // (The one-time intro on first load still moves the real signature: see start_signature_intro.)
 export function page_signature(): { show(): Promise<void>; finish(): Promise<void>; cancel(): void } {
-    let ghost: HTMLElement | null = null
+    let ghost: HTMLElement | null = null, drawn = false, released = false, fading: Promise<void> | null = null
     const remove = (): void => { ghost?.remove(); ghost = null }
+    // After the page is ready the ghost scales to 0.9 and fades over 500ms, on top of the incoming wipe, so the screen is never blank.
+    const fade_out = (box: HTMLElement): Promise<void> => fading ??= (async () => {
+        await box.animate([{ opacity: .5, transform: "scale(1)" }, { opacity: 0, transform: "scale(.9)" }], { duration: 500, easing: "ease-out", fill: "forwards" }).finished.catch(() => {})
+        if (ghost === box) remove()
+    })()
     return {
         async show() {
             const logo = document.getElementById("head_path_logo")
@@ -59,11 +64,14 @@ export function page_signature(): { show(): Promise<void>; finish(): Promise<voi
             for (const animation of drawing) animation.playbackRate = rate
             await Promise.allSettled(drawing.map(animation => animation.finished))
             if (ghost !== box) return
-            const fade = box.animate([{ opacity: .5, transform: "scale(1)" }, { opacity: 0, transform: "scale(.9)" }], { duration: 180, easing: "ease-out", fill: "forwards" })
-            await fade.finished.catch(() => {})
-            if (ghost === box) remove()
+            drawn = true
+            if (released) await fade_out(box)
         },
-        async finish() { remove() },
+        // The page is ready: let the finished signature fade out (does not need to be awaited).
+        finish(): Promise<void> {
+            released = true
+            return drawn && ghost ? fade_out(ghost) : Promise.resolve()
+        },
         cancel() { remove() }
     }
 }
@@ -417,4 +425,16 @@ export function show_shape(boxes: shape): () => void {
     }
     document.body.append(overlay)
     return () => overlay.remove()
+}
+
+// Images and videos that are still downloading get the same placeholder pulse as the page skeleton, then fade in.
+export function mark_media_loading(scope: ParentNode): void {
+    for (const media of scope.querySelectorAll<HTMLImageElement | HTMLVideoElement>("img, video")) {
+        const video = media instanceof HTMLVideoElement
+        if (video ? media.readyState >= 2 : media.complete) continue
+        media.classList.add("media_loading")
+        const done = (): void => { media.classList.remove("media_loading"); media.classList.add("media_ready") }
+        media.addEventListener(video ? "loadeddata" : "load", done, { once: true })
+        media.addEventListener("error", () => media.classList.remove("media_loading"), { once: true })
+    }
 }
