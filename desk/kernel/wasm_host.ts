@@ -499,6 +499,8 @@ export async function run_wasm(p: proc_api, initial: wasm_image, factory: worker
         p.signal.addEventListener("abort", () => finish(130), { once: true })
         if (p.signal.aborted) { finish(130); return }
         const launch = async (image: wasm_image, argv: string[], env: Record<string, string>, snapshot?: fork_state) => {
+            // Programs run in workers that share memory with the kernel; browsers provide neither from a local file.
+            if (typeof location !== "undefined" && location.protocol === "file:") throw new Error("WASM programs need a web server: browsers block workers and shared memory on file://. Serve the dist over http (for example `npx serve dist`) to use them.")
             const module = await compiled(image)
             if (stopped) return
             // exec replaces the worker/control buffer. Preserve an interrupt
