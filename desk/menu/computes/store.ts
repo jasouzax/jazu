@@ -2,6 +2,7 @@ import { computes_storage_name } from "../../fs/storage.ts"
 /** Durable compute catalog. Provider tokens are never stored here. */
 import { memory_directory, named_directory, type memory_handle } from "../../fs/memory.ts"
 import type { dir_handle, file_handle } from "../../fs/opfs.ts"
+import { normalize_hostname } from "./network.ts"
 export type Saved_Compute = { id: string, name: string, kind: "wasm" | "filesystem" | "folder" | "drive", handle?: dir_handle, folder?: string, email?: string, order: number, mount_point?: string, mount_auto?: boolean, computers?: string[], grouping?: "computers" | "filesystem" }
 async function database(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
@@ -39,6 +40,24 @@ export async function computer_directory(id: string, name: string, create = fals
         for (const dir of ["bin", "etc", "home", "usr", "var", "srv", "dev", "proc", "lib", "root"]) await base.getDirectoryHandle(dir, { create: true })
         await (await base.getDirectoryHandle("home")).getDirectoryHandle("user", { create: true })
     }
+    try {
+        const etc = await base.getDirectoryHandle("etc", { create: true })
+        const seed: Record<string, string> = {
+            passwd: "root::0:0:Administrator:/root:/bin/sh\nuser::1000:1000:Browser user:/home/user:/bin/sh\n",
+            group: "root:x:0:\nuser:x:1000:\n",
+            "os-release": "NAME=Jazu\nPRETTY_NAME=\"Jazu Browser Desktop\"\nID=jazu\nVERSION_ID=0.12\n",
+            hostname: `${normalize_hostname(id, name)}\n`,
+            shells: "/bin/sh\n/bin/ash\n",
+        }
+        for (const [file, content] of Object.entries(seed)) {
+            try { await etc.getFileHandle(file) }
+            catch {
+                const handle = await etc.getFileHandle(file, { create: true })
+                const writer = await handle.createWritable?.()
+                if (writer) { await writer.write(content); await writer.close() }
+            }
+        }
+    } catch {}
     const mounts = new Map<string, dir_handle | file_handle>([["tmp", memory_directory("tmp")]])
     return { kind: "directory", name, native_handle: base,
         mount(name, handle) { mounts.set(name, handle.kind === "directory" ? named_directory(name, handle) : handle) },

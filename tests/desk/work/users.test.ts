@@ -59,4 +59,10 @@ test("su is denied on the shared computer and allowed on owned computes", async 
     assert.equal(await user_programs.su(owned.proc), 0)
     assert.equal(owned.spawned().length, 1)
     assert.equal(owned.spawned()[0].uid, 0)
+
+    const missing_passwd = make_proc(["su", "root"], "00000000-0000-0000-0000-000000000003")
+    missing_passwd.proc.fs.read = async () => { throw new Error("No such file or directory") }
+    assert.equal(await user_programs.su(missing_passwd.proc), 0)
+    assert.equal(missing_passwd.spawned().length, 1)
+    assert.equal(missing_passwd.spawned()[0].uid, 0)
 })
