@@ -1,3 +1,4 @@
+import { site_page_path } from "./root.ts"
 import { init_menu_motion } from "./menu_motion.ts"
 import { state } from "../index.ts"
 
@@ -29,7 +30,7 @@ export function init_header(): void {
         // Cached pages can predate the generated Sitemap's icon metadata.
         const glyph = state.data?.file_icon, prefix = document.querySelector<HTMLElement>(".desk_site_map")?.dataset.sitePrefix || ""
         if (glyph) for (const link of header.querySelectorAll<HTMLAnchorElement>(".list_drop a[href]")) {
-            if (link.origin !== location.origin || link.pathname.replace(/\/$/, "") !== `${prefix}/sitemap`) continue
+            if (link.origin !== location.origin || site_page_path(link.pathname) !== `${prefix}/sitemap`) continue
             let icon = link.querySelector<HTMLElement>(".list_drop_icon")
             if (!icon) { icon = document.createElement("span"); icon.className = "list_drop_icon"; icon.setAttribute("aria-hidden", "true"); link.prepend(icon) }
             if (!icon.textContent?.trim()) icon.textContent = glyph

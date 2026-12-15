@@ -1,6 +1,9 @@
 import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vnode.tsx"
 import { begin_loading, finish_loading, motion_reduced, wait_resources } from "./loading.ts"
 import { sync_theme_radios } from "./menus.ts"
+import { site_url, link_url } from "./root.ts"
+import { set_url_resolver } from "../../shared/vnode/vnode.tsx"
+set_url_resolver((attribute, value) => site_url(value, attribute))
 
 export type theme_options = { name: string, mode: string }
 export type theme_handle = {
@@ -21,7 +24,7 @@ function load_theme_module(url: string, name: string): Promise<theme_module> {
     if (!scripts.has(name)) scripts.set(name, new Promise((done, fail) => {
         const script = document.createElement("script")
         const timer = setTimeout(() => { script.remove(); scripts.delete(name); fail(new Error("Theme script timed out")) }, 8000)
-        script.src = url
+        script.src = site_url(url)
         script.onload = () => {
             clearTimeout(timer)
             const module = (window as theme_window).jazu_theme_modules?.[name]
@@ -35,21 +38,21 @@ function load_theme_module(url: string, name: string): Promise<theme_module> {
 }
 
 async function load_manifest(): Promise<theme_manifest> {
-    const response = await fetch("/assets/themes/manifest.json", { signal: AbortSignal.timeout(5000) })
+    const response = await fetch(site_url("/assets/themes/manifest.json"), { signal: AbortSignal.timeout(5000) })
     if (!response.ok) throw new Error("Theme manifest failed to load")
     return await response.json() as theme_manifest
 }
 
 function load_css(href: string, name: string): Promise<HTMLLinkElement> {
     const existing = Array.from(document.querySelectorAll<HTMLLinkElement>("link[data-theme-css]"))
-        .find(link => link.getAttribute("href") === href && !link.dataset.failed)
+        .find(link => link_url(link) === site_url(href) && !link.dataset.failed)
     if (existing?.sheet) return Promise.resolve(existing)
     return new Promise((done, fail) => {
         const link = existing ?? document.createElement("link")
         const timer = setTimeout(() => { if (!existing) link.remove(); fail(new Error("Theme CSS timed out")) }, 8000)
         link.rel = "stylesheet"
         link.dataset.themeCss = name
-        link.href = href
+        link.href = site_url(href)
         if (!existing) link.media = "print"
         link.onload = () => { clearTimeout(timer); done(link) }
         link.onerror = () => { clearTimeout(timer); if (!existing) link.remove(); fail(new Error("Theme CSS failed to load")) }

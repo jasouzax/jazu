@@ -18,11 +18,14 @@ import { server_programs, server_shell_uri } from "../server/terminal.ts"
 import { is_server_page } from "../server/text.ts"
 import { Terminal } from "@xterm/xterm"
 import { FitAddon } from "@xterm/addon-fit"
+import { site_url } from "../site/root.ts"
 
 export const pid_mime = "application/x-pid"
 
 // the page script's data-desk-shell attribute is the address of the shell bundle; document.currentScript is only set while it first runs
-const shell_url = document.currentScript?.getAttribute("data-desk-shell") ?? (typeof document !== "undefined" ? (document.querySelector("script[data-desk-shell]") as HTMLScriptElement | null)?.getAttribute("data-desk-shell") ?? "" : "")
+const shell_attribute = document.currentScript?.getAttribute("data-desk-shell") ?? (typeof document !== "undefined" ? (document.querySelector("script[data-desk-shell]") as HTMLScriptElement | null)?.getAttribute("data-desk-shell") ?? "" : "")
+// The attribute is relative to the page that first loaded; resolve it now, before any SPA navigation moves the address bar.
+const shell_url = shell_attribute ? new URL(shell_attribute, location.href).href : ""
 
 type shell_window = Window & { jazu_desk_shell?: { programs: Record<string, program>, ready: Promise<void> } }
 
@@ -161,7 +164,7 @@ function terminal_body(item: desk_window): HTMLElement {
     if (!proc) return note_body(text("process_gone"))
     if (!document.querySelector("link[data-terminal-css]")) {
         const css = document.createElement("link")
-        css.rel = "stylesheet"; css.href = "/assets/terminal/xterm-5.5.0.css"; css.dataset.terminalCss = "1"
+        css.rel = "stylesheet"; css.href = site_url("/assets/terminal/xterm-5.5.0.css"); css.dataset.terminalCss = "1"
         document.head.append(css)
     }
     const box = document.createElement("div")

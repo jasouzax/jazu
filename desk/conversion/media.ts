@@ -1,6 +1,7 @@
 /** Genuine FFmpeg WASM; each run owns its worker and cancellation terminates it. */
 import type { Converter, Field, Options } from "./graph.ts"
 import { media_routes } from "../../shared/conversions.ts"
+import { site_url } from "../site/root.ts"
 export { media_formats } from "../../shared/conversions.ts"
 export const media_fields: Field[] = [
     { key: "media_start", label: "Trim start (seconds)", value: "0", type: "number", min: "0", step: "0.01" },
@@ -58,7 +59,7 @@ export async function convert_media(file: Blob, extension: string, mime: string,
     const args = media_args(extension, options)
     signal.throwIfAborted()
     // Keep the worker wrapper as native ESM: its relative worker URL must remain intact.
-    const module_url = "/assets/ffmpeg/wrapper/index.js"
+    const module_url = site_url("/assets/ffmpeg/wrapper/index.js")
     const { FFmpeg } = await import(/* @vite-ignore */ module_url) as typeof import("@ffmpeg/ffmpeg")
     signal.throwIfAborted()
     const engine = new FFmpeg(), stop = () => engine.terminate()
@@ -66,7 +67,7 @@ export async function convert_media(file: Blob, extension: string, mime: string,
     engine.on("log", ({ message }) => { diagnostic = (diagnostic + "\n" + message).slice(-2000) })
     signal.addEventListener("abort", stop, { once: true })
     try {
-        await engine.load({ coreURL: "/assets/ffmpeg/core/ffmpeg-core.js", wasmURL: "/assets/wasm/ffmpeg-core.wasm", classWorkerURL: "/assets/ffmpeg/wrapper/worker.js" })
+        await engine.load({ coreURL: site_url("/assets/ffmpeg/core/ffmpeg-core.js"), wasmURL: site_url("/assets/wasm/ffmpeg-core.wasm"), classWorkerURL: site_url("/assets/ffmpeg/wrapper/worker.js") })
         signal.throwIfAborted()
         await engine.writeFile("input", new Uint8Array(await file.arrayBuffer()))
         const code = await engine.exec(args, 120000)

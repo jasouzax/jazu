@@ -19,6 +19,8 @@ import { skeleton_css } from "../style/skeleton.ts"
 import { render_research_paper } from "./print/research.tsx"
 import { render_book } from "./print/book.tsx"
 import { render_quotation } from "./print/quotation.tsx"
+import { relativize } from "./page/relative.ts"
+import { root_prefix, absolute_css_urls } from "../../shared/site_url.ts"
 
 export type theme_assets = {
     name: string
@@ -124,6 +126,12 @@ export function render_page(
         title = page_title(model, page)
     const managed = managed_head(model, page, theme.colors),
         styles = assets.page_styles.get(page) ?? []
+    // Every URL in the document is relative to this page's own directory, so the dist works at "/", under
+    // a sub path and from file://. The inline <style> resolves url() against the page, but it is hashed into
+    // the CSP and shared by every page, so it must not reference assets at all.
+    const root = root_prefix(url), inline_css = assets.inline_css ?? skeleton_css
+    const inline_urls = absolute_css_urls(inline_css)
+    if (inline_urls.length) throw new Error(`The inline layout CSS references site-absolute assets (${inline_urls.slice(0, 3).join(", ")}). Move them into a theme stylesheet, whose url() values are rewritten relative to the CSS file.`)
     const document = (
         <html
             lang={page.lang}
@@ -135,10 +143,11 @@ export function render_page(
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+                <meta name="jazu-root" content={root} />
                 <title>{title}</title>
                 {fixed_head(model, theme.colors)}
                 {managed}
-                <style id="layout_css" data-shared-href={assets.layout_style}>{raw_text(assets.inline_css ?? skeleton_css)}</style>
+                <style id="layout_css" data-shared-href={assets.layout_style}>{raw_text(inline_css)}</style>
                 <script>{raw_text(assets.boot_script)}</script>
                 {theme.fonts.map((href) => (
                     <link rel="preload" href={href} as="font" type="font/woff2" crossorigin="" />
@@ -187,7 +196,7 @@ export function render_page(
     )
     return {
         url,
-        html: "<!doctype html>\n" + to_html(document),
+        html: "<!doctype html>\n" + to_html(relativize(document, root)),
         json: {
             path: page.path,
             loading: ui_text(model, page.lang, "loading"),

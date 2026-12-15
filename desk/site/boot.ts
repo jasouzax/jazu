@@ -1,5 +1,10 @@
 import { capture_skeleton, start_signature_intro } from "./loading.ts"
 const root = document.documentElement
+// Learn where the site lives before anything can change the address bar. Pages are relative to their own
+// directory, so the root is the jazu-root prefix resolved against the page that was actually loaded.
+try { root.dataset.siteRoot = new URL(document.querySelector<HTMLMetaElement>('meta[name="jazu-root"]')?.content || "./", location.href).href } catch {}
+// Every page link names index.html so file:// works; over http(s) the address bar shows the directory instead.
+try { if (/^https?:$/.test(location.protocol) && /\/index\.html$/i.test(location.pathname)) history.replaceState(history.state, "", location.pathname.replace(/index\.html$/i, "") + location.search + location.hash) } catch {}
 root.classList.add("js")
 root.dataset.skeleton = "loading"
 root.dataset.signatureIntro = ""

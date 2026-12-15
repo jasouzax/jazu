@@ -1,13 +1,14 @@
 /** Page extraction keeps native PDF page content, without rasterizing text or vectors. */
 import type { Converter, Options } from "./graph.ts"
 import { pdf_route } from "../../shared/conversions.ts"
+import { site_url } from "../site/root.ts"
 type Library = typeof import("pdf-lib")
 let library: Promise<Library> | undefined
 export function load_pdf_tools(): Promise<Library> {
-    return library ??= fetch("/assets/pdf-tools.json").then(async response => {
+    return library ??= fetch(site_url("/assets/pdf-tools.json")).then(async response => {
         if (!response.ok) throw new Error("PDF tools unavailable")
         const assets = await response.json()
-        return import(assets.module) as Promise<Library>
+        return import(/* @vite-ignore */ site_url(assets.module)) as Promise<Library>
     }).catch(error => { library = undefined; throw error })
 }
 export function page_indices(value: string, count: number): number[] {

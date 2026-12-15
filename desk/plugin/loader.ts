@@ -8,6 +8,7 @@ import { comparison_route, type Comparison_Route } from "./compare/graph.ts"
 import { comparison_body, type Comparison_Context } from "./compare/body.ts"
 import type { desk_window, state as desk_state } from "../index.ts"
 import type { register_map_resources } from "../menu/map.ts"
+import { site_url } from "../site/root.ts"
 
 export type plugin_host = {
     html: (item: desk_window, signal: AbortSignal) => HTMLElement
@@ -49,7 +50,7 @@ export type plugin_module = {
 let registry: Promise<plugin_info[]> | null = null
 
 export function plugin_registry(): Promise<plugin_info[]> {
-    return registry ??= fetch("/assets/plugins.json", { cache: "no-cache" }).then(async response => {
+    return registry ??= fetch(site_url("/assets/plugins.json"), { cache: "no-cache" }).then(async response => {
         if (!response.ok) throw new Error(`Plugins: ${response.status}`)
         return response.json()
     }).catch(error => { registry = null; throw error })

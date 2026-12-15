@@ -1,4 +1,5 @@
 import type { fs_api, proc_api, text_stream } from "../../kernel/types.ts"
+import { runtime_root } from "../../site/root.ts"
 
 export interface LLVMCompileSource {
     name: string
@@ -33,8 +34,7 @@ export async function getWasmer(): Promise<any> {
         } else {
             let mod: any = null
             if (typeof location !== "undefined") {
-                const base = (location.origin && location.origin !== "null") ? location.origin : location.href
-                const localUrl = new URL("/assets/wasmer/dist/index.js", base).href
+                const localUrl = new URL("assets/wasmer/dist/index.js", runtime_root()).href
                 try {
                     mod = await import(/* @vite-ignore */ localUrl)
                 } catch (err: any) {
@@ -58,8 +58,7 @@ export async function getClangPackage(onProgress?: (p: any) => void): Promise<an
             // 1. Try local WEBC package first for offline compilation
             try {
                 if (typeof location !== "undefined") {
-                    const base = (location.origin && location.origin !== "null") ? location.origin : location.href
-                    const localWebcUrl = new URL("/assets/wasm/clang.webc", base).href
+                    const localWebcUrl = new URL("assets/wasm/clang.webc", runtime_root()).href
                     const response = await fetch(localWebcUrl)
                     if (response.ok) {
                         const buffer = await response.arrayBuffer()

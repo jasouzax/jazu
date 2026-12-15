@@ -1,7 +1,9 @@
+import { site_root, is_file_site } from "./root.ts"
 let registration: Promise<ServiceWorkerRegistration | null> | undefined
 export function pwa_registration(): Promise<ServiceWorkerRegistration | null> {
     return registration ??= (async () => {
-        if (!("serviceWorker" in navigator) || !isSecureContext) return null
+        // The worker and its precache are written for a site served from the origin root.
+        if (!("serviceWorker" in navigator) || !isSecureContext || is_file_site() || new URL(site_root()).pathname !== "/") return null
         const response = await fetch("/manifest.webmanifest", { cache: "no-cache" })
         if (!response.ok || !(await response.json()).jazu?.pwa?.enabled) return null
         return navigator.serviceWorker.register("/service-worker.js", { scope: "/", updateViaCache: "none" })
