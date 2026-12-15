@@ -49,20 +49,29 @@ export function active_compute(): { id: string, kind: string, sessions: boolean 
     return { id: selected, kind: compute?.kind || "wasm", sessions: compute?.kind === "server" && compute.sessions !== false }
 }
 export function selected_computer(): boolean { return computes.get(selected)?.kind !== "filesystem" }
+function publish_computes(): void {
+    if (typeof window === "undefined") return
+    ;(window as unknown as { jazu_computes_snapshot?: { selected: string, list: { id: string, name: string, kind: string }[] } }).jazu_computes_snapshot = {
+        selected,
+        list: [...computes.values()].map(c => ({ id: c.id, name: c.name, kind: c.kind })),
+    }
+}
 export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server", sessions = true): () => void {
     const compute: Compute = { id, name, kind, root: filesystem_node(handle), removable: kind !== "server", sessions }
-    computes.set(id, compute); network(); changed()
+    computes.set(id, compute); network(); publish_computes(); changed()
     return () => {
-        computes.delete(id); network()
+        computes.delete(id); network(); publish_computes()
         if (selected === id) void select_compute("vfs")
         changed()
     }
 }
 function network(): void {
     load_network()
+    let updated = false
     for (const compute of computes.values()) if (compute.kind !== "filesystem" && !virtual_network.clients[compute.id]) {
-        try { virtual_network.connect(compute.id, virtual_network.routers[0].id) } catch { /* Full subnet: keep the computer available for manual connection. */ }
+        try { virtual_network.connect(compute.id, virtual_network.routers[0].id); updated = true } catch { /* Full subnet: keep the computer available for manual connection. */ }
     }
+    if (updated) save_network()
 }
 export async function select_compute(id: string): Promise<void> {
     const entry = computes.get(id), handle = entry?.root.handle as dir_handle | undefined
@@ -75,6 +84,7 @@ export async function select_compute(id: string): Promise<void> {
         if (compute.connect) { compute.connection = await compute.connect(); compute.connect = undefined; network(); await sync_mounts() }
         await select_filesystem(compute.root, id === "vfs")
         selected = picked = id; try { sessionStorage.setItem("jazu:compute", id) } catch {}
+        publish_computes()
         state.desk?.setAttribute("data-compute", id); changed(); document.dispatchEvent(new Event("jazu:compute-selected"))
     })
     return serial
@@ -297,6 +307,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
     }
     function draw(): void {
         if (signal.aborted) return
+        publish_computes()
         drawing.abort(); drawing = new AbortController()
         const selected_router = virtual_network.routers.find(router => `router:${router.id}` === picked)
         remove.disabled = selected_router ? virtual_network.routers.length < 2 : !computes.get(picked)?.removable
@@ -330,6 +341,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         entries.replaceChildren(...nodes)
     }
     changed = draw; create.disabled = filesystem.disabled = true
+    document.addEventListener("jazu:network-changed", () => { if (signal.aborted) return; load_network(true); draw() }, { signal })
     panel.addEventListener("jazu:map-connect", event => {
         const { from, to } = (event as CustomEvent<{ from: string, to: string }>).detail
         const router = virtual_network.routers.find(router => from === `entry:${router.id}`)
