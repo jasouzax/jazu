@@ -2,7 +2,7 @@
 import { device_key, first_notification } from "../../shared/notification/store.ts"
 import { preview_message, type Message_Notice } from "../../shared/notification/preview.ts"
 import { online_route } from "../../shared/offline.ts"
-declare const __PWA__: { version: string, entries: { url: string, revision: string }[], notifications: boolean, online_prefixes: string[] }
+declare const __PWA__: { version: string, entries: { url: string, revision: string }[], notifications: boolean, online_prefixes: string[], isolation_only?: boolean }
 type Lifetime = { waitUntil(task: Promise<unknown>): void }
 type Fetch_Event = Lifetime & { request: Request, respondWith(response: Promise<Response>): void }
 const worker = globalThis as unknown as {
@@ -11,7 +11,20 @@ const worker = globalThis as unknown as {
 }
 const cache_name = `jazu-public-${__PWA__.version}`
 const allowed = new Set(__PWA__.entries.map(entry => entry.url))
+// Registered as "service-worker.js?isolate=1" (or built without a PWA) the worker only adds the headers that make a page
+// cross-origin isolated, which WASM terminals need, so any static host works without configuring COOP and COEP.
+const isolation_only = !!__PWA__.isolation_only || new URL(worker.location.href).searchParams.has("isolate")
+const isolating = (request: Request): boolean => request.mode === "navigate" || ["document", "iframe", "frame", "worker", "sharedworker"].includes(request.destination)
+async function isolate(response: Response): Promise<Response> {
+    if (response.type === "opaque" || response.type === "opaqueredirect" || !response.status || response.headers.has("cross-origin-embedder-policy")) return response
+    const headers = new Headers(response.headers)
+    headers.set("Cross-Origin-Opener-Policy", "same-origin")
+    // credentialless keeps third-party images and fonts working, which require-corp would block.
+    headers.set("Cross-Origin-Embedder-Policy", "credentialless")
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
 worker.addEventListener("install", (event: Lifetime) => event.waitUntil((async () => {
+    if (isolation_only) { await worker.skipWaiting(); return }
     const cache = await caches.open(cache_name)
     try {
         // Bounded parallelism avoids exhausting mobile connections or memory with hundreds of fonts.
@@ -35,15 +48,19 @@ worker.addEventListener("install", (event: Lifetime) => event.waitUntil((async (
     // Updates wait until old documents close, preserving each build's coherent asset graph.
 })()))
 worker.addEventListener("activate", (event: Lifetime) => event.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name.startsWith("jazu-public-") && name !== cache_name) await caches.delete(name)
+    if (!isolation_only) for (const name of await caches.keys()) if (name.startsWith("jazu-public-") && name !== cache_name) await caches.delete(name)
     await worker.clients.claim()
-    for (const client of await worker.clients.matchAll()) client.postMessage({ type: "jazu:offline-ready", version: __PWA__.version })
+    if (!isolation_only) for (const client of await worker.clients.matchAll()) client.postMessage({ type: "jazu:offline-ready", version: __PWA__.version })
 })()))
 worker.addEventListener("fetch", (event: Fetch_Event) => {
     const url = new URL(event.request.url)
     if (event.request.method !== "GET" || url.origin !== worker.location.origin || url.pathname.startsWith("/api/") || event.request.headers.has("range")) return
+    if (event.request.cache === "only-if-cached" && event.request.mode !== "same-origin") return
+    const isolated = isolating(event.request)
+    const respond = (task: Promise<Response>): void => event.respondWith(isolated ? task.then(isolate) : task)
+    if (isolation_only) { if (isolated) respond(fetch(event.request)); return }
     if (online_route(url.pathname, __PWA__.online_prefixes)) {
-        if (event.request.mode === "navigate") event.respondWith((async () => {
+        if (event.request.mode === "navigate") respond((async () => {
             try { return await fetch(event.request) }
             catch { return (await (await caches.open(cache_name)).match("/offline.html")) ?? new Response("Connection required", { status: 503, headers: { "content-type": "text/plain", "cache-control": "no-store" } }) }
         })())
@@ -51,8 +68,8 @@ worker.addEventListener("fetch", (event: Fetch_Event) => {
     }
     let path = url.pathname
     if (!allowed.has(path)) path = path.endsWith("/") ? `${path}index.html` : `${path}/index.html`
-    if (!allowed.has(path)) return
-    event.respondWith((async () => {
+    if (!allowed.has(path)) { if (isolated) respond(fetch(event.request)); return }
+    respond((async () => {
         // SPA content reads explicitly bypass old snapshots after owner edits.
         // Cached documents remain available when the network is unavailable.
         if (event.request.mode === "navigate" || event.request.cache === "no-store") try { return await fetch(event.request) } catch {}
@@ -89,8 +106,10 @@ async function show_message(data: Message_Notice): Promise<void> {
 worker.addEventListener("push", (event: Lifetime & { data?: { json(): any } }) => {
     try { const data = event.data?.json(); event.waitUntil(show_message(data)) } catch {}
 })
-worker.addEventListener("message", (event: Lifetime & { data: any, source?: { url?: string } }) => {
+worker.addEventListener("message", (event: Lifetime & { data: any, ports?: MessagePort[], source?: { url?: string } }) => {
     if (!event.source?.url || new URL(event.source.url).origin !== worker.location.origin) return
+    if (event.data?.type === "jazu:ping") event.ports?.[0]?.postMessage({ isolates: true })
+    if (event.data?.type === "jazu:activate") event.waitUntil(worker.skipWaiting())
     if (event.data?.type === "jazu:notify") event.waitUntil(show_message(event.data.notice))
     if (event.data?.type === "jazu:clear-notifications") event.waitUntil((async () => {
         for (const notification of await worker.registration.getNotifications()) notification.close()

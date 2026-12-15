@@ -29,3 +29,27 @@ test("fresh SPA reads bypass offline snapshots while immutable assets and offlin
     assert.equal(network_reads, 2); assert.equal(cache_reads, 2)
     assert.equal(await read("/api/_/session", "no-store"), undefined)
 })
+
+test("an isolation-only worker adds COOP and COEP to documents and workers and leaves everything else alone", async () => {
+    const handlers = new Map<string, (event: any) => void>()
+    const source = buildSync({ entryPoints: ["desk/site/service_worker.ts"], bundle: true, write: false, format: "iife", platform: "browser" }).outputFiles[0].text
+    runInNewContext(source, {
+        __PWA__: { version: "", entries: [], notifications: false, online_prefixes: [], isolation_only: true },
+        location: new URL("https://example.com/demo/jazu/service-worker.js?isolate=1"),
+        addEventListener: (name: string, handler: (event: any) => void) => handlers.set(name, handler),
+        fetch: async () => new Response("page", { headers: { "content-type": "text/html" } }),
+        URL, Request, Response, Headers,
+    })
+    const read = async (mode: string, destination: string, path = "/demo/jazu/projects/") => {
+        let response: Promise<Response> | undefined
+        handlers.get("fetch")!({ request: { method: "GET", url: `https://example.com${path}`, mode, destination, headers: new Headers(), cache: "default" }, respondWith: (value: Promise<Response>) => { response = value } })
+        return response && await response
+    }
+    const page = await read("navigate", "document")
+    assert.equal(page?.headers.get("cross-origin-opener-policy"), "same-origin")
+    assert.equal(page?.headers.get("cross-origin-embedder-policy"), "credentialless")
+    assert.equal(page?.headers.get("content-type"), "text/html")
+    assert.equal(await page?.text(), "page")
+    assert.equal((await read("same-origin", "worker", "/demo/jazu/assets/runtime/w.js"))?.headers.get("cross-origin-embedder-policy"), "credentialless")
+    assert.equal(await read("cors", "", "/demo/jazu/assets/a.css"), undefined)
+})

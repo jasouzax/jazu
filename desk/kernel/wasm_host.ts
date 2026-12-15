@@ -76,7 +76,12 @@ const norm = (path: string): string => {
 }
 
 export async function run_wasm(p: proc_api, initial: wasm_image, factory: worker_factory = make_worker): Promise<number> {
-    if (typeof SharedArrayBuffer === "undefined") throw new Error("The WASM terminal requires cross-origin isolation. Serve the site with its generated COOP and COEP response headers.")
+    if (typeof SharedArrayBuffer === "undefined") {
+        // The page registers a service worker that adds COOP and COEP, then reloads once so the terminal can start.
+        const enable = (globalThis as { jazu_enable_isolation?: () => Promise<string> }).jazu_enable_isolation
+        if (await enable?.() === "reloading") throw new Error("Enabling the terminal: the page is reloading once to become cross-origin isolated. Open the terminal again afterwards.")
+        throw new Error("The WASM terminal requires cross-origin isolation. Serve the site over https (or on localhost) so its service worker can add the COOP and COEP headers, or have the server send them.")
+    }
     let active: worker_like | null = null
     let active_control: Int32Array | null = null
     let stopped = false

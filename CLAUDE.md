@@ -285,3 +285,5 @@ Inline header caption controls live in closed `#head_window` details. Keep both 
 ## Multi-purpose dist
 
 `dist/` works at the root (`/`), under a sub path (`/demo/jazu/`) and opened from disk (`file://`). Generated pages reference everything relative to their own directory (`engine/tags/page/relative.ts`, `shared/site_url.ts`); page links name `index.html` and `boot.ts` hides the suffix again over http(s). CSS files get `url()` rewritten relative to themselves in `build.ts`; the inline layout CSS must not contain `url()` (the build fails if it does). SEO URLs stay absolute from `base_url` without `index.html`. Client code builds URLs with `site_url()` from `desk/site/root.ts`, never `"/assets/..."`. `file://` has no SPA, service worker, workers/WASM desk or API; the PWA only registers at the origin root.
+
+`python serve.py [dist] [port]` serves a dist with the headers from its `_headers` file (python's `http.server` ignores them, so the WASM terminal's COOP/COEP cross-origin isolation requirement fails there).
