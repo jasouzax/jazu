@@ -1,5 +1,6 @@
 import type { worker_start, descriptor } from "../../kernel/wasm_protocol.ts"
 import { loadPyodide } from "pyodide"
+import { runtime_root } from "../../site/root.ts"
 
 type em_object = any
 
@@ -236,8 +237,7 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
                     indexURL = resolve("node_modules/pyodide")
                 } catch {}
             } else if (typeof location !== "undefined") {
-                const base = (location.origin && location.origin !== "null") ? location.origin : location.href
-                indexURL = new URL("/assets/wasm/", base).href
+                indexURL = new URL("assets/wasm/", runtime_root()).href
             }
 
             const opts = {

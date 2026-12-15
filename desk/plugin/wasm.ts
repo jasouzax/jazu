@@ -1,10 +1,11 @@
 import type { plugin_info } from "../../shared/content/plugin.ts"
+import { site_url } from "../site/root.ts"
 const modules = new Map<string, Promise<WebAssembly.Module>>()
 export function load_plugin_wasm(plugin: plugin_info): Promise<WebAssembly.Module> {
     if (!plugin.wasm || !plugin.sha256) return Promise.reject(new Error("Plugin has no WASM integrity declaration"))
     const key = plugin.wasm + plugin.sha256
     if (!modules.has(key)) modules.set(key, (async () => {
-        const response = await fetch(plugin.wasm!)
+        const response = await fetch(site_url(plugin.wasm!))
         if (!response.ok) throw new Error(`WASM: ${response.status}`)
         const bytes = await response.arrayBuffer()
         const digest = await crypto.subtle.digest("SHA-256", bytes)

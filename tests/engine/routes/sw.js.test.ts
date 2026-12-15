@@ -21,12 +21,15 @@ test("offline snapshot lists public pages and themes but never private, toolchai
     assert.ok(result.bytes > 0)
 })
 
-test("snapshot version changes with any byte and the worker is emitted only when enabled", async () => {
+test("snapshot version changes with any byte and the offline worker is emitted only when enabled", async () => {
     const first = await offline(site()), changed = site(); changed.set("ja/index.html", "<html>ja2</html>")
     assert.notEqual(first.version, (await offline(changed)).version)
     const disabled = new Map<string, string | Buffer>([["index.html", "x"]])
     await pwa_files(process.cwd(), disabled, new Map(), { ...config, pwa: { ...config.pwa, enabled: false } }, new Set())
-    assert.equal(disabled.has("service-worker.js"), false)
+    // Without a PWA the worker still ships, in isolation-only mode: no offline files, no precache, only the COOP/COEP headers.
+    assert.equal(disabled.has("offline.json"), false); assert.equal(disabled.has("offline.html"), false)
+    assert.match(disabled.get("service-worker.js") as string, /isolation_only:!0/)
+    assert.doesNotMatch(disabled.get("service-worker.js") as string, /\/ja\/index\.html/)
 })
 
 test("online-only desks and prior snapshot metadata never enter offline caches", async () => {

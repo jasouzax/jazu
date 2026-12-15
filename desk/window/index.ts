@@ -39,6 +39,7 @@ import { auto_site_body } from "./autosite.ts"
 import { bind_window_controls, dispose_window_controls } from "../action/controls.ts"
 import { bind_specific_actions, dispose_specific_actions } from "../action/specific.ts"
 import { register_map_resources } from "../menu/map.ts"
+import { site_url } from "../site/root.ts"
 
 // every child of the window except its head is the body
 export function set_body(item: desk_window, body: Node): void {
@@ -219,7 +220,7 @@ export async function open_source(item: desk_window, uri: string): Promise<void>
             if (await handler(item, uri, current)) return
         }
         const path = uri.replace(/^file:\/\//, "")
-        const url = new URL(path, location.href)
+        const url = new URL(site_url(path), location.href)
         load_network()
         if (["http:", "https:"].includes(url.protocol) && url.origin !== location.origin && !virtual_network.internet(selected_compute())) throw new Error("Internet is disabled for this computer's router")
         if (!["https:", "http:", "blob:", "data:"].includes(url.protocol)) throw new Error("Unsupported URI")

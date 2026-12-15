@@ -4,6 +4,7 @@ import { load_children, type file_handle } from "../../fs/opfs.ts"
 import { can_browse, can_read } from "../../fs/permissions.ts"
 import type { FsClient } from "isomorphic-git"
 import type { History_Commit } from "../../../shared/repo/history.ts"
+import { site_root, site_url } from "../../site/root.ts"
 
 let reader: Promise<typeof import("./local_history.ts")> | null = null
 export async function local_history(directory: string): Promise<History_Commit[]> {
@@ -28,10 +29,10 @@ export async function local_history(directory: string): Promise<History_Commit[]
         stat, lstat: stat, writeFile: denied, unlink: denied, mkdir: denied, rmdir: denied, symlink: denied,
         readlink: async () => { throw Object.assign(new Error("EINVAL"), { code: "EINVAL" }) },
     } }
-    reader ??= fetch("/assets/git-history.json", { cache: "no-cache" }).then(async response => {
+    reader ??= fetch(site_url("/assets/git-history.json"), { cache: "no-cache" }).then(async response => {
         if (!response.ok) throw new Error("Repository reader unavailable")
-        const { module } = await response.json(), url = new URL(module, location.origin)
-        if (url.origin !== location.origin || !url.pathname.startsWith("/assets/runtime/git_history.")) throw new Error("Invalid repository reader")
+        const { module } = await response.json(), url = new URL(site_url(module), location.href)
+        if (url.origin !== location.origin || !url.pathname.startsWith(new URL("assets/runtime/git_history.", site_root()).pathname)) throw new Error("Invalid repository reader")
         return import(url.href)
     }).catch(error => { reader = null; throw error })
     return (await reader).read_local_history(fs, directory)

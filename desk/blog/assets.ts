@@ -1,4 +1,5 @@
 /* Decode published, same-origin media once; preview and export share the immutable decoded assets. */
+import { site_url } from "../site/root.ts"
 import type { Timeline } from "../../shared/blog/timeline.ts"
 export type Assets = { images: Map<string, ImageBitmap>; audio: Map<string, AudioBuffer> }
 
@@ -30,7 +31,7 @@ export async function prepare_assets(timeline: Timeline, signal: AbortSignal, wi
     const assets: Assets = { images: new Map(), audio: new Map() }
     let decoder: OfflineAudioContext | null = null
     const bytes = async (path: string): Promise<ArrayBuffer> => {
-        const url = new URL(path, location.href)
+        const url = new URL(site_url(path), location.href)
         if (url.origin !== location.origin || !url.pathname.startsWith("/")) throw new Error("Only published same-origin media is supported")
         const response = await fetch(url, { signal, credentials: "same-origin" })
         if (!response.ok) throw new Error(`Media request failed (${response.status})`)

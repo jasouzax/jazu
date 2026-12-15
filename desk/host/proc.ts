@@ -18,19 +18,22 @@ import { server_programs, server_shell_uri } from "../server/terminal.ts"
 import { is_server_page } from "../server/text.ts"
 import { Terminal } from "@xterm/xterm"
 import { FitAddon } from "@xterm/addon-fit"
+import { site_url } from "../site/root.ts"
 
 export const pid_mime = "application/x-pid"
 
 // the page script's data-desk-shell attribute is the address of the shell bundle; document.currentScript is only set while it first runs
-const shell_url = document.currentScript?.getAttribute("data-desk-shell") ?? (typeof document !== "undefined" ? (document.querySelector("script[data-desk-shell]") as HTMLScriptElement | null)?.getAttribute("data-desk-shell") ?? "" : "")
+const shell_attribute = document.currentScript?.getAttribute("data-desk-shell") ?? (typeof document !== "undefined" ? (document.querySelector("script[data-desk-shell]") as HTMLScriptElement | null)?.getAttribute("data-desk-shell") ?? "" : "")
+// The attribute is relative to the page that first loaded; resolve it now, before any SPA navigation moves the address bar.
+const shell_url = shell_attribute ? new URL(shell_attribute, location.href).href : ""
 
-type shell_window = Window & { jazu_desk_shell?: { programs: Record<string, program>, ready: Promise<void> } }
+type shell_window = Window & { jazu_desk_shell?: { programs: Record<string, program>, ready: Promise<void>, retry?: () => Promise<void> } }
 
 let runtime: Promise<Record<string, program>> | null = null
 
 function load_runtime(): Promise<Record<string, program>> {
     const loaded = (window as shell_window).jazu_desk_shell
-    if (loaded) return loaded.ready.then(() => loaded.programs)
+    if (loaded) return loaded.ready.catch(() => loaded.retry?.() ?? Promise.reject(new Error("the shell runtime failed to start"))).then(() => loaded.programs)
     runtime ??= new Promise((done, fail) => {
         if (!shell_url) {
             fail(new Error("the shell runtime is not part of this page"))
@@ -40,7 +43,7 @@ function load_runtime(): Promise<Record<string, program>> {
         script.src = shell_url
         script.onload = () => {
             const api = (window as shell_window).jazu_desk_shell
-            if (api) api.ready.then(() => done(api.programs), fail)
+            if (api) api.ready.then(() => done(api.programs), error => { runtime = null; fail(error) })
             else fail(new Error("the shell runtime did not start"))
         }
         script.onerror = () => {
@@ -161,7 +164,7 @@ function terminal_body(item: desk_window): HTMLElement {
     if (!proc) return note_body(text("process_gone"))
     if (!document.querySelector("link[data-terminal-css]")) {
         const css = document.createElement("link")
-        css.rel = "stylesheet"; css.href = "/assets/terminal/xterm-5.5.0.css"; css.dataset.terminalCss = "1"
+        css.rel = "stylesheet"; css.href = site_url("/assets/terminal/xterm-5.5.0.css"); css.dataset.terminalCss = "1"
         document.head.append(css)
     }
     const box = document.createElement("div")

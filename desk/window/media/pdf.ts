@@ -6,14 +6,15 @@
  */
 import { text } from "../../index.ts"
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist"
+import { site_url } from "../../site/root.ts"
 
 type Pdf_Assets = { base: string, module: string, worker: string }
 let library: Promise<{ pdf: typeof import("pdfjs-dist"), assets: Pdf_Assets }> | null = null
 function load_pdf(): NonNullable<typeof library> {
     return library ??= (async () => {
-        const response = await fetch("/assets/pdfjs.json", { cache: "no-cache" })
+        const response = await fetch(site_url("/assets/pdfjs.json"), { cache: "no-cache" })
         if (!response.ok) throw new Error(`PDF viewer assets: ${response.status}`)
-        const assets: Pdf_Assets = await response.json()
+        const listed: Pdf_Assets = await response.json(), assets: Pdf_Assets = { base: site_url(listed.base), module: site_url(listed.module), worker: site_url(listed.worker) }
         const pdf = await import(assets.module) as typeof import("pdfjs-dist")
         pdf.GlobalWorkerOptions.workerSrc = assets.worker
         return { pdf, assets }

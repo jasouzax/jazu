@@ -13,6 +13,10 @@ import { init_print } from "./print.ts"
 import { init_blog_media } from "../blog/player.ts"
 import { begin_loading, finish_loading, boot_css_ready, wait_resources } from "./loading.ts"
 import { init_header } from "./header.ts"
+import { site_url, absolutize_document } from "./root.ts"
+import { init_dist } from "./dist.ts"
+import { enable_isolation } from "./isolation.ts"
+import { set_url_resolver } from "../../shared/vnode/vnode.tsx"
 
 type theme_switch_api = {
     switch_theme(name: string, mode: string): Promise<void>
@@ -21,7 +25,11 @@ type theme_switch_api = {
 
 type theme_window = Window & { jazu_theme_switch?: theme_switch_api }
 
-const theme_switch_url = document.currentScript?.getAttribute("data-theme-switch") ?? ""
+// Relative to the page that first loaded; resolved now, before any navigation can move the address bar.
+const theme_switch_attribute = document.currentScript?.getAttribute("data-theme-switch") ?? ""
+const theme_switch_url = theme_switch_attribute ? new URL(theme_switch_attribute, location.href).href : ""
+set_url_resolver((attribute, value) => site_url(value, attribute))
+absolutize_document()
 let theme_switch_pending: Promise<theme_switch_api> | null = null
 
 function load_theme_switch(): Promise<theme_switch_api> {
@@ -54,6 +62,8 @@ init_live_time()
 init_scroll()
 init_reveal()
 init_spa()
+init_dist()
+;(window as Window & { jazu_enable_isolation?: unknown }).jazu_enable_isolation = enable_isolation
 init_expertise()
 init_search()
 init_sign()

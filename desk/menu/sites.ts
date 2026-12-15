@@ -1,3 +1,4 @@
+import { site_page_path } from "../site/root.ts"
 import { state, text } from "../index.ts"
 import { get_auth } from "../work/sign.ts"
 import { navigate } from "../site/spa.ts"
@@ -136,7 +137,7 @@ export function init_sites(desk: HTMLElement): () => void {
         const bar = site?.querySelector(".desk_site_tools")
         if (bar) { bar.replaceChildren(); if (owner) bar.append(button(text("mode_edit"), () => { void edit().catch(report) })) }
         for (const link of panel!.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-            const selected = new URL(link.href).pathname.replace(/\/$/, "") === location.pathname.replace(/\/$/, "")
+            const selected = site_page_path(new URL(link.href).pathname) === site_page_path(location.pathname)
             if (selected) { link.setAttribute("aria-current", "page"); let parent = link.parentElement; while (parent && parent !== panel) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement } }
             else link.removeAttribute("aria-current")
         }

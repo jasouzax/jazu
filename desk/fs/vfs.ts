@@ -7,6 +7,7 @@ import { fs_root, filesystem_initialized, load_children, refresh_dir } from "./o
 import { list_procs, kernel } from "../kernel/process.ts"
 import { proc_record } from "../kernel/procfs.ts"
 import { can_browse } from "./permissions.ts"
+import { site_url } from "../site/root.ts"
 
 type kind = "file" | "dir"
 const compiler_headers = new WeakMap<fs_node, Promise<void>>()
@@ -22,7 +23,7 @@ function ensure_compiler_headers(node = fs_root()): Promise<void> {
         const lib = await usr.getDirectoryHandle("lib", { create: true })
         const tcc = await lib.getDirectoryHandle("tcc", { create: true })
         const include = await tcc.getDirectoryHandle("include", { create: true })
-        const response = await fetch("/assets/wasm/tcc-sysroot.json", { cache: "no-cache" })
+        const response = await fetch(site_url("/assets/wasm/tcc-sysroot.json"), { cache: "no-cache" })
         if (!response.ok) throw new Error("Compiler headers unavailable")
         const files: Record<string, string> = await response.json()
         for (const [name, text] of Object.entries(files)) {

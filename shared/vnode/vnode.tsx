@@ -37,6 +37,10 @@ export function jsx(
     return { tag: tag === fragment ? null : tag, attrs: attrs ?? {}, children: flat }
 }
 export const raw_text = (value: string): literal_text => ({ literal_text: value })
+// Browser-only hook: the page runtime resolves site-absolute URLs in serialized payloads against the real site root.
+let url_resolver: ((attribute: string, value: string) => string) | null = null
+const resolved_attributes = new Set(["href", "src", "poster", "srcset", "xlink:href", "data-shared-href", "data-theme-switch", "data-desk-shell"])
+export function set_url_resolver(resolver: ((attribute: string, value: string) => string) | null): void { url_resolver = resolver }
 const escape_text = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 const boolean_attrs = new Set(
     "allowfullscreen async autofocus autoplay checked controls default defer disabled download formnovalidate hidden inert ismap itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected".split(
@@ -103,9 +107,10 @@ export function to_dom(
         // These are serialized first-party components; an event listener is never
         // represented by an HTML attribute or evaluated from a string.
         if (/^on/i.test(name)) throw new Error("Event attributes are not allowed in virtual nodes")
+        const text = typeof value === "string" && url_resolver && resolved_attributes.has(name) ? url_resolver(name, value) : value
         if (name.startsWith("xlink:"))
-            element.setAttributeNS("http://www.w3.org/1999/xlink", name, String(value))
-        else element.setAttribute(name, value === true && boolean_attrs.has(name) ? "" : String(value))
+            element.setAttributeNS("http://www.w3.org/1999/xlink", name, String(text))
+        else element.setAttribute(name, text === true && boolean_attrs.has(name) ? "" : String(text))
     }
     const container = node.tag === "template" ? (element as HTMLTemplateElement).content : element
     for (const child of node.children)

@@ -76,7 +76,14 @@ const norm = (path: string): string => {
 }
 
 export async function run_wasm(p: proc_api, initial: wasm_image, factory: worker_factory = make_worker): Promise<number> {
-    if (typeof SharedArrayBuffer === "undefined") throw new Error("The WASM terminal requires cross-origin isolation. Serve the site with its generated COOP and COEP response headers.")
+    // On a host that cannot send COOP and COEP the page registers a service worker that adds them (reloading once), and it
+    // must also cover the programs' worker scripts before they start. A host that sends the headers needs none of it.
+    const enable = (globalThis as { jazu_enable_isolation?: () => Promise<string> }).jazu_enable_isolation
+    const isolation = await enable?.()
+    if (isolation === "reloading") throw new Error("Enabling the terminal: the page is reloading once to become cross-origin isolated. Open the terminal again afterwards.")
+    if (typeof SharedArrayBuffer === "undefined") {
+        throw new Error("The WASM terminal requires cross-origin isolation. Serve the site over https (or on localhost) so its service worker can add the COOP and COEP headers, or have the server send them.")
+    }
     let active: worker_like | null = null
     let active_control: Int32Array | null = null
     let stopped = false
@@ -499,6 +506,8 @@ export async function run_wasm(p: proc_api, initial: wasm_image, factory: worker
         p.signal.addEventListener("abort", () => finish(130), { once: true })
         if (p.signal.aborted) { finish(130); return }
         const launch = async (image: wasm_image, argv: string[], env: Record<string, string>, snapshot?: fork_state) => {
+            // Programs run in workers that share memory with the kernel; browsers provide neither from a local file.
+            if (typeof location !== "undefined" && location.protocol === "file:") throw new Error("WASM programs need a web server: browsers block workers and shared memory on file://. Serve the dist over http (for example `npx serve dist`) to use them.")
             const module = await compiled(image)
             if (stopped) return
             // exec replaces the worker/control buffer. Preserve an interrupt

@@ -1,11 +1,12 @@
 /* SRI modulepreload verifies bytes in the browser's module map before import executes them. */
 import type { plugin_module } from "./loader.ts"
+import { site_root, site_url } from "../site/root.ts"
 
 const modules = new Map<string, Promise<plugin_module>>()
 export function load_script(reference: string, digest: string | undefined): Promise<plugin_module> {
     if (!digest || !/^[a-f0-9]{64}$/.test(digest)) return Promise.reject(new Error("Plugin script has no SHA-256 integrity declaration"))
-    const url = new URL(reference, location.href)
-    if (url.origin !== location.origin || url.pathname !== `/assets/plugins/${digest}.js` || url.search || url.hash || url.username || url.password) return Promise.reject(new Error("Plugin script must use its immutable same-origin asset URL"))
+    const url = new URL(site_url(reference), location.href)
+    if (url.origin !== location.origin || url.pathname !== new URL(`assets/plugins/${digest}.js`, site_root()).pathname || url.search || url.hash || url.username || url.password) return Promise.reject(new Error("Plugin script must use its immutable same-origin asset URL"))
     const key = url.href
     if (!modules.has(key)) modules.set(key, (async () => {
         const link = document.createElement("link")

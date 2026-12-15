@@ -33,6 +33,8 @@ export async function prepare_assets(model: site_model, files: output_files, mod
     }
     if (!themes[config.default_theme]) throw new jazu_error(`default theme "${config.default_theme}" is not built`, 2)
     files.set("assets/themes/manifest.json", JSON.stringify(manifest))
+    // The same catalog as a classic script: file:// cannot fetch() the JSON, but it can load a script tag.
+    files.set("assets/themes/manifest.js", `window.jazu_theme_manifest=${JSON.stringify(manifest)};`)
     const page_styles = emit_page_styles(model, files, data_scss)
     fail_on_errors(diag)
     const runtime = await bundle_runtime(files, mode)

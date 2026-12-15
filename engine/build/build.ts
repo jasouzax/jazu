@@ -12,6 +12,7 @@ import { render_source_hash } from "./render_sources.ts"
 import { theme_choices } from "../tags/page/head.tsx"
 import type { Repository_Snapshots } from "../load/repository_snapshot.ts"
 import { output_directory, output_file } from "../../shared/paths.ts"
+import { localize_css } from "../../shared/site_url.ts"
 import { synthesize, prepare_route_assets, page_route_names, render_page_routes, render_metadata_routes, render_resource_routes, render_pwa_routes } from "../routes/registry.ts"
 
 export type build_options = {
@@ -85,6 +86,12 @@ export async function build_site(options: build_options): Promise<build_result> 
         const report_files = new Map<string, string | Uint8Array>([...files].filter(([name]) => /\.(?:css|js|mjs)$/i.test(name)))
         report_files.set("inline/loading.css", inline_css); report_files.set("inline/bootstrap.js", runtime.boot)
         return { model, diag, written: [], skipped, pages: model.pages.length, report_files }
+    }
+    // A stylesheet resolves url() against itself, so its site-absolute references become relative to its own file.
+    for (const [name, data] of files) {
+        if (!name.endsWith(".css")) continue
+        const text = typeof data === "string" ? data : Buffer.from(data).toString("utf8"), local = localize_css(text, name)
+        if (local !== text) files.set(name, local)
     }
     const expertise_media = new Set([...expertise_by_lang.values()].flatMap(data => data?.entries.flatMap(entry => [entry.media, entry.poster]) ?? []))
     await render_pwa_routes(options.root, files, skipped_outputs, config, expertise_media)

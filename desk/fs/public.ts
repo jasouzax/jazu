@@ -2,6 +2,7 @@
 import { public_files, type Public_Files, type Public_File } from "../../shared/content/public_files.ts"
 import type { file_handle, dir_handle } from "./opfs.ts"
 import type { memory_handle } from "./memory.ts"
+import { site_url } from "../site/root.ts"
 
 async function bytes(response: Response, limit: number): Promise<Uint8Array<ArrayBuffer>> {
     if (!response.ok || !response.body) throw new Error("Published files unavailable")
@@ -24,7 +25,7 @@ async function bytes(response: Response, limit: number): Promise<Uint8Array<Arra
 }
 
 export async function load_public_files(): Promise<Public_Files> {
-    const response = await fetch("/assets/fs/public.json", { credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) })
+    const response = await fetch(site_url("/assets/fs/public.json"), { credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) })
     return public_files(JSON.parse(new TextDecoder().decode(await bytes(response, 2 * 1024 * 1024))))
 }
 
@@ -33,7 +34,7 @@ export function published_file(entry: Public_File, fetcher: typeof fetch = fetch
     let pending: Promise<Blob> | undefined, overlay: Blob | undefined, modified = 0, loaded = false
     const read = async () => {
         if (entry.size > 128 * 1024 * 1024) throw new Error("Published file exceeds the browser read limit")
-        const url = entry.path.split("/").map(encodeURIComponent).join("/")
+        const url = site_url(entry.path.split("/").map(encodeURIComponent).join("/"))
         const response = await fetcher(url, { credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) })
         const data = await bytes(response, entry.size)
         const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map(byte => byte.toString(16).padStart(2, "0")).join("")
