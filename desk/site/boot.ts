@@ -1,4 +1,4 @@
-import { capture_skeleton, start_signature_intro } from "./loading.ts"
+import { capture_boot_skeleton, start_signature_intro } from "./loading.ts"
 const root = document.documentElement
 root.classList.add("js")
 root.dataset.skeleton = "loading"
@@ -6,7 +6,7 @@ root.dataset.signatureIntro = ""
 const skeleton_observer = new MutationObserver(() => {
     if (!document.querySelector(".site_foot")) return
     skeleton_observer.disconnect()
-    capture_skeleton()
+    capture_boot_skeleton()
     start_signature_intro()
 })
 skeleton_observer.observe(document.documentElement, { childList: true, subtree: true })

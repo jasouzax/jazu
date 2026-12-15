@@ -368,7 +368,9 @@ export function wipe_page(direction: "out" | "in", duration = 360): { finished: 
 // Boxes are fractions of the content area (viewport minus the header), keyed by path and orientation.
 type shape = [number, number, number, number][]
 const SHAPES_KEY = "jazu_page_shapes"
-const shape_key = (path: string): string => `${path.replace(/\/$/, "") || "/"}|${innerWidth > innerHeight ? "l" : "p"}`
+// Layouts reflow at different widths, so a shape is only reused for the same orientation and width class.
+const width_class = (): number => [600, 900, 1200, 1600].filter(limit => innerWidth >= limit).length
+const shape_key = (path: string): string => `${path.replace(/\/$/, "") || "/"}|${innerWidth > innerHeight ? "l" : "p"}${width_class()}`
 const read_shapes = (): Record<string, shape> => { try { return JSON.parse(localStorage.getItem(SHAPES_KEY) ?? "{}") } catch { return {} } }
 
 export function default_shape(): shape {
@@ -398,6 +400,7 @@ export function record_shape(path: string): void {
             boxes.push([box.left / innerWidth, Math.max(0, y) / height, box.width / innerWidth, Math.min(box.height, height - Math.max(0, y)) / height].map(value => Math.round(value * 1000) / 1000) as shape[number])
         }
         if (!boxes.length || current_shape_path() !== path) return
+        try { localStorage.setItem("jazu_head_h", String(top)) } catch {}
         const shapes = read_shapes(), key = shape_key(path)
         delete shapes[key]
         shapes[key] = boxes.slice(0, 40)
@@ -437,4 +440,29 @@ export function mark_media_loading(scope: ParentNode): void {
         media.addEventListener(video ? "loadeddata" : "load", done, { once: true })
         media.addEventListener("error", () => media.classList.remove("media_loading"), { once: true })
     }
+}
+
+// First-load skeleton. The page is still unstyled here (theme CSS applies later), so measuring it would draw the wrong layout.
+// Instead replay the boxes recorded from this page's last styled render; with none recorded (first ever visit), draw no boxes
+// rather than misleading ones, and let the signature carry the wait.
+export function capture_boot_skeleton(): void {
+    if (document.getElementById("loading_overlay")) return
+    const overlay = document.createElement("div")
+    overlay.id = "loading_overlay"
+    overlay.dataset.started = String(performance.now())
+    overlay.setAttribute("aria-hidden", "true")
+    const shapes = document.createElement("div")
+    shapes.className = "loading_shapes"
+    overlay.append(shapes)
+    const boxes = stored_shape(location.pathname)
+    let top = 44
+    try { top = Number(localStorage.getItem("jazu_head_h")) || top } catch {}
+    const height = Math.max(1, innerHeight - top)
+    for (const [x, y, w, h] of boxes ?? []) {
+        const item = document.createElement("div")
+        item.className = "loading_placeholder"
+        Object.assign(item.style, { left: `${x * innerWidth}px`, top: `${top + y * height}px`, width: `${w * innerWidth}px`, height: `${h * height}px`, boxSizing: "border-box" })
+        shapes.append(item)
+    }
+    document.body.append(overlay)
 }
