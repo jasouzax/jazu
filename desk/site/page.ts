@@ -14,6 +14,7 @@ import { init_blog_media } from "../blog/player.ts"
 import { begin_loading, finish_loading, boot_css_ready, wait_resources } from "./loading.ts"
 import { init_header } from "./header.ts"
 import { site_url, absolutize_document } from "./root.ts"
+import { init_dist } from "./dist.ts"
 import { set_url_resolver } from "../../shared/vnode/vnode.tsx"
 
 type theme_switch_api = {
@@ -60,6 +61,7 @@ init_live_time()
 init_scroll()
 init_reveal()
 init_spa()
+init_dist()
 init_expertise()
 init_search()
 init_sign()

@@ -58,7 +58,7 @@ function load_manifest_script(): Promise<theme_manifest> {
 }
 
 async function load_manifest(): Promise<theme_manifest> {
-    if (!is_file_site()) {
+    if (!is_file_site() || (window as unknown as { jazu_dist?: boolean }).jazu_dist) {
         try {
             const response = await fetch(site_url("/assets/themes/manifest.json"), { signal: AbortSignal.timeout(5000) })
             if (response.ok) return await response.json() as theme_manifest

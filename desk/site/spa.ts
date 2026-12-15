@@ -3,7 +3,8 @@ import { prepare_navigation } from "./navigation.ts"
 import { sync_theme_radios } from "./menus.ts"
 import { preserve_site_desk } from "../index.ts"
 import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vnode.tsx"
-import { site_url, site_page_path, link_url } from "./root.ts"
+import { site_url, site_page_path, link_url, site_root, is_file_site } from "./root.ts"
+import { dist_connected } from "./dist.ts"
 import { begin_loading, finish_loading, cancel_page_loading, wait_resources, wipe_page, page_signature, motion_reduced } from "./loading.ts"
 
 type page_payload = {
@@ -28,7 +29,9 @@ export function should_intercept(event: MouseEvent, link: HTMLAnchorElement): bo
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
     if (link.target && link.target !== "_self") return false
     if (link.hasAttribute("download")) return false
-    if (!/^https?:$/.test(link.protocol)) return false
+    // Over file:// the SPA only runs once the dist folder is connected, because only then can the payloads be fetched.
+    const connected_file = link.protocol === "file:" && dist_connected() && link.href.startsWith(site_root())
+    if (!/^https?:$/.test(link.protocol) && !connected_file) return false
     if (link.origin !== location.origin) return false
     // files (pdf, images, the .json payloads themselves) are real downloads, not pages
     if (/\.[a-z0-9]{2,5}$/i.test(link.pathname) && !/\.html$/i.test(link.pathname)) return false
@@ -161,13 +164,30 @@ function swap_page(payload: page_payload): Promise<unknown[]> {
     return styles
 }
 
-let current_path = location.pathname + location.search
+// file:// cannot change the path with pushState, so there the history lives in the hash ("#!/projects/x").
+const hash_history = is_file_site()
+const initial_url = new URL(location.href.split("#")[0]!)
+const location_key = (): string => hash_history ? (location.hash.startsWith("#!/") ? location.hash : "") : location.pathname + location.search
+const page_key = (url: URL): string => hash_history ? `#!${site_page_path(url.pathname)}` : url.pathname + url.search
+function location_page(): URL {
+    if (!hash_history) return new URL(location.href)
+    if (!location.hash.startsWith("#!/")) return new URL(initial_url)
+    const path = location.hash.slice(2)
+    return new URL(site_url(path === "/" ? "/index.html" : `${path}/index.html`))
+}
+/** A directory URL cannot be opened from file://, so a hard navigation there names the page file. */
+function page_href(url: URL): string {
+    const next = new URL(url.href)
+    if (hash_history && next.pathname.endsWith("/")) next.pathname += "index.html"
+    return next.href
+}
+let current_path = location_key()
 
 // Search edits the current page's query without replacing its DOM. Keep the
 // router in sync so the next fragment navigation does not reload that page.
 export function replace_page_url(url: URL): void {
-    history.replaceState(history.state, "", url)
-    current_path = url.pathname + url.search
+    try { history.replaceState(history.state, "", url) } catch { /* file:// refuses path changes */ }
+    current_path = hash_history ? current_path : url.pathname + url.search
 }
 
 function scroll_to_hash(hash: string, behavior: ScrollBehavior = "instant"): void {
@@ -239,9 +259,9 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
     const render = (payload: page_payload, paint = true): Promise<unknown> => {
         if (push) {
             history.replaceState({ ...history.state, jazu_scroll: [scrollX, scrollY] }, "")
-            history.pushState({}, "", url)
+            history.pushState({}, "", hash_history ? page_key(url) : url)
         }
-        current_path = url.pathname + url.search
+        current_path = page_key(url)
         const styles = swap_page(payload)
         if (position) scrollTo({ left: position[0], top: position[1], behavior: "instant" })
         else scroll_to_hash(url.hash)
@@ -254,7 +274,7 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
         const payload = await fetch_payload(url, controller)
         clearTimeout(slow)
         if (mine !== navigation) return
-        if (!payload) { cancel_navigation(); location.assign(url.href); return }
+        if (!payload) { cancel_navigation(); location.assign(page_href(url)); return }
         let resources: Promise<unknown>, resources_ready = false
         if (!outgoing && document.startViewTransition && !motion_reduced()) {
             transition_names(true)
@@ -300,7 +320,7 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
     } catch {
         if (mine !== navigation) return
         cancel_navigation()
-        location.assign(url.href)
+        location.assign(page_href(url))
     }
 }
 
@@ -324,7 +344,9 @@ export function init_spa(): void {
     // Native fragment links also fire popstate. Honor CSS scroll behavior for
     // those links; saved history positions and page swaps restore instantly.
     addEventListener("popstate", event => {
-        if (location.pathname + location.search === current_path) {
+        // A fragment link inside a hash-history page is an anchor, not a page change.
+        if (hash_history && location.hash && !location.hash.startsWith("#!/")) { scroll_to_hash(location.hash, "auto"); return }
+        if (location_key() === current_path) {
             ++navigation
             cancel_navigation()
             const position = event.state?.jazu_scroll
@@ -332,6 +354,6 @@ export function init_spa(): void {
             else scroll_to_hash(location.hash, "auto")
             return
         }
-        void navigate(new URL(location.href), false, event.state?.jazu_scroll)
+        void navigate(location_page(), false, event.state?.jazu_scroll)
     })
 }
