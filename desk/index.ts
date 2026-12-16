@@ -291,10 +291,17 @@ function make_gap(vertical: boolean, label: string): HTMLElement {
     return gap
 }
 
+// Minimize / maximize / close act on the focused window: with none focused (or a fixed desk) they have nothing to do, so they are disabled.
+function sync_window_buttons(): void {
+    const usable = Boolean(state.focused && !state.focused.minimized && state.windows.includes(state.focused)) && !state.desk?.hasAttribute("data-fixed")
+    for (const control of document.querySelectorAll<HTMLButtonElement>("#head_mini, #head_full, #head_exit")) control.disabled = !usable
+}
+
 export function arrange(): void {
     const desk = state.desk
     if (!desk) return
     fix_focus()
+    sync_window_buttons()
     sync_rows()
     const menu_open = document.getElementById("head_menu")?.hasAttribute("open")
     const reserved_menu_width = menu_open ? parseFloat(desk.style.getPropertyValue("--desk-menu-width")) || 20 * parseFloat(getComputedStyle(desk).fontSize) : 0
@@ -533,6 +540,7 @@ function on_click(event: MouseEvent): void {
     const button = target.closest<HTMLElement>("#head_new, #head_mini, #head_full, #head_exit")
     if (button && state.desk) {
         event.preventDefault()
+        if ((button as HTMLButtonElement).disabled) return
         close_menu(button)
         if (button.id === "head_new") new_window()
         else if (button.id === "head_mini") toggle_minimize(state.focused)
