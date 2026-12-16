@@ -401,7 +401,17 @@ gl_FragColor = vec4(mix(valley_color, globe_glow(dither_color(strength, CONTOUR_
         this.apply_colors();
         this.sync_loop();
         this.ready = true;
-        this.container.classList.add(config.ready_class);
+        // While the loading cover is up the theme colours may not exist yet: stay hidden and let jazu:background-ready
+        // reveal the canvas with the right colours, so the intro animation plays on screen instead of behind the cover.
+        if (document.documentElement.hasAttribute('data-skeleton')) this.pending_ready = true;
+        else this.container.classList.add(config.ready_class);
+    }
+    reveal() {
+        if (!this.pending_ready) return;
+        this.pending_ready = false;
+        this.apply_colors();
+        if (this.gl && !this.static) { this.step(0); this.draw(); }
+        this.container.classList.add(this.config.ready_class);
     }
     // Pre-rendered frame of the same shader: no per-frame GPU or CPU cost.
     go_static() {
@@ -729,7 +739,7 @@ gl_FragColor = vec4(mix(valley_color, globe_glow(dither_color(strength, CONTOUR_
 }
 // Shader compile and land painting block the main thread: let the page paint first.
 (window.requestIdleCallback || (run => setTimeout(run, 50)))(() => { Contour_Map.instance ||= new Contour_Map(); }, { timeout: 500 });
-document.addEventListener("jazu:background-ready", () => { Contour_Map.instance?.apply_colors(); Contour_Map.instance?.sync_loop(); });
+document.addEventListener("jazu:background-ready", () => { Contour_Map.instance?.reveal(); Contour_Map.instance?.apply_colors(); Contour_Map.instance?.sync_loop(); });
 
 export function mount(layer, options) {
     // The theme switcher replaces the whole background layer, so after Memory -> Default the old instance still draws on a detached canvas.

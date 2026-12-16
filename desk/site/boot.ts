@@ -12,7 +12,8 @@ const skeleton_observer = new MutationObserver(() => {
 skeleton_observer.observe(document.documentElement, { childList: true, subtree: true })
 const boot_window = window as Window & { jazu_boot_css?: Promise<void> }
 boot_window.jazu_boot_css = new Promise<void>(done => {
-    const timer = setTimeout(done, 12000)
+    // Fail-open only after a very long wait: on 3G the bundle alone can take well over 12s, and revealing earlier shows a half-styled page.
+    const timer = setTimeout(done, 45000)
     document.addEventListener("load", event => {
         const link = event.target
         if (!(link instanceof HTMLLinkElement)) return
@@ -51,7 +52,7 @@ const boot_fail_timer = setTimeout(() => {
         const main = document.getElementById("main-content")
         if (main) { main.inert = false; main.setAttribute("aria-busy", "false") }
     }
-}, 12000)
+}, 45000)
 
 // Once boot succeeds, its safety timer must not clear a later theme skeleton.
 document.addEventListener("jazu:background-ready", () => clearTimeout(boot_fail_timer), { once: true })
