@@ -263,3 +263,26 @@ body:has(.desk[data-site-desk]) {
 .desk_site_editor_actions { position: sticky; top: var(--site-header-inset); z-index: 13; display: flex; align-items: center; flex-wrap: wrap; gap: .5em; padding: .5em; background: var(--panel); border-radius: .5em; }
 .desk_site_editor_actions .desk_site_editor_status { flex-basis: 100%; margin: 0; }
 @media print { .desk_site_map[hidden] { display: block !important; } }
+
+// Computes map: router, computer and filesystem differ in colour, shape, glyph and label.
+.desk_map_node[data-map-node-kind="router"] { --node-accent: #e8912d; --node-label: "ROUTER"; }
+.desk_map_node[data-map-node-kind="computer"] { --node-accent: #3b82f6; --node-label: "COMPUTER"; }
+.desk_map_node[data-map-node-kind="filesystem"] { --node-accent: #22a06b; --node-label: "FILESYSTEM"; }
+.desk_map_node:is([data-map-node-kind="router"], [data-map-node-kind="computer"], [data-map-node-kind="filesystem"]) > .desk_map_node_head {
+    overflow: hidden; align-content: flex-start; padding: 1.55rem .5rem .3rem .6rem;
+    border: 2px solid var(--node-accent);
+    background: linear-gradient(color-mix(in srgb, var(--node-accent) 14%, var(--map-node-background)), var(--map-node-background) 70%);
+}
+.desk_map_node:is([data-map-node-kind="router"], [data-map-node-kind="computer"], [data-map-node-kind="filesystem"]) > .desk_map_node_head::before {
+    content: var(--node-label); position: absolute; inset: 0 0 auto; height: 1.15rem; display: flex; align-items: center; justify-content: center;
+    background: var(--node-accent); color: #fff; font-size: .6rem; font-weight: 700; letter-spacing: .16em;
+}
+.desk_map_node[data-map-node-kind="router"] > .desk_map_node_head { border-radius: 1.6rem; }
+.desk_map_node[data-map-node-kind="computer"] > .desk_map_node_head { border-radius: .45rem; box-shadow: inset 0 -.5rem 0 color-mix(in srgb, var(--node-accent) 24%, transparent); }
+.desk_map_node[data-map-node-kind="filesystem"] > .desk_map_node_head { border-radius: 45% / 1.1rem; }
+.desk_map_kind_icon { flex: 0 0 1.6rem; width: 1.6rem; height: 1.6rem; padding: .22rem; box-sizing: border-box; border-radius: .45rem; background: var(--node-accent); color: #fff; }
+.desk_map_node[data-map-node-kind="router"] > .desk_map_node_head .desk_map_node_info { white-space: nowrap; }
+// Tree maps connect on the top and bottom edges
+.desk_map_vertical > .desk_map_port { right: auto; left: calc(50% - 5px); }
+.desk_map_vertical > .desk_map_port_in { top: -6px; }
+.desk_map_vertical > .desk_map_port_out { top: auto; bottom: -6px; }

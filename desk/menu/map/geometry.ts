@@ -27,6 +27,14 @@ export function connector(from: Point, to: Point, bends?: Point[]): Point[] {
     ]
     return orthogonal([from, ...(bends?.length ? bends : middle), to])
 }
+/** Top-down variant for trees: leaves the parent's bottom edge and enters the child's top edge, sharing one bus line per parent. */
+export function vertical_connector(from: Point, to: Point, bends?: Point[]): Point[] {
+    const mid = snap_connector((from.y + to.y) / 2), side = Math.max(from.x, to.x) + cell * 3
+    const middle = to.y - from.y >= cell * 2 ? [{ x: from.x, y: mid }, { x: to.x, y: mid }] : [
+        { x: from.x, y: from.y + cell }, { x: side, y: from.y + cell }, { x: side, y: to.y - cell }, { x: to.x, y: to.y - cell },
+    ]
+    return orthogonal([from, ...(bends?.length ? bends : middle), to])
+}
 export const path_data = (points: Point[]) => points.map((point, i) => `${i ? "L" : "M"}${point.x},${point.y}`).join(" ")
 export function move_segment(points: Point[], index: number, delta: Point): Point[] {
     if (!points[index + 1]) return points.slice(1, -1)

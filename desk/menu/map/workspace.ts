@@ -10,8 +10,9 @@ import { filesystem_initialized, fs_root, is_shared_filesystem, select_file_path
 import { account_identity } from "../../fs/account.ts"
 import { subscribe_processes } from "../../kernel/process.ts"
 import { map_image_icon } from "../../../shared/content/tags/map.ts"
-import { place_nodes, zoom_at, type Map_Graph, type Map_Node } from "./model.ts"
-import { cell, snap, connector_cell, snap_connector, connector, path_data, move_segment, move_endpoint, elbow_bounds, elbow_points, orthogonal, resize_rectangle, type Point } from "./geometry.ts"
+import { place_nodes, tree_layout, zoom_at, type Map_Graph, type Map_Node } from "./model.ts"
+import { node_kind_icon } from "./node_icons.ts"
+import { cell, snap, connector_cell, snap_connector, connector, vertical_connector, path_data, move_segment, move_endpoint, elbow_bounds, elbow_points, orthogonal, resize_rectangle, type Point } from "./geometry.ts"
 import { empty_document, decoration_color, decoration_background, next_endpoint_style, type Map_Document, type Decoration } from "./document.ts"
 import { map_storage, type Map_Storage } from "./storage.ts"
 import { directory_graph, preview_file, root_layout } from "./directory.ts"
@@ -355,11 +356,14 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         if (key === graph_key) return
         graph_key = key
         const focused = (document.activeElement as HTMLElement)?.closest<HTMLElement>("[data-map-id]")?.dataset.mapId
+        // Computes lay themselves out as a tree (router on top, children below); a saved position always wins.
+        const tree = kind === "computes" ? tree_layout(graph_value, cell * 4, cell * 3, cell, cell * 2) : null
         nodes = place_nodes(graph_value, map.dataset.mapLayout || (kind === "people" ? "tree" : "graph")).map(node => {
             const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 6 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
             const height = kind === "computes" || kind === "overview" ? cell * 3 : kind === "versions" || kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
             const at = document_state.positions[node.id]
-            return Object.assign({ ...node, x: snap(node.x), y: snap(node.y), width, height }, at)
+            const auto = tree?.get(node.id)
+            return Object.assign({ ...node, x: snap(auto ? auto.x + cell : node.x), y: snap(auto ? auto.y + cell : node.y), width, height }, at)
         })
         // Keep unchanged resource cards connected: detaching an animated SVG restarts its timeline.
         const old_cards = new Map([...canvas.querySelectorAll<HTMLElement>(":scope > [data-map-id]")].map(card => [card.dataset.mapId!, card]))
@@ -383,8 +387,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
             card.style.setProperty("--map-port-y", `${snap_connector(node.height / 2)}px`)
             card.addEventListener("focus", () => { if (editing) { focused_node = node.id; selected = ""; focus_controls(); for (const item of canvas.querySelectorAll<HTMLElement>("[data-map-id]")) item.toggleAttribute("data-map-focused", item === card) } }, { signal })
             const head = el("div", "desk_map_node_head"); card.append(head)
+            if (kind === "computes") card.classList.add("desk_map_vertical")
             const icon = el("span", "desk_map_icon"); icon.setAttribute("aria-hidden", "true"); icon.textContent = node.icon || state.data?.icons?.[node.kind === "folder" || node.kind === "desktop" ? "folder" : kind === "computes" ? "compute" : "file"] || ""
-            if (node.icon && map_image_icon(node.icon)) { const image = el("img", "desk_map_icon"); image.src = node.icon; image.alt = ""; head.append(image) } else head.append(icon)
+            if (kind === "computes" && node_kind_icon(node.kind)) head.append(node_kind_icon(node.kind)!)
+            else if (node.icon && map_image_icon(node.icon)) { const image = el("img", "desk_map_icon"); image.src = node.icon; image.alt = ""; head.append(image) } else head.append(icon)
             const label = el(node.link ? "a" : "span", "desk_map_node_name", node.name); if (label instanceof HTMLAnchorElement) label.href = node.kind === "desktop" ? "#map-desktop" : safe_link(node.link!); label.title = node.name; head.append(label)
             if (node.info && !["files", "people", "chats", "sessions"].includes(kind)) head.append(el("p", "desk_map_node_info", node.info))
             if (kind === "files") {
@@ -490,6 +496,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         canvas.append(card)
     }
     let routes = new Map<string, Point[]>()
+    // Computes connect bottom-to-top (a tree); every other map keeps right-to-left.
+    const out_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y + node.height } : { x: node.x + node.width, y: node.y + snap_connector(node.height / 2) }
+    const in_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y } : { x: node.x, y: node.y + snap_connector(node.height / 2) }
+    const link = (a: Point, b: Point, bends?: Point[]): Point[] => kind === "computes" ? vertical_connector(a, b, bends) : connector(a, b, bends)
     function draw_edges(preview?: { from: string, point: Point }): void {
         const previous = canvas.querySelector(".desk_map_edges"); previous?.remove(); routes = new Map()
         if (["files", "chats", "sessions"].includes(kind)) return
@@ -498,12 +508,12 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         const by_id = new Map(nodes.map(node => [node.id, node]))
         for (const edge of current_graph.edges) {
             const from = by_id.get(edge.from), to = by_id.get(edge.to); if (!from || !to) continue
-            const id = `${edge.from}\u2192${edge.to}`, points = connector({ x: from.x + from.width, y: from.y + snap_connector(from.height / 2) }, { x: to.x, y: to.y + snap_connector(to.height / 2) }, document_state.routes[id]); routes.set(id, points)
+            const id = `${edge.from}\u2192${edge.to}`, points = link(out_at(from), in_at(to), document_state.routes[id]); routes.set(id, points)
             edges.append(svg("path", { d: path_data(points), "marker-end": "url(#desk_map_arrow)", "data-map-edge": id }))
             if (edge.text) { const label = svg("text", { x: String(points[0].x + cell), y: String(points[0].y - 6) }); label.textContent = edge.text; edges.append(label) }
             if (editing && !readonly) for (let i = 0; i < points.length - 1; i++) { const a = points[i], b = points[i + 1]; if (a.x === b.x && a.y === b.y) continue; edges.append(svg("path", { d: path_data([a, b]), class: "desk_map_edge_handle", "data-map-route": id, "data-map-segment": String(i), tabindex: "0", role: "slider", "aria-label": text("map_move_connector"), "aria-valuenow": "0" })) }
         }
-        if (preview) { const from = by_id.get(preview.from); if (from) edges.append(svg("path", { d: path_data(connector({ x: from.x + from.width, y: from.y + snap_connector(from.height / 2) }, preview.point)), class: "desk_map_pending_edge" })) }
+        if (preview) { const from = by_id.get(preview.from); if (from) edges.append(svg("path", { d: path_data(link(out_at(from), preview.point)), class: "desk_map_pending_edge" })) }
         canvas.prepend(edges)
     }
     function selection_items(): Selection_Item[] {
