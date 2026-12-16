@@ -357,7 +357,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         graph_key = key
         const focused = (document.activeElement as HTMLElement)?.closest<HTMLElement>("[data-map-id]")?.dataset.mapId
         // Computes lay themselves out as a tree (router on top, children below); a saved position always wins.
-        const tree = kind === "computes" ? tree_layout(graph_value, cell * 4, cell * 3, cell, cell * 2) : null
+        const tree = kind === "computes" ? tree_layout(graph_value, cell * 4, cell * 3, cell, cell * 3) : null
         nodes = place_nodes(graph_value, map.dataset.mapLayout || (kind === "people" ? "tree" : "graph")).map(node => {
             const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 6 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
             const height = kind === "computes" || kind === "overview" ? cell * 3 : kind === "versions" || kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
@@ -387,7 +387,17 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
             card.style.setProperty("--map-port-y", `${snap_connector(node.height / 2)}px`)
             card.addEventListener("focus", () => { if (editing) { focused_node = node.id; selected = ""; focus_controls(); for (const item of canvas.querySelectorAll<HTMLElement>("[data-map-id]")) item.toggleAttribute("data-map-focused", item === card) } }, { signal })
             const head = el("div", "desk_map_node_head"); card.append(head)
-            if (kind === "computes") card.classList.add("desk_map_vertical")
+            if (kind === "computes") {
+                card.classList.add("desk_map_vertical")
+                // Clicking a node does what clicking its row in the list does: make it the active computer (or open the router).
+                let down: Point | null = null
+                card.addEventListener("pointerdown", event => { down = { x: event.clientX, y: event.clientY } }, { signal })
+                card.addEventListener("click", event => {
+                    if ((event.target as Element).closest("button, a, input, select, .desk_map_configuration") || (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4)) return
+                    source_entry(node.id)?.querySelector<HTMLElement>(":scope > details > summary")?.click()
+                }, { signal })
+                if (node.active) card.setAttribute("aria-current", "true")
+            }
             const icon = el("span", "desk_map_icon"); icon.setAttribute("aria-hidden", "true"); icon.textContent = node.icon || state.data?.icons?.[node.kind === "folder" || node.kind === "desktop" ? "folder" : kind === "computes" ? "compute" : "file"] || ""
             if (kind === "computes" && node_kind_icon(node.kind)) head.append(node_kind_icon(node.kind)!)
             else if (node.icon && map_image_icon(node.icon)) { const image = el("img", "desk_map_icon"); image.src = node.icon; image.alt = ""; head.append(image) } else head.append(icon)
@@ -505,11 +515,13 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         if (["files", "chats", "sessions"].includes(kind)) return
         const edges = svg("svg", { class: "desk_map_edges", "aria-label": text("map_connections") })
         const definitions = svg("defs", {}), marker = svg("marker", { id: "desk_map_arrow", markerWidth: "8", markerHeight: "8", refX: "7", refY: "4", orient: "auto", markerUnits: "userSpaceOnUse" }); marker.append(svg("path", { d: "M0 0L8 4L0 8", fill: "none", stroke: "currentColor" })); definitions.append(marker); edges.append(definitions)
-        const by_id = new Map(nodes.map(node => [node.id, node]))
+        const by_id = new Map(nodes.map(node => [node.id, node])), junctions = new Set<string>()
         for (const edge of current_graph.edges) {
             const from = by_id.get(edge.from), to = by_id.get(edge.to); if (!from || !to) continue
             const id = `${edge.from}\u2192${edge.to}`, points = link(out_at(from), in_at(to), document_state.routes[id]); routes.set(id, points)
             edges.append(svg("path", { d: path_data(points), "marker-end": "url(#desk_map_arrow)", "data-map-edge": id }))
+            // One dot where the stem splits, so it reads as a single source for all its children.
+            if (kind === "computes" && points.length >= 3 && points[1].x === points[0].x && !junctions.has(edge.from)) { junctions.add(edge.from); edges.append(svg("circle", { cx: String(points[1].x), cy: String(points[1].y), r: "5", class: "desk_map_junction" })) }
             if (edge.text) { const label = svg("text", { x: String(points[0].x + cell), y: String(points[0].y - 6) }); label.textContent = edge.text; edges.append(label) }
             if (editing && !readonly) for (let i = 0; i < points.length - 1; i++) { const a = points[i], b = points[i + 1]; if (a.x === b.x && a.y === b.y) continue; edges.append(svg("path", { d: path_data([a, b]), class: "desk_map_edge_handle", "data-map-route": id, "data-map-segment": String(i), tabindex: "0", role: "slider", "aria-label": text("map_move_connector"), "aria-valuenow": "0" })) }
         }

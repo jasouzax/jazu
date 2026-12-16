@@ -265,9 +265,9 @@ body:has(.desk[data-site-desk]) {
 @media print { .desk_site_map[hidden] { display: block !important; } }
 
 // Computes map: router, computer and filesystem differ in colour, shape, glyph and label.
-.desk_map_node[data-map-node-kind="router"] { --node-accent: #e8912d; --node-label: "ROUTER"; }
-.desk_map_node[data-map-node-kind="computer"] { --node-accent: #3b82f6; --node-label: "COMPUTER"; }
-.desk_map_node[data-map-node-kind="filesystem"] { --node-accent: #22a06b; --node-label: "FILESYSTEM"; }
+.desk_map_node[data-map-node-kind="router"] { --node-accent: var(--accent-2, var(--accent)); --node-label: "ROUTER"; }
+.desk_map_node[data-map-node-kind="computer"] { --node-accent: var(--accent); --node-label: "COMPUTER"; }
+.desk_map_node[data-map-node-kind="filesystem"] { --node-accent: color-mix(in srgb, var(--accent) 45%, var(--bg-glow-start, var(--accent-2, var(--accent)))); --node-label: "FILESYSTEM"; }
 .desk_map_node:is([data-map-node-kind="router"], [data-map-node-kind="computer"], [data-map-node-kind="filesystem"]) > .desk_map_node_head {
     overflow: hidden; align-content: flex-start; padding: 1.55rem .5rem .3rem .6rem;
     border: 2px solid var(--node-accent);
@@ -275,14 +275,26 @@ body:has(.desk[data-site-desk]) {
 }
 .desk_map_node:is([data-map-node-kind="router"], [data-map-node-kind="computer"], [data-map-node-kind="filesystem"]) > .desk_map_node_head::before {
     content: var(--node-label); position: absolute; inset: 0 0 auto; height: 1.15rem; display: flex; align-items: center; justify-content: center;
-    background: var(--node-accent); color: #fff; font-size: .6rem; font-weight: 700; letter-spacing: .16em;
+    background: var(--node-accent); color: var(--bg-valley, var(--panel)); font-size: .6rem; font-weight: 700; letter-spacing: .16em;
 }
-.desk_map_node[data-map-node-kind="router"] > .desk_map_node_head { border-radius: 1.6rem; }
-.desk_map_node[data-map-node-kind="computer"] > .desk_map_node_head { border-radius: .45rem; box-shadow: inset 0 -.5rem 0 color-mix(in srgb, var(--node-accent) 24%, transparent); }
-.desk_map_node[data-map-node-kind="filesystem"] > .desk_map_node_head { border-radius: 45% / 1.1rem; }
-.desk_map_kind_icon { flex: 0 0 1.6rem; width: 1.6rem; height: 1.6rem; padding: .22rem; box-sizing: border-box; border-radius: .45rem; background: var(--node-accent); color: #fff; }
+.desk_map_node[data-map-node-kind="router"] { --node-radius: 1.6rem; }
+.desk_map_node[data-map-node-kind="computer"] { --node-radius: .45rem; }
+.desk_map_node[data-map-node-kind="computer"] > .desk_map_node_head { box-shadow: inset 0 -.5rem 0 color-mix(in srgb, var(--node-accent) 24%, transparent); }
+.desk_map_node[data-map-node-kind="filesystem"] { --node-radius: 45% / 1.1rem; }
+// The card's own outline (::after) and the head share one shape, so the border always follows the router pill / filesystem drum.
+.desk_map_node:is([data-map-node-kind="router"], [data-map-node-kind="computer"], [data-map-node-kind="filesystem"]) { border-radius: var(--node-radius); }
+.desk_map_node:is([data-map-node-kind="router"], [data-map-node-kind="computer"], [data-map-node-kind="filesystem"]) > .desk_map_node_head { border-radius: var(--node-radius); }
+.desk_map_node:is([data-map-node-kind="router"], [data-map-node-kind="computer"], [data-map-node-kind="filesystem"])::after { border-color: var(--node-accent); border-radius: var(--node-radius); }
+.desk_map_kind_icon { flex: 0 0 1.6rem; width: 1.6rem; height: 1.6rem; padding: .22rem; box-sizing: border-box; border-radius: .45rem; background: var(--node-accent); color: var(--bg-valley, var(--panel)); }
 .desk_map_node[data-map-node-kind="router"] > .desk_map_node_head .desk_map_node_info { white-space: nowrap; }
 // Tree maps connect on the top and bottom edges
 .desk_map_vertical > .desk_map_port { right: auto; left: calc(50% - 5px); }
 .desk_map_vertical > .desk_map_port_in { top: -6px; }
 .desk_map_vertical > .desk_map_port_out { top: auto; bottom: -6px; }
+// The active computer: glow ring plus a dot in its banner (the same node the Files view is showing)
+.desk_map_node[data-active]:is([data-map-node-kind="router"], [data-map-node-kind="computer"], [data-map-node-kind="filesystem"]) { outline: 0; }
+.desk_map_node[data-active] > .desk_map_node_head { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--node-accent), 0 0 22px color-mix(in srgb, var(--node-accent) 55%, transparent); }
+// A drawn dot at the banner's left edge: exactly centred, unlike a text glyph from the pixel font
+.desk_map_node[data-active] > .desk_map_node_head::before { background: radial-gradient(circle at .75rem 50%, var(--bg-valley, var(--panel)) .24rem, transparent calc(.24rem + .5px)) no-repeat, var(--node-accent); }
+.desk_map_vertical { cursor: pointer; }
+.desk_map_junction { fill: var(--map-primary, var(--solid)); stroke: var(--panel); stroke-width: 2; }

@@ -29,8 +29,9 @@ export function connector(from: Point, to: Point, bends?: Point[]): Point[] {
 }
 /** Top-down variant for trees: leaves the parent's bottom edge and enters the child's top edge, sharing one bus line per parent. */
 export function vertical_connector(from: Point, to: Point, bends?: Point[]): Point[] {
-    const mid = snap_connector((from.y + to.y) / 2), side = Math.max(from.x, to.x) + cell * 3
-    const middle = to.y - from.y >= cell * 2 ? [{ x: from.x, y: mid }, { x: to.x, y: mid }] : [
+    // The branch sits a fixed distance below the parent (never on its edge), so one stem visibly splits into the children.
+    const bus = from.y + Math.min(cell * 1.5, snap_connector((to.y - from.y) / 2)), side = Math.max(from.x, to.x) + cell * 3
+    const middle = to.y - from.y >= cell * 2 ? [{ x: from.x, y: bus }, { x: to.x, y: bus }] : [
         { x: from.x, y: from.y + cell }, { x: side, y: from.y + cell }, { x: side, y: to.y - cell }, { x: to.x, y: to.y - cell },
     ]
     return orthogonal([from, ...(bends?.length ? bends : middle), to])
