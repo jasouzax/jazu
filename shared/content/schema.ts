@@ -6,6 +6,8 @@ import type { diagnostics } from "../diag.ts"
 import { report_error } from "../diag.ts"
 import { plugin_hosts } from "./plugin.ts"
 import { parse_pipeline, repository_remote } from "./pipeline.ts"
+import { in_research, research_vocabulary } from "./research_body.ts"
+import { check_research } from "./research_check.ts"
 
 import type { Tag_Rule } from "./rule.ts"
 import { action_rule } from "./tags/action.ts"
@@ -18,50 +20,30 @@ import { event_rule } from "./tags/event.ts"
 import { expertise_rule } from "./tags/expertise.ts"
 import { font_rule } from "./tags/font.ts"
 import { foot_rule } from "./tags/foot.ts"
-import { frameworks_rule } from "./tags/frameworks.ts"
 import { hero_rule } from "./tags/hero.ts"
 import { item_rule } from "./tags/item.ts"
 import { layer_rule } from "./tags/layer.ts"
 import { map_rule } from "./tags/map.ts"
 import { menu_rule } from "./tags/menu.ts"
-import { methodology_rule } from "./tags/methodology.ts"
 import { node_rule } from "./tags/node.ts"
-import { objectives_rule } from "./tags/objectives.ts"
 import { page_rule } from "./tags/page.ts"
 import { palette_rule } from "./tags/palette.ts"
 import { pipeline_rule } from "./tags/pipeline.ts"
 import { plugin_rule } from "./tags/plugin.ts"
 import { point_rule } from "./tags/point.ts"
 import { print_rule } from "./tags/print.ts"
-import { problem_rule } from "./tags/problem.ts"
 import { project_rule } from "./tags/project.ts"
 import { research_rule } from "./tags/research.ts"
-import { results_rule } from "./tags/results.ts"
-import { significance_rule } from "./tags/significance.ts"
-import { similar_rule } from "./tags/similar.ts"
 import { skill_rule } from "./tags/skill.ts"
 import { slide_rule } from "./tags/slide.ts"
-import { solution_rule } from "./tags/solution.ts"
 import { stack_rule } from "./tags/stack.ts"
 import { step_rule } from "./tags/step.ts"
 import { style_rule } from "./tags/style.ts"
 import { sym_rule } from "./tags/sym.ts"
-import { terminology_rule } from "./tags/terminology.ts"
 import { theme_rule } from "./tags/theme.ts"
 import { window_rule } from "./tags/window.ts"
 import { scene_rule } from "./tags/scene.ts"
 
-export const research_sections: Record<string, string> = {
-    "terminology": "Terminology",
-    "problem": "Problem",
-    "solution": "Solution",
-    "significance": "Significance",
-    "objectives": "Objectives",
-    "similar": "Similar",
-    "frameworks": "Frameworks",
-    "methodology": "Methodology",
-    "results": "Results"
-}
 
 export const rules: Record<string, Tag_Rule> = {
     action: action_rule,
@@ -74,35 +56,26 @@ export const rules: Record<string, Tag_Rule> = {
     expertise: expertise_rule,
     font: font_rule,
     foot: foot_rule,
-    frameworks: frameworks_rule,
     hero: hero_rule,
     item: item_rule,
     layer: layer_rule,
     map: map_rule,
     menu: menu_rule,
-    methodology: methodology_rule,
     node: node_rule,
-    objectives: objectives_rule,
     page: page_rule,
     palette: palette_rule,
     pipeline: pipeline_rule,
     plugin: plugin_rule,
     point: point_rule,
     print: print_rule,
-    problem: problem_rule,
     project: project_rule,
     research: research_rule,
-    results: results_rule,
-    significance: significance_rule,
-    similar: similar_rule,
     skill: skill_rule,
     slide: slide_rule,
-    solution: solution_rule,
     stack: stack_rule,
     step: step_rule,
     style: style_rule,
     sym: sym_rule,
-    terminology: terminology_rule,
     theme: theme_rule,
     window: window_rule,
     scene: scene_rule,
@@ -122,7 +95,8 @@ function check_node(node: xml_node, diag: diagnostics): void {
             return
         }
     }
-    const rule = rules[node.tag]
+    const scoped = in_research(node) ? research_vocabulary[node.tag] : undefined
+    const rule = scoped ?? rules[node.tag]
     if (!rule) {
         report_error(diag, where_of(node), `unknown element <${node.tag}>`)
         return
@@ -141,13 +115,7 @@ function check_node(node: xml_node, diag: diagnostics): void {
         if (node.attrs.repo) try { repository_remote(node.attrs.repo) } catch (error) { report_error(diag, where_of(node), (error as Error).message) }
     }
     if (node.tag === "pipeline") try { parse_pipeline(node) } catch (error) { report_error(diag, where_of(node), (error as Error).message) }
-    if (node.tag === "research") {
-        const sections = new Set<string>()
-        for (const child of node.children) {
-            if (sections.has(child.tag)) report_error(diag, where_of(child), `duplicate research section <${child.tag}>`)
-            sections.add(child.tag)
-        }
-    }
+    if (node.tag === "research") check_research(node, diag)
     if (node.tag === "page" && (!node.attrs.path?.startsWith("/") || /[\\?#%]/.test(node.attrs.path) || node.attrs.path.split("/").some(part => part === "." || part === ".."))) report_error(diag, where_of(node), "page path must be an absolute URL path without traversal, query or fragment")
     for (const [name, value] of Object.entries(node.attrs)) {
         if (["link", "href", "media", "profile", "image", "cover", "poster", "audio"].includes(name) && /^\s*(?:javascript|vbscript|data):/i.test(value)) report_error(diag, where_of(node), `unsafe URI in ${name}`)
@@ -172,7 +140,7 @@ function check_node(node: xml_node, diag: diagnostics): void {
         if (value !== undefined && value !== "true" && value !== "false") report_error(diag, where_of(node), `attribute "${name}" must be true or false`)
     }
     for (const child of node.children) {
-        if (!rule.children.includes(child.tag) && rules[child.tag]) report_error(diag, where_of(child), `<${child.tag}> is not allowed inside <${node.tag}>`)
+        if (!rule.children.includes(child.tag) && (scoped ? research_vocabulary[child.tag] || rules[child.tag] : rules[child.tag])) report_error(diag, where_of(child), `<${child.tag}> is not allowed inside <${node.tag}>`)
     }
 }
 

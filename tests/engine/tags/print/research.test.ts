@@ -1,56 +1,87 @@
-/** Research printing keeps authored order/escaping, language boundaries and public-only fields. */
+/** The Overview menu prints as a research paper: declared per menu, public-only, same language, citations by project id. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { parseHTML } from "linkedom"
 import { parse_xml } from "../../../../shared/content/xml.ts"
 import { to_html, serialize, deserialize } from "../../../../shared/vnode/vnode.tsx"
 import { load_config } from "../../../../shared/config.ts"
+import { new_diagnostics } from "../../../../shared/diag.ts"
 import type { site_model, page } from "../../../../engine/load/model.ts"
 import { render_research_paper } from "../../../../engine/tags/print/research.tsx"
+import { select_print } from "../../../../engine/tags/print/model.ts"
 import { research_print_css } from "../../../../engine/style/print/research.ts"
 
 const config = await load_config(process.cwd())
-function context(xml: string, lang = "en", print = "research") {
-    const model = { config, objects: parse_xml(xml, "research.xml"), prints: parse_xml('<print name="research" lang="*" layout="research"/>', "print.xml") } as site_model
-    const page = { path: "/projects/example", lang, node: { attrs: { print } } } as unknown as page
+const declared = '<print name="research" lang="*" layout="research" size="a4" print="overview"/>'
+function context(xml: string, lang = "en", prints = declared, id = "example") {
+    const model = { config, objects: parse_xml(xml, "research.xml"), prints: parse_xml(prints, "print.xml"), diag: new_diagnostics() } as unknown as site_model
+    const page = { path: `/projects/${id}`, lang, node: { attrs: { id } } } as unknown as page
     return { model, page, lang, expertise: null }
 }
+const paper = `<project id="example" name="Authored title" date="Apr 2026" repo="secret-repo" collaborators="secret@example.com"><research>
+  <header>J1 : Me / <u>Paper</u></header><abstract><p>Summary &lt;script&gt;</p></abstract><keywords>a, b</keywords>
+  <point name="Intro"><p>Opening <cite ref="e" prefix="true"/> <note id="n" prefix="Note">Aside</note></p><equ id="e" name="Efficiency">x^2</equ>
+    <point name="Deep"><p>Deep text</p></point></point></research></project>`
 
-test("research print renders nested public text in section order and serializes into SPA payloads", () => {
-    const ctx = context('<project id="example" name="Authored title" date="Apr 2026" repo="secret-repo" collaborators="secret@example.com"><research><results>Observed result</results><problem>Problem &lt;script&gt;<point name="First point">Nested text<point name="Second point">Deep text</point></point></problem></research></project>')
+test("the Overview print renders headings, numbers and serializes into SPA payloads", () => {
+    const ctx = context(paper)
     const tree = render_research_paper(ctx), html = to_html(tree)
     assert.equal(to_html(deserialize(serialize(tree))), html)
     const { document } = parseHTML(html)
     assert.equal(document.querySelector("h1")?.textContent, "Authored title")
-    assert.deepEqual([...document.querySelectorAll("h2")].map(node => node.textContent), ["Problem", "Results"])
-    assert.equal(document.querySelectorAll("ol ol li").length, 1)
-    assert(html.includes("Deep text"))
+    assert.deepEqual([...document.querySelectorAll("h2,h3")].map(node => node.textContent), ["I.Intro", "A.Deep", "II.List of Contents", "A.Equations", "B.Footnotes"])
+    assert(html.includes("Equation (1)") && html.includes("Deep text") && html.includes("<math"))
     assert(!html.includes("secret-repo") && !html.includes("secret@example.com"))
     assert.equal(document.querySelector("script"), null)
+    assert.equal(document.querySelector(".research_print")?.getAttribute("data-print-menu"), "overview")
 })
-
-test("research print requires opt-in, public project and matching language, without cross-language fallback", () => {
-    const xml = '<project id="example" lang="en" name="English only" date="2026"><research><results>Published</results></research></project>'
-    assert.equal(render_research_paper(context(xml, "en", "")), null)
+test("a project page without its own print uses the declared Overview layout", () => {
+    const ctx = context(paper)
+    assert.equal(select_print(ctx.model, ctx.page)?.attrs.name, "research")
+    assert.equal(select_print(context(paper, "en", '<print name="research" layout="research"/>').model, ctx.page), undefined)
+})
+test("printing requires a declaration for the overview menu, a public project and the exact language", () => {
+    const xml = '<project id="example" lang="en" name="English only" date="2026"><research><point name="Intro"><p>Published</p></point></research></project>'
+    assert.equal(render_research_paper(context(xml, "en", '<print name="research" lang="*" layout="research"/>')), null)
+    assert.equal(render_research_paper(context(xml, "en", '<print name="research" lang="*" layout="research" print="blog"/>')), null)
     assert.equal(render_research_paper(context(xml, "ja")), null)
     assert.equal(render_research_paper(context(xml.replace('id="example"', 'id="example" private="true"'))), null)
     assert.equal(render_research_paper(context(xml.replace(/<research>.*<\/research>/, ""))), null)
-    const ja = to_html(render_research_paper(context(xml.replace('lang="en"', 'lang="ja"'), "ja")))
-    assert(ja.includes("結果"))
+    assert(to_html(render_research_paper(context(xml.replace('lang="en"', 'lang="ja"'), "ja"))).includes("概要") === false)
 })
-
-test("research paper size accepts supported formats without interpolating arbitrary CSS", () => {
+test("an empty <research/> prints only a titled page: header, abstract and keywords are all optional", () => {
+    const html = to_html(render_research_paper(context('<project id="example" name="Blank" date="2026"><research/></project>')))
+    assert(html.includes("<h1") && !html.includes("research_paper_running") && !html.includes("research_paper_abstract") && !html.includes("research_paper_contents"))
+})
+test("citations resolve across public projects of the same language and never reveal private ones", () => {
+    const xml = `${paper.replace("</project>", "").replace('<cite ref="e" prefix="true"/>', '<cite ref="other#eq" prefix="true"/> <cite ref="secret#eq"/> <cite ref="other#gone"/>')}</project>
+      <project id="other" name="Other" date="2026"><research><point name="O"><equ id="eq" name="E">y</equ></point></research></project>
+      <project id="secret" private="true" name="Hidden title" date="2026"><research><point name="S"><equ id="eq" name="E">y</equ></point></research></project>
+      <project id="foreign" lang="ja" name="Foreign" date="2026"><research><point name="F"><equ id="eq" name="E">y</equ></point></research></project>`
+    const ctx = context(xml), html = to_html(render_research_paper(ctx))
+    assert(html.includes("Equation (1) #other"))
+    assert(!html.includes("secret") && !html.includes("Hidden title"))
+    assert(html.includes("[?]") && html.includes("[?:other#gone]"))
+    assert.equal(ctx.model.diag.warnings.length, 2)
+    assert(!ctx.model.diag.warnings.join("\n").includes("secret"))
+})
+test("paper size accepts supported formats without interpolating arbitrary CSS and prints only for the Overview menu", () => {
     assert.match(research_print_css("letter"), /size: letter;/)
     assert.match(research_print_css("A5"), /size: A5;/)
     assert.match(research_print_css("x;}body{display:none"), /size: A4;/)
     assert(!research_print_css("x;}body{display:none").includes("x;}"))
+    const a4 = research_print_css("a4")
+    assert.match(a4, /margin: 19mm 13mm 43mm 13mm/)
+    assert.match(a4, /column-count: 2; column-gap: 5\.1mm/)
+    assert.match(a4, /html\[data-print-menu="overview"\] body > :not\(main\)/)
 })
-
-test("research source links omit credentials and executable URLs", () => {
-    for (const paper of ["https://private:secret@example.com/paper", "javascript:alert(1)", "not a URL"]) {
-        const ctx = context(`<project id="example" name="Study" date="2026" paper="${paper}"><research><results>Published.</results></research></project>`)
-        const html = to_html(render_research_paper(ctx))
-        assert(!html.includes('href='))
-        assert(!html.includes('private:secret'))
-    }
+import { render_map } from "../../../../engine/tags/map.tsx"
+test("the Overview map carries the readable paper for any visitor and no private project's paper", () => {
+    const ctx = context(paper), map = { tag: "map", attrs: { kind: "overview" }, children: [], text: "" } as unknown as import("../../../../shared/content/xml.ts").xml_node
+    const html = to_html(render_map(ctx as never, map))
+    assert(html.includes('class="research_view"') && html.includes('data-research-project="example"') && html.includes("research-view-"))
+    assert(!html.includes('id="research-title"'), "print and view anchors must not collide")
+    const hidden = context(paper.replace('id="example"', 'id="example" private="true"'))
+    assert(!to_html(render_map(hidden as never, map)).includes("research_view"))
+    assert(!to_html(render_map(ctx as never, { ...map, attrs: { kind: "files" } } as never)).includes("research_view"))
 })

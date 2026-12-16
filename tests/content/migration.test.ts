@@ -22,7 +22,6 @@ import { to_html } from "../../shared/vnode/vnode.tsx"
 import { parseHTML } from "linkedom"
 import { parse_xml } from "../../shared/content/xml.ts"
 import { validate_roots } from "../../shared/content/schema.ts"
-import { research_sections } from "../../shared/content/schema.ts"
 import { page_description } from "../../engine/seo/model.tsx"
 import { render_desk } from "../../engine/tags/desk.tsx"
 
@@ -196,10 +195,10 @@ test("project actions belong to the project rather than its skill variations", (
     assert(invalid.errors.some(message => message.includes("<action> is not allowed inside <slide>")))
 })
 
-test("project research compiles to ordered, nested explanations without actions", async () => {
+test("project research compiles to ordered, nested navigable points with the Overview document map", async () => {
     const f = fixture()
     try {
-        f.put("content/research.xml", `<project id="study" name="Study" date="2026"><research><results>No findings yet.</results><terminology>Working name &amp; motto.</terminology><problem>Problem body.<point name="Access">Access body.<point name="Cost">Cost body.</point></point></problem></research></project>`)
+        f.put("content/research.xml", `<project id="study" name="Study" date="2026"><research><point name="Introduction"><p>Opening <b>text</b>.</p><point name="History"><p>History body.</p></point></point><point name="Results"><p>No findings yet.</p></point></research></project>`)
         const diag = new_diagnostics()
         const model = load_site(f.root, await load_config(f.root), diag, new Date("2026-11-07"))
         assert.deepEqual(diag.errors, [])
@@ -207,40 +206,43 @@ test("project research compiles to ordered, nested explanations without actions"
         const desk = page.node.children[0]
         assert.deepEqual(desk.children.filter(node => node.tag === "menu").map(node => node.attrs.name), ["Files", "Overview", "Version"])
         const overview = desk.children.find(node => node.attrs.name === "Overview")!
-        assert.deepEqual(overview.children.filter(node => node.tag === "entry").map(node => node.attrs.name), Object.values(research_sections))
+        assert.deepEqual(overview.children.filter(node => node.tag === "entry").map(node => node.attrs.name), ["Introduction", "Results"])
         const maps = overview.children.filter(node => node.tag === "map")
         assert.equal(maps.length, 1)
         assert.equal(maps[0].attrs.kind, "overview")
-        assert.equal(maps[0].attrs.storage, "/srv/projects/study/.jazu-overview.json")
-        assert.equal(overview.children[0].attrs.data, "Working name & motto.")
-        assert.equal(overview.children[0].children.length, 0)
-        assert.equal(overview.children[1].children[0].children[0].attrs.data, "Cost body.")
+        assert.equal(maps[0].attrs.storage, undefined)
+        assert.equal(overview.children[0].attrs.data, "Opening text.")
+        assert.equal(overview.children[0].children[0].attrs.data, "History body.")
         const { document } = parseHTML(to_html(render_desk({ model, page, lang: page.lang, expertise: null }, desk)))
-        const overview_map = document.querySelector('[data-map-kind="overview"]')
-        assert(overview_map, "The generated project pinboard must survive HTML rendering")
-        assert.equal(overview_map.getAttribute("data-map-storage"), "/srv/projects/study/.jazu-overview.json")
-        assert(overview_map.hasAttribute("data-map-auto"))
+        assert(document.querySelector('[data-map-kind="overview"]'), "The Overview document map must survive HTML rendering")
         const panel = document.querySelectorAll(".desk_side_page")[1]
-        assert.equal(panel.querySelectorAll(":scope > .desk_side_item").length, 9)
-        assert.equal(panel.querySelectorAll("a,button,[data-path]").length, 0)
-        assert.match(panel.textContent!, /Problem body/)
-        assert.match(panel.textContent!, /Cost body/)
+        assert.equal(panel.querySelectorAll(":scope > .desk_side_item").length, 2)
+        assert.match(panel.textContent!, /History body/)
         assert(!model.pages.find(page => page.path === "/projects")!.node.children[0].children.some(node => node.attrs.name === "Overview"))
     } finally { f.close() }
 })
 
-test("research validates section structure, nesting and display-only content", () => {
+test("research validates its structure, ids, placement and display-only content", () => {
     for (const research of [
-        '<research><terminology><point name="Invalid">No children here.</point></terminology></research>',
-        '<research><problem link="/desk">No links.</problem></research>',
-        '<research><solution><point name="Invalid" acts="Open">No actions.</point></solution></research>',
-        '<research><problem>One</problem><problem>Two</problem></research>',
+        '<research><terminology/></research>',
+        '<research><point/></research>',
+        '<research><point name="A" link="/desk"/></research>',
+        '<research><point name="A">loose text</point></research>',
+        '<research><point name="A"><p><point name="B"/></p></point></research>',
+        '<research><point name="A"><p><a href="javascript:alert(1)">x</a></p></point></research>',
+        '<research><point name="A"><equ id="e">x</equ><equ id="e">y</equ></point></research>',
+        '<research><point name="A"><p><cite ref="bad id!"/></p></point></research>',
+        '<research><point name="A"><fig id="f"/></point></research>',
+        '<research><abstract><p>a</p></abstract><abstract><p>b</p></abstract></research>',
         '<research/><research/>',
     ]) {
         const diag = new_diagnostics()
         validate_roots(parse_xml(`<project id="study" name="Study" date="2026">${research}</project>`, "research.xml"), diag)
         assert(diag.errors.length > 0, research)
     }
+    const ok = new_diagnostics()
+    validate_roots(parse_xml('<project id="study" name="Study" date="2026"><research><header>H <u>x</u></header><abstract><p>A</p></abstract><keywords>k</keywords><point name="A"><p>t <b>b</b> <equ>x^2</equ></p><equ id="e" name="E">y</equ><fig id="f" name="F"><map><node id="a" name="A"/></map></fig><table id="t" name="T"><tr><th>h</th></tr></table><code id="c"><line indent="1">x</line></code><ol id="l" name="L"><li id="i">one</li></ol></point></research></project>', "research.xml"), ok)
+    assert.deepEqual(ok.errors, [])
 })
 
 test("temporary filesystem handles write only in memory and do not survive a new session", async () => {

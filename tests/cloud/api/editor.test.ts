@@ -30,3 +30,27 @@ test("editor BFF requires owner and CSRF and signs bounded commands without forw
     const result = await editor_route(post(), env, upstream)
     assert.equal(result.status, 200); assert.equal(result.headers.get("cache-control"), "no-store"); assert.equal(calls, 1)
 })
+
+test("signed-in collaborators reach only research commands, named by the session and signed as collaborators", async () => {
+    const token = "r".repeat(43), csrf = await auth_hash(`csrf\n${token}`), env = fixture(false)
+    const post = (body: unknown) => new Request("https://example.com/api/_/editor", { method: "POST", headers: { cookie: `__Host-jazu_session=${token}`, origin: "https://example.com", "x-jazu-work": "1", "x-jazu-csrf": csrf, "content-type": "application/json" }, body: JSON.stringify(body) })
+    const seen: { purpose: string | null, body: Record<string, unknown> }[] = []
+    const upstream: typeof fetch = async input => {
+        const request = input as Request
+        assert(await verify_origin(request.clone(), env.ORIGIN_HMAC_SECRET!, new Map()))
+        seen.push({ purpose: request.headers.get("x-jazu-client"), body: await request.json() })
+        return Response.json({ data: { editable: true } })
+    }
+    assert.equal((await editor_route(post({ action: "read", path: "/", lang: "en" }), env, upstream)).status, 404)
+    assert.equal((await editor_route(post({ action: "edit", path: "/", lang: "en", blocks: [] }), env, upstream)).status, 404)
+    assert.equal(seen.length, 0)
+    const research = { action: "read", target: "research", project: "study", lang: "en", actor: "attacker@example.com" }
+    assert.equal((await editor_route(post(research), env, upstream)).status, 200)
+    assert.equal((await editor_route(post({ action: "status", operation: "x" }), env, upstream)).status, 200)
+    assert.equal(seen[0].purpose, "editor-collaborator")
+    assert.equal(seen[0].body.actor, "owner@example.com")
+    assert.equal(seen[0].body.project, "study")
+    const owner = fixture(true)
+    await editor_route(post({ ...research, actor: "attacker@example.com" }), owner, async input => { const request = input as Request; seen.push({ purpose: request.headers.get("x-jazu-client"), body: await request.json() }); return Response.json({ data: {} }) })
+    assert.equal(seen.at(-1)!.purpose, "editor-owner"); assert.equal(seen.at(-1)!.body.actor, undefined)
+})

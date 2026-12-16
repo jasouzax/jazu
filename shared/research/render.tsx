@@ -1,0 +1,200 @@
+/* The research paper as semantic HTML (h1 title, h2 to h6 points). One renderer serves the static print
+ * built from XML and the live, single-column Overview view; layout (two columns, A4) is pure CSS. */
+import { jsx, type vnode, type child } from "../vnode/vnode.tsx"
+import type { xml_node } from "../content/xml.ts"
+import { block_equation, research_inline_parents } from "../content/research_body.ts"
+import { build_paper, cite_text, labeled_list, letters, paper_of, plain_text, resolve_cite, roman, type paper, type paper_entry, type paper_lookup, type paper_source } from "./paper.ts"
+import { math_nodes } from "./math.ts"
+import { map_diagram } from "./diagram.tsx"
+
+export type paper_env = { lookup: paper_lookup, label: (key: string) => string, lang?: string, live?: boolean, unresolved?: (label: string, where: xml_node) => void }
+type ctx = { paper: paper, env: paper_env, anchor: string }
+const slug = (value: string) => value.replace(/[^A-Za-z0-9_-]+/g, "-")
+const block_anchor = (ctx: ctx, entry: paper_entry) => `${ctx.anchor}-${slug(entry.id)}`
+const list_anchor = (ctx: ctx, entry: paper_entry) => `${ctx.anchor}-list-${slug(entry.id)}`
+const entry_of = (ctx: ctx, node: xml_node) => ctx.paper.entries.find(entry => entry.node === node)
+
+function squeeze(items: child[]): child[] {
+    const out = items.slice()
+    const first = out.findIndex(item => typeof item !== "string" || item.trim()), last = out.length - 1 - [...out].reverse().findIndex(item => typeof item !== "string" || item.trim())
+    return out.map((item, index) => typeof item !== "string" ? item : index < first ? "" : index > last ? "" : index === first ? item.replace(/^\s+/, "") : index === last ? item.replace(/\s+$/, "") : item)
+}
+function inline(node: xml_node, ctx: ctx): child[] {
+    const out: child[] = []
+    for (const part of node.parts ?? [node.text, ...node.children.map((_, index) => index)]) {
+        if (typeof part === "string") { out.push(part.replace(/\s+/g, " ")); continue }
+        const child = node.children[part]
+        if (child) out.push(inline_node(child, ctx))
+    }
+    return squeeze(out)
+}
+function cite(node: xml_node, ctx: ctx): child {
+    const result = resolve_cite(ctx.paper, node.attrs.ref, ctx.env.lookup)
+    if (!result.ok && ctx.env.live && node.attrs.ref.includes("#")) return <span class="research_paper_cite">{node.attrs.ref}</span>
+    if (!result.ok) { ctx.env.unresolved?.(result.label, node); return <b class="research_paper_cite research_paper_missing">{result.label}</b> }
+    const { entry, paper, foreign } = result.target
+    const text = cite_text(result.target, node.attrs)
+    if (foreign || !entry) return <span class="research_paper_cite">{text}</span>
+    const href = `#${entry.kind === "ref" || entry.kind === "note" ? list_anchor(ctx, entry) : block_anchor({ ...ctx, paper }, entry)}`
+    return <a class="research_paper_cite" href={href}>{text}</a>
+}
+function inline_node(node: xml_node, ctx: ctx): child {
+    const body = () => inline(node, ctx)
+    switch (node.tag) {
+        case "b": return <b>{body()}</b>
+        case "i": return <i>{body()}</i>
+        case "u": return <u>{body()}</u>
+        case "sc": return <span class="research_paper_sc">{body()}</span>
+        case "tt": return <code>{body()}</code>
+        case "sub": return <sub>{body()}</sub>
+        case "sup": return <sup>{body()}</sup>
+        case "br": return <br />
+        case "a": return <a href={node.attrs.href}>{body()}</a>
+        case "cite": return cite(node, ctx)
+        case "equ": return <span class="research_paper_math">{math_nodes(node.text, false)}</span>
+        case "ref": case "note": {
+            const entry = entry_of(ctx, node)
+            if (!entry) return null
+            const prefix = node.attrs.prefix !== undefined ? `${node.attrs.prefix || entry.prefix} ` : ""
+            return <a class={`research_paper_${node.tag}`} id={`${ctx.anchor}-${slug(entry.id)}`} href={`#${list_anchor(ctx, entry)}`}>{prefix}{node.tag === "ref" ? `[${entry.number}]` : <sub>{entry.number}</sub>}</a>
+        }
+        default: return body()
+    }
+}
+const label_of = (entry: paper_entry) => entry.labeled ? `${entry.prefix} ` : ""
+function block_equ(node: xml_node, ctx: ctx): child {
+    const entry = entry_of(ctx, node)!
+    return <div class="research_paper_equ" id={block_anchor(ctx, entry)}><span class="research_paper_equ_math">{math_nodes(node.text, true)}</span><span class="research_paper_equ_label">{label_of(entry)}({entry.number})</span></div>
+}
+function figure(node: xml_node, ctx: ctx): child {
+    const entry = entry_of(ctx, node)!, map = node.children.find(child => child.tag === "map")
+    const alt = node.attrs.alt || node.attrs.name || ""
+    return (
+        <figure class={node.attrs.wide === "true" ? "research_paper_fig research_paper_wide" : "research_paper_fig"} id={block_anchor(ctx, entry)}>
+            <div class="research_paper_fig_body">{map ? map_diagram(map, alt, `${ctx.anchor}-arrow-${slug(entry.id)}`) : <img src={node.attrs.src} alt={alt} />}</div>
+            <figcaption><i>{entry.prefix} {entry.number}.{node.attrs.name ? ` ${node.attrs.name}` : ""}</i></figcaption>
+        </figure>
+    )
+}
+function table(node: xml_node, ctx: ctx): child {
+    const entry = entry_of(ctx, node)!
+    const cell = (cell: xml_node) => { const Tag = cell.tag; return <Tag colspan={cell.attrs.colspan} class={cell.attrs.align ? `research_paper_${cell.attrs.align}` : undefined}>{inline(cell, ctx)}</Tag> }
+    return (
+        <div class={node.attrs.wide === "true" ? "research_paper_table research_paper_wide" : "research_paper_table"} id={block_anchor(ctx, entry)}>
+            <table>
+                <caption><span class="research_paper_caption_label">{entry.prefix} {entry.number}</span>{node.attrs.name ? <span class="research_paper_caption_name">{node.attrs.name}</span> : null}</caption>
+                <tbody>{node.children.filter(row => row.tag === "tr").map(row => <tr>{row.children.map(cell)}</tr>)}</tbody>
+            </table>
+        </div>
+    )
+}
+function algorithm(node: xml_node, ctx: ctx): child {
+    const entry = entry_of(ctx, node)!
+    return (
+        <figure class="research_paper_code" id={block_anchor(ctx, entry)}>
+            <figcaption><b>{entry.prefix} {entry.number}</b>{node.attrs.name ? <span> : {node.attrs.name}</span> : null}</figcaption>
+            <ol>{node.children.filter(line => line.tag === "line").map((line, index) => <li data-indent={line.attrs.indent || "0"} id={line.attrs.id ? `${block_anchor(ctx, entry)}-${slug(line.attrs.id)}` : undefined}><span class="research_paper_line_number">{index + 1}:</span><span>{inline(line, ctx)}</span></li>)}</ol>
+        </figure>
+    )
+}
+function items(list: xml_node, ctx: ctx, base: string, numbered: boolean): child {
+    let count = 0
+    const Tag = numbered || list.tag === "ol" ? "ol" : "ul"
+    return (
+        <Tag class={numbered ? "research_paper_numbered" : undefined}>{list.children.filter(item => item.tag === "li").map(item => {
+            const path = `${base}${++count}`
+            const content: child[] = [], nested: child[] = []
+            for (const part of item.parts ?? [item.text, ...item.children.map((_, index) => index)]) {
+                if (typeof part === "string") { content.push(part.replace(/\s+/g, " ")); continue }
+                const inner = item.children[part]
+                if (inner.tag === "ol" || inner.tag === "ul") nested.push(items(inner, ctx, `${path}.`, numbered))
+                else if (inner.tag === "p") content.push(<span class="research_paper_item_p">{inline(inner, ctx)}</span>)
+                else content.push(inline_node(inner, ctx))
+            }
+            return <li id={numbered && item.attrs.id ? `${ctx.anchor}-${slug(list.attrs.id ?? "")}-${slug(item.attrs.id)}` : undefined}>{numbered ? <span class="research_paper_item_number">{path}.</span> : null}{squeeze(content)}{nested}</li>
+        })}</Tag>
+    )
+}
+function list(node: xml_node, ctx: ctx): child {
+    if (!labeled_list(node)) return items(node, ctx, "", false)
+    const entry = entry_of(ctx, node)!
+    return <div class="research_paper_list" id={block_anchor(ctx, entry)}><p class="research_paper_list_title"><i>{entry.prefix === "List" && !entry.labeled ? node.attrs.name ?? "" : entry.prefix}</i></p>{items(node, ctx, "", true)}</div>
+}
+const mark = (ctx: ctx, path: string, item: child): child => { if (ctx.env.live && item && typeof item === "object" && "attrs" in item) item.attrs["data-block"] = path; return item }
+function block(child: xml_node, ctx: ctx, lead: boolean, path = ""): child[] {
+    return block_of(child, ctx, lead).map(item => mark(ctx, path, item))
+}
+function block_of(child: xml_node, ctx: ctx, lead: boolean): child[] {
+    switch (child.tag) {
+        case "p": return [<p class={lead ? "research_paper_lead" : undefined}>{inline(child, ctx)}</p>]
+        case "equ": return block_equation(child) ? [block_equ(child, ctx)] : []
+        case "fig": return [figure(child, ctx)]
+        case "table": return [table(child, ctx)]
+        case "code": return [algorithm(child, ctx)]
+        case "ol": case "ul": return [list(child, ctx)]
+        default: return []
+    }
+}
+function heading(level: number, id: string, number: string, name: string): vnode {
+    const Tag = `h${Math.min(level, 6)}`
+    return <Tag class="research_paper_heading" id={id}>{number ? <span class="research_paper_number">{number}</span> : null}<span>{name}</span></Tag>
+}
+/** Points keep their authored order with the blocks beside them; depth 1 is I., depth 2 is A., deeper is unnumbered. */
+function section(point: xml_node, ctx: ctx, depth: number, index: number, state: { lead: boolean, serial: number }, path: string): child {
+    const number_mark = depth === 1 ? `${roman(index)}.` : depth === 2 ? `${letters(index)}.` : ""
+    const id = `${ctx.anchor}-point-${slug(point.attrs.id ?? `n${++state.serial}`)}`
+    let lead = depth === 1 && state.lead
+    if (lead) state.lead = false
+    let nested = 0
+    const content = point.children.flatMap((child, at): child[] => {
+        if (child.tag === "point") return [section(child, ctx, depth + 1, ++nested, state, `${path}.${at}`)]
+        const out = block(child, ctx, lead && child.tag === "p", `${path}.${at}`)
+        if (lead && child.tag === "p") lead = false
+        return out
+    })
+    return <section class="research_paper_section" data-depth={depth} aria-labelledby={id}>{mark(ctx, path, heading(depth + 1, id, number_mark, point.attrs.name))}{content}</section>
+}
+const top_points = (root: xml_node, ctx: ctx, state: { lead: boolean, serial: number }) => root.children.filter(child => child.tag === "point").map((point, index) => section(point, ctx, 1, index + 1, state, String(root.children.indexOf(point))))
+function contents(ctx: ctx): child {
+    const { label } = ctx.env, groups: [string, string, (entry: paper_entry) => child][] = [
+        ["ref", "references", entry => <span><span class="research_paper_entry_number">[{entry.number}]</span> {inline(entry.node, ctx)}</span>],
+        ["equ", "equations", entry => <span><span class="research_paper_entry_number">({entry.number})</span> {entry.name || <span class="research_paper_math">{math_nodes(entry.node.text, false)}</span>}</span>],
+        ["code", "codes", entry => <span><span class="research_paper_entry_number">{`{${entry.number}}`}</span> {entry.name}</span>],
+        ["fig", "figures", entry => <span><span class="research_paper_entry_number">{entry.number}.</span> {entry.name}</span>],
+        ["table", "tables", entry => <span><span class="research_paper_entry_number">{entry.number}.</span> {entry.name}</span>],
+        ["ol", "lists", entry => <span><span class="research_paper_entry_number">{entry.number}.</span> {entry.labeled ? `${entry.prefix}: ` : ""}{entry.name}</span>],
+        ["note", "footnotes", entry => <span><span class="research_paper_entry_number">{entry.number}.</span> {inline(entry.node, ctx)}</span>],
+    ]
+    const shown = groups.filter(([kind]) => ctx.paper.entries.some(entry => entry.kind === kind))
+    if (!shown.length) return null
+    const id = `${ctx.anchor}-contents`, base = ctx.paper.source.node.children.filter(child => child.tag === "point").length + 1
+    return (
+        <section class="research_paper_section research_paper_contents" data-depth="1" aria-labelledby={id}>
+            {heading(2, id, `${roman(base)}.`, label("site_paper_contents"))}
+            {shown.map(([kind, key, row], index) => {
+                const hid = `${id}-${kind}`
+                return <section class="research_paper_section" data-depth="2" aria-labelledby={hid}>{heading(3, hid, `${letters(index + 1)}.`, label(`site_paper_${key}`))}<ul class="research_paper_entries">{ctx.paper.entries.filter(entry => entry.kind === kind).map(entry => <li id={list_anchor(ctx, entry)}>{row(entry)}</li>)}</ul></section>
+            })}
+        </section>
+    )
+}
+
+export function render_paper(source: paper_source, env: paper_env, anchor = "research"): vnode {
+    const paper = paper_of(source)
+    const ctx: ctx = { paper, env, anchor }, root = source.node
+    const find = (tag: string) => root.children.find(child => child.tag === tag)
+    const header = find("header"), abstract = find("abstract"), keywords = find("keywords")
+    const abstract_text = abstract?.children.filter(item => item.tag === "p").map(item => inline(item, ctx))
+    const title_id = `${anchor}-title`
+    const state = { lead: true, serial: 0 }
+    return (
+        <article class="research_paper" lang={env.lang} aria-labelledby={title_id} data-paper={source.id}>
+            {header ? mark(ctx, String(root.children.indexOf(header)), <p class="research_paper_running">{inline(header, ctx)}</p>) : null}
+            <header class="research_paper_head"><h1 id={title_id}>{source.name}</h1></header>
+            {abstract_text?.length ? mark(ctx, String(root.children.indexOf(abstract!)), <section class="research_paper_abstract" aria-label={env.label("site_paper_abstract")}><p><b><i>{env.label("site_paper_abstract")}—</i> {abstract_text.map((text, index) => [index ? " " : "", text])}</b></p></section>) : null}
+            {keywords && plain_text(keywords) ? mark(ctx, String(root.children.indexOf(keywords)), <p class="research_paper_keywords"><b><i>{env.label("site_paper_keywords")}—</i> {plain_text(keywords)}</b></p>) : null}
+            <div class="research_paper_body">{top_points(root, ctx, state)}{contents(ctx)}</div>
+        </article>
+    )
+}
+export { build_paper, research_inline_parents }

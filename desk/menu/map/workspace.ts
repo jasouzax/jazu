@@ -748,13 +748,14 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         const site_visible = visible && kind === "sites", was_site_visible = !!site && !site.hidden
         if (was_site_visible && !site_visible) remember_map_scroll(site)
         desk.dataset.displayMode = visible ? "map" : "window"
-        viewport.hidden = !visible || kind === "sites"
+        viewport.hidden = !visible || kind === "sites" || kind === "overview"
+        desk.dispatchEvent(new CustomEvent("jazu:overview", { detail: { visible: visible && kind === "overview", map } }))
         if (site) site.hidden = !site_visible
         toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map")
         changing_mode = true; try { arrange() } finally { changing_mode = false }
         if (site_visible && !was_site_visible) restore_map_scroll(site)
         if (visible && was_hidden && kind === "files") { save_now(); void context() }
-        if (kind !== "sites") render()
+        if (kind !== "sites" && kind !== "overview") render()
     }
     function sync(): void {
         const active = side.querySelector<HTMLDetailsElement>(".desk_side_tabs_drop[open]"), pages = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")]
