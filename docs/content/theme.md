@@ -4,7 +4,7 @@ A theme is CSS, generated fonts and an optional script that change the whole loo
 
 ## Rules of the game
 
-- A theme may only style the **fixed DOM**, the **empty slots** (`background_entity_00…`, `foreground_entity_00…`; count from `config.json.slots`) and the **shared canvas**. It never creates DOM.
+- A theme may only style the **fixed DOM**, the **empty slots** (`background_entity_00…`, `foreground_entity_00…`; count from `config.json.slots`) and the **shared canvas**. It never creates DOM, except for the opt-in tab strips described under *VSCodium theme* below.
 - Every theme provides light and dark modes (`mode_light`, `mode_dark`, `mode_auto` mixins; `data-mode` attribute).
 - Switching themes swaps CSS, fonts and script only, so the transition can animate continuously.
 - Rules are scoped under `:root:where([data-theme="name"])` (low specificity). At-rules (`@font-face`, `@keyframes`) are lifted out of the scope. Use `scope="global"` on a `<style>` to opt out.
@@ -133,3 +133,12 @@ Memory Explorer centers its desktop glyph inside a fixed frame, aligns tree expa
 Memory busy/progress cursors use the first hourglass frame at the same density and hotspot as the other XP cursors. They keep the native `wait`/`progress` fallback without animating the `cursor` property, which would continuously repaint and override animations on busy elements. The compiled-theme motion audit covers these declarations along with every other theme.
 
 Shared styles and the unnamed inline loading skeleton live under `content/themes/init/`. It is not selectable; its geometry and skeleton CSS load before selectable skins. Each selectable theme has its own sibling folder under `content/themes/`. Special handling follows the unnamed `<theme>` declaration.
+
+### VSCodium theme: an editor-style frame with tab groups
+
+`content/themes/vscodium/` restyles the desk like the open-source VS Code "Dark Modern" and "Light Modern" looks. It is a look-alike with its own code and its own icons; it is not affiliated with or endorsed by VSCodium or Microsoft, and the name credits what it is modelled on.
+
+- **Frame.** The title bar (`#head`) holds the signature (blue), the breadcrumb pill and the tray; the footer (`.site_foot`) is a fixed status bar. Neither moves in portrait. The desk is one frame in every orientation: `.desk_side_tabs` is the activity bar (always visible, far left); the side bar sits to its right in the same card, with the head (title) on top, the tools row (`.desk_menu_options`, `.desk_menu_foot`) directly under it, each one item tall, and the body below. On a narrow desk the side bar floats over the desk's left padding, because the layout forces the one shown window into cell 1/1.
+- **Tab groups.** `:root { --desk-tab-groups: 1 }` turns on `desk/window/groups.ts`. Each window is a tab; windows that share a `group` share one cell and only the active tab is on the desk (the others are `stacked`, which `is_live()` in `desk/index.ts` leaves out of the layout). Tabs can be added (+), closed (x or middle click), reordered, and dragged onto another strip or window (merge) or onto a window's edge (dock beside it); the head's split button still makes a new window in its own cell. A narrow desk lists every window in the shown window's strip. Minimize is hidden (a minimized group would have no strip to restore it). Groups are saved in desktop snapshots (`layout.groups`). When the theme is switched away, the strips are removed and `stacked`/`group` are cleared.
+- **Icons.** `vscodium.xml` draws original outline glyphs (24-unit grid, 1.5 stroke) for the tokens the desk shows most; other tokens fall back to the default theme. `icons.py` regenerates the `<sym>` list (`python3 icons.py out.xml`, needs `shapely`).
+- **Fonts.** System UI stack (Segoe UI first) and a Cascadia/Consolas monospace stack; no font files are shipped.

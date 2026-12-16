@@ -1,7 +1,7 @@
 import type { Collection_Entry, Collection_Edit } from "../../window/collection/model.ts"
 import { valid_path } from "../../window/collection/model.ts"
 /* Browser-local desktop snapshots: bounded documents and an acyclic split graph, not live processes. */
-export type Desktop_Layout = { rows: number[][], columns: number[], heights: number[], custom: boolean, focused: number | null, maximized: number | null }
+export type Desktop_Layout = { rows: number[][], columns: number[], heights: number[], custom: boolean, focused: number | null, maximized: number | null, groups?: [number, number, boolean][] }
 export type Saved_Window = {
     id: number, parent: number | null, name: string, mime: string, mode: string, icon: string, path: string,
     file: Blob | null, draft: Blob | null, dirty: boolean, hidden: boolean, minimized: boolean,
@@ -76,6 +76,7 @@ export function validate_snapshot(value: unknown): asserts value is Desktop_Snap
     }
     for (const weights of [layout.columns, layout.heights]) if (!Array.isArray(weights) || weights.length > 64 || weights.some(value => typeof value !== "number" || !Number.isFinite(value) || value <= 0)) throw new Error("Invalid desktop weights")
     for (const id of [layout.focused, layout.maximized]) if (id !== null && !ids.has(id)) throw new Error("Invalid desktop focus")
+    if (layout.groups !== undefined && (!Array.isArray(layout.groups) || layout.groups.length > 64 || layout.groups.some((entry: unknown) => !Array.isArray(entry) || entry.length !== 3 || !ids.has(entry[0]) || !ids.has(entry[1]) || typeof entry[2] !== "boolean"))) throw new Error("Invalid desktop tab groups")
 }
 export function validate_desktop(value: unknown): asserts value is Saved_Desktop {
     validate_snapshot(value)
