@@ -34,6 +34,17 @@ test("clusters scope modifiers, node selection remains ordered and GUI captures 
     assert.deepEqual(parse_cli(["node", "go", "home", "node", "repo"]).actions, parse_cli(["-ng", "home", "-nr"]).actions)
     assert.deepEqual(parse_cli(["--gui", "--", "--kiosk"]).electron_args, ["--", "--kiosk"])
 })
+test("gui debug and -gb open developer tools and still pass the rest to Electron", () => {
+    for (const args of [["gui", "debug"], ["-gb"], ["--gui-debug"]]) {
+        const parsed = parse_cli(args)
+        assert.deepEqual(parsed.actions.map(item => [item.action, item.modifiers]), [["gui", ["debug"]]], args.join(" "))
+        assert.deepEqual(parsed.electron_args, [])
+    }
+    assert.deepEqual(parse_cli(["gui", "debug", "--disable-gpu"]).electron_args, ["--disable-gpu"])
+    assert.deepEqual(parse_cli(["-gb", "--disable-gpu"]).electron_args, ["--disable-gpu"])
+    assert.deepEqual(parse_cli(["gui"]).actions[0].modifiers, [])
+    assert.deepEqual(parse_cli(["gui", "--disable-gpu"]).electron_args, ["--disable-gpu"], "other words still belong to Electron")
+})
 test("cloud verify cannot dispatch a combined publishing or deployment operation", async () => {
     for (const modifier of ["publish", "plan", "force", "keys"]) {
         const invocation = parse_cli(["cloud", "verify", modifier])

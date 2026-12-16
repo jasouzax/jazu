@@ -44,6 +44,13 @@ export async function start_gui(address: string, directory: string): Promise<voi
     const labels=browser_text(app.getLocale())
     Menu.setApplicationMenu(Menu.buildFromTemplate([{label:labels.workspace,submenu:[{id:"workspace-new-browser",label:labels.new_window,accelerator:"CmdOrCtrl+N",click:()=>open_browser("about:blank",directory)},{type:"separator"},{role:"close"}]},{role:"editMenu"},{role:"viewMenu"}]))
     window.webContents.on("before-input-event",(event,input)=>{if(input.type==="keyDown"&&(input.control||input.meta)&&input.key.toLowerCase()==="n"){event.preventDefault();open_browser("about:blank",directory)}})
+    if (process.env.JAZU_GUI_DEBUG === "1") {
+        // Only when asked for with `gui debug` or `-gb`: developer tools open detached, F12 or Ctrl+Shift+I toggles them
+        window.webContents.openDevTools({ mode: "detach" })
+        window.webContents.on("before-input-event", (event, input) => {
+            if (input.type === "keyDown" && (input.key === "F12" || ((input.control || input.meta) && input.shift && input.key.toLowerCase() === "i"))) { event.preventDefault(); window.webContents.toggleDevTools() }
+        })
+    }
     window.webContents.setWindowOpenHandler(({ url: target }) => { try {open_browser(target,directory)}catch{}return { action: "deny" } })
     window.webContents.on("will-navigate", (event, target) => { if (new URL(target).origin !== url.origin) {event.preventDefault();try{open_browser(target,directory)}catch{}} })
     window.webContents.on("will-redirect", (event, target) => { if (new URL(target).origin !== url.origin) event.preventDefault() })

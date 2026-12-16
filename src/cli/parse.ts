@@ -107,7 +107,12 @@ export function parse_cli(args: string[]): Invocation {
             if (!flag_form && !is_operand && def.modifiers.length && current.operands.length === 0 && !current.modifiers.some(word => ["go", "new", "update"].includes(word))) pending = add_modifier(word_match(current.action === "test" && arg === "icons" ? "icon" : arg, def.modifiers.map(modifier => modifier.word)))
             else current.operands.push(arg)
         }
-        if (current?.action === "gui") { result.electron_args = args.slice(index + 1); ended = true; break }
+        if (current?.action === "gui") {
+            // `gui debug` and `-gb` open developer tools; everything after the action goes to Electron
+            let rest = args.slice(index + 1)
+            if (!flag_form && rest[0] === "debug" && !current.modifiers.includes("debug")) { current.modifiers.push("debug"); rest = rest.slice(1) }
+            result.electron_args = rest; ended = true; break
+        }
     }
     if (pending) throw new Syntax_Error(`A value is required for ${pending.word}`)
     for (const item of result.actions) {
