@@ -9,16 +9,19 @@ const default_state = "expertise"
 const snap_time = 900
 
 let quiet_until = 0
+// the slide the slideshow moved to by itself: the URL gets a fragment only once the reader acts (swipe, dot, arrows, click...)
+let auto_pin: HTMLElement | null = null
 let timer = 0
 
 // Preserve the CSS state machine without native fragment scrolling. A genuine
 // fragment navigation hands control back to :target (including browser history).
-function passive_pin(pin: HTMLElement): void {
+// write_url is false for the automatic slideshow: nobody has interacted yet, so the address must stay clean (no #slide).
+function passive_pin(pin: HTMLElement, write_url = true): void {
     const article = pin.closest(".expertise")!
     for (const active of article.querySelectorAll("[data-passive-target]")) active.removeAttribute("data-passive-target")
     for (const target of article.querySelectorAll(":target")) target.setAttribute("data-passive-off", "")
     pin.removeAttribute("data-passive-off"); pin.setAttribute("data-passive-target", "")
-    history.replaceState(history.state, "", `#${pin.id}`)
+    if (write_url) history.replaceState(history.state, "", `#${pin.id}`)
     dispatchEvent(new HashChangeEvent("hashchange"))
 }
 
@@ -64,7 +67,7 @@ function settle(track: HTMLElement): void {
     const slide = centered_slide(track)
     if (!slide) return
     const pin = [...slide.querySelectorAll<HTMLElement>(".pin")].find(item => item.id.startsWith(`${state}/`))
-    if (!pin || location.hash === `#${pin.id}` || decodeURIComponent(location.hash) === `#${pin.id}`) return
+    if (!pin || pin === auto_pin || location.hash === `#${pin.id}` || decodeURIComponent(location.hash) === `#${pin.id}`) return
     quiet_until = performance.now() + snap_time
     // replace, not assign: scrolling through slides must not fill the back button with entries
     passive_pin(pin)
@@ -264,7 +267,7 @@ export function init_expertise(): void {
         if (!article || targeted_slide() || matchMedia("(prefers-reduced-motion: reduce)").matches) return
         const abort = new AbortController()
         stop_auto = () => abort.abort()
-        const stop = () => clearInterval(auto_timer)
+        const stop = () => { clearInterval(auto_timer); auto_pin = null }
         for (const name of ["pointerdown", "keydown", "wheel", "touchstart"]) article.addEventListener(name, stop, { signal: abort.signal, passive: true })
         auto_timer = window.setInterval(() => {
             if (document.hidden || !article.isConnected || article.classList.contains("is_searching") || document.documentElement.hasAttribute("data-spa") || document.getElementById("main-content")?.hasAttribute("inert")) return
@@ -277,7 +280,8 @@ export function init_expertise(): void {
             if (!next) return
             const pin = [...next.querySelectorAll<HTMLElement>(".pin")].find(pin => pin.id.startsWith(`${nav_state()}/`))
             if (!pin) return
-            passive_pin(pin)
+            auto_pin = pin
+            passive_pin(pin, false)
             const card = next.getBoundingClientRect(), viewport = track.getBoundingClientRect()
             track.scrollTo({ left: track.scrollLeft + card.left + card.width / 2 - viewport.left - viewport.width / 2, behavior: "smooth" })
         }, 6000)
