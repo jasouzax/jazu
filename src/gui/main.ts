@@ -19,6 +19,8 @@ export async function start_gui(address: string, directory: string): Promise<voi
     if (process.env.JAZU_GUI_PROFILE) { mkdirSync(process.env.JAZU_GUI_PROFILE, { recursive: true }); app.setPath("userData", process.env.JAZU_GUI_PROFILE) }
     if (!app.requestSingleInstanceLock()) { app.quit(); return }
     app.on("window-all-closed", () => app.quit())
+    // Hidden script windows of the Host Computer must keep rendering on Windows
+    if (process.platform === "win32") app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion")
     await app.whenReady()
     const window = new BrowserWindow({ width: 1440, height: 1000, title: "JAZU Desktop", fullscreen: process.argv.includes("--kiosk"), autoHideMenuBar: true, webPreferences: { preload: join(directory, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true } })
     const fingerprint = process.env.JAZU_TLS_FINGERPRINT

@@ -5,11 +5,15 @@ import { join } from "node:path"
 import { Frame_Reader, encode_frame } from "../../../shared/host/frame.ts"
 import { parse_request } from "../../../shared/host/protocol.ts"
 import { desktop_service } from "./desktop.ts"
+import { create_host_fs, host_layout } from "../../../shared/host/computer.ts"
+import { has_automation, host_agent } from "./agent.ts"
 import { authenticated_host, host_login_required } from "../../../shared/host/login.ts"
 
 export function attach_host(window: BrowserWindow, origin: string, directory: string): void {
     let host: ChildProcessWithoutNullStreams | null = null
-    const desktop = desktop_service(window)
+    const files = create_host_fs(host_layout(process.platform, process.env.JAZU_APP_ROOT))
+    const agent = host_agent(window, directory, files)
+    const desktop = desktop_service(window, files, has_automation(directory))
     const required = host_login_required(Boolean(process.versions.electron), process.geteuid?.())
     // Share only an in-flight lookup so overlapping input frames resume in arrival order.
     let authorizing: Promise<boolean> | undefined
@@ -43,6 +47,7 @@ export function attach_host(window: BrowserWindow, origin: string, directory: st
                 void desktop(value.request).then(result => { if (epoch === generation) send({ type: "desktop_result", id: value.id, result }) }, error => { if (epoch === generation) send({ type: "desktop_result", id: value.id, error: { message: error.message, code: error.code || "EIO" } }) }).finally(() => active--)
                 return
             }
+            if (value?.type === "agent") { if (!agent.receive(message)) send({ type: "agent_error", message: "Invalid automation request" }); return }
             if (value?.type === "hello") {
                 send({ type: "hello", extension: "electron", timeout_ms: 8000 })
                 if (host) return
@@ -67,6 +72,6 @@ export function attach_host(window: BrowserWindow, origin: string, directory: st
         const epoch = generation
         void authorize().then(allowed => { if (!allowed && epoch === generation) { close(); send({ type: "host_closed" }) } }).finally(() => { checking = false })
     }, 1000) : undefined
-    window.webContents.on("did-start-navigation", (_event, _url, _in_place, main) => { if (main) close() })
-    window.once("closed", () => { clearInterval(timer); close(); ipcMain.removeListener("jazu-host", receive) })
+    window.webContents.on("did-start-navigation", (_event, _url, _in_place, main) => { if (main) { close(); agent.detach() } })
+    window.once("closed", () => { clearInterval(timer); close(); void agent.dispose(); ipcMain.removeListener("jazu-host", receive) })
 }

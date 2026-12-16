@@ -18,14 +18,16 @@
 import type { desk_window } from "../index.ts"
 import { state, text } from "../index.ts"
 import { render_window, uri_handlers, process_hooks } from "./index.ts"
-import { owner_link, owner_windows } from "../server/owner.ts"
+import { owner_link } from "../server/owner.ts"
+import { agent_for } from "../host/context.ts"
+import { host_link, type Agent_Context } from "../host/agent.ts"
 import { Touch_control } from "../server/touch.ts"
 import { server_audio } from "../server/audio.ts"
 import { override_navigation, sync_navigation, type Live_Navigation } from "../action/history.ts"
 import { window_audio_enabled } from "../action/volume.ts"
 import { window_volume, remote_audio_state } from "../action/volume.ts"
 import { Click_Counter, copy_shortcut, key_events, modifiers, mouse_button, page_point, wheel_pixels } from "../server/input.ts"
-import { is_site_url, site_key, site_url_of, window_id_of } from "../server/windows.ts"
+import { host_window_id_of, is_site_url, site_key, site_url_of, window_id_of } from "../server/windows.ts"
 import type { Input_Event, Window_Info } from "../../shared/protocol/wire.ts"
 
 export const site_mime = "application/auto-site"
@@ -37,7 +39,7 @@ type Source = { kind: "window", id: number } | { kind: "site", key: string, url:
 
 async function resolve_source(item: desk_window): Promise<Source> {
     const path = item.path.trim()
-    const id = window_id_of(path)
+    const id = window_id_of(path) ?? host_window_id_of(path)
     if (id !== null) return { kind: "window", id }
     if (is_site_url(path)) return { kind: "site", key: site_key(path), url: path }
     if (item.file) {
@@ -56,8 +58,9 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string,
 }
 
 export function auto_site_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
-    const link = owner_link()
-    if (!link) return fallback()
+    // The Host Computer's own automation or the personal server's, by the compute the file was opened from
+    const agent = agent_for(item)
+    if (!agent) return fallback()
     const root = make("div", "server_site")
     const note = make("div", "server_site_note")
     root.append(note)
@@ -65,13 +68,13 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         if (signal.aborted) return
         if (source.kind === "error") { note.textContent = source.message; return }
         note.remove()
-        root.append(...build(item, signal, link, source))
+        root.append(...build(item, signal, agent, source))
     })
     return root
 }
 
-function build(item: desk_window, signal: AbortSignal, link: NonNullable<ReturnType<typeof owner_link>>, source: Exclude<Source, { kind: "error" }>): HTMLElement[] {
-    const store = owner_windows
+function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, source: Exclude<Source, { kind: "error" }>): HTMLElement[] {
+    const { link, windows: store } = agent
     let watched: number | null = null
     let asked_open = false
     let seen_window = false
@@ -332,11 +335,14 @@ export function init_site_sources(): void {
     if (uri_handlers.some(handler => (handler as { site?: boolean }).site)) return
     const handler = async (item: desk_window, uri: string): Promise<boolean> => {
         const trimmed = uri.trim()
-        if (!owner_link() || !(is_site_url(trimmed) || window_id_of(trimmed) !== null)) return false
+        // Addresses belong to the personal server's browser; a window of the Host Computer is named host:window:<id>
+        const host_window = host_window_id_of(trimmed) !== null && host_link() !== null
+        if (!host_window && (!owner_link() || !(is_site_url(trimmed) || window_id_of(trimmed) !== null))) return false
         process_hooks.release(item)
         item.file = null; item.save = null; item.pid = null; item.error = ""
         item.path = trimmed
-        item.name = window_id_of(trimmed) !== null ? `window ${window_id_of(trimmed)}` : trimmed.replace(/^https?:\/\//, "")
+        const shown = window_id_of(trimmed) ?? host_window_id_of(trimmed)
+        item.name = shown !== null ? `window ${shown}` : trimmed.replace(/^https?:\/\//, "")
         item.mime = site_mime
         item.candidates = [site_mime]
         item.icon = state.data?.mimes.find(info => info.mime === site_mime)?.icon ?? state.data?.file_icon ?? ""

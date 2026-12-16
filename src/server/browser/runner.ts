@@ -41,6 +41,8 @@ export interface Runner_Options {
     root: string;
     // Electron would show an error dialog for an uncaught exception: route them to the logs instead
     catch_stray?: boolean;
+    // The path of a script on this machine when its key is a virtual path (the desktop's Host Computer); defaults to the key itself
+    native_path?: (script_path: string) => string;
     autostart?: Auto_Start;
     restart_min_ms?: number;
     restart_max_ms?: number;
@@ -88,6 +90,10 @@ export class Script_Runner extends EventEmitter {
             process.on('uncaughtException', (error) => this.#on_stray_error(error));
             process.on('unhandledRejection', (reason) => this.#on_stray_error(reason));
         }
+    }
+
+    #native(script_path: string): string {
+        return this.#options.native_path ? this.#options.native_path(script_path) : script_path;
     }
 
     // ---------- Reading ----------
@@ -355,8 +361,8 @@ export class Script_Runner extends EventEmitter {
                 run.timers.delete(timer);
                 this.#settle(run);
             },
-            __dirname: path.dirname(run.script_path),
-            __filename: run.script_path,
+            __dirname: path.dirname(this.#native(run.script_path)),
+            __filename: this.#native(run.script_path),
         };
     }
 

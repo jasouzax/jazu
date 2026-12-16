@@ -1,17 +1,16 @@
 /* Local Electron desktop controls and filesystem mount. Ordinary browsers never receive a native capability. */
 import type { Desktop_Info, Desktop_Request, Native_Window } from "../../shared/host/desktop.ts"
-import type { Fs_Result } from "../../shared/protocol/wire.ts"
-import { remote_directory } from "../server/fs.ts"
-import { filesystem_initialized, swap_root } from "../fs/opfs.ts"
+import { filesystem_initialized } from "../fs/opfs.ts"
+import { forget_host_computer, sync_host_computer } from "./computer.ts"
+import { start_host_agent, stop_host_agent } from "./agent.ts"
 import { native_windows } from "./native_windows.ts"
 import { native_audio_controls } from "./audio.ts"
 import { native_text } from "./text.ts"
 
 const pending = new Map<number, { resolve: (value: any) => void, reject: (error: Error) => void, timer: number }>()
 let next_id = 1, initialized = false, info: Desktop_Info | null = null, starting = false
-let restore: (() => Promise<void>) | null = null, panel: HTMLElement | null = null, generation = 0
+let panel: HTMLElement | null = null, generation = 0
 let sync_queue: Promise<void> = Promise.resolve()
-let mounting: AbortController | null = null
 let stop_native_windows: (() => void) | null = null
 let stop_audio_controls: (() => void) | null = null
 const local_desk = () => /^\/(?:[a-z]{2}\/)?desk(?:\/|$)/.test(location.pathname) && !!document.querySelector(".desk[data-runtime]")
@@ -85,20 +84,22 @@ function native_panel(): HTMLElement {
 async function apply_desktop(): Promise<void> {
     if (!info) return
     const epoch = ++generation
-    if (!local_desk()) { stop_audio_controls?.(); stop_audio_controls = null; stop_native_windows?.(); stop_native_windows = null; panel?.remove(); panel = null; const undo = restore; restore = null; await undo?.(); return }
+    if (!local_desk()) { leave_desktop(); return }
     await filesystem_initialized()
     if (epoch !== generation || !local_desk()) return
-    if (!restore) {
-        const controller = mounting = new AbortController()
-        try { restore = await swap_root(remote_directory({ fs: request => desktop_request<Fs_Result>({ op: "fs", request }) }), true, controller.signal) }
-        catch (error) { if (!controller.signal.aborted) throw error; return }
-        finally { if (mounting === controller) mounting = null }
-    }
-    if (epoch !== generation || !local_desk()) { const undo = restore; restore = null; await undo?.(); return }
-    const desk = document.querySelector<HTMLElement>(".desk[data-runtime]")
-    if (desk) desk.dataset.cwd = info.home
+    // The native filesystem is the Host Computer, a compute of its own: the Shared Computer keeps the browser's filesystem
+    await sync_host_computer(info, desktop_request)
+    if (epoch !== generation || !local_desk()) return
+    if (info.agent) start_host_agent()
     if (!panel?.isConnected) { panel = native_panel(); document.querySelector('[data-options-for="file:///"]')?.append(panel) }
     if (info.wm && !stop_native_windows) stop_native_windows = native_windows(desktop_request)
+}
+
+function leave_desktop(): void {
+    stop_audio_controls?.(); stop_audio_controls = null
+    stop_native_windows?.(); stop_native_windows = null
+    panel?.remove(); panel = null
+    stop_host_agent(); forget_host_computer()
 }
 
 function sync_desktop(): Promise<void> {
@@ -127,10 +128,7 @@ export function init_native_desktop(): void {
     document.addEventListener("jazu:fs:init", () => { void sync_desktop().catch(console.error) })
     // Capture precedes init_desk's bubble listener: the next page must initialize against browser handles.
     document.addEventListener("jazu:page", () => {
-        generation++; mounting?.abort()
-        stop_audio_controls?.(); stop_audio_controls = null
-        stop_native_windows?.(); stop_native_windows = null
-        panel?.remove(); panel = null
-        const undo = restore; restore = null; void undo?.()
+        generation++
+        leave_desktop()
     }, { capture: true })
 }

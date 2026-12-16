@@ -112,7 +112,7 @@ export const process_hooks = {
 // /server always selects the Pi PTY; the ordinary desk can prefer the device bridge.
 let local_terminal_uri = "pid:"
 export const terminal_hooks = {
-    get uri(): string { const compute = selected_compute(); return compute === "personal-server" ? "server:sh" : compute === "vfs" ? local_terminal_uri : "pid:" },
+    get uri(): string { const compute = selected_compute(); return compute === "personal-server" ? "server:sh" : compute === "host-computer" ? "host:" : compute === "vfs" ? local_terminal_uri : "pid:" },
     set uri(value: string) { local_terminal_uri = value },
 }
 

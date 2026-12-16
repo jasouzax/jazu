@@ -11,7 +11,15 @@ import type { Window_Info } from "../../shared/protocol/wire.ts"
 
 export const window_uri_prefix = "server:window:"
 
-export function window_uri(id: number): string { return `${window_uri_prefix}${id}` }
+export function window_uri(id: number, host = false): string { return `${host ? host_window_uri_prefix : window_uri_prefix}${id}` }
+// The same window of the Host Computer's own automation
+export const host_window_uri_prefix = "host:window:"
+export function host_window_id_of(uri: string): number | null {
+    const trimmed = uri.trim()
+    if (!trimmed.startsWith(host_window_uri_prefix)) return null
+    const digits = trimmed.slice(host_window_uri_prefix.length)
+    return /^\d{1,9}$/.test(digits) ? Number(digits) : null
+}
 
 export function window_id_of(uri: string): number | null {
     const trimmed = uri.trim()
