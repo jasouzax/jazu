@@ -10,12 +10,16 @@ import { resilient_selectors } from './selector.ts';
 // App configuration
 // Anchored to the app folder (not __dirname) so compiling into dist/ does not move the data
 const profile = path.join(process.env.JAZU_BROWSER_STATE ?? path.join(process.env.JAZU_NODE_ROOT ?? process.cwd(), '.server', 'browser'), 'user_data', 'Default');
-mkdirSync(profile, { recursive: true });
-app.setPath('userData', profile);
-app.commandLine.appendSwitch(
-    'disable-features',
-    'WebAuthentication,WebAuthenticationConditionalUI,WebAuthedinticationUseNativeWinApi,CalculateNativeWinOcclusion',
-);
+// The desktop (src/gui) loads this module inside its own Electron process: it keeps its profile and passkeys, and script windows
+// get a separate session through Web.default_user_data instead
+if (!process.env.JAZU_GUI_PROCESS) {
+    mkdirSync(profile, { recursive: true });
+    app.setPath('userData', profile);
+    app.commandLine.appendSwitch(
+        'disable-features',
+        'WebAuthentication,WebAuthenticationConditionalUI,WebAuthedinticationUseNativeWinApi,CalculateNativeWinOcclusion',
+    );
+}
 
 // ---------- Types ----------
 const load_stages = ['none', 'dom', 'load', 'net'] as const;
@@ -389,6 +393,8 @@ class Task_queue {
 export class Web extends EventEmitter {
     // Headless scripts have no dock to keep alive for, so the app quits with its last window
     static keep_alive = false;
+    // Browsing data of windows that do not name their own user_data (set by the desktop so scripts never share the desktop's session)
+    static default_user_data: string | undefined;
 
     // One promise replaces the old `ready` flag + `pending` queue
     static #app_ready = app.whenReady();
@@ -763,8 +769,8 @@ export class Web extends EventEmitter {
                 // Nobody sits at the window to press play: sound (and the passthrough of it to the site) has to start by itself
                 autoplayPolicy: 'no-user-gesture-required',
                 // A directory-backed session keeps this instance's data separate from every other one
-                ...(this.#options.user_data
-                    ? { session: electron_session.fromPath(path.resolve(this.#options.user_data)) }
+                ...(this.#options.user_data || Web.default_user_data
+                    ? { session: electron_session.fromPath(path.resolve(this.#options.user_data ?? Web.default_user_data!)) }
                     : {}),
                 //partition: this.#options.partition,
             },

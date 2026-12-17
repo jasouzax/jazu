@@ -19,6 +19,9 @@ export async function gui_command(root: string, flags: flags, args: string[], re
     if (server && !server.listening) await once(server, "listening")
     const origin = flags.serve_url ? String(flags.serve_url) : secure_server?.url.origin ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`
     const env: NodeJS.ProcessEnv = { ...process.env, JAZU_GUI_PROCESS: "1", JAZU_GUI_RUNTIME: directory, JAZU_APP_URL: `${origin}/` }
+    // gui debug / -gb: developer tools for the desktop window
+    delete env.JAZU_GUI_DEBUG
+    if (flags.debug) env.JAZU_GUI_DEBUG = "1"
     if(process.versions.electron)env.JAZU_HOST_PATH=dirname(dirname(process.execPath))
     delete env.JAZU_TLS_FINGERPRINT
     if (flags.tls_fingerprint) env.JAZU_TLS_FINGERPRINT = String(flags.tls_fingerprint)

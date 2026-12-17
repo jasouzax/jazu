@@ -14,7 +14,7 @@ import type { desk_window } from "../index.ts"
 import { new_window, text } from "../index.ts"
 import { open_source } from "./index.ts"
 import { local_file_path } from "../fs/paths.ts"
-import { owner_link, owner_windows } from "../server/owner.ts"
+import { agent_for } from "../host/context.ts"
 import { window_uri } from "../server/windows.ts"
 import { Log_Store, count_label, log_stamp, max_log_entries } from "../server/script_model.ts"
 import { mount_api_sessions } from "../server/apis.ts"
@@ -28,9 +28,11 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string,
 }
 
 export function auto_script_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
-    const link = owner_link()
+    // Runs on the Host Computer or on the personal server, by the compute the file was opened from
+    const agent = agent_for(item)
     const path = local_file_path(item.path)
-    if (!link || path === null) return fallback()
+    if (!agent || path === null) return fallback()
+    const { link, windows: agent_windows, host } = agent
     const store = new Log_Store()
     let running = false
     let autostart = false
@@ -71,6 +73,8 @@ export function auto_script_body(item: desk_window, signal: AbortSignal, fallbac
     apis.append(api_title, api_body); root.append(apis)
     const node = link.node
     let dispose_apis: (() => void) | undefined
+    // APIs are published through the personal server's hub: the Host Computer has none
+    if (host) apis.hidden = true
     apis.addEventListener("toggle", () => {
         if (apis.open && !signal.aborted && !dispose_apis) dispose_apis = mount_api_sessions(api_body, api_body, () => node, path)
     })
@@ -100,11 +104,11 @@ export function auto_script_body(item: desk_window, signal: AbortSignal, fallbac
         draw_windows()
     }
     const draw_windows = (): void => {
-        const chips = owner_windows.of_script(path).map(window_info => {
+        const chips = agent_windows.of_script(path).map(window_info => {
             const chip = make("button", "server_script_window", window_info.title || window_info.url || `#${window_info.id}`)
             chip.type = "button"
             chip.title = window_info.url
-            chip.addEventListener("click", () => { const created = new_window(); if (created) void open_source(created, window_uri(window_info.id)) })
+            chip.addEventListener("click", () => { const created = new_window(); if (created) void open_source(created, window_uri(window_info.id, host)) })
             return chip
         })
         strip.replaceChildren(...chips, add_window)
@@ -143,7 +147,7 @@ export function auto_script_body(item: desk_window, signal: AbortSignal, fallbac
             if (message.path === path) append({ id: -Date.now(), time: Date.now(), level: "error", text: String(message.message ?? "") })
         }),
         link.on_state(draw_state),
-        owner_windows.on_change(draw_windows),
+        agent_windows.on_change(draw_windows),
     ]
     signal.addEventListener("abort", () => { for (const off of offs) off() }, { once: true })
 

@@ -1,5 +1,7 @@
 /* Native desktop RPC contract. The Electron main process validates every operation before OS access. */
 import type { Fs_Request } from "../protocol/wire.ts"
+import type { Host_Drive } from "./computer.ts"
+export type { Host_Drive } from "./computer.ts"
 export type Native_Rect = { x: number, y: number, width: number, height: number }
 export type Native_Window = Native_Rect & { id: string, title: string, app: string, handle?: string, client?: { x: number, y: number } }
 export type Wm_Backend = "i3" | "sway" | "hyprland" | "x11"
@@ -8,6 +10,7 @@ export type Native_Audio_Chunk = { id: string, data: string, ended: boolean, err
 export type Desktop_Request =
     | { op: "info" }
     | { op: "fs", request: Fs_Request }
+    | { op: "drives" }
     | { op: "clipboard_read" }
     | { op: "clipboard_write", text: string }
     | { op: "windows" }
@@ -20,14 +23,16 @@ export type Desktop_Request =
     | { op: "audio_start", source: "system" | "microphone" }
     | { op: "audio_read", id: string }
     | { op: "audio_stop", id?: string }
-export type Desktop_Info = { platform: string, home: string, root: string, user: string, wm: Wm_Backend | null, audio: boolean, input: boolean, audio_capture?: boolean }
+export type Desktop_Info = { platform: string, home: string, root: string, user: string, wm: Wm_Backend | null, audio: boolean, input: boolean, audio_capture?: boolean,
+    // The Host Computer: "computer" lists drives at "/" (Windows), "directory" is one tree; shell is what terminals start; agent says scripts and sites can run here
+    layout?: "computer" | "directory", drives?: Host_Drive[], hostname?: string, shell?: string, agent?: boolean, views?: boolean }
 
 export function parse_desktop_request(value: unknown): Desktop_Request {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid desktop request")
     const raw = value as Record<string, any>
     const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
     switch (raw.op) {
-        case "info": case "windows": case "clipboard_read": return { op: raw.op }
+        case "info": case "windows": case "clipboard_read": case "drives": return { op: raw.op }
         case "audio_start":
             if (raw.source === "system" || raw.source === "microphone") return { op: raw.op, source: raw.source }
             break

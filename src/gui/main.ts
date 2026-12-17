@@ -19,6 +19,8 @@ export async function start_gui(address: string, directory: string): Promise<voi
     if (process.env.JAZU_GUI_PROFILE) { mkdirSync(process.env.JAZU_GUI_PROFILE, { recursive: true }); app.setPath("userData", process.env.JAZU_GUI_PROFILE) }
     if (!app.requestSingleInstanceLock()) { app.quit(); return }
     app.on("window-all-closed", () => app.quit())
+    // Hidden script windows of the Host Computer must keep rendering on Windows
+    if (process.platform === "win32") app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion")
     await app.whenReady()
     const window = new BrowserWindow({ width: 1440, height: 1000, title: "JAZU Desktop", fullscreen: process.argv.includes("--kiosk"), autoHideMenuBar: true, webPreferences: { preload: join(directory, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true } })
     const fingerprint = process.env.JAZU_TLS_FINGERPRINT
@@ -42,6 +44,13 @@ export async function start_gui(address: string, directory: string): Promise<voi
     const labels=browser_text(app.getLocale())
     Menu.setApplicationMenu(Menu.buildFromTemplate([{label:labels.workspace,submenu:[{id:"workspace-new-browser",label:labels.new_window,accelerator:"CmdOrCtrl+N",click:()=>open_browser("about:blank",directory)},{type:"separator"},{role:"close"}]},{role:"editMenu"},{role:"viewMenu"}]))
     window.webContents.on("before-input-event",(event,input)=>{if(input.type==="keyDown"&&(input.control||input.meta)&&input.key.toLowerCase()==="n"){event.preventDefault();open_browser("about:blank",directory)}})
+    if (process.env.JAZU_GUI_DEBUG === "1") {
+        // Only when asked for with `gui debug` or `-gb`: developer tools dock inside this window (no extra window), F12 or Ctrl+Shift+I toggles them
+        window.webContents.openDevTools({ mode: "right" })
+        window.webContents.on("before-input-event", (event, input) => {
+            if (input.type === "keyDown" && (input.key === "F12" || ((input.control || input.meta) && input.shift && input.key.toLowerCase() === "i"))) { event.preventDefault(); window.webContents.toggleDevTools() }
+        })
+    }
     window.webContents.setWindowOpenHandler(({ url: target }) => { try {open_browser(target,directory)}catch{}return { action: "deny" } })
     window.webContents.on("will-navigate", (event, target) => { if (new URL(target).origin !== url.origin) {event.preventDefault();try{open_browser(target,directory)}catch{}} })
     window.webContents.on("will-redirect", (event, target) => { if (new URL(target).origin !== url.origin) event.preventDefault() })

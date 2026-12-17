@@ -107,10 +107,22 @@ export async function swap_root(handle: dir_handle, writable: boolean, signal?: 
 }
 
 /** Switch the selected computer without mutating the other computer's nodes or handles. */
-export async function select_filesystem(root: fs_node, virtual = false): Promise<void> {
+// `initial` is a directory to open and select (a computer's home); missing parts of it are skipped
+export async function select_filesystem(root: fs_node, virtual = false, initial?: string): Promise<void> {
     await filesystem_ready
     if (root.children === null || root.readable === false) await load_children(root)
     if (root.readable === false) throw new Error("Unable to read the filesystem root")
+    let start: fs_node | null = null
+    if (initial && initial !== "/") {
+        let node = root
+        for (const part of initial.split("/").filter(Boolean)) {
+            if (node.children === null) await load_children(node)
+            const next = node.children?.find(child => child.name === part && child.kind === "dir")
+            if (!next) break
+            node = next
+        }
+        if (node !== root) start = node
+    }
     const home = root.children?.find(node => node.name === "home")
     if (home && home.children === null) await load_children(home)
     clear_form()
@@ -118,7 +130,8 @@ export async function select_filesystem(root: fs_node, virtual = false): Promise
     shared_root = root; remote_active = !virtual
     if (tree) {
         tree.root = root; tree.open = new Set(["/", "/home", "/home/user"])
-        tree.selected = find_node("/home/user", root) || root
+        for (let node: fs_node | null = start; node; node = node.parent) tree.open.add(node.path)
+        tree.selected = start || find_node("/home/user", root) || root
         tree.selection = new Set([tree.selected.path]); tree.anchor = tree.selected.path; tree.range_base = null; tree.draft = null
     }
     redraw()

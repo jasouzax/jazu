@@ -61,7 +61,8 @@ export interface Agent_Options {
     windows: Windows_Port
     sites: Site_Registry
     apis: Api_Registry
-    pty: Pty_Channel
+    // The desktop's local agent has no Pty_Channel: its terminals run in the native host process
+    pty: Pick<Pty_Channel, "handle" | "close_all" | "drop_peer">
     fs_root: string
     snapshot: () => Promise<Snapshot>
 }

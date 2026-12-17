@@ -33,7 +33,7 @@ const runtime_keys = [
     "delete_account",
     "delete_account_confirm",
     "new_window",
-    "window_download", "choose_device_folder", "mount_home", "shared_computer", "folder_connect_unsupported",
+    "window_download", "choose_device_folder", "mount_home", "shared_computer", "host_computer", "folder_connect_unsupported",
     "no_mime",
     "filter_mimes",
     "no_pages",

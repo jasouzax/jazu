@@ -1,0 +1,71 @@
+/*
+ * An auto-site window on the Host Computer as a native browser view: the site is real Chromium inside the desktop window, not a stream.
+ *
+ * Entities
+ *   native_site   the body of the window: a placeholder the native view is laid over, and the window head's address bar and back/forward/reload driving that view
+ * Responsibilities
+ *   The view is shown only while this desk window is the focused one and the placeholder is on screen, because a native view paints above the page;
+ *   while it is hidden the placeholder shows the picture Electron sent. A link that wants a new window opens another desk window.
+ *   Closing the window, changing its file or leaving the page closes the view.
+ */
+import type { desk_window } from "../index.ts"
+import { new_window, state, focus_window, text } from "../index.ts"
+import { open_source } from "./index.ts"
+import { override_navigation, sync_navigation, type Live_Navigation } from "../action/history.ts"
+import { views_client } from "../host/views.ts"
+import { site_address } from "../server/windows.ts"
+
+export function native_site(item: desk_window, signal: AbortSignal, url: string, profile?: string): HTMLElement {
+    const views = views_client()
+    const root = document.createElement("div"); root.className = "server_site server_site_native"
+    const place = document.createElement("div"); place.className = "server_site_feed server_site_view"
+    const picture = document.createElement("img"); picture.className = "server_site_snapshot"; picture.alt = ""; picture.hidden = true
+    place.append(picture)
+    root.append(place)
+
+    const navigation: Live_Navigation = {
+        path: url, can_back: false, can_forward: false,
+        open: value => { const address = site_address(value) ?? (/^https?:\/\//i.test(value.trim()) ? value.trim() : null); if (address) views.navigate(id, address) },
+        navigate: action => views.command(id, action === "previous" ? "back" : action === "forward" ? "forward" : "reload"),
+    }
+    const restore_navigation = override_navigation(item, navigation)
+    let shown = false, last = ""
+    const id = views.open(url, reply => {
+        switch (reply.type) {
+            case "view_state":
+                navigation.path = reply.url || navigation.path; navigation.can_back = reply.back; navigation.can_forward = reply.forward
+                if (reply.title) item.name = reply.title
+                place.dataset.loading = reply.loading ? "true" : "false"
+                sync_navigation(item)
+                break
+            case "view_focus": focus_window(item); break
+            case "view_popup": { const created = new_window(); if (created) void open_source(created, reply.url); break }
+            case "view_snapshot": picture.src = reply.image; picture.hidden = shown; break
+            case "view_error": place.dataset.state = reply.message; break
+            case "view_gone": place.dataset.state = text("server_site_gone"); break
+        }
+    }, profile)
+
+    // Where the placeholder is, and whether the native view may cover it
+    const wanted = (): boolean => {
+        if (!root.isConnected || state.focused !== item || item.minimized || item.hidden || !item.el.classList.contains("is_focus")) return false
+        if (document.querySelector("dialog[open], [popover]:popover-open")) return false
+        const rect = place.getBoundingClientRect()
+        return rect.width > 8 && rect.height > 8 && rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth
+    }
+    const sync = (): void => {
+        const rect = place.getBoundingClientRect()
+        const key = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`
+        if (key !== last) { last = key; views.bounds(id, rect.left, rect.top, rect.width, rect.height) }
+        const visible = wanted()
+        if (visible !== shown) { shown = visible; picture.hidden = visible; views.command(id, visible ? "show" : "hide") }
+    }
+    let frame = 0
+    const loop = (): void => { sync(); frame = requestAnimationFrame(loop) }
+    frame = requestAnimationFrame(loop)
+    // Typing into the window's own controls moves focus to the page; clicking the placeholder (the snapshot) brings the view back
+    place.addEventListener("pointerdown", () => { focus_window(item); views.command(id, "focus") }, { signal })
+
+    signal.addEventListener("abort", () => { cancelAnimationFrame(frame); restore_navigation(); views.close(id) })
+    return root
+}

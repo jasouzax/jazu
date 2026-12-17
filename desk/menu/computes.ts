@@ -1,3 +1,4 @@
+import { profile_of, views_client, views_ready } from "../host/views.ts"
 import { saved_computes, save_compute, forget_compute, computer_directory, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
 import { get_auth } from "../work/sign.ts"
 import { virtual_network, load_network, save_network, validate_router, type Router } from "./computes/network.ts"
@@ -14,7 +15,7 @@ import { connected_directory, mount_overlay, mount_path, default_mount_point } f
 import { settings_item } from "./fields.ts"
 import { option_button, option_group, mount_options } from "./options.ts"
 
-type Compute = { id: string, name: string, kind: "wasm" | "filesystem" | "server", root: fs_node, removable: boolean, sessions?: boolean, saved?: Saved_Compute, connect?: () => Promise<dir_handle>, connection?: dir_handle, base_root?: memory_handle }
+type Compute = { id: string, name: string, kind: "wasm" | "filesystem" | "server", root: fs_node, removable: boolean, sessions?: boolean, parent?: string, home?: string, real?: boolean, detail?: string, saved?: Saved_Compute, connect?: () => Promise<dir_handle>, connection?: dir_handle, base_root?: memory_handle }
 const computes = new Map<string, Compute>()
 let restored: Promise<void> | null = null
 let initialized: Promise<void> = Promise.resolve()
@@ -43,14 +44,32 @@ async function restore_computes(): Promise<void> {
     network()
 }
 export function selected_compute(): string { return selected }
+// Select a computer that appears after the menu started (the Host Computer), unless this tab already chose another one
+let preferred = "", menu_ready = false
+export async function prefer_compute(id: string): Promise<void> {
+    let stored: string | null = null; try { stored = sessionStorage.getItem("jazu:compute") } catch {}
+    if (stored && stored !== id) return
+    preferred = id
+    await initialized
+    if (menu_ready && computes.has(id) && selected !== id) await select_compute(id).catch(() => {})
+}
+// A deleted computer takes its browser profile (logins, cookies, storage) with it
+function forget_browser_data(id: string): void {
+    const profile = profile_of(id)
+    if (profile && views_ready()) views_client().forget(profile)
+}
+export function has_compute(id: string): boolean { return computes.has(id) }
+// A real machine answers for itself: the virtual router neither addresses it nor switches its internet off
+export function compute_is_real(id: string): boolean { return !!computes.get(id)?.real }
 export function active_compute(): { id: string, kind: string, sessions: boolean } {
     if (picked.startsWith("router:")) return { id: picked, kind: "router", sessions: false }
     const compute = computes.get(selected)
     return { id: selected, kind: compute?.kind || "wasm", sessions: compute?.kind === "server" && compute.sessions !== false }
 }
 export function selected_computer(): boolean { return computes.get(selected)?.kind !== "filesystem" }
-export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server", sessions = true): () => void {
-    const compute: Compute = { id, name, kind, root: filesystem_node(handle), removable: kind !== "server", sessions }
+// `parent` lists a filesystem under a computer (the drives of the Host Computer); `home` is the directory opened when it is selected
+export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server", sessions = true, options: { parent?: string, home?: string, real?: boolean, detail?: string } = {}): () => void {
+    const compute: Compute = { id, name, kind, root: filesystem_node(handle), removable: kind !== "server" && !options.parent, sessions, parent: options.parent, home: options.home, real: options.real, detail: options.detail }
     computes.set(id, compute); network(); changed()
     return () => {
         computes.delete(id); network()
@@ -60,7 +79,9 @@ export function register_compute(id: string, name: string, handle: dir_handle, k
 }
 function network(): void {
     load_network()
-    for (const compute of computes.values()) if (compute.kind !== "filesystem" && !virtual_network.clients[compute.id]) {
+    // A real machine (the Host Computer) is not a client of the virtual LAN: drop a stale address saved by an earlier session
+    for (const compute of computes.values()) if (compute.real && virtual_network.clients[compute.id]) delete virtual_network.clients[compute.id]
+    for (const compute of computes.values()) if (compute.kind !== "filesystem" && !compute.real && !virtual_network.clients[compute.id]) {
         try { virtual_network.connect(compute.id, virtual_network.routers[0].id) } catch { /* Full subnet: keep the computer available for manual connection. */ }
     }
 }
@@ -73,8 +94,9 @@ export async function select_compute(id: string): Promise<void> {
         if (!compute) return
         if (await permission !== "granted") throw new Error("Folder permission is required to reconnect this filesystem")
         if (compute.connect) { compute.connection = await compute.connect(); compute.connect = undefined; network(); await sync_mounts() }
-        await select_filesystem(compute.root, id === "vfs")
+        await select_filesystem(compute.root, id === "vfs", compute.home)
         selected = picked = id; try { sessionStorage.setItem("jazu:compute", id) } catch {}
+        if (compute.home) state.desk?.setAttribute("data-cwd", compute.home); else state.desk?.removeAttribute("data-cwd")
         state.desk?.setAttribute("data-compute", id); changed(); document.dispatchEvent(new Event("jazu:compute-selected"))
     })
     return serial
@@ -180,7 +202,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             compute.connection = undefined
             if (compute.kind === "wasm") { for (const proc of kernel.table.values()) if (proc.filesystem?.scope === compute.root) kill(proc.pid, 129); await delete_computer_files(compute.id) }
             for (const fs of computes.values()) if (fs.saved?.computers?.includes(compute.id)) { fs.saved.computers = fs.saved.computers.filter(id => id !== compute.id); await persist(fs) }
-            await forget_compute(compute.id); computes.delete(compute.id); delete virtual_network.clients[compute.id]; save_network(); picked = selected; network(); await sync_mounts(); draw()
+            await forget_compute(compute.id); forget_browser_data(compute.id); computes.delete(compute.id); delete virtual_network.clients[compute.id]; save_network(); picked = selected; network(); await sync_mounts(); draw()
         })().catch(report)
     })
     const router_button = option_button("Router", "compute", () => {
@@ -282,15 +304,19 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             }
             compute.name = name; await persist(compute); if (compute.kind === "filesystem") await sync_mounts()
         }); drop_target(head, compute)
-        head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = compute.id; draw(); if (compute.kind !== "filesystem" || compute.connection || compute.connect) void select_compute(compute.id).catch(report) }, { signal: drawing.signal })
+        head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = compute.id; draw(); if (compute.kind !== "filesystem" || compute.connection || compute.connect || compute.parent) void select_compute(compute.id).catch(report) }, { signal: drawing.signal })
         if (compute.kind === "filesystem" && compute.saved) filesystem_body(compute, item.body)
         else if (compute.kind === "filesystem") { const info = document.createElement("p"); info.textContent = "Connected filesystem"; item.body.append(info) }
         else {
-            const client = virtual_network.clients[compute.id], info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = client?.ip || "Disconnected"; item.body.append(info)
-            const form = document.createElement("form"), ip = document.createElement("input")
-            ip.setAttribute("aria-label", "IP address"); ip.value = client?.ip || ""; form.append(outlined_field("IP address", ip)); item.body.append(form)
-            form.addEventListener("submit", event => { event.preventDefault(); ip.blur() }, { signal: drawing.signal })
-            ip.addEventListener("change", () => { try { virtual_network.connect(compute.id, client?.router || virtual_network.routers[0].id, ip.value || undefined); save_network(); network(); draw() } catch (error) { ip.setAttribute("aria-invalid", "true"); report(error) } }, { signal: drawing.signal })
+            if (compute.real) { const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = compute.detail || "Real machine"; item.body.append(info) }
+            else {
+                const client = virtual_network.clients[compute.id], info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = client?.ip || "Disconnected"; item.body.append(info)
+                const form = document.createElement("form"), ip = document.createElement("input")
+                ip.setAttribute("aria-label", "IP address"); ip.value = client?.ip || ""; form.append(outlined_field("IP address", ip)); item.body.append(form)
+                form.addEventListener("submit", event => { event.preventDefault(); ip.blur() }, { signal: drawing.signal })
+                ip.addEventListener("change", () => { try { virtual_network.connect(compute.id, client?.router || virtual_network.routers[0].id, ip.value || undefined); save_network(); network(); draw() } catch (error) { ip.setAttribute("aria-invalid", "true"); report(error) } }, { signal: drawing.signal })
+            }
+            for (const fs of computes.values()) if (fs.parent === compute.id && !seen.has(fs.id)) { const li = document.createElement("li"); li.append(compute_entry(fs, new Set([...seen, compute.id]))); item.children.append(li); item.article.querySelector("details")!.open = true }
             for (const fs of computes.values()) if (!seen.has(fs.id) && fs.saved?.grouping !== "computers" && fs.saved?.computers?.includes(compute.id)) { const li = document.createElement("li"); li.append(compute_entry(fs, new Set([...seen, compute.id]))); item.children.append(li); item.article.querySelector("details")!.open = true }
         }
         return item.article
@@ -306,7 +332,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             const id = `router:${router.id}`, item = settings_item(router.name, "compute", true), head = item.article.querySelector<HTMLElement>("summary")!
             item.article.dataset.routerId = router.id; head.toggleAttribute("data-selected", picked === id)
             head.addEventListener("dragover", event => { if (event.dataTransfer?.types.includes("application/x-jazu-compute")) event.preventDefault() }, { signal: drawing.signal })
-            head.addEventListener("drop", event => { const compute = computes.get(event.dataTransfer?.getData("application/x-jazu-compute") || ""); if (!compute || compute.kind === "filesystem") return; event.preventDefault(); event.stopPropagation(); try { virtual_network.connect(compute.id, router.id); save_network(); network(); draw() } catch (error) { report(error) } }, { signal: drawing.signal })
+            head.addEventListener("drop", event => { const compute = computes.get(event.dataTransfer?.getData("application/x-jazu-compute") || ""); if (!compute || compute.kind === "filesystem" || compute.real) return; event.preventDefault(); event.stopPropagation(); try { virtual_network.connect(compute.id, router.id); save_network(); network(); draw() } catch (error) { report(error) } }, { signal: drawing.signal })
             rename_input(head, id, router.name, async name => { router.name = name; save_network() })
             head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = picked === id ? selected : id; draw(); document.dispatchEvent(new Event("jazu:compute-selected")) }, { signal: drawing.signal })
             const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = `Internet: ${router.internet ? "enabled" : "disabled"} · Gateway: ${router.gateway} · Subnet mask: ${router.mask}`
@@ -321,7 +347,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             for (const compute of computes.values()) if (compute.kind !== "filesystem" && !grouped.has(compute.id) && virtual_network.clients[compute.id]?.router === router.id) { const li = document.createElement("li"); li.append(compute_entry(compute)); item.children.append(li) }
             return item.article
         })
-        for (const fs of computes.values()) if (fs.kind === "filesystem" && (fs.saved?.grouping === "computers" || !fs.saved?.computers?.length)) {
+        for (const fs of computes.values()) if (fs.kind === "filesystem" && !(fs.parent && computes.has(fs.parent)) && (fs.saved?.grouping === "computers" || !fs.saved?.computers?.length)) {
             const item = compute_entry(fs)
             if (fs.saved?.grouping === "computers") { const list = item.querySelector<HTMLElement>(":scope > details > .desk_side_item_sub")!; for (const id of fs.saved.computers || []) { const compute = computes.get(id); if (compute) { const li = document.createElement("li"); li.append(compute_entry(compute)); list.append(li) } }; item.querySelector("details")!.open = true }
             nodes.push(item)
@@ -344,10 +370,11 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         if (!computes.has("vfs")) { const root = fs_root(); let name = text("shared_computer"); try { const stored = localStorage.getItem("jazu:computer-name"); if (stored && stored !== "Computer 1") name = stored } catch {}; if (root) computes.set("vfs", { id: "vfs", name, kind: "wasm", root, removable: false }) }
         restored ??= restore_computes().catch(error => { restored = null; throw error }); await restored
         if (signal.aborted) return
-        let previous = selected; try { previous = sessionStorage.getItem("jazu:compute") || previous } catch {}
+        let previous = selected; try { previous = sessionStorage.getItem("jazu:compute") || (preferred && computes.has(preferred) ? preferred : previous) } catch {}
         const compute = computes.get(previous), permission = compute?.saved?.kind === "folder" && compute.connection?.queryPermission ? await compute.connection.queryPermission({ mode: "readwrite" }) : "granted"
         if (compute && !compute.connect && permission === "granted" && fs_root() !== compute.root) await select_compute(previous)
         network(); await sync_mounts(); desk.dataset.compute = selected; redraw(); draw(); create.disabled = filesystem.disabled = false
+        menu_ready = true
     }).catch(report)
     // The map re-parents nodes by dragging: computer -> router, filesystem -> computer. An empty `to` detaches
     // (a computer loses its router and has nothing on eth0; a filesystem is unmounted).
@@ -366,5 +393,5 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             }
         })().catch(report)
     }, { signal })
-    return () => { abort.abort(); drawing.abort(); changed = () => {}; release(); panel.remove(); tab.remove() }
+    return () => { menu_ready = false; abort.abort(); drawing.abort(); changed = () => {}; release(); panel.remove(); tab.remove() }
 }

@@ -39,9 +39,10 @@ function send(message: Record<string, unknown>): void {
 }
 
 function choose_shell(): string {
-    if(process.platform==="win32") {
-        const wanted=[process.env.JAZU_HOST_SHELL,...(process.env.PATH??"").split(delimiter).map(directory=>join(directory,"pwsh.exe")),join(process.env.SYSTEMROOT??"C:\\Windows","System32/WindowsPowerShell/v1.0/powershell.exe"),process.env.COMSPEC]
-        return wanted.find((path):path is string=>Boolean(path)&&is_file(path!))??"C:\\Windows\\System32\\cmd.exe"
+    // Windows terminals are batch/cmd by default; JAZU_HOST_SHELL still selects PowerShell or another shell
+    if (process.platform === "win32") {
+        const wanted = [process.env.JAZU_HOST_SHELL, process.env.COMSPEC, join(process.env.SYSTEMROOT ?? "C:\\Windows", "System32", "cmd.exe")]
+        return wanted.find((path): path is string => Boolean(path) && is_file(path!)) ?? "C:\\Windows\\System32\\cmd.exe"
     }
     const wanted = [process.env.JAZU_HOST_SHELL, userInfo().shell, "/bin/bash", "/bin/sh"]
     return wanted.find((path): path is string => !!path && path.startsWith("/") && is_file(path)) ?? "/bin/sh"

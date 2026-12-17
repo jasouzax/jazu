@@ -124,7 +124,8 @@ async function open_pid(item: desk_window, uri: string): Promise<boolean> {
         attach(item, new_server_shell().pid)
         return true
     }
-    if (/^(host:|pid:\/\/host)$/i.test(uri.trim())) {
+    // On the Host Computer every terminal request is the host's own shell (cmd on Windows)
+    if (/^(host:|pid:\/\/host)$/i.test(uri.trim()) || (selected_compute() === "host-computer" && terminal_request)) {
         attach(item, new_host_shell().pid)
         return true
     }
