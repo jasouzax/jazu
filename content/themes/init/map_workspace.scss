@@ -373,3 +373,22 @@ body:has(.desk[data-site-desk]) {
     html body:has(#head_menu[open]) .desk:not([data-site-desk]) > .desk_side > .desk_side_page { overflow: visible; margin-bottom: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) and (orientation: portrait) { html body .desk:not([data-site-desk]) > .desk_side { transition: none; } }
+
+// Open portrait menu: it is the page. It flows in the document so the browser's own scrollbar is the only one, its head sticks
+// under the site header, and the rest of the desk is taken out of flow so it adds no scroll length behind the menu.
+@media screen and (orientation: portrait) {
+    html:has(#head_menu[open]) { scroll-snap-type: none !important; }
+    html body:has(#head_menu[open]) #main-content > .desk.desk:has(> .desk_side) {
+        display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important;
+    }
+    html body:has(#head_menu[open]) .desk.desk > .desk_side ~ * { display: none !important; }
+    html body:has(#head_menu[open]) .desk.desk > .desk_side {
+        position: relative !important; inset: auto !important; width: auto !important; max-width: 100% !important; min-width: 0 !important;
+        height: auto !important; max-height: none !important;
+        min-height: calc(100dvh - var(--site-header-inset) - var(--site-taskbar-inset) - var(--site-footer-inset)) !important;
+        overflow: visible !important; overflow-x: clip !important; transition: none;
+    }
+    html body:has(#head_menu[open]) .desk.desk > .desk_side > .desk_side_head { position: sticky; top: var(--site-header-inset); z-index: 4; background: var(--panel, Canvas); }
+    html body:has(#head_menu[open]) .desk.desk > .desk_side > .desk_side_page { max-height: none !important; min-width: 0; overflow: visible !important; overflow-x: clip !important; }
+    html body:has(#head_menu[open]) .desk.desk:not([data-site-desk]) > .desk_side { padding-bottom: calc(var(--site-taskbar-inset) + var(--site-footer-inset)); }
+}

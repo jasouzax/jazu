@@ -1,4 +1,4 @@
-import { init_menu_motion } from "./menu_motion.ts"
+import { init_menu_motion, init_menu_scroll } from "./menu_motion.ts"
 import { state } from "../index.ts"
 
 // Measure the actual caption contents: translations, zoom and page tabs all
@@ -7,6 +7,7 @@ export function init_header(): void {
     const header = document.getElementById("head")
     if (!header) return
     init_menu_motion()
+    init_menu_scroll()
     let pending = false
     let footer: Element | null = null
     const sizing = new ResizeObserver(() => schedule())

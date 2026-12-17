@@ -36,3 +36,15 @@ export function init_menu_motion(): void {
         cleanup = () => cancelAnimationFrame(frame)
     }, true)
 }
+
+/** The open portrait menu replaces the page in the document scroll: start it at the top and give the page its place back on close. */
+export function init_menu_scroll(): void {
+    let page_top = 0
+    // Capture phase: read the position before <details> toggles and the page changes height.
+    document.addEventListener("click", event => {
+        if (!(event.target as Element).closest("#head_menu > summary") || !matchMedia("(orientation: portrait)").matches) return
+        const opening = !(document.getElementById("head_menu") as HTMLDetailsElement).open
+        if (opening) page_top = scrollY
+        requestAnimationFrame(() => scrollTo({ top: opening ? 0 : page_top, behavior: "instant" }))
+    }, true)
+}
