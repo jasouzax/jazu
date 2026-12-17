@@ -246,6 +246,8 @@ body:has(.desk[data-site-desk]) {
     .desk[data-site-desk] > .desk_side {
         position: fixed; inset: var(--site-header-inset) 0 calc(var(--site-taskbar-inset) + var(--site-footer-inset));
         width: auto; height: auto; min-height: 0; overflow: auto; z-index: 10;
+        // The base sheet's align-self: start would size the fixed panel to its content instead of the space between the bars.
+        align-self: stretch; overscroll-behavior: contain;
         transform: translateX(100%); visibility: hidden;
         transition: transform .22s ease, visibility .22s allow-discrete;
     }
@@ -362,6 +364,7 @@ body:has(.desk[data-site-desk]) {
         position: fixed !important; inset: var(--site-header-inset) 0 calc(var(--site-taskbar-inset) + var(--site-footer-inset)) !important;
         grid-area: auto !important; width: auto !important; height: auto !important; min-height: 0 !important; right: auto !important;
         overflow: hidden auto !important; overscroll-behavior: contain; z-index: 10;
+        align-self: stretch !important;
         transform: translateX(100%) !important; visibility: hidden;
         transition: transform .3s ease, visibility .3s allow-discrete;
     }
