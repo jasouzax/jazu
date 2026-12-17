@@ -62,7 +62,7 @@
     #head { height: var(--vc-title); padding: 0 8px; line-height: var(--vc-title); color: var(--vc-fg); background: var(--vc-window); border: 0; box-shadow: none; align-items: center; gap: 2px; }
     #head::before { content: none; }
     #head_signature { padding: 0 6px; color: var(--vc-logo); }
-    #head_signature #head_path_logo { height: 18px; width: auto; max-width: 56px; }
+    #head_signature #head_path_logo { height: 22px; width: auto; max-width: 72px; }
     #head_path { display: flex; align-items: center; min-width: 0; color: var(--vc-fg-dim); }
     .list_summ { color: var(--vc-icon); border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
     .list_summ:hover, .list[open] > .list_summ { color: var(--vc-icon-on); background: var(--vc-hover); }
@@ -75,8 +75,7 @@
     #head_path .list_summ { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; }
     // the title bar keeps only the window controls; account, language and theme sit at the bottom of the activity bar, as the account and settings icons do
     #head_tray { display: contents; }
-    #head_window { margin-inline-start: auto; }
-    #head_window > .list_summ { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+    @media (max-width: 55.99em) { #head_window > .list_summ { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; } }
     :is(#head_account, #head_language, #head_theme) { position: fixed; z-index: 6; left: calc(var(--vc-gap) + 1px); width: var(--vc-activity); height: var(--vc-activity); margin: 0; }
     #head_theme { bottom: calc(var(--vc-status) + var(--vc-gap) + 1px); }
     #head_language { bottom: calc(var(--vc-status) + var(--vc-gap) + 1px + var(--vc-activity)); }
@@ -143,6 +142,7 @@
     .desk_side_icon, .desk_side_info { display: none; }
     .desk_side_name { grid-area: 1 / 2; align-self: center; min-width: 0; margin: 0; padding: 0 40px 0 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px/var(--vc-tab-h) var(--vc-ui); color: var(--vc-fg); }
     .desk_side_mode { grid-area: 1 / 2; justify-self: end; align-self: center; width: 26px; height: 26px; margin: 0 8px 0 0; padding: 0; display: grid; place-items: center; color: var(--vc-icon); background: transparent; border: 0; border-radius: 5px; cursor: pointer; }
+    &:not(:has(#head_menu[open])) .desk_side_mode { display: none; }
     .desk_side_mode:hover { color: var(--vc-icon-on); background: var(--vc-hover); }
     .desk_side_mode svg { width: 18px; height: 18px; }
     .desk_side_tabs { grid-area: 1 / 1 / -1 / 2; align-self: stretch; margin: 0; box-sizing: border-box; padding-top: var(--vc-activity); overflow: hidden auto; scrollbar-width: none; border-right: 1px solid var(--vc-border); }
@@ -186,7 +186,7 @@
     .desk_side_item_info { display: none; }
 
     // ---- window controls (new window, minimize, fullscreen, close) sit flat at the right of the title bar ----
-    #head_window { display: flex; align-items: center; height: var(--vc-title); margin: 0; }
+    #head_window { display: flex; align-items: center; height: var(--vc-title); margin: 0 0 0 auto; }
     #head_window > .list_drop { position: static; display: flex; align-items: center; gap: 0; margin: 0; padding: 0; background: transparent; border: 0; box-shadow: none; }
     #head_window .list_drop_li > button { display: grid; place-items: center; width: 40px; height: var(--vc-title); margin: 0; padding: 0; color: var(--vc-fg); background: transparent; border: 0; border-radius: 0; }
     #head_window .list_drop_li > button:hover { color: var(--vc-fg); background: var(--vc-hover); }
