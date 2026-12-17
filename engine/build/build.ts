@@ -56,6 +56,7 @@ export async function build_site(options: build_options): Promise<build_result> 
     const skipped_outputs = new Map<string, string | Uint8Array>()
     const choices = theme_choices({ model, page: model.pages[0], lang: config.default_language, expertise: null })
     const shared = shared_hash(model, inline_css + JSON.stringify(themes[config.default_theme]) + JSON.stringify(choices) + JSON.stringify(runtime) + options.build_date.toISOString().slice(0, 10), await render_source_hash(model))
+    const need_pwa = options.mode === "production" && config.pwa.enabled && !options.only_check
     let skipped = 0
     for (const page of model.pages) {
         const expertise = expertise_by_lang.get(page.lang) ?? null
@@ -64,12 +65,16 @@ export async function build_site(options: build_options): Promise<build_result> 
         const hash = page_hash(model, page, shared, expertise_key, JSON.stringify(assets.page_styles.get(page) ?? []))
         const url = page_url(model, page)
         const names = page_route_names(url, config.render.spa_json)
-        const cached = cache[key] === hash && names.every(name => cache[`out:${name}`] && cache[`out:${name}`] === disk_hash(output_file(options.out, name))) && !options.force
+        const cached = cache[key] === hash && names.every(name => {
+            if (!cache[`out:${name}`]) return false
+            const target = output_file(options.out, name)
+            return options.mode === "development" ? existsSync(target) : cache[`out:${name}`] === disk_hash(target)
+        }) && !options.force
         next_cache[key] = hash
         if (cached) {
             skipped++
             for (const name of names) {
-                skipped_outputs.set(name, readFileSync(output_file(options.out, name)))
+                if (need_pwa) skipped_outputs.set(name, readFileSync(output_file(options.out, name)))
                 if (cache[`out:${name}`]) next_cache[`out:${name}`] = cache[`out:${name}`]
             }
             continue
@@ -93,9 +98,11 @@ export async function build_site(options: build_options): Promise<build_result> 
         const text = typeof data === "string" ? data : Buffer.from(data).toString("utf8"), local = localize_css(text, name)
         if (local !== text) files.set(name, local)
     }
-    const expertise_media = new Set([...expertise_by_lang.values()].flatMap(data => data?.entries.flatMap(entry => [entry.media, entry.poster]) ?? []))
-    await render_pwa_routes(options.root, files, skipped_outputs, config, expertise_media)
-    const { written, hashes } = write_files(options.out, files)
+    if (need_pwa) {
+        const expertise_media = new Set([...expertise_by_lang.values()].flatMap(data => data?.entries.flatMap(entry => [entry.media, entry.poster]) ?? []))
+        await render_pwa_routes(options.root, files, skipped_outputs, config, expertise_media)
+    }
+    const { written, hashes } = write_files(options.out, files, cache)
     for (const [name, hash] of Object.entries(hashes)) next_cache[`out:${name}`] = hash
     // Prune only files in this output's previous manifest; never guess at owner files.
     const manifest_file = join(options.out, ".jazu_output.json")

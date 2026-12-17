@@ -1,7 +1,7 @@
 import { profile_of, views_client, views_ready } from "../host/views.ts"
 import { saved_computes, save_compute, forget_compute, computer_directory, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
 import { get_auth } from "../work/sign.ts"
-import { virtual_network, load_network, save_network, validate_router, type Router } from "./computes/network.ts"
+import { virtual_network, load_network, save_network, validate_router, normalize_hostname, type Router } from "./computes/network.ts"
 import { account_identity } from "../fs/account.ts"
 import { outlined_field } from "./outlined.ts"
 import { kernel, kill } from "../kernel/process.ts"
@@ -61,29 +61,45 @@ function forget_browser_data(id: string): void {
 export function has_compute(id: string): boolean { return computes.has(id) }
 // A real machine answers for itself: the virtual router neither addresses it nor switches its internet off
 export function compute_is_real(id: string): boolean { return !!computes.get(id)?.real }
+export function selected_hostname(): string {
+    try {
+        const stored = localStorage.getItem(`jazu:hostname:${selected}`)
+        if (stored) return stored
+    } catch {}
+    return normalize_hostname(selected, computes.get(selected)?.name)
+}
 export function active_compute(): { id: string, kind: string, sessions: boolean } {
     if (picked.startsWith("router:")) return { id: picked, kind: "router", sessions: false }
     const compute = computes.get(selected)
     return { id: selected, kind: compute?.kind || "wasm", sessions: compute?.kind === "server" && compute.sessions !== false }
 }
 export function selected_computer(): boolean { return computes.get(selected)?.kind !== "filesystem" }
+function publish_computes(): void {
+    if (typeof window === "undefined") return
+    ;(window as unknown as { jazu_computes_snapshot?: { selected: string, list: { id: string, name: string, kind: string }[] } }).jazu_computes_snapshot = {
+        selected,
+        list: [...computes.values()].map(c => ({ id: c.id, name: c.name, kind: c.kind })),
+    }
+}
 // `parent` lists a filesystem under a computer (the drives of the Host Computer); `home` is the directory opened when it is selected
 export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server", sessions = true, options: { parent?: string, home?: string, real?: boolean, detail?: string } = {}): () => void {
     const compute: Compute = { id, name, kind, root: filesystem_node(handle), removable: kind !== "server" && !options.parent, sessions, parent: options.parent, home: options.home, real: options.real, detail: options.detail }
-    computes.set(id, compute); network(); changed()
+    computes.set(id, compute); network(); publish_computes(); changed()
     return () => {
-        computes.delete(id); network()
+        computes.delete(id); network(); publish_computes()
         if (selected === id) void select_compute("vfs")
         changed()
     }
 }
 function network(): void {
     load_network()
+    let updated = false
     // A real machine (the Host Computer) is not a client of the virtual LAN: drop a stale address saved by an earlier session
-    for (const compute of computes.values()) if (compute.real && virtual_network.clients[compute.id]) delete virtual_network.clients[compute.id]
+    for (const compute of computes.values()) if (compute.real && virtual_network.clients[compute.id]) { delete virtual_network.clients[compute.id]; updated = true }
     for (const compute of computes.values()) if (compute.kind !== "filesystem" && !compute.real && !virtual_network.clients[compute.id]) {
-        try { virtual_network.connect(compute.id, virtual_network.routers[0].id) } catch { /* Full subnet: keep the computer available for manual connection. */ }
+        try { virtual_network.connect(compute.id, virtual_network.routers[0].id); updated = true } catch { /* Full subnet: keep the computer available for manual connection. */ }
     }
+    if (updated) save_network()
 }
 export async function select_compute(id: string): Promise<void> {
     const entry = computes.get(id), handle = entry?.root.handle as dir_handle | undefined
@@ -97,6 +113,7 @@ export async function select_compute(id: string): Promise<void> {
         await select_filesystem(compute.root, id === "vfs", compute.home)
         selected = picked = id; try { sessionStorage.setItem("jazu:compute", id) } catch {}
         if (compute.home) state.desk?.setAttribute("data-cwd", compute.home); else state.desk?.removeAttribute("data-cwd")
+        publish_computes()
         state.desk?.setAttribute("data-compute", id); changed(); document.dispatchEvent(new Event("jazu:compute-selected"))
     })
     return serial
@@ -323,6 +340,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
     }
     function draw(): void {
         if (signal.aborted) return
+        publish_computes()
         drawing.abort(); drawing = new AbortController()
         const selected_router = virtual_network.routers.find(router => `router:${router.id}` === picked)
         remove.disabled = selected_router ? virtual_network.routers.length < 2 : !computes.get(picked)?.removable
@@ -356,6 +374,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         entries.replaceChildren(...nodes)
     }
     changed = draw; create.disabled = filesystem.disabled = true
+    document.addEventListener("jazu:network-changed", () => { if (signal.aborted) return; load_network(true); draw() }, { signal })
     panel.addEventListener("jazu:map-connect", event => {
         const { from, to } = (event as CustomEvent<{ from: string, to: string }>).detail
         const router = virtual_network.routers.find(router => from === `entry:${router.id}`)

@@ -1,13 +1,38 @@
 import type { proc_api, program } from "../kernel/types.ts"
 import { inherit_descriptors } from "../kernel/wasm_host.ts"
 
+const default_passwd = "root::0:0:Administrator:/root:/bin/sh\nuser::1000:1000:Browser user:/home/user:/bin/sh\n"
+const default_group = "root:x:0:\nuser:x:1000:\n"
+
 type user = { name: string, uid: number, gid: number, home: string, shell: string }
 async function users(p: proc_api): Promise<user[]> {
-    const text = await p.fs.read("/etc/passwd")
+    let text: string
+    try {
+        text = await p.fs.read("/etc/passwd")
+    } catch {
+        text = default_passwd
+        try {
+            if (!(await p.fs.stat("/etc"))) await p.fs.mkdir("/etc")
+            await p.fs.write("/etc/passwd", default_passwd)
+            if (!(await p.fs.stat("/etc/group"))) await p.fs.write("/etc/group", default_group)
+        } catch {}
+    }
     return text.split("\n").filter(Boolean).map(line => {
         const [name, , uid, gid, , home, shell] = line.split(":")
         return { name, uid: Number(uid), gid: Number(gid), home, shell: shell || "/bin/sh" }
     })
+}
+
+function current_compute(p: proc_api): string {
+    if (p.env.JAZU_COMPUTE) return p.env.JAZU_COMPUTE
+    if (typeof window !== "undefined") {
+        const snap = (window as unknown as { jazu_computes_snapshot?: { selected?: string } }).jazu_computes_snapshot
+        if (snap?.selected) return snap.selected
+    }
+    try {
+        if (typeof sessionStorage !== "undefined") return sessionStorage.getItem("jazu:compute") || "vfs"
+    } catch {}
+    return "vfs"
 }
 
 async function su(p: proc_api): Promise<number> {
@@ -20,11 +45,16 @@ async function su(p: proc_api): Promise<number> {
         else if (arg.startsWith("-")) { p.stderr.write(`su: unsupported option ${arg}\n`); return 1 }
         else name = arg
     }
+    if (current_compute(p) === "vfs") {
+        p.stderr.write("su: permission denied on shared computer\n")
+        return 1
+    }
     const found = (await users(p)).find(user => user.name === name)
     if (!found) { p.stderr.write(`su: unknown user ${name}\n`); return 1 }
     if (!(await p.fs.stat(found.shell))) { p.stderr.write(`su: ${found.shell}: no such file\n`); return 1 }
-    const env = { ...(login ? { PATH: "/bin", TERM: p.env.TERM || "xterm-256color" } : p.env), HOME: found.home, USER: found.name, LOGNAME: found.name, SHELL: found.shell,
-        PS1: `\\[\\033[1;${found.uid === 0 ? 31 : 32}m\\]${found.name}@jasouza\\[\\033[0m\\]:\\[\\033[1;34m\\]$PWD\\[\\033[0m\\]${found.uid === 0 ? "#" : "$"} ` }
+    const host = p.env.HOSTNAME || "jasouza"
+    const env = { ...(login ? { PATH: "/bin", TERM: p.env.TERM || "xterm-256color" } : p.env), HOME: found.home, USER: found.name, LOGNAME: found.name, HOSTNAME: host, SHELL: found.shell,
+        PS1: `\\[\\033[1;${found.uid === 0 ? 31 : 32}m\\]${found.name}@${host}\\[\\033[0m\\]:\\[\\033[1;34m\\]$PWD\\[\\033[0m\\]${found.uid === 0 ? "#" : "$"} ` }
     const descriptors = p.wasm?.descriptors ? inherit_descriptors(p.wasm.descriptors) : undefined
     const child = p.spawn([found.shell.split("/").pop()!, ...(command === null ? ["-i", "+m"] : ["-c", command])], {
         uid: found.uid, gid: found.gid, env, cwd: login ? found.home : p.cwd,

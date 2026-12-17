@@ -40,7 +40,9 @@ export async function watch_command(root: string, flags: flags): Promise<void> {
     }
     // label is the watched folder, so the log shows e.g. desk/site/spa.ts rather than just spa.ts
     const changed = (label: string) => (_event: string, name: string | Buffer | null) => {
-        pending.add(name ? join(label, String(name)).replaceAll("\\", "/") : label)
+        const rel = name ? join(label, String(name)).replaceAll("\\", "/") : label
+        if (rel.endsWith(".jazu-desktop.json") || rel.includes("/.cache/") || rel.startsWith(".cache/")) return
+        pending.add(rel)
         clearTimeout(timer)
         timer = setTimeout(() => void rebuild(), 150)
     }
