@@ -6,6 +6,7 @@ import { compile_scss, emit_font_to_map, rewrite_urls, type output_files } from 
 import { short_hash } from "../../shared/util.ts"
 import type { page_style } from "./page.tsx"
 import { research_print_css } from "./print/research.ts"
+import { research_paper_css, research_screen_css } from "../../shared/research/style.ts"
 import { book_print_css } from "./print/book.ts"
 import { quotation_print_css } from "./print/quotation.ts"
 
@@ -23,4 +24,12 @@ export function compile_print(model: site_model, node: xml_node, files: output_f
     const path = `assets/pages/${name}.${short_hash(css)}.css`
     files.set(path, css)
     return { href: `/${path}`, media: "print" }
+}
+
+/** The Overview map's readable paper and block-editor styles: screen only, shared by every page that prints the research layout. */
+export function compile_research_screen(files: output_files): page_style {
+    const css = `@media screen{${research_paper_css}${research_screen_css}}`
+    const path = `assets/pages/research-screen.${short_hash(css)}.css`
+    files.set(path, css)
+    return { href: `/${path}`, media: "screen" }
 }

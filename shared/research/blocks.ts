@@ -1,0 +1,36 @@
+/* Research blocks as the Overview editor handles them: portable trees, XML text and starter templates. */
+import { parse_xml, type xml_node } from "../content/xml.ts"
+import type { Content_Block } from "../content/editor.ts"
+import type { paper_source } from "./paper.ts"
+
+const escape_text = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+const escape_attr = (value: string) => escape_text(value).replace(/"/g, "&quot;")
+export const to_block = (node: xml_node): Content_Block => ({ tag: node.tag, attrs: { ...node.attrs }, text: node.text, parts: node.parts, children: node.children.map(to_block) })
+/** Serialize a block, keeping text and child order (parts) so mixed paragraphs survive a round trip. */
+export function block_xml(block: Content_Block): string {
+    const attrs = Object.entries(block.attrs ?? {}).map(([name, value]) => ` ${name}="${escape_attr(value)}"`).join("")
+    const parts = block.parts ?? [block.text ?? "", ...block.children.map((_, index) => index)]
+    const body = parts.map(part => typeof part === "string" ? escape_text(part) : block.children[part] ? block_xml(block.children[part]) : "").join("")
+    return body ? `<${block.tag}${attrs}>${body}</${block.tag}>` : `<${block.tag}${attrs}/>`
+}
+/** Parse editor text into one or more sibling blocks; throws on malformed XML. */
+export function xml_blocks(text: string): Content_Block[] {
+    const roots = parse_xml(`<research>${text}</research>`, "block.xml")
+    return roots[0].children.map(to_block)
+}
+export const block_kinds = ["p", "point", "equ", "fig", "table", "code", "ol"] as const
+export type block_kind = typeof block_kinds[number]
+export const templates: Record<block_kind, string> = {
+    p: "<p>Text</p>",
+    point: '<point name="New section"><p>Text</p></point>',
+    equ: '<equ id="" name="Equation">x^2</equ>',
+    fig: '<fig name="Figure"><map><node id="a" name="A" x="0" y="0"/><node id="b" name="B" x="160" y="0"/><edge from="a" to="b"/></map></fig>',
+    table: '<table name="Table"><tr><th>Header</th><th>Header</th></tr><tr><td>Cell</td><td>Cell</td></tr></table>',
+    code: '<code name="Algorithm"><line>procedure NAME</line><line indent="1">step</line><line>end procedure</line></code>',
+    ol: '<ol name="List"><li>Item</li></ol>',
+}
+/** A renderable paper from blocks received from the editor. */
+export function blocks_source(id: string, name: string, blocks: Content_Block[]): paper_source {
+    const node = parse_xml(`<research>${blocks.map(block_xml).join("")}</research>`, "live.xml")[0]
+    return { id, name, private: true, node }
+}

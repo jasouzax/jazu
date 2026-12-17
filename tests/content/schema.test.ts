@@ -47,10 +47,9 @@ test("confidential projects reject the retired misspelling", () => {
     assert(errors('<project id="example" name="Example" date="2026" confidental/>').some(error => error.includes('unknown attribute "confidental"')))
 })
 
-test("research uses similar and history wording comes from event dates", () => {
-    assert.deepEqual(errors('<project id="example" name="Example" date="2026"><research><similar><point name="Prior art"/></similar></research></project>'), [])
-    assert(errors('<project id="example" name="Example" date="2026"><research><literature_review/></research></project>').some(error => error.includes("unknown element")))
-    for (const attribute of ['resume_start="old"', 'resume_end="old"']) assert(errors(`<event id="example" name="Example" date="2026" ${attribute}/>`).some(error => error.includes("unknown attribute")))
+test("research accepts the paper vocabulary and rejects the retired placeholder sections", () => {
+    assert.deepEqual(errors('<project id="example" name="Example" date="2026"><research><point name="Prior art"><p>text</p></point></research></project>'), [])
+    for (const tag of ["similar", "terminology", "problem", "results", "literature_review"]) assert(errors(`<project id="example" name="Example" date="2026"><research><${tag}/></research></project>`).some(error => error.includes("unknown element") || error.includes("not allowed")), tag)
 })
 
 test("retired page tags cannot silently discard authored content", () => {

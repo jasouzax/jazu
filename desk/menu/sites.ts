@@ -20,7 +20,7 @@ const t = (key: string) => text(`site_${key}`)
 const kind_name = (tag: string) => vocabulary[tag] ? t(`kind_${tag}`) : tag
 const field_name = (key: string) => { const label = t(`field_${key}`); return label === `site_field_${key}` ? key : label }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = "") => { const node = document.createElement(tag); node.textContent = value; return node }
-async function command(input: Editor_Command, polling = false, pinned_endpoint?: string): Promise<any> {
+export async function command(input: Editor_Command, polling = false, pinned_endpoint?: string): Promise<any> {
     const auth = await get_auth()
     const editors = owner_link()?.servers.filter(server => server.roles.includes("editor")) || []
     const selected = editors.find(server => `server-${server.id}` === active_compute().id) || editors[0]

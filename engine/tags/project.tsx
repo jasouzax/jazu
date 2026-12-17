@@ -1,7 +1,8 @@
 /* Public project desk: files, research and repository history. */
 import type { xml_node } from "../../shared/content/xml.ts"
 import type { site_model } from "../load/model.ts"
-import { research_sections } from "../../shared/content/schema.ts"
+import { paper_of, point_paths, point_summary } from "../../shared/research/paper.ts"
+import { ui_text } from "../load/model.ts"
 import { element } from "./objects.ts"
 import { pipeline_children } from "./project/pipeline.ts"
 
@@ -14,14 +15,15 @@ const id = object.attrs.id
     children.unshift(element("menu", { name: "Files", path: "file:///" }, object, [root]))
     const research = object.children.find(node => node.tag === "research")
     if (research) {
-        const point = (node: xml_node, name = node.attrs.name): xml_node => element("entry", {
-            name, type: "Post", data: node.text.trim(),
+        const paths = point_paths(research), lang = object.attrs.lang ?? model.config.default_language
+        const point = (node: xml_node): xml_node => element("entry", {
+            name: node.attrs.name, type: "Post", data: point_summary(node), point: paths.get(node)!, open: "true",
         }, node, node.children.filter(child => child.tag === "point").map(child => point(child)))
-        const sections = Object.entries(research_sections).map(([tag, name]) => {
-            const section = research.children.find(node => node.tag === tag)
-            return section ? point(section, name) : element("entry", { name, type: "Post" }, research)
-        })
-        children.splice(1, 0, element("menu", { name: "Overview", path: "desk:overview" }, research, [...sections, element("map", { kind: "overview", storage: `/srv/projects/${id}/.jazu-overview.json` }, research)]))
+        const sections = research.children.filter(node => node.tag === "point").map(point)
+        const catalog = paper_of({ id, name: object.attrs.name, private: object.attrs.private === "true", node: research }).entries
+        if (catalog.length) sections.push(element("entry", { name: ui_text(model, lang, "site_paper_contents"), type: "Post", point: "c", open: "true",
+            data: ["references:ref", "equations:equ", "algorithms:code", "figures:fig", "tables:table", "lists:ol", "footnotes:note"].filter(item => catalog.some(entry => entry.kind === item.split(":")[1])).map(item => item.split(":")[0]).join(", ") }, research))
+        children.splice(1, 0, element("menu", { name: "Overview", path: "desk:overview" }, research, [...sections, element("map", { kind: "overview" }, research)]))
     }
     children.push(element("menu", { name: "Version", path: `https://repo.${new URL(model.config.base_url).hostname}/${id}/_/log` }, object))
     pipeline_children(model, object, children)

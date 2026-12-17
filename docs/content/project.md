@@ -30,7 +30,7 @@ Required: `id`, `name`, `date`. IDs are unreserved lowercase DNS labels of 1–6
 | `repo` | Ordered `type:value` sources (`git`, `npm`, `pypi`, `docker`, `deb`, `rpm`); a bare URL remains Git. The first Git source is synchronized by the personal server: `github.com/org/repo`, `https://host/org/repo.git`, `ssh://git@host/org/repo.git`, or `git@host:org/repo.git`. Hostname/path expands to HTTPS. Credentials and local paths belong in the server’s private Git/server configuration. The attribute and pipeline commands are excluded from generated page payloads |
 | `website`, `source`, `paper`, `event` | Action buttons: *View Website / Source Code / Paper / Event*. They stay visible while slide content crossfades |
 | `lang` | Language of this root; keep translations in the same file |
-| `print` | Optional named print mode, e.g. `research`. A selected research layout prints the authored research instead of the desktop. See [print layouts](print.md). |
+| `print` | Optional named print mode for the page, e.g. `book`. The Overview menu is printed by the layout that declares `print="overview"` (see [research papers](print.md#research-papers)). |
 | `image`, `keywords`, `canonical`, `robots`, `lastmod`, `cover`, `noindex` | SEO overrides |
 
 **Not allowed on `<project>`:** `skill`, `info`, `stack` and `featured_stack` (put them on slides). Unknown attributes are errors.
@@ -54,11 +54,45 @@ Privacy is declared only on the parent `<project>`; `private` on a slide is reje
 
 ## `<research>`
 
-At most one per project. Generates an **Overview** menu with these sections, in order, each optional but never duplicated:
+At most one per project (it may be empty: `<research/>`). It is the project's **Overview**: a research paper written as nested, navigable `<point>` items. Everything is optional; a new project starts with an empty `<research/>`.
 
-`<terminology>`, `<problem>`, `<solution>`, `<significance>`, `<objectives>`, `<similar>`, `<frameworks>`, `<methodology>`, `<results>`.
+```xml
+<research>
+  <header>J122 : Jasouza / <u>Paper</u></header>
+  <abstract><p>One paragraph that summarises the whole paper.</p></abstract>
+  <keywords>Universal Framework, Documentation</keywords>
+  <point name="Introduction">
+    <p>Opening text citing <cite ref="manual" prefix="true"/>.<ref id="manual">The Citation Manual, 2026</ref></p>
+    <point name="Core Premise">
+      <p>Inline maths such as <equ>b^2-4ac</equ> stays in the line.</p>
+      <equ id="eq_eff" name="Efficiency">\eta = \frac{V_{out}}{F}</equ>
+    </point>
+  </point>
+</research>
+```
 
-Write each section's explanation as body text. Except `<terminology>`, a section may nest `<point name="…">Explanation<point name="…">More detail</point></point>` — expandable explanations with no links or buttons. The English `stesis` project in `content/projects.xml` is a complete **placeholder** reference; its prompts and results are not verified research.
+**Structure.** A `<point name="…" [id]>` is one heading: depth 1 is `h2` (`I.`), depth 2 `h3` (`A.`), deeper points `h4`–`h6`, unnumbered. The project name is the `h1`. A point holds `<p>`, blocks and nested points in the order written. `<header>`, `<abstract>` (paragraphs) and `<keywords>` (text) appear once, before the points. The conventional sections are Introduction (History, Catalyst, Core Premise, Objectives and Scope, Value Proposition), Framework and Execution (Structural Design, Tools and Resources, Implementation Process), Results, and Discussion (Output Evaluation, Contextualization, Constraints and Limitations, Future Iterations); name them as you wish.
+
+**Reading markup** inside `<p>`, `<li>`, cells and the header: `<b> <i> <u> <sc> <tt> <sub> <sup> <br/>` and `<a href="https://…">`. Only `http(s)`, `mailto` and `tel` links are accepted.
+
+**Cataloged entities** each take `id` (optional, auto-numbered when omitted), `name` (listed in the *List of Contents*) and `prefix` (shown in front of the number, e.g. `prefix="Equation"`; also the text `<cite prefix="true">` prints):
+
+| Tag | Where | Numbered as |
+|---|---|---|
+| `<ref>text</ref>` | inside text, marks `[n]` | `[1]` |
+| `<note>text</note>` | inside text, marks a footnote | `a`, `b`, … |
+| `<equ>LaTeX</equ>` | inside text: inline formula. Directly in a point: numbered block | `(1)` |
+| `<fig src="/img.png" alt="…"/>` or `<fig><map>…</map></fig>` | block; an embedded Jazu `<map>` is drawn as a static diagram | `1` |
+| `<table><tr><th>…</th></tr><tr><td>…</td></tr></table>` | block (`colspan`, `align`) | `I` |
+| `<code><line indent="1">…</line></code>` | block (an algorithm; lines are numbered, `line` may have an `id`) | `{1}` |
+| `<ol id name prefix><li>…<ol><li/></ol></li></ol>` | a list with `id` or `name` is cataloged and numbered `1`, `1.1`, `1.2.1` | `1` |
+| `<ul>` / `<ol>` without `id`/`name` | plain lists | |
+
+Add `wide="true"` to a `<fig>` or `<table>` to span both printed columns.
+
+**Citing.** `<cite ref="eq_eff"/>` links to a local entity; `ref="objs:1.2"` (or a list item `id`) points at a list item and `ref="qsort:part"` at an algorithm line. `prefix="true"` shows the entity's prefix (`prefix="text"` overrides it), `at="line 3"` appends `, line 3`. A citation to **another project** is `<cite ref="project_id#entity_id"/>` and prints `#project_id` after the number, so renaming an entity never needs hand edits elsewhere; `ref="project_id#"` cites the paper itself and `title="true"` adds its title. A private project can only be cited from another private project, and anything missing or hidden prints `[?]` with a build warning.
+
+**Editing.** Owners and the emails listed in the project's `collaborators` can edit the Overview block by block in the desk (one row per block with a delete button on its left and a plus button below it) while an Editor node is active; every save validates, builds and commits just that content file. Visitors read the same published paper.
 
 ## Generated desk tabs
 

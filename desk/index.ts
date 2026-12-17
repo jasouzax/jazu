@@ -20,6 +20,7 @@ import { init_conversion_menu } from "./menu/conversion.ts"
 import type { Options } from "./conversion/graph.ts"
 import { init_windows_menu } from "./menu/windows.ts"
 import { init_sites } from "./menu/sites.ts"
+import { init_overview } from "./menu/overview.ts"
 import { init_context_menus } from "./menu/context.ts"
 import { init_rooms } from "./menu/rooms.ts"
 import { init_people } from "./menu/people.ts"
@@ -125,6 +126,7 @@ let dispose_versions: (() => void) | null = null
 let dispose_conversion_menu: (() => void) | null = null
 let dispose_windows_menu: (() => void) | null = null
 let dispose_sites: (() => void) | null = null
+let dispose_overview: (() => void) | null = null
 let dispose_context: (() => void) | null = null
 let dispose_rooms: (() => void) | null = null
 let dispose_people: (() => void) | null = null
@@ -486,6 +488,7 @@ function dispose(): void {
     dispose_repository?.(); dispose_repository = null
     dispose_rooms?.(); dispose_rooms = null
     dispose_sites?.(); dispose_sites = null
+    dispose_overview?.(); dispose_overview = null
     dispose_context?.(); dispose_context = null
     dispose_options?.(); dispose_options = null
     dispose_computes?.(); dispose_computes = null
@@ -979,6 +982,7 @@ export function init_desk(): void {
     const steps: [string, () => void][] = [
         ["computes", () => { dispose_computes = init_computes_menu(desk) }],
         ["workflow", () => init_workflow(desk)],
+        ["overview", () => { dispose_overview = init_overview(desk) }],
         ["map", () => { dispose_map = init_map(desk) }],
         ["versions", () => { dispose_versions = init_versions(desk) }],
         ["windows_menu", () => { dispose_windows_menu = init_windows_menu(desk) }],

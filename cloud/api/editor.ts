@@ -6,7 +6,9 @@ import { add_access_headers } from "../repo/front.ts"
 
 export async function editor_route(request: Request, env: worker_env, upstream: typeof fetch = fetch): Promise<Response> {
     const session = await read_session(request, env)
-    if (session?.role !== "owner" || session.passkey_pending) return api_error("not_found", "Not found", 404)
+    const owner = session?.role === "owner" && !session.passkey_pending
+    // Signed-in clients may only reach research commands; the editor node checks the project's collaborator list.
+    if (!session || !owner && (session.role !== "client" || !session.email)) return api_error("not_found", "Not found", 404)
     if (request.method !== "POST") return api_error("method_not_allowed", "Use POST", 405)
     if (!valid_csrf(request, session)) return api_error("forbidden", "Owner session and CSRF headers required", 403)
     if (!request.headers.get("content-type")?.startsWith("application/json")) return api_error("unsupported_media_type", "Use JSON", 415)
@@ -17,15 +19,20 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         const bytes = new Uint8Array(size); let offset = 0
         for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length }
         const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
-        JSON.parse(body)
+        const command = JSON.parse(body) as Record<string, unknown> | null
+        if (!command || typeof command !== "object" || Array.isArray(command)) return api_error("invalid_request", "Command required", 400)
+        if (!owner && command.action !== "status" && command.target !== "research") return api_error("not_found", "Not found", 404)
+        // The caller never names the collaborator: the verified session does, inside the signed body.
+        if (owner) delete command.actor; else command.actor = session.email.toLowerCase()
+        const signed_body = JSON.stringify(command)
         const origin = node_origin(env, new URL(request.url).searchParams.get("node"))
         if (!origin || !env.ORIGIN_HMAC_SECRET) return api_error("editor_offline", "Editor node is unavailable", 503)
         const configured = new URL(origin)
         if (configured.origin !== origin || configured.username || configured.password || configured.protocol !== "https:" && !(configured.protocol === "http:" && ["127.0.0.1", "localhost"].includes(configured.hostname))) return api_error("editor_offline", "Editor origin must be HTTPS or loopback", 503)
         const target = new URL("/editor", origin)
-        const headers = await sign_origin(new Request(target, { method: "POST", body }), env.ORIGIN_HMAC_SECRET, "editor-owner")
+        const headers = await sign_origin(new Request(target, { method: "POST", body: signed_body }), env.ORIGIN_HMAC_SECRET, owner ? "editor-owner" : "editor-collaborator")
         headers.set("content-type", "application/json"); add_access_headers(headers, env)
-        const response = await upstream(new Request(target, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(20000) }))
+        const response = await upstream(new Request(target, { method: "POST", headers, body: signed_body, redirect: "manual", signal: AbortSignal.timeout(20000) }))
         if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
         return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie" } })
     } catch { return api_error("editor_offline", "Editor node is unavailable or returned invalid data", 503) }

@@ -9,7 +9,7 @@ import { personal_server } from "../../../../src/server/repo/index.ts"
 import { serve } from "../../../../src/action/serve/http.ts"
 import { sign_origin } from "../../../../shared/sign.ts"
 import { once } from "node:events"
-import type { Editor_Page } from "../../../../shared/content/editor.ts"
+import type { Editor_Page, Editor_Research } from "../../../../shared/content/editor.ts"
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), "jazu-editor-")), content = join(root, "content")
@@ -115,4 +115,60 @@ test("signed HTTP operations are polled, replay-protected and replace the served
     } finally {
         await Promise.all([new Promise<void>(resolve => { origin.close(() => resolve()); origin.closeAllConnections() }), new Promise<void>(resolve => { website.close(() => resolve()); website.closeAllConnections() })]); f.cleanup()
     }
+})
+
+function project_fixture() {
+    const f = fixture()
+    writeFileSync(join(f.root, "content/projects.xml"), '<!-- kept? -->\n<project id="study" name="Study" date="2026" collaborators="Mate@Example.com, other@example.com"><research><point name="Intro"><p>Hello</p></point></research></project>\n<project id="plain" name="Plain" date="2026"/>\n<project id="study" lang="ja" name="研究" date="2026"><research/></project>\n')
+    f.git(["add", "."]); f.git(["commit", "-m", "projects"])
+    return f
+}
+test("research commands read and replace one project's blocks, commit only that file and reject stale or invalid edits", async () => {
+    const f = project_fixture()
+    try {
+        const editor = new Editor(f.root, async () => {})
+        const read = await editor.command({ action: "read", target: "research", project: "study", lang: "en", path: "/", }) as Editor_Research
+        assert.equal(read.editable, true); assert.equal(read.blocks![0].attrs.name, "Intro")
+        const blocks = [...read.blocks!, { tag: "point", attrs: { name: "More" }, text: "", parts: [0], children: [{ tag: "p", attrs: {}, text: "", parts: ["A ", 0, " <b>"], children: [{ tag: "b", attrs: {}, text: "bold", children: [] }] }] }]
+        blocks[1].children[0].parts = ["A ", 0]
+        await editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: read.revision, blocks })
+        assert.equal(f.git(["log", "-1", "--format=%s"]), "content(/projects/study): research edited through website")
+        assert.equal(f.git(["show", "--format=", "--name-only", "HEAD"]), "content/projects.xml")
+        const text = readFileSync(join(f.root, "content/projects.xml"), "utf8")
+        assert.match(text, /<point name="More"><p>A <b>bold<\/b><\/p><\/point>/); assert.match(text, /lang="ja" name="研究"/)
+        await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: read.revision, blocks }), /changed/)
+        const fresh = await editor.command({ action: "read", target: "research", project: "study", lang: "en", path: "/" }) as Editor_Research
+        await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: fresh.revision, blocks: [{ tag: "point", attrs: {}, text: "", children: [] }] }), /name/)
+        await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: fresh.revision, blocks: [{ tag: "hero", attrs: {}, text: "", children: [] }] }), /Only header/)
+        assert.equal(((await editor.command({ action: "read", target: "research", project: "plain", lang: "en", path: "/" })) as Editor_Research).editable, false)
+        assert.equal(((await editor.command({ action: "read", target: "research", project: "study", lang: "ja", path: "/" })) as Editor_Research).blocks!.length, 0)
+        assert.equal(f.git(["status", "--porcelain"]), "")
+    } finally { f.cleanup() }
+})
+test("research commands honour the project's collaborator list case-insensitively and owners are unrestricted", async () => {
+    const f = project_fixture()
+    try {
+        const editor = new Editor(f.root, async () => {})
+        const base = { action: "read" as const, target: "research" as const, project: "study", lang: "en", path: "/" }
+        assert.equal(((await editor.command({ ...base, actor: "mate@example.com" })) as Editor_Research).editable, true)
+        assert.equal(((await editor.command({ ...base, actor: "stranger@example.com" })) as Editor_Research).editable, false)
+        assert.equal(((await editor.command(base)) as Editor_Research).editable, true)
+        await assert.rejects(editor.command({ ...base, actor: "not an email" }), /identity/)
+        const read = await editor.command({ ...base, actor: "other@example.com" }) as Editor_Research
+        const blocks = read.blocks!; blocks[0].attrs.name = "Renamed"
+        await assert.rejects(editor.command({ ...base, action: "edit", actor: "stranger@example.com", revision: read.revision, blocks }), /Only the owner/)
+        await editor.command({ ...base, action: "edit", actor: "other@example.com", revision: read.revision, blocks })
+        assert.match(readFileSync(join(f.root, "content/projects.xml"), "utf8"), /name="Renamed"/)
+    } finally { f.cleanup() }
+})
+test("a failed build rolls research edits back", async () => {
+    const f = project_fixture()
+    try {
+        const editor = new Editor(f.root, async () => { throw new Error("Synthetic build failure") })
+        const read = await editor.command({ action: "read", target: "research", project: "study", lang: "en", path: "/" }) as Editor_Research
+        const before = readFileSync(join(f.root, "content/projects.xml"), "utf8"), head = f.git(["rev-parse", "HEAD"])
+        const blocks = read.blocks!; blocks[0].attrs.name = "Broken"
+        await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: read.revision, blocks }), /Synthetic build failure/)
+        assert.equal(readFileSync(join(f.root, "content/projects.xml"), "utf8"), before); assert.equal(f.git(["rev-parse", "HEAD"]), head)
+    } finally { f.cleanup() }
 })

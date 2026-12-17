@@ -6,6 +6,7 @@ import type { html } from "../../shared/util.ts"
 import type { render_ctx } from "./page/context.tsx"
 import { glyph, link_attrs } from "./page/context.tsx"
 import { ui_text } from "../load/model.ts"
+import { render_research_view } from "./print/research.tsx"
 import { map_image_icon } from "../../shared/content/tags/map.ts"
 
 export function render_map(ctx: render_ctx, node: xml_node): html {
@@ -28,5 +29,6 @@ export function render_map(ctx: render_ctx, node: xml_node): html {
                 </li>
             ))}</ul>
         </nav>
+        {node.attrs.kind === "overview" ? render_research_view(ctx) : null}
     </details>
 }

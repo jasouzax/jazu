@@ -101,7 +101,7 @@ export function to_dom(
             output.appendChild(to_dom(child, document_api, namespace))
         return output
     }
-    const ns = node.tag === "svg" ? "http://www.w3.org/2000/svg" : namespace
+    const ns = node.tag === "svg" ? "http://www.w3.org/2000/svg" : node.tag === "math" ? "http://www.w3.org/1998/Math/MathML" : namespace
     const element = document_api.createElementNS(ns, node.tag)
     for (const [name, value] of attribute_entries(node.attrs)) {
         // These are serialized first-party components; an event listener is never

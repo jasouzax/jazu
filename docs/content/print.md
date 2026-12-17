@@ -25,9 +25,9 @@ Print styles accept SCSS (inline or `src`) and the theme `jazu:api` mixins. Font
 
 ## Research papers
 
-Declare `<print name="research" lang="*" layout="research" size="a4"/>` and add `print="research"` to a project with `<research>`. The paper uses only the matching public language variant's title, date, safe HTTP(S) paper-source link and authored research sections/points. It never fills absent sections, borrows another translation or adds authors, repository/collaborator settings or account data. Placeholder wording is preserved; the English Stesis reference remains an unverified authoring example.
+Declare `<print name="research" lang="*" layout="research" size="a4" print="overview"/>`. `print` names the **menu** whose map this layout prints, so the Overview map of every project with `<research>` prints as an IEEE-style paper and pages need no `print` attribute (other menus can get other layouts). Press Ctrl+P while the Overview map is open; with another menu open the page prints normally.
 
-The paper is hidden on screen and replaces desktop/navigation during printing. Sections follow vocabulary order and points retain nesting. The layout supplies margins, page numbers and typography, with `a4` (default), `a5`, `letter` and `legal` sizes. Print styles/fonts work as usual; set `.research_paper { --research-font: "Your Font"; }` to use a configured font. Styling is scoped to research output.
+The paper is built at compile time from the matching public language variant only, and is hidden on screen. Owners and collaborators with an active Editor node print the live document instead. The layout is IEEE A4 conference style: two columns, a running header from `<header>`, page numbers at the right, Times typography, a small-caps `I.` / italic `A.` heading scheme and a drop cap on the first paragraph; the title spans both columns and `h1`–`h6` headings give the PDF its outline. `size` accepts `a4` (default), `a5`, `letter` and `legal`. Authoring is described in [project research](project.md#research). Citations resolve only to public projects of the same language (private projects may cite private ones in the live view).
 
 ## Blog books
 

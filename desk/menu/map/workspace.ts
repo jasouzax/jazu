@@ -841,19 +841,23 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         else if (["+", "=", "-", "0"].includes(event.key)) { event.preventDefault(); event.key === "0" ? center() : zoom(event.key === "-" ? 1 / 1.2 : 1.2) }
         else if (event.target === surface && event.key.startsWith("Arrow")) { event.preventDefault(); view.x += event.key === "ArrowLeft" ? cell : event.key === "ArrowRight" ? -cell : 0; view.y += event.key === "ArrowUp" ? cell : event.key === "ArrowDown" ? -cell : 0; transform() }
     }, { signal })
+    let overview_sent: { visible: boolean, map: HTMLElement | null } | null = null
     function mode(on: boolean): void {
         if (!on && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
         const was_hidden = viewport.hidden, visible = on && !!map && kind !== "options", site = desk.querySelector<HTMLElement>(".desk_site_map")
         const site_visible = visible && kind === "sites", was_site_visible = !!site && !site.hidden
         if (was_site_visible && !site_visible) remember_map_scroll(site)
         desk.dataset.displayMode = visible ? "map" : "window"
-        viewport.hidden = !visible || kind === "sites"
+        viewport.hidden = !visible || kind === "sites" || kind === "overview"
+        const overview_visible = visible && kind === "overview"
+        // Announced only on a real change: mode() runs for every observed mutation, so repeating it would let listeners feed the observer.
+        if (!overview_sent || overview_sent.visible !== overview_visible || overview_sent.map !== map) { overview_sent = { visible: overview_visible, map }; desk.dispatchEvent(new CustomEvent("jazu:overview", { detail: { visible: overview_visible, map } })) }
         if (site) site.hidden = !site_visible
         toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map")
         changing_mode = true; try { arrange() } finally { changing_mode = false }
         if (site_visible && !was_site_visible) restore_map_scroll(site)
         if (visible && was_hidden && kind === "files") { save_now(); void context() }
-        if (kind !== "sites") render()
+        if (kind !== "sites" && kind !== "overview") render()
     }
     function sync(): void {
         const active = side.querySelector<HTMLDetailsElement>(".desk_side_tabs_drop[open]"), pages = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")]

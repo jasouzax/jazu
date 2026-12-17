@@ -7,7 +7,7 @@ import type { output_files } from "./theme.ts"
 import { report_error } from "../../shared/diag.ts"
 import { select_print } from "../tags/print/model.ts"
 import { short_hash, snake } from "../../shared/util.ts"
-import { compile_print } from "./print.ts"
+import { compile_print, compile_research_screen } from "./print.ts"
 import { blog_css } from "./blog.ts"
 
 // A page-specific stylesheet: <style src="x.css" media="print"/> as a child of <page>. The file is copied as written (no scoping), so its
@@ -47,6 +47,7 @@ export function emit_page_styles(model: site_model, files: output_files, data_sc
         if (print) {
             if (!prints.has(print)) prints.set(print, compile_print(model, print, files, data_scss))
             styles.push(prints.get(print)!)
+            if ((print.attrs.layout ?? print.attrs.name) === "research") styles.push(compile_research_screen(files))
         }
         for (const node of child_nodes(page.node, "style")) {
             const { css, missing } = style_source(node)
