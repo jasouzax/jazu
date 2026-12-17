@@ -102,6 +102,8 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
     function save_later(): void { clearTimeout(save_timer); save_timer = window.setTimeout(save_now, 180); recovery_controls() }
     // Room above the content: clears the breadcrumb header when this map has one (Sites has none), plus the nodes' top buttons.
     const top_inset = (): number => crumbs.isConnected && crumbs.offsetHeight > 0 && getComputedStyle(crumbs).display !== "none" ? crumbs.offsetTop + crumbs.offsetHeight + 28 : 40
+    // Where content may start so the breadcrumb header never covers it (falls back to a typical header height before first layout).
+    function crumbs_clear(): number { return (crumbs.offsetHeight ? crumbs.offsetTop + crumbs.offsetHeight : 36) + 12 }
     function fit_nodes(): void {
         if (!nodes.length) { view = { x: 0, y: 0, scale: 1 }; transform(); return }
         const inset = top_inset()
@@ -115,7 +117,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         const scale = Math.max(.2, Math.min(1, (surface.clientWidth - 80) / (right - left), (surface.clientHeight - inset - 40) / (bottom - top)))
         view = { x: 40 - left * scale, y: inset - top * scale, scale }; transform()
     }
-    function center(): void { if (kind === "files" && file_path === "/") fit_root(); else if (["windows", "computes"].includes(kind)) fit_nodes(); else { view = { x: 0, y: 0, scale: 1 }; transform() }; save_later() }
+    function center(): void { if (kind === "files" && file_path === "/") fit_root(); else if (["windows", "computes"].includes(kind)) fit_nodes(); else { view = { x: 0, y: kind === "files" ? crumbs_clear() : 0, scale: 1 }; transform() }; save_later() }
     tool("out", "map_zoom_out", () => zoom(1 / 1.2)); tool("in", "map_zoom_in", () => zoom(1.2)); tool("reset", "map_reset", center)
     const retry_save = tool("retry_save", "map_retry_save", () => {
         const owner = account_identity().email
@@ -329,7 +331,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
             if (target.readonly) { readonly = true; controls() }
             const root_seeded = kind === "files" && shared_root && !target.exists && root_layout(stored, files_graph)
             if (kind === "files") place_directory(files_graph, stored)
-            storage = target; document_state = stored; view = stored.view || view; fit_pending = !stored.view && ["windows", "computes"].includes(kind); root_fit_pending = !!root_seeded && !stored.view; loaded = true; transform(); breadcrumbs(); force(); clean_state = signature(); pending_state = ""; pending_revision = ""; controls(); transform(); recovery_controls()
+            storage = target; document_state = stored; view = stored.view || (kind === "files" ? { x: 0, y: crumbs_clear(), scale: 1 } : view); fit_pending = !stored.view && ["windows", "computes"].includes(kind); root_fit_pending = !!root_seeded && !stored.view; loaded = true; transform(); breadcrumbs(); force(); clean_state = signature(); pending_state = ""; pending_revision = ""; controls(); transform(); recovery_controls()
         } catch (error) { if (revision === serial && !signal.aborted) { loaded = true; readonly = true; controls(); report(error); force() } }
     }
     function graph(): Map_Graph {
@@ -395,7 +397,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
                 card.classList.add("desk_map_vertical")
                 // Clicking a node does what clicking its row in the list does: make it the active computer (or open the router).
                 let down: Point | null = null
-                card.addEventListener("pointerdown", event => { down = { x: event.clientX, y: event.clientY } }, { signal })
+                card.addEventListener("pointerdown", event => {
+                    down = { x: event.clientX, y: event.clientY }
+                    if (!editing && event.button === 0 && (node.kind === "computer" || node.kind === "filesystem") && !(event.target as Element).closest("button, a, input, select, .desk_map_configuration")) { event.stopPropagation(); begin_move(card, node, event) }
+                }, { signal })
                 card.addEventListener("click", event => {
                     if ((event.target as Element).closest("button, a, input, select, .desk_map_configuration") || (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4)) return
                     source_entry(node.id)?.querySelector<HTMLElement>(":scope > details > summary")?.click()
@@ -482,13 +487,15 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         void preview_file(node.id.slice(5)).then(async blob => { if (!blob || signal.aborted || revision !== serial) return; const content = { url: URL.createObjectURL(blob), mime: blob.type, text: /^(text\/|application\/)/.test(blob.type) ? (await blob.slice(0, 32000).text()) : undefined }; if (signal.aborted || revision !== serial) { URL.revokeObjectURL(content.url); return }; previews.set(node.id, content); force() }).catch(() => {})
     }
     function configure(card: HTMLElement, node: Map_Node): void {
-        const button = el("button", "desk_map_configure"); button.type = "button"; button.textContent = text("map_configure"); button.setAttribute("aria-expanded", String(config === node.id)); card.querySelector(".desk_map_node_head")!.append(button)
+        // Computes: the selected node shows its settings by itself, so there is no Configure button to press.
+        const auto = kind === "computes"
+        const button = el("button", "desk_map_configure"); button.type = "button"; button.textContent = text("map_configure"); button.setAttribute("aria-expanded", String(config === node.id)); if (!auto) card.querySelector(".desk_map_node_head")!.append(button)
         button.addEventListener("click", () => {
             config = config === node.id ? "" : node.id
             if (config) source_entry(node.id)?.querySelector<HTMLElement>(":scope > details > summary")?.click()
             force()
         }, { signal })
-        if (config !== node.id) return
+        if (auto ? !node.active : config !== node.id) return
         const original = source_entry(node.id)?.querySelector<HTMLElement>(":scope > details > .desk_side_item_body"), form = el("div", "desk_map_configuration desk_computes_menu")
         for (const control of original?.querySelectorAll<HTMLInputElement>("input") || []) {
             const label = el("label", "", control.ariaLabel || ""), clone = control.cloneNode(true) as HTMLInputElement; clone.id = ""; clone.value = control.value; clone.checked = control.checked
@@ -498,6 +505,47 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
     }
     // The list's own New / Delete buttons do the real work (create, confirm, persist); the map's buttons press them for the picked node.
     const proxy = (title: string): HTMLButtonElement | null => desk.querySelector<HTMLButtonElement>(`.desk_menu_options[data-options-for="desk:computes"] button[title="${title}"]`)
+    // View mode: drag a computer onto a router, or a filesystem onto a computer. The layout stays automatic; only the parent changes.
+    function begin_move(card: HTMLElement, node: Map_Node, start: PointerEvent): void {
+        const parent_kind = node.kind === "computer" ? "router" : "computer"
+        const from = current_graph.edges.find(edge => edge.to === node.id)?.from || ""
+        const listeners = new AbortController()
+        let ghost: HTMLElement | null = null, target: HTMLElement | null = null
+        const finish = (event: PointerEvent, cancelled: boolean): void => {
+            listeners.abort(); target?.removeAttribute("data-drop-target"); card.removeAttribute("data-map-dragging")
+            const moved = ghost !== null; ghost?.remove()
+            if (!moved) return
+            // The click that follows a drag must not re-select the node; the guard lapses right after so it can never eat a later click.
+            const swallow = new AbortController()
+            viewport.addEventListener("click", stop => { stop.stopPropagation(); stop.preventDefault() }, { capture: true, signal: swallow.signal })
+            setTimeout(() => swallow.abort(), 0)
+            const to = target?.dataset.mapId || ""
+            if (cancelled || to === from) return
+            document.dispatchEvent(new CustomEvent("jazu:compute-move", { detail: { id: node.id.slice(6), to: to.slice(6), from: from.slice(6) } }))
+        }
+        addEventListener("pointermove", event => {
+            if (!ghost) {
+                if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 6) return
+                ghost = card.cloneNode(true) as HTMLElement
+                ghost.querySelectorAll("button, .desk_map_configuration, .desk_map_port").forEach(part => part.remove())
+                ghost.classList.add("desk_map_ghost")
+                Object.assign(ghost.style, { position: "fixed", margin: "0", width: `${card.offsetWidth}px`, height: `${card.offsetHeight}px`, transform: `scale(${view.scale})`, transformOrigin: "top left", pointerEvents: "none", zIndex: "40" })
+                viewport.append(ghost); card.setAttribute("data-map-dragging", "")
+            }
+            const box = card.getBoundingClientRect(), offset = { x: start.clientX - box.left, y: start.clientY - box.top }
+            ghost.style.left = `${event.clientX - offset.x}px`; ghost.style.top = `${event.clientY - offset.y}px`
+            const hit = [...canvas.querySelectorAll<HTMLElement>(`:scope > .desk_map_node[data-map-node-kind="${parent_kind}"]`)].find(other => {
+                if (other === card) return false
+                const area = other.getBoundingClientRect()
+                return event.clientX >= area.left && event.clientX <= area.right && event.clientY >= area.top && event.clientY <= area.bottom
+            }) ?? null
+            if (hit !== target) { target?.removeAttribute("data-drop-target"); target = hit; target?.setAttribute("data-drop-target", "") }
+            const none = node.kind === "computer" ? "Disconnect from the network" : "Unmount"
+            ghost.dataset.dropLabel = target ? (target.dataset.mapId?.slice(6) === from.slice(6) ? "Stay here" : `Move to ${target.ariaLabel}`) : (from ? none : "Drop on a parent")
+        }, { signal: listeners.signal })
+        addEventListener("pointerup", event => finish(event, false), { signal: listeners.signal })
+        addEventListener("pointercancel", event => finish(event, true), { signal: listeners.signal })
+    }
     function source_entry(id: string): HTMLElement | undefined { return [...(page?.querySelectorAll<HTMLElement>("[data-compute-id], [data-router-id]") || [])].find(entry => `entry:${entry.dataset.computeId || entry.dataset.routerId}` === id) }
     function draw_decoration(item: Decoration): void {
         const card = el("div", `desk_map_decoration desk_map_decoration_${item.kind}`); if (item.kind !== "elbow") card.tabIndex = 0; card.dataset.mapDecoration = item.id; card.toggleAttribute("data-selected", selected === item.id)

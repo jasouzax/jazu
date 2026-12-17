@@ -305,3 +305,41 @@ body:has(.desk[data-site-desk]) {
 .desk_map_action_delete { top: -.8rem; right: -.8rem; background: var(--danger, #d64545); color: #fff; }
 .desk_map_action:is(:hover, :focus-visible) { transform: scale(1.12); }
 .desk_map_action:disabled { opacity: .4; cursor: default; }
+
+// Files map: same visual language as the Computes map (accent stripe, gradient, bottom shadow, icon badge, textured zones)
+.desk_map_view[data-map-kind="files"] {
+    .desk_map_node { --node-accent: color-mix(in srgb, var(--accent) 45%, var(--bg-glow-start, var(--accent-2, var(--accent)))); }
+    .desk_map_node[data-map-node-kind="folder"] { --node-accent: var(--accent); }
+    .desk_map_node:not([data-map-compact]) > .desk_map_node_head {
+        border: 0;
+        padding-inline-start: .9em;
+        background: linear-gradient(color-mix(in srgb, var(--node-accent) 14%, var(--map-node-background)), var(--map-node-background) 75%);
+        box-shadow: inset .32rem 0 0 var(--node-accent), inset 0 -.4rem 0 color-mix(in srgb, var(--node-accent) 24%, transparent);
+    }
+    .desk_map_node[data-map-focused] > .desk_map_node_head, .desk_map_node[data-active] > .desk_map_node_head { box-shadow: inset .32rem 0 0 var(--node-accent), 0 0 0 3px var(--panel), 0 0 0 5px var(--node-accent); }
+    .desk_map_node:not([data-map-compact]) > .desk_map_node_head > span.desk_map_icon {
+        display: grid; place-items: center; flex: 0 0 1.5rem; width: 1.5rem; height: 1.5rem; box-sizing: border-box; border-radius: .4rem;
+        background: var(--node-accent); color: var(--bg-valley, var(--panel)); font-size: .85rem; line-height: 1;
+    }
+    .desk_map_node[data-hidden-resource]::after { border-style: dashed; }
+    // Zones: tinted, dotted texture and an accent title tab
+    .desk_map_decoration_rectangle:has(> .desk_map_group_title) {
+        background:
+            linear-gradient(color-mix(in srgb, var(--accent) 10%, transparent), transparent 35%),
+            radial-gradient(circle, color-mix(in srgb, var(--text) 22%, transparent) 1px, transparent 1.6px) 0 0 / 14px 14px;
+        box-shadow: inset 0 -.5rem 0 color-mix(in srgb, var(--accent) 14%, transparent);
+    }
+    .desk_map_group_title {
+        inset: 0 auto auto 0; padding: .3em .9em .3em .8em; border-radius: calc(var(--map-border-radius) - 2px) 0 .6em 0;
+        background: var(--accent); color: var(--bg-valley, var(--panel)); font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+    }
+}
+
+// Computes: selected node's settings open beside it (not over its children); drag-to-reparent visuals
+.desk_map_vertical > .desk_map_configuration { inset: 0 auto auto calc(100% + .9rem); width: 16rem; z-index: 30; }
+.desk_map_vertical:is([data-map-node-kind="computer"], [data-map-node-kind="filesystem"]) { touch-action: none; }
+.desk_map_view:not([data-map-editing]) .desk_map_vertical { transition: left .28s ease, top .28s ease; }
+.desk_map_node[data-map-dragging] { opacity: .35; }
+.desk_map_ghost { opacity: .9; box-shadow: 0 .6rem 1.4rem color-mix(in srgb, var(--text) 30%, transparent); cursor: grabbing; }
+.desk_map_ghost::before { content: attr(data-drop-label); position: absolute; left: 50%; top: calc(100% + .4rem); transform: translateX(-50%); padding: .15rem .6rem; border-radius: 1rem; background: var(--text); color: var(--bg-valley, var(--panel)); font-size: .7rem; white-space: nowrap; }
+.desk_map_node[data-drop-target] { outline: 3px dashed var(--node-accent, var(--accent)); outline-offset: 6px; border-radius: var(--node-radius); }

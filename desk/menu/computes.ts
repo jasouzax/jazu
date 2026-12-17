@@ -349,5 +349,22 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         if (compute && !compute.connect && permission === "granted" && fs_root() !== compute.root) await select_compute(previous)
         network(); await sync_mounts(); desk.dataset.compute = selected; redraw(); draw(); create.disabled = filesystem.disabled = false
     }).catch(report)
+    // The map re-parents nodes by dragging: computer -> router, filesystem -> computer. An empty `to` detaches
+    // (a computer loses its router and has nothing on eth0; a filesystem is unmounted).
+    document.addEventListener("jazu:compute-move", event => {
+        const { id, to, from } = (event as CustomEvent<{ id: string, to: string, from: string }>).detail
+        const moved = computes.get(id), target = computes.get(to)
+        void (async () => {
+            if (!moved) return
+            if (moved.kind === "filesystem") {
+                if (to && target) await attach(moved, target, "filesystem")
+                if (from && from !== to && moved.saved) { moved.saved.computers = (moved.saved.computers || []).filter(member => member !== from); await persist(moved) }
+                await sync_mounts(); draw()
+            } else {
+                if (to) virtual_network.connect(id, to); else delete virtual_network.clients[id]
+                save_network(); network(); draw()
+            }
+        })().catch(report)
+    }, { signal })
     return () => { abort.abort(); drawing.abort(); changed = () => {}; release(); panel.remove(); tab.remove() }
 }
