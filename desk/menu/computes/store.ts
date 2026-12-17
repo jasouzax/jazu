@@ -3,7 +3,7 @@ import { computes_storage_name } from "../../fs/storage.ts"
 import { memory_directory, named_directory, type memory_handle } from "../../fs/memory.ts"
 import type { dir_handle, file_handle } from "../../fs/opfs.ts"
 import { normalize_hostname } from "./network.ts"
-export type Saved_Compute = { id: string, name: string, kind: "wasm" | "filesystem" | "folder" | "drive", handle?: dir_handle, folder?: string, email?: string, order: number, mount_point?: string, mount_auto?: boolean, computers?: string[], grouping?: "computers" | "filesystem" }
+export type Saved_Compute = { id: string, name: string, kind: "wasm" | "filesystem" | "folder" | "drive", parent?: string, handle?: dir_handle, folder?: string, email?: string, order: number, mount_point?: string, mount_auto?: boolean, computers?: string[], grouping?: "computers" | "filesystem" }
 async function database(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open("jazu_computes", 1)
@@ -31,6 +31,11 @@ export function save_compute(record: Saved_Compute): Promise<unknown> { return t
 export function forget_compute(id: string): Promise<unknown> { return transact("readwrite", store => store.delete(id)) }
 async function computer_storage(): Promise<dir_handle> {
     return (await navigator.storage.getDirectory()).getDirectoryHandle(computes_storage_name, { create: true })
+}
+export async function computer_overlay_storage(id: string): Promise<{ data: dir_handle, metadata: dir_handle }> {
+    if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error("Invalid computer ID")
+    const root = await (await computer_storage()).getDirectoryHandle(id, { create: true })
+    return { data: await root.getDirectoryHandle("overlay", { create: true }), metadata: await root.getDirectoryHandle("metadata", { create: true }) }
 }
 /** A persistent independent root with page-local /tmp. */
 export async function computer_directory(id: string, name: string, create = false): Promise<memory_handle> {

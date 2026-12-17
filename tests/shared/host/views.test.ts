@@ -12,6 +12,9 @@ test("view requests are validated field by field", () => {
 })
 
 test("a profile names one computer's browser data and nothing else", () => {
+    const fork = { type: "view", op: "open", id: 1, url: "https://a.test", profile: "child", parent_profile: "host-computer" }
+    assert.deepEqual(parse_view_request(fork), fork)
+    for (const parent_profile of ["../escape", "child", 12, null]) assert.equal(parse_view_request({ ...fork, parent_profile }), null)
     assert.deepEqual(parse_view_request({ type: "view", op: "open", id: 1, url: "https://a.test", profile: "work-1" }), { type: "view", op: "open", id: 1, url: "https://a.test", profile: "work-1" })
     assert.deepEqual(parse_view_request({ type: "view", op: "forget", profile: "abc_12" }), { type: "view", op: "forget", profile: "abc_12" })
     for (const profile of ["", "Upper", "../x", "a b", "-x", "x".repeat(65), 5, null]) {

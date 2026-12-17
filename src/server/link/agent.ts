@@ -125,7 +125,7 @@ export class Agent {
             case "auto_logs": return void this.#o.link.send({ t: "auto_logs", path: String(message.path), entries: this.#o.runner.logs(String(message.path)) }, peer)
             case "auto_clear_logs": return this.#o.runner.clear_logs(String(message.path))
             case "fastfetch": return void this.#snapshot().then(snapshot => this.#o.link.send({ t: "fastfetch", text: snapshot.text, taken_at: snapshot.taken_at }, peer))
-            case "site_open": return void this.#o.sites.open(message.key, message.url)
+            case "site_open": return void this.#o.sites.open(message.key, message.url, message.profile, message.parent_profile)
             case "site_close": return void this.#o.sites.close(message.key)
             case "feed_watch": return this.#watch(peer, message)
             case "window_input": return void (is_id(message.id) && this.#o.windows.input(message.id, message.input))

@@ -1,8 +1,11 @@
 /* Browser pages get their own persistent session and no native host bridge. The toolbar owns only navigation. */
 import { app, BrowserWindow, WebContentsView, ipcMain, session, dialog } from "electron"
 import { join } from "node:path"
+import { rm } from "node:fs/promises"
 import { browser_address } from "./browser/address.ts"
 import { browser_text } from "./browser/text.ts"
+import { profile_pattern } from "../../shared/host/views.ts"
+import { snapshot_profile, forget_snapshot } from "../../shared/host/profile_snapshot.ts"
 
 const toolbar_html = (labels: ReturnType<typeof browser_text>) => `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"><title>${labels.title}</title><style>
 *{box-sizing:border-box}body{margin:0;background:#202329;color:#f4f5f7;font:14px system-ui}form{display:flex;gap:6px;padding:6px;height:44px}button,input{font:inherit;border:1px solid #606773;border-radius:5px;background:#30353e;color:inherit;padding:4px 10px}button:disabled{opacity:.4}input{flex:1;min-width:0}#status{height:22px;padding:0 10px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style><form><button type="button" data-action="back" aria-label="${labels.back}">←</button><button type="button" data-action="forward" aria-label="${labels.forward}">→</button><button type="button" data-action="reload" aria-label="${labels.reload}">↻</button><input id="address" aria-label="${labels.address}" placeholder="${labels.placeholder}" autocomplete="off"><button type="submit">${labels.go}</button></form><div id="status" role="status"></div>`
@@ -26,12 +29,32 @@ export function browser_profile(name?: string): Electron.Session {
     return profile
 }
 
+/** Snapshot before the child's session is opened; its files and subsequent logins remain independent. */
+const forks = new Map<string, Promise<void>>()
+export function inherit_browser_profile(name: string, parent: string): Promise<void> {
+    if (!profile_pattern.test(name) || !profile_pattern.test(parent) || name === parent) return Promise.reject(new Error("Invalid browser profile"))
+    const previous = forks.get(name)
+    if (previous) return previous
+    const job = (async () => {
+        await forks.get(parent)
+        await snapshot_profile(browser_profile(parent === "host-computer" ? undefined : parent), join(app.getPath("userData"), "Partitions", `computer-${name}`), () => browser_profile(name))
+    })()
+    forks.set(name, job); job.catch(() => forks.delete(name))
+    return job
+}
+
 // Everything a profile stored: cookies, logins, local storage, databases, caches
 export async function forget_browser_profile(name: string): Promise<void> {
+    if (!profile_pattern.test(name)) throw new Error("Invalid browser profile")
+    await forks.get(name)?.catch(() => {})
     const profile = session.fromPartition(`persist:computer-${name}`)
     await profile.clearStorageData()
     await profile.clearCache()
     await profile.clearAuthCache()
+    const target = join(app.getPath("userData"), "Partitions", `computer-${name}`)
+    forget_snapshot(target)
+    forks.delete(name)
+    await rm(target + ".parent", { force: true })
 }
 
 export function open_browser(value: string, directory: string): BrowserWindow {

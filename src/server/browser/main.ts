@@ -41,7 +41,7 @@ export async function start_browser(root = process.cwd()): Promise<void> {
     const apis = new Api_Registry()
     const runner = new Script_Runner({ read_source: script_path => read_text(config.fs_root, script_path), web_class: Web, apis, root, autostart: new Auto_Start(path.join(process.env.JAZU_BROWSER_STATE ?? path.join(root, ".server", "browser"), "autostart.json")) })
     runner.on("web", (script_path: string, web: Web) => windows.track(script_path, web))
-    const sites = new Site_Registry({ make_web: url => new Web(url), windows })
+    const sites = new Site_Registry({ make_web: (url, computer, parent_computer) => new Web(url, { computer, parent_computer }), windows })
     const link = new Hub_Link({
         url: agent_url(config.origin, process.env),
         sign: url => sign_upgrade(config.secret, url),

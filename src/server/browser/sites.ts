@@ -22,7 +22,7 @@ export interface Site_Web {
     once(event: "close", handler: () => void): unknown
     close(): Promise<unknown>
 }
-export type Make_Web = (url: string) => Site_Web
+export type Make_Web = (url: string, profile?: string, parent_profile?: string) => Site_Web
 export interface Site_Host { track(script: string, web: Site_Web): void }
 export type Site_Options = { make_web: Make_Web, windows: Site_Host, max?: number }
 
@@ -49,11 +49,13 @@ export class Site_Registry {
     }
 
     // True when the key has a window afterwards (new or already there)
-    open(key: unknown, url: unknown): boolean {
+    open(key: unknown, url: unknown, profile?: unknown, parent_profile?: unknown): boolean {
         if (typeof key !== "string" || !site_key_pattern.test(key) || !is_site_url(url)) return false
+        const valid = (value: unknown): value is string => typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value)
+        if (profile !== undefined && !valid(profile) || parent_profile !== undefined && (!valid(parent_profile) || !valid(profile) || parent_profile === profile)) return false
         if (this.#webs.has(key)) return true
         if (this.#webs.size >= (this.#options.max ?? max_sites)) return false
-        const web = this.#options.make_web(url)
+        const web = profile === undefined ? this.#options.make_web(url) : this.#options.make_web(url, profile as string, parent_profile as string | undefined)
         const watch_popups = (parent: Site_Web): void => {
             parent.on("popup", child => {
                 this.#options.windows.track("", child)

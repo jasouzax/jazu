@@ -108,7 +108,7 @@ export type Client_Message =
     | { t: "auto_logs", path: string }
     | { t: "auto_clear_logs", path: string }
     | { t: "fastfetch" }
-    | { t: "site_open", key: string, url: string }
+    | { t: "site_open", key: string, url: string, profile?: string, parent_profile?: string }
     | { t: "site_close", key: string }
     // Which window the page looks at: only that one is streamed, null stops it. `audio` asks for sound too
     | { t: "feed_watch", id: number | null, max_width: number, audio?: boolean }

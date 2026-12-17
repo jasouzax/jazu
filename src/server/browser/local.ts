@@ -56,7 +56,7 @@ export async function create_host_automation(options: Host_Automation_Options): 
         web_class: Web, apis, root: options.root,
     })
     runner.on("web", (script_path: string, web: Web) => windows.track(script_path, web))
-    const sites = new Site_Registry({ make_web: url => new Web(url), windows })
+    const sites = new Site_Registry({ make_web: (url, computer, parent_computer) => new Web(url, { computer, parent_computer }), windows })
     const agent = new Agent({
         link, runner, windows, sites, apis,
         pty: { handle: () => {}, close_all: () => {}, drop_peer: () => {} },

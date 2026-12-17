@@ -18,10 +18,10 @@ export class Views_Client {
     readonly #listeners = new Map<number, View_Listener>()
     #next = 1
     constructor(post: (message: View_Request) => void) { this.#post = post }
-    open(url: string, listener: View_Listener, profile?: string): number {
+    open(url: string, listener: View_Listener, profile?: string, parent_profile?: string): number {
         const id = this.#next++
         this.#listeners.set(id, listener)
-        this.#post(profile ? { type: "view", op: "open", id, url, profile } : { type: "view", op: "open", id, url })
+        this.#post(profile ? { type: "view", op: "open", id, url, profile, ...(parent_profile ? { parent_profile } : {}) } : { type: "view", op: "open", id, url })
         return id
     }
     bounds(id: number, x: number, y: number, width: number, height: number): void { this.#post({ type: "view", op: "bounds", id, x, y, width, height }) }
@@ -29,6 +29,7 @@ export class Views_Client {
     command(id: number, op: "show" | "hide" | "back" | "forward" | "reload" | "stop" | "focus"): void { this.#post({ type: "view", op, id }) }
     // A deleted computer: its browser profile is erased and its views close
     forget(profile: string): void { this.#post({ type: "view", op: "forget", profile }) }
+    fork(profile: string, parent_profile: string): void { this.#post({ type: "view", op: "fork", profile, parent_profile }) }
     close(id: number): void {
         if (!this.#listeners.delete(id)) return
         this.#post({ type: "view", op: "close", id })

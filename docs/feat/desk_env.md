@@ -8,6 +8,12 @@
 
 ## Status
 
+Computes supports **Child computer** on a selected computer. Children appear under their parent, persist in the local compute catalog, and read the parent's filesystem through a copy-on-write overlay stored in OPFS. Child edits and deletion markers never write to the parent; grandchildren overlay their immediate parent. Connect an unavailable parent before using its child, and delete descendants before deleting a parent. Native host/server terminals still execute on the parent machine and have its normal permissions; they do not run inside the file overlay.
+
+Virtual and Shared Computer sites use real iframes. The containing browser controls cookies, CORS and frame restrictions; ordinary iframes cannot provide separate cookie jars or override a site's CSP/X-Frame-Options. Host Computer sites in Electron use native Chromium views. A child receives a persistent browser-profile snapshot containing cookies and web storage, then keeps its own changes. Node-backed computers use streamed Chromium windows with separate child profiles. JavaScript automation continues to run on its parent machine. No security restrictions are disabled automatically.
+
+Regression checks: `npx playwright test -c tests/general_improvements.config.ts` covers portrait menus, VSCodium, script-free printing, outline stacking and durable child edits. `tests/src/gui/browser-profile.smoke.ts` is an Electron main-process probe with hidden windows and a local file fixture; bundle it with esbuild (`platform: node`, `format: cjs`, external `electron`) and run that bundle with Electron. It writes `.cache/native-profile-result.json` after checking inherited cookies, localStorage, IndexedDB and parent isolation.
+
 - [/] Integrated Electron desktop: native VFS/editor save, clipboard, system volume and native-window controls exist; native window projection, full capture and Wayland input remain open. See [desktop runtime](../src/gui.md).
 - [?] Window-manager adapters for i3, Sway, Hyprland and EWMH X11: validated discovery/place/focus/close operations. Live i3/X11 acceptance passed in an isolated ARM64 display; Sway/Hyprland device acceptance remains for review.
 - [?] Native filesystem channel shared with the personal server; Windows path confinement regressions and native Electron open/save pass.

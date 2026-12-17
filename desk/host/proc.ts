@@ -1,4 +1,4 @@
-import { selected_compute, selected_hostname } from "../menu/computes.ts"
+import { selected_compute, selected_hostname, computer_ancestor } from "../menu/computes.ts"
 import { account_identity } from "../fs/account.ts"
 import { filesystem_initialized } from "../fs/opfs.ts"
 // Process windows use xterm's VT parser and raw input. The kernel owns PIDs;
@@ -122,12 +122,12 @@ function new_server_shell(): proc {
 
 async function open_pid(item: desk_window, uri: string): Promise<boolean> {
     const terminal_request = /^(?:server:sh|host:|pid:(?:\/\/(?:sh|host))?)$/i.test(uri.trim())
-    if (uri.trim().toLowerCase() === server_shell_uri || (selected_compute() === "personal-server" && terminal_request)) {
+    if (uri.trim().toLowerCase() === server_shell_uri || (computer_ancestor(selected_compute()) === "personal-server" && terminal_request)) {
         attach(item, new_server_shell().pid)
         return true
     }
     // On the Host Computer every terminal request is the host's own shell (cmd on Windows)
-    if (/^(host:|pid:\/\/host)$/i.test(uri.trim()) || (selected_compute() === "host-computer" && terminal_request)) {
+    if (/^(host:|pid:\/\/host)$/i.test(uri.trim()) || (computer_ancestor(selected_compute()) === "host-computer" && terminal_request)) {
         attach(item, new_host_shell().pid)
         return true
     }

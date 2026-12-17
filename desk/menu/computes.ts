@@ -1,5 +1,6 @@
 import { profile_of, views_client, views_ready } from "../host/views.ts"
-import { saved_computes, save_compute, forget_compute, computer_directory, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
+import { saved_computes, save_compute, forget_compute, computer_directory, computer_overlay_storage, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
+import { overlay_directory } from "../fs/overlay.ts"
 import { get_auth } from "../work/sign.ts"
 import { virtual_network, load_network, save_network, validate_router, normalize_hostname, type Router } from "./computes/network.ts"
 import { account_identity } from "../fs/account.ts"
@@ -25,6 +26,11 @@ async function restore_computes(): Promise<void> {
     for (const saved of await saved_computes()) {
         if (computes.has(saved.id)) continue
         if (saved.kind === "wasm") {
+            if (saved.parent) {
+                const root = await child_root(saved)
+                computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(root), removable: true, parent: saved.parent, saved })
+                continue
+            }
             const handle = await computer_directory(saved.id, saved.name)
             const bin = computes.get("vfs")?.root.children?.find(node => node.name === "bin")?.handle as dir_handle | undefined
             if (bin) handle.mount("bin", bin)
@@ -42,6 +48,27 @@ async function restore_computes(): Promise<void> {
         }
     }
     network()
+}
+async function child_root(saved: Saved_Compute): Promise<dir_handle> {
+    const storage = await computer_overlay_storage(saved.id)
+    return overlay_directory(saved.name, async () => {
+        const parent = computes.get(saved.parent!)
+        if (!parent) throw new Error("Connect the parent computer to use this child")
+        return child_bases.get(saved.id) || parent.root.handle as dir_handle || node_directory(parent.root)
+    }, storage.data, storage.metadata)
+}
+// The Shared Computer has a markup root whose individual children own their handles.
+function node_directory(node: fs_node): dir_handle {
+    const root = memory_directory(node.name)
+    for (const child of node.children || []) if (child.handle) root.mount(child.name, child.handle as dir_handle)
+    else if (child.kind === "dir") root.mount(child.name, node_directory(child))
+    return root
+}
+export function compute_parent(id: string): string | undefined { return computes.get(id)?.parent }
+export function computer_ancestor(id: string): string {
+    const seen = new Set<string>()
+    while (computes.get(id)?.saved?.parent && !seen.has(id)) { seen.add(id); id = computes.get(id)!.saved!.parent! }
+    return id
 }
 export function selected_compute(): string { return selected }
 // Select a computer that appears after the menu started (the Host Computer), unless this tab already chose another one
@@ -110,6 +137,7 @@ export async function select_compute(id: string): Promise<void> {
         if (!compute) return
         if (await permission !== "granted") throw new Error("Folder permission is required to reconnect this filesystem")
         if (compute.connect) { compute.connection = await compute.connect(); compute.connect = undefined; network(); await sync_mounts() }
+        if (compute.saved?.parent) compute.home = computes.get(computer_ancestor(id))?.home
         await select_filesystem(compute.root, id === "vfs", compute.home)
         selected = picked = id; try { sessionStorage.setItem("jazu:compute", id) } catch {}
         if (compute.home) state.desk?.setAttribute("data-cwd", compute.home); else state.desk?.removeAttribute("data-cwd")
@@ -127,6 +155,7 @@ function filesystem_view(compute: Compute): dir_handle {
     })
 }
 const device_folders = new Map<string, dir_handle>()
+const child_bases = new Map<string, dir_handle>()
 export async function mount_device_folder(handle: dir_handle): Promise<void> {
     await initialized
     const computer = computes.get(selected)?.kind === "wasm" ? computes.get(selected)! : computes.get("vfs")
@@ -137,6 +166,19 @@ export async function mount_device_folder(handle: dir_handle): Promise<void> {
 const mounted_tops = new Map<string, Set<string>>(), originals = new Map<string, Map<string, dir_handle>>()
 async function sync_mounts(): Promise<void> {
     for (const computer of computes.values()) {
+        if (computer.saved?.parent) {
+            const parent = computes.get(computer.saved.parent)
+            if (!parent) continue
+            const resources = [...computes.values()].filter(fs => fs.kind === "filesystem" && fs.saved?.computers?.includes(computer.id))
+            const paths = resources.map(fs => [mount_path(fs.saved!.mount_point || default_mount_point(fs.name)).slice(1), fs.root.handle as dir_handle] as const)
+            const temporary = device_folders.get(computer.id)
+            if (temporary) paths.push(["tmp", temporary])
+            const root_mount = paths.find(([path]) => !path)
+            child_bases.set(computer.id, mount_overlay("/", async () => root_mount?.[1] || parent.root.handle as dir_handle || node_directory(parent.root), new Map(paths.filter(([path]) => path))))
+            computer.root.children = null
+            if (selected === computer.id) { await load_children(computer.root); redraw() }
+            continue
+        }
         const root = computer.base_root || computer.root.handle as memory_handle | null
         if (computer.kind !== "wasm" || !root?.mount) continue
         computer.base_root = root
@@ -195,6 +237,18 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             renaming = id; network(); await select_compute(id)
         })().catch(report)
     })
+    const child = option_button("Child computer", "compute", () => {
+        void (async () => {
+            const parent = computes.get(picked)
+            if (!parent || parent.kind === "filesystem") throw new Error("Select a parent computer first")
+            const saved: Saved_Compute = { id: crypto.randomUUID(), name: next_name("Computer"), kind: "wasm", order: computes.size, parent: parent.id }
+            const root = await child_root(saved)
+            await save_compute(saved)
+            computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(root), removable: true, parent: parent.id, saved, home: parent.home })
+            if (views_ready() && computer_ancestor(saved.id) === "host-computer") views_client().fork(profile_of(saved.id)!, profile_of(parent.id) ?? "host-computer")
+            renaming = saved.id; network(); await select_compute(saved.id)
+        })().catch(report)
+    })
     const filesystem = option_button("Filesystem", "disk", () => {
         void (async () => {
             const parent = computes.get(picked)
@@ -215,11 +269,12 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             }
             const compute = computes.get(picked)
             if (!compute?.removable || !confirm(`Delete ${compute.name}${compute.kind === "wasm" ? " and its saved files" : ""}?`)) return
+            if ([...computes.values()].some(child => child.saved?.parent === compute.id)) throw new Error("Delete this computer's children first")
             if (selected === compute.id) await select_compute("vfs")
             compute.connection = undefined
             if (compute.kind === "wasm") { for (const proc of kernel.table.values()) if (proc.filesystem?.scope === compute.root) kill(proc.pid, 129); await delete_computer_files(compute.id) }
             for (const fs of computes.values()) if (fs.saved?.computers?.includes(compute.id)) { fs.saved.computers = fs.saved.computers.filter(id => id !== compute.id); await persist(fs) }
-            await forget_compute(compute.id); forget_browser_data(compute.id); computes.delete(compute.id); delete virtual_network.clients[compute.id]; save_network(); picked = selected; network(); await sync_mounts(); draw()
+            await forget_compute(compute.id); forget_browser_data(compute.id); computes.delete(compute.id); child_bases.delete(compute.id); device_folders.delete(compute.id); delete virtual_network.clients[compute.id]; save_network(); picked = selected; network(); await sync_mounts(); draw()
         })().catch(report)
     })
     const router_button = option_button("Router", "compute", () => {
@@ -228,7 +283,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         const id = crypto.randomUUID(); virtual_network.routers.push({ id, name: `Router ${n}`, internet: true, gateway: `192.168.${n}.1`, mask: "255.255.255.0" })
         picked = renaming = `router:${id}`; save_network(); draw()
     })
-    row.append(option_group("New", create, filesystem, router_button), option_group("Edit", rename, remove)); bar.append(row, notice)
+    row.append(option_group("New", create, child, filesystem, router_button), option_group("Edit", rename, remove)); bar.append(row, notice)
     const release = mount_options(panel, bar)
     function rename_input(head: HTMLElement, id: string, name: string, save: (name: string) => Promise<void>): void {
         if (renaming !== id) return
@@ -325,6 +380,11 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         if (compute.kind === "filesystem" && compute.saved) filesystem_body(compute, item.body)
         else if (compute.kind === "filesystem") { const info = document.createElement("p"); info.textContent = "Connected filesystem"; item.body.append(info) }
         else {
+            if (compute.saved?.parent) {
+                const info = document.createElement("p"); info.className = "desk_side_item_info"
+                info.textContent = `Persistent file overlay of ${computes.get(compute.saved.parent)?.name || compute.saved.parent}. Native terminals run on the parent machine.`
+                item.body.append(info)
+            }
             if (compute.real) { const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = compute.detail || "Real machine"; item.body.append(info) }
             else {
                 const client = virtual_network.clients[compute.id], info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = client?.ip || "Disconnected"; item.body.append(info)
@@ -345,6 +405,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         const selected_router = virtual_network.routers.find(router => `router:${router.id}` === picked)
         remove.disabled = selected_router ? virtual_network.routers.length < 2 : !computes.get(picked)?.removable
         rename.disabled = !selected_router && !computes.has(picked)
+        child.disabled = !computes.has(picked) || computes.get(picked)?.kind === "filesystem"
         const grouped = new Set([...computes.values()].filter(fs => fs.saved?.grouping === "computers").flatMap(fs => fs.saved?.computers || []))
         const nodes = virtual_network.routers.map(router => {
             const id = `router:${router.id}`, item = settings_item(router.name, "compute", true), head = item.article.querySelector<HTMLElement>("summary")!
@@ -362,7 +423,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
                 form.addEventListener("submit", event => { event.preventDefault(); (document.activeElement as HTMLElement)?.blur() }, { signal: drawing.signal })
                 form.addEventListener("change", () => { const previous = { ...router }, clients = structuredClone(virtual_network.clients); try { const update: Router = { ...router, internet: values.get("internet")!.checked, gateway: values.get("gateway")!.value, mask: values.get("mask")!.value }; validate_router(update); Object.assign(router, update); for (const [id, client] of Object.entries(clients)) if (client.router === router.id) virtual_network.connect(id, router.id); save_network(); network(); draw() } catch (error) { Object.assign(router, previous); virtual_network.clients = clients; report(error) } }, { signal: drawing.signal })
             }
-            for (const compute of computes.values()) if (compute.kind !== "filesystem" && !grouped.has(compute.id) && virtual_network.clients[compute.id]?.router === router.id) { const li = document.createElement("li"); li.append(compute_entry(compute)); item.children.append(li) }
+            for (const compute of computes.values()) if (compute.kind !== "filesystem" && !(compute.saved?.parent && computes.has(compute.saved.parent)) && !grouped.has(compute.id) && virtual_network.clients[compute.id]?.router === router.id) { const li = document.createElement("li"); li.append(compute_entry(compute)); item.children.append(li) }
             return item.article
         })
         for (const fs of computes.values()) if (fs.kind === "filesystem" && !(fs.parent && computes.has(fs.parent)) && (fs.saved?.grouping === "computers" || !fs.saved?.computers?.length)) {
@@ -370,7 +431,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             if (fs.saved?.grouping === "computers") { const list = item.querySelector<HTMLElement>(":scope > details > .desk_side_item_sub")!; for (const id of fs.saved.computers || []) { const compute = computes.get(id); if (compute) { const li = document.createElement("li"); li.append(compute_entry(compute)); list.append(li) } }; item.querySelector("details")!.open = true }
             nodes.push(item)
         }
-        for (const compute of computes.values()) if (compute.kind !== "filesystem" && !grouped.has(compute.id) && !virtual_network.clients[compute.id]) nodes.push(compute_entry(compute))
+        for (const compute of computes.values()) if (compute.kind !== "filesystem" && !(compute.saved?.parent && computes.has(compute.saved.parent)) && !grouped.has(compute.id) && !virtual_network.clients[compute.id]) nodes.push(compute_entry(compute))
         entries.replaceChildren(...nodes)
     }
     changed = draw; create.disabled = filesystem.disabled = true

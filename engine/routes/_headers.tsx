@@ -27,7 +27,7 @@ export function headers_file(inline_hashes: string[], style_hashes: string[] = [
         "font-src 'self'",
         "media-src 'self' blob:",
         `connect-src 'self' ${websocket} ${repository} https://*.googleapis.com https://accounts.google.com`.replace(/ +/g, " "),
-        "frame-src 'self' blob: https://accounts.google.com",
+        "frame-src 'self' blob: https: http:",
         "frame-ancestors 'none'"
     ].join("; ")
     const text = (path: string, type: string, age: number): string[] => [
