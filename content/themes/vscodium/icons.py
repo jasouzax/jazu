@@ -109,6 +109,33 @@ icon("contact", U(rrect(3, 5, 18, 14, 2), line(3.5, 6.5, 12, 13, 20.5, 6.5)))
 icon("web", U(circ(12, 12, 9), line(3, 12, 21, 12), line(12, 3, 12, 21)))
 icon("ai", U(line(12, 3, 14, 10, 21, 12, 14, 14, 12, 21, 10, 14, 3, 12, 10, 10, 12, 3)))
 
+
+# ---- language glyphs for the file tree and tabs (hex codepoints U+E1xx; coloured in CSS, see files.scss) ----
+LANG = {}
+def lang(code, geom): LANG[code] = geom
+def S(x, y, k=1.0):  # a hand-drawn "S" centred at (x, y)
+    pts = [(2.6, -3.6), (0.6, -4.6), (-1.8, -3.8), (-2.2, -1.4), (0.2, 0.2), (2.6, 1.8), (2.2, 4.0), (-0.4, 4.8), (-2.6, 3.4)]
+    return line(*[(x + px * k, y + py * k) for px, py in pts])
+lang("e100", U(line(8.5, 7, 3, 12, 8.5, 17), line(15.5, 7, 21, 12, 15.5, 17)))
+lang("e101", U(line(9.5, 4, 7.5, 20), line(16.5, 4, 14.5, 20), line(4, 9, 20, 9), line(3.5, 15, 19.5, 15)))
+lang("e102", U(line(8.5, 6, 8.5, 15.5, 7.5, 17.5, 5.5, 17.5), S(16, 12, 1.15)))
+lang("e103", U(line(3.5, 7, 11.5, 7), line(7.5, 7, 7.5, 18), S(16.5, 12, 1.1)))
+lang("e104", U(line(10, 4, 8, 4.8, 8, 10, 5.5, 12, 8, 14, 8, 19.2, 10, 20), line(14, 4, 16, 4.8, 16, 10, 18.5, 12, 16, 14, 16, 19.2, 14, 20)))
+lang("e105", U(rrect(4.5, 3.5, 10.5, 10, 3), rrect(9, 10.5, 10.5, 10, 3), dot(8.3, 7.2, 1.1), dot(15.7, 16.8, 1.1)))
+lang("e106", U(line(3.5, 16.5, 3.5, 7.5, 7.5, 12, 11.5, 7.5, 11.5, 16.5), line(17, 7.5, 17, 16.5), line(14.2, 13.6, 17, 16.5, 19.8, 13.6)))
+lang("e107", arc(12.5, 12, 7, 45, 315, 28))
+lang("e108", U(arc(9.5, 12, 6, 45, 315, 24), line(15.5, 12, 19.5, 12), line(17.5, 10, 17.5, 14)))
+lang("e109", U(line(5, 7, 10.5, 12, 5, 17), line(12.5, 18, 19.5, 18)))
+lang("e10a", U(rrect(3.5, 4.5, 17, 15, 2), line(4, 17, 9, 12, 13, 16, 16, 13, 20, 17), dot(15.5, 9, 1.3)))
+lang("e10b", U(circ(8, 17, 2.6), circ(16, 15, 2.6), line(10.6, 17, 10.6, 6.5, 18.6, 4.5, 18.6, 15)))
+lang("e10c", U(rrect(3, 6, 13, 12, 2), line(16, 10.5, 21, 7.5, 21, 16.5, 16, 13.5)))
+lang("e10d", U(page(), line(8.5, 15, 15.5, 15), line(8.5, 11.5, 15.5, 11.5)))
+lang("e10e", U(page(), line(12, 3, 12, 11), rrect(10, 11, 4, 5, 1)))
+lang("e10f", U(rrect(3, 5, 18, 14, 1.5), line(3, 10, 21, 10), line(3, 14.5, 21, 14.5), line(9, 5, 9, 19), line(15, 5, 15, 19)))
+lang("e110", U(page(), line(8.5, 12, 15.5, 12), line(8.5, 15, 15.5, 15), line(8.5, 18, 12.5, 18)))
+lang("e111", U(circ(8, 12, 3.3), line(16, 8.5, 16, 15.5), line(14.2, 10.2, 16, 8.5)))
+lang("e112", U(line(8, 7, 3, 12, 8, 17), line(16, 7, 21, 12, 16, 17), line(13.8, 5.5, 10.2, 18.5)))
+
 def fmt(v): return ("%.2f" % v).rstrip("0").rstrip(".")
 def path(geom):
     geom = geom.simplify(0.04, preserve_topology=True)
@@ -126,5 +153,6 @@ def path(geom):
 if __name__ == "__main__":
     import sys
     lines = ['        <sym char="[%s]" width="120" path="%s"/>' % (n, path(g)) for n, g in ICONS.items()]
+    lines += ['        <sym char="%s" width="120" path="%s"/>' % (c, path(g)) for c, g in LANG.items()]
     open(sys.argv[1], "w").write("\n".join(lines) + "\n")
     print(len(lines), "icons", sum(len(l) for l in lines), "bytes")

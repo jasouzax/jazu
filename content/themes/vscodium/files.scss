@@ -1,0 +1,56 @@
+// VSCodium: the Explorer tree (indent, caret before the name, no folder icons, selection colours) and per-language file icons.
+// A file row carries data-ext (set in desk/fs/opfs.ts) and so does a window tab; each language draws one glyph (U+E1xx, see icons.py) in its own colour.
+
+// indent level of a nested list, up to 14 deep: `.desk_side_item_sub .desk_side_item_sub ...` gets --d: n
+$sel: ".desk_side_item_sub";
+@for $i from 1 through 14 {
+    :root[data-theme="vscodium"] #{$sel} { --d: #{$i}; }
+    $sel: $sel + " .desk_side_item_sub";
+}
+
+$langs: (
+    html: ("e100", "html"), htm: ("e100", "html"), xml: ("e112", "xml"), xsl: ("e112", "xml"),
+    css: ("e101", "css"), scss: ("e101", "sass"), sass: ("e101", "sass"), less: ("e101", "sass"),
+    js: ("e102", "js"), mjs: ("e102", "js"), cjs: ("e102", "js"), jsx: ("e102", "js"),
+    ts: ("e103", "ts"), tsx: ("e103", "ts"),
+    json: ("e104", "json"), jsonc: ("e104", "json"), ipynb: ("e104", "html"),
+    py: ("e105", "py"), md: ("e106", "md"), markdown: ("e106", "md"),
+    c: ("e107", "c"), h: ("e107", "c"), cpp: ("e108", "c"), cc: ("e108", "c"), hpp: ("e108", "c"),
+    sh: ("e109", "sh"), bash: ("e109", "sh"), zsh: ("e109", "sh"),
+    png: ("e10a", "img"), jpg: ("e10a", "img"), jpeg: ("e10a", "img"), gif: ("e10a", "img"), webp: ("e10a", "img"), avif: ("e10a", "img"), bmp: ("e10a", "img"), ico: ("e10a", "img"), svg: ("e10a", "svg"),
+    mp3: ("e10b", "audio"), wav: ("e10b", "audio"), ogg: ("e10b", "audio"), oga: ("e10b", "audio"), opus: ("e10b", "audio"), flac: ("e10b", "audio"), m4a: ("e10b", "audio"), aac: ("e10b", "audio"),
+    mp4: ("e10c", "video"), webm: ("e10c", "video"), ogv: ("e10c", "video"), mov: ("e10c", "video"), mkv: ("e10c", "video"),
+    pdf: ("e10d", "pdf"), zip: ("e10e", "zip"), tar: ("e10e", "zip"), gz: ("e10e", "zip"), tgz: ("e10e", "zip"), "7z": ("e10e", "zip"), rar: ("e10e", "zip"),
+    csv: ("e10f", "table"), tsv: ("e10f", "table"), txt: ("e110", "text"), log: ("e110", "text"), bin: ("e111", "bin"), exe: ("e111", "bin"), dat: ("e111", "bin")
+);
+:root[data-theme="vscodium"] {
+    .desk_side_item { margin: 0; --stack: 0px; }
+    .desk_side_item_sub { position: relative; margin: 0; padding: 0; list-style: none; --stack: 0px; }
+    .desk_side_item_sub::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--d, 1) * 8px + 8px); width: 1px; background: var(--vc-guide); opacity: .5; pointer-events: none; }
+    .desk_side_item_box > summary.desk_side_item_head { position: relative; top: auto; display: flex; align-items: center; gap: 0; min-height: var(--vc-row); box-sizing: border-box; margin: 0 4px; padding: 0 8px 0 calc(var(--d, 0) * 8px + 4px); color: var(--vc-fg); border-radius: 4px; cursor: pointer; list-style: none; }
+    .desk_side_item_box > summary.desk_side_item_head::-webkit-details-marker { display: none; }
+    .desk_side_item_box > summary.desk_side_item_head::before { content: none; }
+    .desk_side_item_box > summary.desk_side_item_head:hover { background: var(--vc-hover); }
+    .desk_side_item_box > summary.desk_side_item_head[data-selected], .desk_side_item_box > summary.desk_side_item_head[data-focused] { background: var(--vc-select-idle); }
+    .desk_side:focus-within .desk_side_item_box > summary.desk_side_item_head[data-focused] { color: #ffffff; background: var(--vc-select); }
+    .desk_side:focus-within .desk_side_item_box > summary.desk_side_item_head[data-focused] .desk_side_item_name { color: #ffffff; }
+    // the caret comes before the name, as in the explorer; a file has none
+    .desk_side_item_box > summary.desk_side_item_head::after { content: "\f0142" / ""; position: static; inset: auto; order: -1; flex: none; width: 16px; margin: 0 5px 0 0; rotate: 0deg; font-family: Jasouza, sans-serif; font-size: 16px; line-height: 1; text-align: center; color: var(--vc-icon); }
+    .desk_side_item_box[open] > summary.desk_side_item_head::after { content: "\f0140" / ""; }
+    .desk_side_item[data-kind="file"] > .desk_side_item_box > summary.desk_side_item_head::after { display: none; }
+    .desk_side_item_icon { display: flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; margin-right: 7px; font-size: 16px; line-height: 1; color: var(--vc-icon); }
+    .desk_side_item[data-kind="file"] > .desk_side_item_box > summary.desk_side_item_head > .desk_side_item_icon { color: var(--ic-file); }
+    // folders show a caret only (the default file icon theme draws no folder icon)
+    .desk_side_item[data-path][data-kind="dir"] > .desk_side_item_box > summary.desk_side_item_head > .desk_side_item_icon { display: none; }
+}
+
+@each $ext, $v in $langs {
+    :root[data-theme="vscodium"] .desk_side_item[data-ext="#{$ext}"] > .desk_side_item_box > summary.desk_side_item_head > .desk_side_item_icon,
+    :root[data-theme="vscodium"] .desk_wbox_tab[data-ext="#{$ext}"] > .desk_wbox_tab_icon {
+        font-size: 0;
+        color: var(--ic-#{nth($v, 2)});
+        display: flex; align-items: center; justify-content: center;
+        &::before { content: unquote("\"\\#{nth($v, 1)}\""); position: static; inset: auto; width: auto; height: auto; transform: none; background: none; font-size: 16px; line-height: 1; }
+    }
+}
+

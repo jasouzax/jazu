@@ -140,6 +140,8 @@ function render(): void {
             element.tabIndex = tab === shown ? 0 : -1
             element.dataset.tab = String(tab.id)
             element.title = label_of(tab)
+            const name_of = label_of(tab)
+            if (name_of.includes(".")) element.dataset.ext = name_of.slice(name_of.lastIndexOf(".") + 1).toLowerCase()
             if (tab.dirty) element.dataset.dirty = ""
             if (tab.icon) {
                 const icon = document.createElement("span")

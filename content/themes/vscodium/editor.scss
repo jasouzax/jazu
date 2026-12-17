@@ -1,0 +1,45 @@
+// VSCodium: the text editor. The structure (gutter, colour layer under a see-through textarea) is the desk's own; this sets the colours,
+// the fonts and the token colours, which the default theme defines for itself.
+:root[data-theme="vscodium"] {
+    .tok_comment { color: var(--tok-comment); }
+    .tok_string { color: var(--tok-string); }
+    .tok_number { color: var(--tok-number); }
+    .tok_keyword { color: var(--tok-keyword); }
+    .tok_type { color: var(--tok-type); }
+    .tok_func { color: var(--tok-func); }
+    .tok_var { color: var(--tok-var); }
+    .tok_meta { color: var(--tok-meta); }
+    .tok_key { color: var(--tok-key); }
+    .tok_tag { color: var(--tok-tag); }
+    .tok_punct { color: var(--tok-punct); }
+
+    .desk_wbox_body_text, .desk_wbox_body_edit_code { color: var(--vc-fg); background: var(--vc-editor); font: 14px/19px var(--vc-mono); }
+    .desk_wbox_body_text { overflow: auto; min-height: 0; }
+    .desk_wbox_body_text_line { z-index: 2; color: var(--vc-gutter); background: var(--vc-editor); border: 0; }
+    .desk_wbox_body_text_line_dec, .desk_wbox_body_text_line_hex, .desk_wbox_body_text_body_split { margin: 0; font: inherit; font-weight: 400; white-space: pre; }
+    .desk_wbox_body_text_line_dec { color: var(--vc-gutter); padding-right: 1.2em; }
+    .desk_wbox_body_text_tog { color: var(--vc-gutter); border: 0; }
+    .desk_wbox_body_text_byte, .desk_wbox_body_text_body { z-index: 0; }
+
+    .desk_wbox_body_editor { position: relative; isolation: isolate; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 1 1 0; min-width: 0; min-height: 8em; }
+    .desk_wbox_body_editor:focus-within::after { content: none; }
+    .desk_wbox_body_text :is(textarea, input):focus-visible { outline: none; box-shadow: none; }
+    .desk_wbox_body_edit { display: grid; flex: 1 1 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 8em; }
+    .desk_wbox_body_edit_text, .desk_wbox_body_edit_hex { box-sizing: border-box; width: 100%; height: 100%; min-height: 0; margin: 0; padding: .5em; border: 0; background: transparent; color: var(--vc-fg); font: inherit; resize: none; tab-size: 4; outline: none; }
+    .desk_wbox_body_edit_code { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+    .desk_wbox_body_edit_colour, .desk_wbox_body_edit_code > .desk_wbox_body_edit_text { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: .5em; border: 0; font: 14px/19px var(--vc-mono); tab-size: 4; white-space: pre; overflow: auto; scrollbar-width: none; }
+    .desk_wbox_body_edit_colour { pointer-events: none; color: currentColor; }
+    .desk_wbox_body_edit_code > .desk_wbox_body_edit_text { background: transparent; resize: none; scrollbar-width: auto; }
+    .desk_wbox_body_edit_code > .desk_wbox_body_edit_text.is_coloured { color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--vc-fg); }
+    .desk_wbox_body_edit_code > .desk_wbox_body_edit_text.is_coloured::selection { background: color-mix(in srgb, var(--vc-accent) 40%, transparent); -webkit-text-fill-color: transparent; }
+    .desk_wbox_body_edit > .desk_wbox_body_text { overflow: auto; min-height: 0; }
+    .desk_wbox_body_text_body_plain:has(> .desk_wbox_body_text_edit) { flex: 1 0 auto; }
+    .desk_wbox_body_text_edit { position: relative; min-height: 100%; }
+    .desk_wbox_body_text_colour { margin: 0; padding: 0; font: inherit; tab-size: 4; white-space: pre; color: currentColor; pointer-events: none; }
+    .desk_wbox_body_text_edit:not(.is_coloured) > .desk_wbox_body_text_colour { visibility: hidden; }
+    .desk_wbox_body_text_input { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; tab-size: 4; white-space: pre; resize: none; overflow: hidden; outline: none; }
+    .desk_wbox_body_text_edit.is_coloured > .desk_wbox_body_text_input { color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--vc-fg); }
+    .desk_wbox_body_text_edit.is_coloured > .desk_wbox_body_text_input::selection { background: color-mix(in srgb, var(--vc-accent) 40%, transparent); -webkit-text-fill-color: transparent; }
+    .desk_wbox_body_text_raw { display: block; margin: 0; padding: .5em; overflow: auto; white-space: pre; tab-size: 4; font-family: inherit; }
+    .desk_wbox_body_text_hex_input { display: block; border: 0; padding: 0; margin: 0; background: transparent; color: inherit; font: inherit; white-space: pre; resize: none; overflow: hidden; min-width: 48ch; }
+}

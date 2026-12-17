@@ -5,17 +5,23 @@
 // Geometry is the desk's own DOM re-laid like an editor: activity bar | side bar (title, tools, body) | editor groups, with a status bar.
 @mixin night {
     color-scheme: dark;
-    --vc-window: #1f1f1f; --vc-side: #181818; --vc-editor: #1f1f1f; --vc-strip: #181818; --vc-tab: #181818; --vc-tab-on: #1f1f1f;
-    --vc-border: #2b2b2b; --vc-hover: #2a2d2e; --vc-active: #37373d; --vc-select: #04395e; --vc-input: #313131; --vc-card: #2b2b2b;
-    --vc-fg: #cccccc; --vc-fg-dim: #9d9d9d; --vc-icon: #8c8c8c; --vc-icon-on: #d7d7d7; --vc-logo: #3794ff; --vc-accent: #0078d4; --vc-accent-hover: #026ec1;
+    --vc-window: #181818; --vc-side: #181818; --vc-editor: #1f1f1f; --vc-strip: #2b2b2b; --vc-tab: #2b2b2b; --vc-tab-on: #1f1f1f; --vc-tab-sep: #232323;
+    --vc-border: #2b2b2b; --vc-edge: #252526; --vc-hover: #2a2d2e; --vc-active: #37373d; --vc-select: #04395e; --vc-select-idle: #37373d; --vc-input: #313131; --vc-card: #2b2b2b; --vc-pill: #242424; --vc-guide: #585858;
+    --vc-fg: #cccccc; --vc-fg-dim: #9d9d9d; --vc-icon: #868686; --vc-icon-on: #d7d7d7; --vc-logo: #3794ff; --vc-accent: #0078d4; --vc-accent-hover: #026ec1;
     --vc-link: #4daafc; --vc-menu: #1f1f1f; --vc-menu-border: #454545; --vc-shadow: 0 2px 8px #000000a0; --vc-sec: #313131; --vc-sec-hover: #3c3c3c;
+    --vc-gutter: #6e7681; --vc-gutter-on: #cccccc;
+    --tok-comment: #6a9955; --tok-string: #ce9178; --tok-number: #b5cea8; --tok-keyword: #569cd6; --tok-type: #4ec9b0; --tok-func: #dcdcaa; --tok-var: #9cdcfe; --tok-meta: #c586c0; --tok-key: #9cdcfe; --tok-tag: #569cd6; --tok-punct: #808080;
+    --ic-html: #e37933; --ic-css: #519aba; --ic-sass: #f55385; --ic-js: #cbcb41; --ic-ts: #519aba; --ic-json: #cbcb41; --ic-py: #519aba; --ic-md: #519aba; --ic-c: #519aba; --ic-sh: #89e051; --ic-img: #a074c4; --ic-svg: #ffb13b; --ic-audio: #8e7cc3; --ic-video: #d16d9e; --ic-pdf: #cc3e44; --ic-zip: #cbcb41; --ic-table: #8dc149; --ic-text: #6d8086; --ic-bin: #6d8086; --ic-xml: #e37933; --ic-file: #6d8086;
 }
 :root[data-theme="vscodium"] {
     color-scheme: light;
-    --vc-window: #f8f8f8; --vc-side: #f8f8f8; --vc-editor: #ffffff; --vc-strip: #f8f8f8; --vc-tab: #f8f8f8; --vc-tab-on: #ffffff;
-    --vc-border: #e5e5e5; --vc-hover: #f2f2f2; --vc-active: #e8e8e8; --vc-select: #e8e8e8; --vc-input: #ffffff; --vc-card: #f3f3f3;
+    --vc-window: #f8f8f8; --vc-side: #f8f8f8; --vc-editor: #ffffff; --vc-strip: #f8f8f8; --vc-tab: #f8f8f8; --vc-tab-on: #ffffff; --vc-tab-sep: #e5e5e5;
+    --vc-border: #e5e5e5; --vc-edge: #e5e5e5; --vc-hover: #f2f2f2; --vc-active: #e8e8e8; --vc-select: #0060c0; --vc-select-idle: #e4e6f1; --vc-input: #ffffff; --vc-card: #f3f3f3; --vc-pill: #f3f3f3; --vc-guide: #d3d3d3;
     --vc-fg: #3b3b3b; --vc-fg-dim: #6e6e6e; --vc-icon: #616161; --vc-icon-on: #3b3b3b; --vc-logo: #0066b8; --vc-accent: #005fb8; --vc-accent-hover: #0258a8;
     --vc-link: #005fb8; --vc-menu: #ffffff; --vc-menu-border: #cecece; --vc-shadow: 0 2px 8px #00000030; --vc-sec: #e5e5e5; --vc-sec-hover: #d6d6d6;
+    --vc-gutter: #6e7681; --vc-gutter-on: #171184;
+    --tok-comment: #008000; --tok-string: #a31515; --tok-number: #098658; --tok-keyword: #0000ff; --tok-type: #267f99; --tok-func: #795e26; --tok-var: #001080; --tok-meta: #af00db; --tok-key: #0451a5; --tok-tag: #800000; --tok-punct: #6e6e6e;
+    --ic-html: #d2691e; --ic-css: #2f7fa4; --ic-sass: #d63384; --ic-js: #a8a21a; --ic-ts: #2f7fa4; --ic-json: #a8a21a; --ic-py: #2f7fa4; --ic-md: #2f7fa4; --ic-c: #2f7fa4; --ic-sh: #3f9c1d; --ic-img: #8a5db8; --ic-svg: #d28a1c; --ic-audio: #6f5fb0; --ic-video: #c0517f; --ic-pdf: #c0292f; --ic-zip: #a8a21a; --ic-table: #5d9b25; --ic-text: #6d8086; --ic-bin: #6d8086; --ic-xml: #d2691e; --ic-file: #6d8086;
     --vc-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Noto Sans CJK JP", Roboto, "Helvetica Neue", Arial, sans-serif;
     --vc-mono: "Cascadia Mono", Consolas, "SF Mono", Menlo, "Courier New", monospace;
     --bg: var(--vc-window); --panel: var(--vc-editor); --panel-2: var(--vc-card); --text: var(--vc-fg); --text-dim: var(--vc-fg-dim);
@@ -26,6 +32,9 @@
     --danger: #e51400; --focus: var(--vc-accent); --bg-primary: var(--vc-accent);
     --vc-title: 35px; --vc-status: 22px; --vc-activity: 48px; --vc-row: 22px; --vc-tab-h: 35px; --vc-gap: 6px; --vc-radius: 8px;
     --desk-menu-width: 21em;
+    --vc-track: var(--vc-activity);
+    &:has(#head_menu[open]) { --vc-track: var(--desk-menu-width, 21em); }
+    @media (orientation: portrait) { &:has(#head_menu[open]) { --vc-track: min(var(--desk-menu-width, 21em), 64vw); } }
     // opts this theme in to window tab groups (desk/window/groups.ts); every other theme leaves this unset
     --desk-tab-groups: 1;
     scroll-snap-type: none;
@@ -38,6 +47,7 @@
     #theme_background { display: none; }
     body::after { content: none; display: none; }
     span[aria-hidden="true"]:not(:has(*)), [class$="_icon"], .desk_folder_glyph, .desk_side_icon { font-family: Jasouza, sans-serif; }
+    .slide_page, .expertise_search_go, .expertise .chk + .chip::after { font-family: Jasouza, sans-serif; }
     :is(button, input, select, textarea) { font-family: var(--vc-ui); font-size: 13px; }
     :is(h1, h2, h3, h4) { color: var(--vc-fg); font-family: var(--vc-ui); font-weight: 600; letter-spacing: 0; }
     a { color: var(--vc-link); }
@@ -59,13 +69,25 @@
     .list_summ > span[aria-hidden="true"] { font-size: 22px; line-height: 1; }
     #head_div { flex: none; height: 28px; }
     #head_div > .list_summ { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
-    #head_path { position: absolute; left: 50%; top: 4px; z-index: 1; width: min(560px, 38vw); height: 27px; box-sizing: border-box; transform: translateX(-50%); justify-content: center; gap: 4px; padding: 0 8px; background: var(--vc-hover); border: 1px solid var(--vc-border); border-radius: 6px; font: 13px/25px var(--vc-ui); }
+    #head_path { position: absolute; left: 50%; top: 4px; z-index: 1; width: min(560px, 38vw); height: 27px; box-sizing: border-box; transform: translateX(-50%); justify-content: center; gap: 4px; padding: 0 8px; background: var(--vc-pill); border: 1px solid var(--vc-edge); border-radius: 6px; font: 13px/25px var(--vc-ui); }
     #head_path > a { color: var(--vc-fg-dim); text-decoration: none; }
     #head_path > a:hover { color: var(--vc-fg); }
     #head_path .list_summ { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; }
-    #head_tray { display: flex; align-items: center; gap: 2px; margin-inline-start: auto; }
-    #head_tray > .list > .list_summ { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+    // the title bar keeps only the window controls; account, language and theme sit at the bottom of the activity bar, as the account and settings icons do
+    #head_tray { display: contents; }
+    #head_window { margin-inline-start: auto; }
+    #head_window > .list_summ { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+    :is(#head_account, #head_language, #head_theme) { position: fixed; z-index: 6; left: calc(var(--vc-gap) + 1px); width: var(--vc-activity); height: var(--vc-activity); margin: 0; }
+    #head_theme { bottom: calc(var(--vc-status) + var(--vc-gap) + 1px); }
+    #head_language { bottom: calc(var(--vc-status) + var(--vc-gap) + 1px + var(--vc-activity)); }
+    #head_account { bottom: calc(var(--vc-status) + var(--vc-gap) + 1px + var(--vc-activity) * 2); }
+    :is(#head_account, #head_language, #head_theme) > .list_summ { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border-radius: 0; background: transparent; color: var(--vc-icon); }
+    :is(#head_account, #head_language, #head_theme) > .list_summ:hover, :is(#head_account, #head_language, #head_theme)[open] > .list_summ { color: var(--vc-icon-on); background: transparent; }
+    :is(#head_account, #head_language, #head_theme) > .list_summ > span { font-size: 24px; }
+    :is(#head_account, #head_language, #head_theme) > .list_drop { position: absolute; inset: auto auto 0 calc(100% + 8px); max-height: calc(100dvh - var(--vc-title) - var(--vc-status) - 16px); min-width: 13em; overflow: hidden auto; }
+    // the page's own tabs (Home, Expertise, Contact) become the editor tab strip on site pages; windows get theirs from groups.ts
     #head_tabs { display: none; }
+    #head_tabs > a[data-desk-tab] { display: none; }
     @media (max-width: 720px) {
         #head_path { position: static; transform: none; flex: 1 1 auto; width: auto; min-width: 0; margin: 0 6px; }
         #head_tray { margin-inline-start: 0; }
@@ -84,8 +106,7 @@
     .site_foot_note { margin: 0; }
 
     // ---- desk: side bar card, then the editor groups ----
-    .desk { height: calc(100dvh - var(--vc-title) - var(--vc-status)); box-sizing: border-box; padding: 0 var(--vc-gap) var(--vc-gap); background: var(--vc-window); --desk-menu-track: var(--vc-activity); }
-    body:has(#head_menu[open]) .desk { --desk-menu-track: var(--desk-menu-width, 21em); }
+    .desk { height: calc(100dvh - var(--vc-title) - var(--vc-status)); box-sizing: border-box; padding: 0 var(--vc-gap) var(--vc-gap); background: var(--vc-window); }
 }
 
 // Show a side bar page exactly when its activity tab is open (the layout's own rule, kept here as flex so the tools row can sit under the title).
@@ -97,8 +118,7 @@
 
 :root[data-theme="vscodium"] {
     // ---- one frame in every orientation: the activity bar is always there, the side bar opens beside the editor ----
-    .desk { --desk-menu-track: var(--vc-activity); position: relative; }
-    body:has(#head_menu[open]) .desk { --desk-menu-track: var(--desk-menu-width, 21em); }
+    .desk { --desk-menu-track: var(--vc-track); position: relative; }
     .desk[data-constrained], .desk:has(> .desk_side) { }
     // A narrow (portrait or constrained) desk shows one window in cell 1/1 (the layout forces that cell), so the side bar floats over the left
     // padding instead of taking a grid column: the frame looks the same, with the editor to the right of the activity bar and side bar.
@@ -109,7 +129,6 @@
     }
     @media (orientation: portrait) {
         .desk, .desk[data-runtime] { @include flat; overflow: clip; }
-        body:has(#head_menu[open]) .desk { --desk-menu-track: min(var(--desk-menu-width, 21em), 64vw); }
     }
     @media (orientation: landscape) {
         .desk[data-constrained] { @include flat; }
@@ -161,19 +180,10 @@
     .desk_side :is(.desk_menu_options, .desk_menu_foot) :is(button, a) { min-width: 22px; height: 22px; padding: 0 4px; color: var(--vc-icon); background: transparent; border: 0; border-radius: 5px; font: 12px/22px var(--vc-ui); cursor: pointer; }
     .desk_side :is(.desk_menu_options, .desk_menu_foot) :is(button, a):hover { color: var(--vc-icon-on); background: var(--vc-hover); }
     .desk_side details.desk_map > summary { display: flex; align-items: center; gap: 4px; height: var(--vc-row); padding: 0 12px; font: 600 11px/var(--vc-row) var(--vc-ui); text-transform: uppercase; color: var(--vc-fg); cursor: pointer; }
-    .desk_side_item { margin: 0; --stack: 0px; }
     .desk_side_page { --stack: 0px; overflow: hidden auto; margin-bottom: 0; }
-    .desk_side_item_sub { --stack: 0px; }
-    .desk_side_item_box > summary.desk_side_item_head { position: relative; top: auto; margin-left: 0; display: flex; align-items: center; gap: 4px; min-height: var(--vc-row); box-sizing: border-box; padding: 0 8px 0 12px; cursor: pointer; list-style: none; color: var(--vc-fg); }
-    .desk_side_item_box > summary.desk_side_item_head::-webkit-details-marker { display: none; }
-    .desk_side_item_box > summary.desk_side_item_head:hover { background: var(--vc-hover); }
-    .desk_side_item_head::after { content: "\f0142" / ""; rotate: 0deg; font-family: Jasouza, sans-serif; font-size: 16px; color: var(--vc-icon); }
-    .desk_side_item_box[open] > .desk_side_item_head::after { content: "\f0140" / ""; }
-    .desk_side_item_icon { flex: none; font-size: 18px; line-height: 1; color: var(--vc-icon); }
     .desk_side_item_name { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/var(--vc-row) var(--vc-ui); color: var(--vc-fg); }
     .desk_side_item_name a { color: inherit; text-decoration: none; }
     .desk_side_item_info { display: none; }
-    .desk_side_item_sub { margin: 0; padding: 0 0 0 12px; list-style: none; }
 
     // ---- window controls (new window, minimize, fullscreen, close) sit flat at the right of the title bar ----
     #head_window { display: flex; align-items: center; height: var(--vc-title); margin: 0; }
@@ -197,8 +207,15 @@
     .desk_wbox_head_tool > span { font-size: 18px; line-height: 1; }
     .desk_wbox_head_source { overflow: hidden; }
     .desk_wbox_head_source > :not(.desk_wbox_head_path) { flex: none; }
-    .desk_wbox_head_path { flex: 1 1 0; min-width: 0; color: var(--vc-fg); background: transparent; border: 0; border-radius: 4px; }
-    .desk_wbox_head_path:focus { background: var(--vc-input); outline: 1px solid var(--vc-accent); }
+    .desk_wbox_head_source > .desk_wbox_head_address { flex: 1 1 0; min-width: 0; }
+    .desk_wbox_head_address > .desk_wbox_head_path { padding: 0 .4em; color: var(--vc-fg); background: transparent; border: 0; border-radius: 0; opacity: 0; pointer-events: none; }
+    .desk_wbox_head_address > .desk_wbox_head_path:focus { opacity: 1; pointer-events: auto; background: var(--vc-input); z-index: 2; }
+    .desk_wbox_head_breadcrumbs { overflow: auto hidden; scrollbar-width: none; padding-inline: .4em; white-space: nowrap; }
+    .desk_wbox_head_breadcrumbs button { height: 22px; padding: 0 4px; color: var(--vc-fg-dim); background: transparent; border: 0; border-radius: 4px; font: 13px/22px var(--vc-ui); cursor: pointer; }
+    .desk_wbox_head_breadcrumbs button:hover { color: var(--vc-fg); background: var(--vc-hover); }
+    .desk_wbox_head_breadcrumbs > span { color: var(--vc-fg-dim); }
+    .desk_wbox_body_text, .desk_wbox_body_edit, .desk_wbox_body_editor { --focus: transparent; }
+    .desk_wbox_body_text :focus-visible, .desk_wbox_body_edit :focus-visible, .desk_wbox_body_editor :focus-visible, .desk_wbox_body_text:focus-within, .desk_wbox_body_edit:focus-within { outline: none; box-shadow: none; }
     .desk_wbox_head .desk_wbox_head_mime > .list_summ { height: 24px; padding: 0 8px; color: var(--vc-fg-dim); font: 12px/24px var(--vc-ui); }
     .desk_wbox_body_empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--vc-fg-dim); background: var(--vc-editor); border: 0; }
     .desk_wbox_body_empty_input { opacity: 0; }
@@ -210,7 +227,7 @@
     :is(.btn, .landing_btn, .desk_wbox_body_empty_actions button, .desk_dialog_actions button):hover { background: var(--vc-sec-hover); }
     :is(.btn.primary, .landing_btn.primary, .desk_wbox_body_empty_folder, .desk_dialog_actions button[type="submit"]) { color: #ffffff; background: var(--vc-accent); }
     :is(.btn.primary, .landing_btn.primary, .desk_wbox_body_empty_folder, .desk_dialog_actions button[type="submit"]):hover { background: var(--vc-accent-hover); }
-    :is(input[type="text"], input[type="search"], input[type="email"], input[type="password"], textarea, select) { color: var(--vc-fg); background: var(--vc-input); border: 1px solid var(--vc-border); border-radius: 2px; }
+    :where(input[type="text"], input[type="search"], input[type="email"], input[type="password"], textarea, select) { color: var(--vc-fg); background: var(--vc-input); border: 1px solid var(--vc-border); border-radius: 2px; }
     :is(button, input, select, textarea):disabled { opacity: .4; }
 
     // ---- tab strip (made by desk/window/groups.ts while this theme is active) ----
@@ -222,7 +239,7 @@
     .desk_wbox_tab[aria-selected="true"] { color: var(--vc-fg); background: var(--vc-tab-on); border-radius: var(--vc-radius) var(--vc-radius) 0 0; border-right-color: transparent; }
     .desk_wbox_tab[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 1px; background: var(--vc-tab-on); }
     .desk_wbox:not(.is_focus) .desk_wbox_tab[aria-selected="true"] { color: var(--vc-fg-dim); }
-    .desk_wbox_tab_icon { flex: none; font-size: 16px; line-height: 1; color: var(--vc-icon); }
+    .desk_wbox_tab_icon { display: flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; font-size: 16px; line-height: 1; color: var(--vc-icon); }
     .desk_wbox_tab_name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .desk_wbox_tab_close, .desk_wbox_tab_new { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; color: var(--vc-icon); background: transparent; border: 0; border-radius: 5px; cursor: pointer; }
     .desk_wbox_tab_close { opacity: 0; }
