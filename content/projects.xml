@@ -20,6 +20,107 @@
             <step name="Publish Pages and R2" phase="deploy" command="node" args='["src/main.ts","cloud","publish","--skip_build","--state_file","${publish_state}","--commit","${commit}","--branch","${branch}","--pages_project","jazu-staging","--assets_bucket","jazu-staging-assets","--repositories_worker","jazu_staging_router"]' credentials="CLOUDFLARE_API_TOKEN,CLOUDFLARE_ACCOUNT_ID,JAZU_ASSETS_BUCKET" timeout_seconds="1200"/>
         </pipeline>
         <slide alt="JAZU website generated from files" stack="ts, sass, nodejs" skill="web-app, cloud" info="File-authored portfolio, browser workspace and technical showcase: a TypeScript engine turns XML and Markdown into a static multilingual site on Cloudflare Pages, with a Worker, a Tunnel-connected personal server for git and CI/CD, and infrastructure as code." />
+        <research>
+            <header>JAZU : Jasouza / <u>Paper</u></header>
+            <abstract>
+                <p>JAZU is a portfolio and browser workspace that is written as files instead of being stored in a database. Pages, projects, prints and themes are plain XML and Markdown; a TypeScript engine turns them into a static website, and an optional editor lets the owner and collaborators change the same files from the browser. This paper describes why the project exists, how it is built and published, and what it does and does not do yet.</p>
+            </abstract>
+            <keywords>File-Authored Website, XML, Static Site, TypeScript, Browser Workspace</keywords>
+            <point name="Introduction">
+                <p>This section frames the project: what JAZU is, where it came from, and the problem it answers. A portfolio is usually either a template that is hard to change or a content system that hides the content in a database. JAZU keeps the content visible and versioned, and treats the website as a build output<ref id="static_sites" prefix="Reference">Cloudflare Pages documentation, <a href="https://developers.cloudflare.com/pages/">developers.cloudflare.com/pages</a></ref>.</p>
+                <point name="The History">
+                    <p>The site began as a hand-written page and grew into a set of collections: projects, blogs, events and a work history. Each time a new kind of page was needed, the content moved from HTML into XML so that one engine could render every page the same way<note id="note_history" prefix="Note">Early versions mixed content and layout in the same file. Separating them is what later made translations, themes and print layouts possible.</note>.</p>
+                </point>
+                <point name="The Catalyst">
+                    <p>Keeping content in a hosted service made every change depend on that service, and a template made every change depend on its author. Neither gave a visitor a way to see how the site was made, and neither gave a collaborator a way to propose a change as an ordinary file edit.</p>
+                </point>
+                <point name="Core Premise">
+                    <p>The premise is that a site stays maintainable when the cost of rebuilding grows with what changed, not with how large the site is. If <equ>P</equ> is the set of pages and the changed pages form the subset <equ>P_{\Delta}</equ>, the rebuild ratio is:</p>
+                    <equ id="eq_rebuild" name="Rebuild Ratio" prefix="Equation">R = \frac{\lvert P_{\Delta} \rvert}{\lvert P \rvert}</equ>
+                    <p>A build is efficient when <cite ref="eq_rebuild"/> stays close to zero for small edits. The same idea of measuring the cost of an operation against its scope is used for latency in <cite ref="stesis#eq_latency" prefix="true"/>.</p>
+                </point>
+                <point name="Objectives and Scope">
+                    <p>The project sets the goals below and is limited to a personal portfolio and its workspace; it does not try to be a general content management system.</p>
+                    <ol id="objs" name="Primary Project Objectives" prefix="Objectives">
+                        <li>Author every page as a file.
+                            <ol>
+                                <li id="obj_xml">Validate the files against a small XML vocabulary.</li>
+                                <li id="obj_i18n">Keep each language as a separate, complete variant.</li>
+                            </ol>
+                        </li>
+                        <li>Build only what changed.</li>
+                        <li id="obj_edit">Let the owner and collaborators edit from the browser.</li>
+                    </ol>
+                    <p><cite ref="objs:obj_xml" prefix="true"/> and <cite ref="objs:obj_i18n"/> are what keep translated pages from drifting apart, and <cite ref="objs:obj_edit"/> is the reason an editor service exists at all.</p>
+                </point>
+                <point name="Value Proposition">
+                    <p>Visitors get fast static pages and a readable source. The owner gets a site that can be moved, audited and rebuilt from one repository. Collaborators get a normal commit history instead of a private admin panel.</p>
+                </point>
+            </point>
+            <point name="Framework and Execution">
+                <p>This section explains how the project is structured and how it is built and published.</p>
+                <point name="Structural Design">
+                    <p>Content files are parsed into one site model; the engine renders that model to HTML; a cloud worker serves the result and signs requests to the editor service. <cite ref="fig_architecture" prefix="true"/> shows the parts and how they connect.</p>
+                    <fig id="fig_architecture" name="JAZU Content-to-Site Architecture" alt="Content files are validated and rendered by the engine into static pages that the cloud publishes; the editor writes back to the content files." wide="true">
+                        <map>
+                            <node id="content" name="Content XML" x="0" y="40"/>
+                            <node id="engine" name="TypeScript Engine" x="190" y="40"/>
+                            <node id="site" name="Static Site" x="400" y="40"/>
+                            <node id="cloud" name="Cloudflare" x="580" y="40"/>
+                            <node id="editor" name="Editor Node" x="190" y="130"/>
+                            <node id="git" name="Git Repository" x="0" y="130"/>
+                            <edge from="content" to="engine" text="parse"/>
+                            <edge from="engine" to="site" text="render"/>
+                            <edge from="site" to="cloud" text="publish"/>
+                            <edge from="editor" to="git" text="commit"/>
+                            <edge from="git" to="content"/>
+                        </map>
+                    </fig>
+                </point>
+                <point name="Tools and Resources">
+                    <p>The stack is TypeScript on Node.js, Sass for themes, XML and Markdown for content, Git for history and Cloudflare for hosting<ref id="xml_spec" prefix="Reference">Extensible Markup Language (XML) 1.0, W3C Recommendation, <a href="https://www.w3.org/TR/xml/">w3.org/TR/xml</a></ref>. Each page is rendered once per language, and a page is rebuilt only when its hash changes, as the procedure in <cite ref="algo_build" prefix="true"/> shows.</p>
+                    <code id="algo_build" name="Incremental Page Build" prefix="Algorithm">
+                        <line>procedure <sc>Build</sc>(<i>model</i>)</line>
+                        <line id="hash" indent="1">for each page <i>p</i> in <i>model</i> do</line>
+                        <line indent="2"><i>h</i> = <sc>Hash</sc>(<i>p</i>, print, objects)</line>
+                        <line id="compare" indent="2">if <i>h</i> differs from <i>cache</i>[<i>p</i>] then</line>
+                        <line indent="3"><sc>Render</sc>(<i>p</i>)</line>
+                        <line indent="1">end for</line>
+                        <line>end procedure</line>
+                    </code>
+                    <p>The comparison at <cite ref="algo_build:compare" prefix="true"/> is the only place where unchanged pages are skipped.</p>
+                </point>
+                <point name="Implementation Process">
+                    <p>Changes go through a pipeline of checks, a build and a deployment. The phases and their commands are listed in <cite ref="tab_pipeline" prefix="true"/> in the Results section. A failed check stops the pipeline before anything is published<note id="note_pipeline" prefix="Note">The staging branch can skip the slower checks to deploy faster; the production branch keeps them.</note>.</p>
+                </point>
+            </point>
+            <point name="Results">
+                <p>The results are stated without interpretation. The pipeline that builds and publishes the site has the phases below.</p>
+                <table id="tab_pipeline" name="Pipeline Phases" prefix="TABLE" wide="true">
+                    <tr><th>Phase</th><th>Step</th><th>Command</th></tr>
+                    <tr><td>CI</td><td>Types</td><td><tt>npm run types</tt></td></tr>
+                    <tr><td>CI</td><td>Content check</td><td><tt>npm run check</tt></td></tr>
+                    <tr><td>Build</td><td>Build website</td><td><tt>npm run make</tt></td></tr>
+                    <tr><td>Deploy</td><td>Publish Pages and R2</td><td><tt>cloud publish</tt></td></tr>
+                </table>
+                <p>The site is published in English and Japanese. Every page, print layout and menu comes from files in the repository.</p>
+            </point>
+            <point name="Discussion">
+                <p>The discussion interprets the results and states where the project falls short.</p>
+                <point name="Output Evaluation">
+                    <p>The objectives were met for authoring, validation and incremental builds. Editing from the browser works, but it commits and rebuilds for every save, which is slower than editing a local file.</p>
+                </point>
+                <point name="Contextualization">
+                    <p>Compared with a hosted content system, JAZU trades convenience for ownership: there is no dashboard to log in to, but also nothing to migrate away from. Compared with a plain static generator, it adds a workspace and an editor on top of the same file-first idea.</p>
+                </point>
+                <point name="Constraints and Limitations">
+                    <p>The vocabulary is small on purpose, so new kinds of content need engine changes. Re-saving a content file through the editor rewrites it from the parsed tree, which does not preserve XML comments.</p>
+                </point>
+                <point name="Future Iterations">
+                    <p>Planned work includes richer editing blocks for the Overview, more print layouts for other menus, and writing research papers for other projects so they can cite each other by id.</p>
+                </point>
+            </point>
+        </research>
     </project>
 
 <project description="Galactic Strike is a distributed arcade arena created as a course booth demo, with its implementation and exhibition media." name="Galactic Strike: Distributed Arcade Arena" rank="45" short="Galactic Strike" date="May 2023" note="Booth Demo" icon="[project]" role="Exhibition Booth" sub="Sole developer of the course booth demo" id="galactic-strike" source="https://github.com/jasouzax/galactic-strike">
@@ -32,7 +133,17 @@
 
 <project description="World Navigation Hat is an AIoT wearable navigation aid for visually impaired users, developed as a computer engineering thesis." name="World Navigation Hat: Wearable AIoT Aid" rank="100" short="Thesis Stesis" date="Apr 2026" note="Thesis" icon="[project]" featured="true" role="Thesis" sub="Leader, developer and researcher" id="stesis" print="research" paper="https://www.researchgate.net/publication/404788658_World_Navigation_Hat_Development_of_a_Wearable_Navigation_Aid_Using_Aiot_for_the_Visually_Impaired">
         <!-- Reference authoring example. All research below is placeholder content, not verified study findings. -->
-        <research/>
+        <research>
+            <header>STESIS : Jasouza / <u>Paper</u></header>
+            <abstract><p>A wearable navigation aid for visually impaired users, described by the delay between an obstacle appearing and the user being warned.</p></abstract>
+            <keywords>AIoT, Wearable, Navigation</keywords>
+            <point name="Introduction">
+                <point name="Core Premise">
+                    <p>A warning is only useful if it arrives before the user reaches the obstacle, so the system is judged by its end-to-end latency, the sum of sensing, inference and feedback delays:</p>
+                    <equ id="eq_latency" name="End-to-End Warning Latency" prefix="Equation">T = t_{sense} + t_{infer} + t_{alert}</equ>
+                </point>
+            </point>
+        </research>
         <slide media="/media/stesis_demo.mp4" alt="Demo video of the World Navigation Hat in use" stack="python, kotlin, nodejs, mediapipe, rpi, aiot, stereo, sensory" tags="aiot, stereo, mediapipe" skill="ai-ml, iot, embedded, cloud" info="Edge-fog-cloud AIoT smart hat for the visually impaired: stereo-vision depth maps become spatial audio pings (Edge), gestures replace visual controls (AI) and a phone bridges GPS telemetry to caregivers (Cloud). Runs on a Raspberry Pi 4 across Python, Kotlin and Node.js; I led the thesis and wrote the code. Source code is confidential." featured_stack="python, rpi" />
     </project>
 
