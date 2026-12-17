@@ -9,9 +9,9 @@ const toolbar_html = (labels: ReturnType<typeof browser_text>) => `<!doctype htm
 const height = 66
 let permissions_configured = false
 
-export function open_browser(value: string, directory: string): BrowserWindow {
-    const labels=browser_text(app.getLocale()), toolbar=`data:text/html;charset=utf-8,${encodeURIComponent(toolbar_html(labels))}`
-    const address = browser_address(value, true), profile = session.fromPartition("persist:workspace-browser")
+// The persistent profile of every browser surface (Ctrl+N windows and the Host Computer's embedded sites), with its permission prompts
+export function browser_profile(): Electron.Session {
+    const labels = browser_text(app.getLocale()), profile = session.fromPartition("persist:workspace-browser")
     if (!permissions_configured) {
         permissions_configured = true
         profile.setPermissionRequestHandler((contents, permission, callback, details) => {
@@ -22,6 +22,12 @@ export function open_browser(value: string, directory: string): BrowserWindow {
             void dialog.showMessageBox({type:"question",buttons:[labels.deny,labels.allow],defaultId:0,cancelId:0,message:labels.permission(origin,label)}).then(result=>callback(!contents.isDestroyed()&&result.response===1),()=>callback(false))
         })
     }
+    return profile
+}
+
+export function open_browser(value: string, directory: string): BrowserWindow {
+    const labels=browser_text(app.getLocale()), toolbar=`data:text/html;charset=utf-8,${encodeURIComponent(toolbar_html(labels))}`
+    const address = browser_address(value, true), profile = browser_profile()
     const window = new BrowserWindow({width:1280,height:900,title:labels.title,autoHideMenuBar:true,webPreferences:{preload:join(directory,"browser.cjs"),sandbox:true,contextIsolation:true,nodeIntegration:false}})
     const view = new WebContentsView({webPreferences:{session:profile,sandbox:true,contextIsolation:true,nodeIntegration:false}})
     window.contentView.addChildView(view)

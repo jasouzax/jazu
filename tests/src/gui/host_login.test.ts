@@ -16,7 +16,8 @@ test("root IPC rejects unauthenticated renderer messages before invoking device 
         plugins: [{ name: "fake-native-boundary", setup(build) {
             build.onResolve({ filter: /^(electron|node:child_process)$/ }, args => ({ path: args.path, namespace: "native-test" }))
             build.onResolve({ filter: /^\.\/desktop\.ts$/ }, () => ({ path: "desktop", namespace: "native-test" }))
-            build.onLoad({ filter: /.*/, namespace: "native-test" }, args => ({ contents: `const state = globalThis[Symbol.for("jazu:test:root-ipc")]; ${args.path === "electron" ? "export const ipcMain = state.ipc" : args.path === "desktop" ? "export const desktop_service = () => state.desktop" : "export const spawn = state.spawn"}` }))
+            build.onResolve({ filter: /^\.\/views\.ts$/ }, () => ({ path: "views", namespace: "native-test" }))
+            build.onLoad({ filter: /.*/, namespace: "native-test" }, args => ({ contents: `const state = globalThis[Symbol.for("jazu:test:root-ipc")]; ${args.path === "electron" ? "export const ipcMain = state.ipc" : args.path === "views" ? "export const host_views = () => ({ receive: () => false, detach() {}, dispose() {} })" : args.path === "desktop" ? "export const desktop_service = () => state.desktop" : "export const spawn = state.spawn"}` }))
             build.onLoad({ filter: /src[\\/]gui[\\/]host[\\/]ipc\.ts$/ }, async args => ({ contents: "const root_uid = () => 0;\n" + await readFile(args.path, "utf8"), loader: "ts" }))
         } }],
     })

@@ -3,6 +3,7 @@ import type { Desktop_Info, Desktop_Request, Native_Window } from "../../shared/
 import { filesystem_initialized } from "../fs/opfs.ts"
 import { forget_host_computer, sync_host_computer } from "./computer.ts"
 import { start_host_agent, stop_host_agent } from "./agent.ts"
+import { set_views_ready } from "./views.ts"
 import { native_windows } from "./native_windows.ts"
 import { native_audio_controls } from "./audio.ts"
 import { native_text } from "./text.ts"
@@ -90,6 +91,7 @@ async function apply_desktop(): Promise<void> {
     if (!local_desk()) { leave_desktop(); return }
     // The native filesystem is the Host Computer, a compute of its own: the Shared Computer keeps the browser's filesystem.
     // It registers at once; selecting it waits for the desk's filesystem inside sync_host_computer
+    set_views_ready(info.views === true)
     await sync_host_computer(info, desktop_request)
     if (epoch !== generation || !local_desk()) return
     await filesystem_initialized()
@@ -103,7 +105,7 @@ function leave_desktop(): void {
     stop_audio_controls?.(); stop_audio_controls = null
     stop_native_windows?.(); stop_native_windows = null
     panel?.remove(); panel = null
-    stop_host_agent(); forget_host_computer()
+    stop_host_agent(); forget_host_computer(); set_views_ready(false)
 }
 
 function sync_desktop(): Promise<void> {

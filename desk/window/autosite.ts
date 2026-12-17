@@ -20,6 +20,8 @@ import { state, text } from "../index.ts"
 import { render_window, uri_handlers, process_hooks } from "./index.ts"
 import { owner_link } from "../server/owner.ts"
 import { agent_for } from "../host/context.ts"
+import { views_ready } from "../host/views.ts"
+import { native_site } from "./native_site.ts"
 import { host_link, is_host_compute, type Agent_Context } from "../host/agent.ts"
 import { selected_compute } from "../menu/computes.ts"
 import { Touch_control } from "../server/touch.ts"
@@ -69,6 +71,8 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         if (signal.aborted) return
         if (source.kind === "error") { note.textContent = source.message; return }
         note.remove()
+        // On the Host Computer a site is the desktop's own Chromium, placed in this window (no stream, no proxy)
+        if (source.kind === "site" && agent.host && views_ready() && item.mode !== "edit") { root.append(native_site(item, signal, source.url)); return }
         root.append(...build(item, signal, agent, source))
     })
     return root

@@ -25,7 +25,7 @@ export type Desktop_Request =
     | { op: "audio_stop", id?: string }
 export type Desktop_Info = { platform: string, home: string, root: string, user: string, wm: Wm_Backend | null, audio: boolean, input: boolean, audio_capture?: boolean,
     // The Host Computer: "computer" lists drives at "/" (Windows), "directory" is one tree; shell is what terminals start; agent says scripts and sites can run here
-    layout?: "computer" | "directory", drives?: Host_Drive[], hostname?: string, shell?: string, agent?: boolean }
+    layout?: "computer" | "directory", drives?: Host_Drive[], hostname?: string, shell?: string, agent?: boolean, views?: boolean }
 
 export function parse_desktop_request(value: unknown): Desktop_Request {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid desktop request")

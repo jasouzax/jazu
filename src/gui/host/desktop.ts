@@ -37,7 +37,7 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
             platform: process.platform, home, root: layout.kind === "directory" ? layout.root : "", user: userInfo().username, wm,
             audio: process.platform === "linux", audio_capture: process.platform === "linux",
             input: process.platform === "linux" && !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY || process.env.SWAYSOCK || process.env.HYPRLAND_INSTANCE_SIGNATURE),
-            layout: host.layout.kind, drives: computer ? await host.drives() : [], hostname: hostname(), shell: process.platform === "win32" ? "cmd" : "shell", agent
+            layout: host.layout.kind, drives: computer ? await host.drives() : [], hostname: hostname(), shell: process.platform === "win32" ? "cmd" : "shell", views: true, agent
         }
     }
     return async (value: unknown) => {
