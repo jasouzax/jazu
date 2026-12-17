@@ -3,6 +3,7 @@
  */
 import { text } from "../index.ts"
 import { command } from "./sites.ts"
+import { init_sync } from "./overview_sync.ts"
 import { to_dom } from "../../shared/vnode/vnode.tsx"
 import { render_paper, type paper_env } from "../../shared/research/render.tsx"
 import { block_kinds, block_xml, blocks_source, templates, xml_blocks, type block_kind } from "../../shared/research/blocks.ts"
@@ -19,6 +20,8 @@ export function init_overview(desk: HTMLElement): () => void {
     const abort = new AbortController(), { signal } = abort
     const host = el("section", "desk_overview"); host.hidden = true; host.setAttribute("aria-label", text("desk_map")); desk.append(host)
     let visible = false, view: HTMLElement | null = null, home: Element | null = null, doc: live | undefined, status: HTMLElement | undefined, token = 0
+    let current: HTMLElement | null = null
+    const sync = init_sync(desk, host, () => current?.closest<HTMLElement>(".desk_side_page") ?? null, signal)
     const ids = () => { const match = location.pathname.match(/^\/projects\/([^/]+)/); return { project: match?.[1] ?? "", lang: document.documentElement.lang || "en" } }
     const say = (message: string) => { if (status) status.textContent = message }
 
@@ -100,6 +103,7 @@ export function init_overview(desk: HTMLElement): () => void {
         decorate(paper)
         host.replaceChildren(bar, el("div", "research_view research_view_live"))
         host.querySelector(".research_view")!.append(paper); host.scrollTop = keep
+        sync.refresh(); sync.reapply()
     }
     async function load(): Promise<void> {
         const { project, lang } = ids(), mine = ++token
@@ -120,14 +124,15 @@ export function init_overview(desk: HTMLElement): () => void {
         } catch (problem) { say(problem instanceof Error ? problem.message : text("site_operation_failed")) }
     }
     function mount_static(): void {
-        if (view && host.contains(view)) { host.hidden = false; return }
+        if (view && host.contains(view)) { host.hidden = false; sync.refresh(); return }
         if (view) host.replaceChildren(view)
+        sync.refresh(); sync.reapply()
     }
     function show(map: HTMLElement | null): void {
-        visible = true; host.hidden = false
+        visible = true; host.hidden = false; current = map
         const found = map?.querySelector<HTMLElement>(".research_view") ?? null
         if (found && found !== view) { view = found; home = found.parentElement }
-        if (view && !doc) host.replaceChildren(view)
+        if (view && !doc) { host.replaceChildren(view); sync.refresh(); sync.reapply() }
         if (!doc) void load()
     }
     function hide(): void {

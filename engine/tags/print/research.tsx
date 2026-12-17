@@ -31,14 +31,14 @@ export function paper_labels(model: site_model, lang: string): Record<string, st
     for (const key of ["abstract", "keywords", "contents", "references", "equations", "codes", "figures", "tables", "lists", "footnotes"]) out[`site_paper_${key}`] = ui_text(model, lang, `site_paper_${key}`)
     return out
 }
-function paper_for(ctx: render_ctx, anchor: string, report = true) {
+function paper_for(ctx: render_ctx, anchor: string, report = true, mark = false) {
     const project = ctx.model.objects.find(node => node.tag === "project" && node.attrs.private !== "true"
         && `/projects/${node.attrs.id}` === ctx.page.path && language(ctx.model, node) === ctx.lang)
     const source = project && research_source(project)
     if (!project || !source) return null
     const labels = paper_labels(ctx.model, ctx.lang)
     const env: paper_env = {
-        lookup: public_papers(ctx.model, ctx.lang), label: key => labels[key] ?? key, lang: ctx.lang,
+        lookup: public_papers(ctx.model, ctx.lang), mark, label: key => labels[key] ?? key, lang: ctx.lang,
         unresolved: (label, node) => report && report_warning(ctx.model.diag, where_of(node), `research citation ${label} in project ${project.attrs.id} does not resolve`),
     }
     return render_paper(source, env, anchor)
@@ -51,6 +51,6 @@ export function render_research_paper(ctx: render_ctx): child {
 }
 /** The same paper as a readable, single-column view inside the Overview map (any visitor; the desk upgrades it for editors). */
 export function render_research_view(ctx: render_ctx): child {
-    const paper = paper_for(ctx, "research-view", false)
+    const paper = paper_for(ctx, "research-view", false, true)
     return paper && <div class="research_view" data-research-project={ctx.page.path.slice("/projects/".length)} data-research-lang={ctx.lang}>{paper}</div>
 }

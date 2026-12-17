@@ -109,3 +109,25 @@ test("blocks keep mixed content order through XML text and every starter templat
         assert.doesNotMatch(to_html(render_paper(source, env_of())), /research_paper_missing/, kind)
     }
 })
+
+import { point_paths, point_summary } from "../../../shared/research/paper.ts"
+test("marked views tag every block and the contents with sync paths, and only live mode adds editable block paths", () => {
+    const marked = parseHTML(to_html(render_paper(J122, { ...env_of(), mark: true }))).document
+    const sync = [...marked.querySelectorAll("[data-sync]")].map(node => node.getAttribute("data-sync")!)
+    assert(sync.includes("3") && sync.includes("3.1") && sync.includes("3.3.0") && sync.includes("c") && sync.some(path => /^c\.\d+$/.test(path)))
+    assert.equal(marked.querySelectorAll("[data-block]").length, 0)
+    const live = parseHTML(to_html(render_paper(J122, { ...env_of(), live: true }))).document
+    assert(live.querySelector('[data-sync="c"]') && !live.querySelector('[data-block="c"]'), "contents rows are highlightable but never editable")
+    assert.equal(parseHTML(to_html(render_paper(J122, env_of()))).document.querySelectorAll("[data-sync]").length, 0)
+})
+test("outline paths match the rendered block paths and summaries are one short line", () => {
+    const paths = point_paths(J122.node), intro = J122.node.children[3]
+    assert.equal(paths.get(intro), "3"); assert.equal(paths.get(intro.children[1]), "3.1")
+    const rendered = parseHTML(to_html(render_paper(J122, { ...env_of(), mark: true }))).document
+    for (const path of paths.values()) assert(rendered.querySelector(`h2[data-sync="${path}"], h3[data-sync="${path}"]`), path)
+    assert.match(point_summary(intro), /^Frames the project/)
+    assert.doesNotMatch(point_summary(source_of("s", `<research><point name="L"><p>${"word ".repeat(80)}</p></point></research>`).node.children[0]), /\n/)
+    assert(point_summary(source_of("s", `<research><point name="L"><p>${"word ".repeat(80)}</p></point></research>`).node.children[0]).length <= 90)
+    assert.equal(point_summary(source_of("s", `<research><point name="E"><equ id="e" name="Efficiency">x</equ></point></research>`).node.children[0]), "Equation: Efficiency")
+    assert.equal(point_summary(source_of("s", `<research><point name="E"/></research>`).node.children[0]), "")
+})

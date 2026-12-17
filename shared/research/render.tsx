@@ -7,7 +7,7 @@ import { build_paper, cite_text, labeled_list, letters, paper_of, plain_text, re
 import { math_nodes } from "./math.ts"
 import { map_diagram } from "./diagram.tsx"
 
-export type paper_env = { lookup: paper_lookup, label: (key: string) => string, lang?: string, live?: boolean, unresolved?: (label: string, where: xml_node) => void }
+export type paper_env = { lookup: paper_lookup, label: (key: string) => string, lang?: string, live?: boolean, mark?: boolean, unresolved?: (label: string, where: xml_node) => void }
 type ctx = { paper: paper, env: paper_env, anchor: string }
 const slug = (value: string) => value.replace(/[^A-Za-z0-9_-]+/g, "-")
 const block_anchor = (ctx: ctx, entry: paper_entry) => `${ctx.anchor}-${slug(entry.id)}`
@@ -120,7 +120,10 @@ function list(node: xml_node, ctx: ctx): child {
     const entry = entry_of(ctx, node)!
     return <div class="research_paper_list" id={block_anchor(ctx, entry)}><p class="research_paper_list_title"><i>{entry.prefix === "List" && !entry.labeled ? node.attrs.name ?? "" : entry.prefix}</i></p>{items(node, ctx, "", true)}</div>
 }
-const mark = (ctx: ctx, path: string, item: child): child => { if (ctx.env.live && item && typeof item === "object" && "attrs" in item) item.attrs["data-block"] = path; return item }
+const mark = (ctx: ctx, path: string, item: child, editable = true): child => {
+    if ((ctx.env.live || ctx.env.mark) && item && typeof item === "object" && "attrs" in item) { item.attrs["data-sync"] = path; if (ctx.env.live && editable) item.attrs["data-block"] = path }
+    return item
+}
 function block(child: xml_node, ctx: ctx, lead: boolean, path = ""): child[] {
     return block_of(child, ctx, lead).map(item => mark(ctx, path, item))
 }
@@ -170,10 +173,10 @@ function contents(ctx: ctx): child {
     const id = `${ctx.anchor}-contents`, base = ctx.paper.source.node.children.filter(child => child.tag === "point").length + 1
     return (
         <section class="research_paper_section research_paper_contents" data-depth="1" aria-labelledby={id}>
-            {heading(2, id, `${roman(base)}.`, label("site_paper_contents"))}
+            {mark(ctx, "c", heading(2, id, `${roman(base)}.`, label("site_paper_contents")), false)}
             {shown.map(([kind, key, row], index) => {
                 const hid = `${id}-${kind}`
-                return <section class="research_paper_section" data-depth="2" aria-labelledby={hid}>{heading(3, hid, `${letters(index + 1)}.`, label(`site_paper_${key}`))}<ul class="research_paper_entries">{ctx.paper.entries.filter(entry => entry.kind === kind).map(entry => <li id={list_anchor(ctx, entry)}>{row(entry)}</li>)}</ul></section>
+                return <section class="research_paper_section" data-depth="2" aria-labelledby={hid}>{heading(3, hid, `${letters(index + 1)}.`, label(`site_paper_${key}`))}<ul class="research_paper_entries">{ctx.paper.entries.filter(entry => entry.kind === kind).map(entry => mark(ctx, `c.${ctx.paper.entries.indexOf(entry)}`, <li id={list_anchor(ctx, entry)}>{row(entry)}</li>, false))}</ul></section>
             })}
         </section>
     )

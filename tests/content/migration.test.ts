@@ -211,6 +211,9 @@ test("project research compiles to ordered, nested navigable points with the Ove
         assert.equal(maps.length, 1)
         assert.equal(maps[0].attrs.kind, "overview")
         assert.equal(maps[0].attrs.storage, undefined)
+        assert.deepEqual(overview.children.filter(node => node.tag === "entry").map(node => node.attrs.point), ["0", "1"])
+        assert.equal(overview.children[0].children[0].attrs.point, "0.1")
+        assert.equal(overview.children[0].attrs.open, "true")
         assert.equal(overview.children[0].attrs.data, "Opening text.")
         assert.equal(overview.children[0].children[0].attrs.data, "History body.")
         const { document } = parseHTML(to_html(render_desk({ model, page, lang: page.lang, expertise: null }, desk)))
@@ -218,6 +221,7 @@ test("project research compiles to ordered, nested navigable points with the Ove
         const panel = document.querySelectorAll(".desk_side_page")[1]
         assert.equal(panel.querySelectorAll(":scope > .desk_side_item").length, 2)
         assert.match(panel.textContent!, /History body/)
+        assert.deepEqual([...panel.querySelectorAll("[data-point]")].map(node => node.getAttribute("data-point")), ["0", "0.1", "1"])
         assert(!model.pages.find(page => page.path === "/projects")!.node.children[0].children.some(node => node.attrs.name === "Overview"))
     } finally { f.close() }
 })

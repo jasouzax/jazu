@@ -87,3 +87,19 @@ export function cite_text(target: cite_target, attrs: { prefix?: string, at?: st
     const prefix = attrs.prefix === undefined ? "" : (attrs.prefix === "true" || attrs.prefix === "" ? entry.prefix : attrs.prefix) + " "
     return `${prefix}${open}${inner}${close}${foreign ? ` #${paper.source.id}` : ""}${foreign && attrs.title === "true" ? ` ${paper.source.name}` : ""}`
 }
+
+const block_names: Record<string, string> = { equ: "Equation", fig: "Figure", table: "Table", code: "Algorithm", ol: "List", ul: "List" }
+/** One short line saying what a point starts with: its first paragraph, else its first block. */
+export function point_summary(point: xml_node, limit = 90): string {
+    const first = point.children.find(child => child.tag !== "point")
+    if (!first) return ""
+    const text = first.tag === "p" ? plain_text(first) : [block_names[first.tag] ?? first.tag, first.attrs.name || plain_text(first)].filter(Boolean).join(": ")
+    return text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}\u2026` : text
+}
+/** Sync path of a point: its index in <research>, then each nested index inside its parent point. */
+export function point_paths(research: xml_node): Map<xml_node, string> {
+    const out = new Map<xml_node, string>()
+    const walk = (parent: xml_node, base: string) => parent.children.forEach((child, index) => { if (child.tag !== "point") return; const path = base ? `${base}.${index}` : String(index); out.set(child, path); walk(child, path) })
+    walk(research, "")
+    return out
+}
