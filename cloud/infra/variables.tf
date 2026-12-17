@@ -1,4 +1,13 @@
 # ---- Owner inputs (cloud/infra/terraform.tfvars, never committed) ----
+variable "inherited_secret_names" {
+  type        = set(string)
+  default     = []
+  description = "Existing Worker bindings preserved without exporting their values during recovery."
+  validation {
+    condition = length(setsubtract(var.inherited_secret_names, toset(["AUTH_JWT_SECRET", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "ORIGIN_HMAC_SECRET", "SERVER_AGENT_SECRET", "WORK_FALLBACK_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADMIN_SUB", "OWNER_CLAIM_HASH", "PIPELINE_SECRET", "ACCESS_CLIENT_ID", "ACCESS_CLIENT_SECRET"]))) == 0
+    error_message = "Only known authentication and node bindings may be inherited."
+  }
+}
 variable "pipeline_secret" {
   type      = string
   sensitive = true

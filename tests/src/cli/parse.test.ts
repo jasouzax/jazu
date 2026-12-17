@@ -16,6 +16,10 @@ test("three grammar forms normalize to the same requests", () => {
     assert.deepEqual(parse_cli(["-cv"]).actions, verify.actions)
     assert.deepEqual(parse_cli(["--cloud-verify"]).actions, verify.actions)
     assert.equal(verify.options.plan, false)
+    for (const [word, short] of [["setup", "-co"], ["recover", "-ca"]]) {
+        assert.deepEqual(parse_cli([short]).actions, parse_cli(["cloud", word]).actions)
+        assert.deepEqual(parse_cli([`--cloud-${word}`]).actions, parse_cli(["cloud", word]).actions)
+    }
     for (const forms of [["make watch", "-mw", "--make-watch"], ["test components abc123", "-tp abc123", "--test-components=abc123"], ["help test", "-ht", "--help-test"], ["serve static :8080", "-ss :8080", "--serve-static=:8080"], ["node repo api", "-nra", "--node-repo-api"]]) {
         const parsed = forms.map(form => parse_cli(form.split(" ")).actions)
         assert.deepEqual(parsed[1], parsed[0]); assert.deepEqual(parsed[2], parsed[0])
@@ -39,6 +43,15 @@ test("cloud verify cannot dispatch a combined publishing or deployment operation
         const invocation = parse_cli(["cloud", "verify", modifier])
         await assert.rejects(run_action(invocation.actions[0], invocation, "unused"), /cannot be combined/)
     }
+})
+
+test("setup, recovery and explicit JWT rotation cannot dispatch a publishing operation", async () => {
+    for (const action of ["setup", "recover"]) for (const modifier of ["publish", "plan", "force", "keys"]) {
+        const invocation = parse_cli(["cloud", action, modifier])
+        await assert.rejects(run_action(invocation.actions[0], invocation, "unused"), /separately/)
+    }
+    const invocation = parse_cli(["cloud", "recover", "--rotate_jwt"])
+    await assert.rejects(run_action(invocation.actions[0], invocation, "unused"), /requires cloud setup/)
 })
 
 test("global configuration paths, scoped values and secret overrides preserve literal operands", () => {

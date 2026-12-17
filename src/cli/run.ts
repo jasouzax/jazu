@@ -46,6 +46,8 @@ export function request_flags(request: Action_Request, invocation: Invocation, l
 export async function run_action(request: Action_Request, invocation: Invocation, root = process.cwd(), loaded?: Loaded_Config, ready: (url?: string, fingerprint?: string) => void = () => {}): Promise<void> {
     const flags = request_flags(request, invocation, loaded)
     if (request.action === "cloud" && flags.verify && request.modifiers.length !== 1) throw new Error("cloud verify cannot be combined with other cloud sub-words")
+    if (request.action === "cloud" && (flags.setup || flags.recover) && request.modifiers.length !== 1) throw new Error("Run cloud setup or cloud recover separately from other cloud sub-words")
+    if (flags.rotate_jwt && !(request.action === "cloud" && flags.setup)) throw new Error("--rotate_jwt requires cloud setup; the new key is not deployed until cloud applies it")
     if (["test", "build"].includes(request.action)) require_source(request.action)
     if (request.action === "help") {
         if (request.modifiers.includes("completion")) console.log((await import("./registry/completion.ts")).completion_script(request.operands[0]))
