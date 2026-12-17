@@ -58,7 +58,8 @@ ${indents}
 
 /** The readable single-column paper and the block editor rows of the Overview map (screen only). */
 export const research_screen_css = `
-.desk_overview { grid-area: 1 / 2 / -1 / -1; box-sizing: border-box; min-width: 0; min-height: 0; overflow: auto; position: relative; padding: 1rem 1rem 4rem 3.25rem; }
+.desk_overview { grid-area: 1 / 2 / -1 / -1; box-sizing: border-box; min-width: 0; min-height: 0; overflow: auto; position: relative; padding: 0 1rem 4rem 3.25rem; }
+.desk_overview > .research_view { padding-top: 1rem; }
 .desk_overview[hidden] { display: none !important; }
 .research_view { --rv-line: var(--line-soft, color-mix(in srgb, currentColor 30%, transparent)); --rv-card: color-mix(in srgb, var(--surface, Canvas) 90%, transparent); --rv-accent: var(--accent, LinkText); --rv-focus: var(--focus, Highlight); }
 .research_view .research_paper { font: inherit; color: inherit; line-height: 1.55; text-align: left; hyphens: manual; display: grid; gap: .75rem; max-width: 64rem; }
@@ -70,13 +71,14 @@ export const research_screen_css = `
 .research_view .research_paper_body { display: grid; gap: .75rem; }
 .research_view [data-sync] { border: 1px solid var(--rv-line); border-radius: .45rem; background: var(--rv-card); padding: .4rem .7rem; min-width: 0; }
 .research_view [data-sync]:focus-visible { outline: 2px solid var(--rv-focus); outline-offset: 2px; }
-.research_view .research_paper_section { display: grid; gap: .5rem; border: 1px solid var(--rv-line); border-left: 4px solid var(--rv-accent); border-radius: .6rem; background: color-mix(in srgb, var(--panel, Canvas) 78%, transparent); padding: .6rem .7rem .7rem; }
-.research_view .research_paper_section .research_paper_section { border-left-color: var(--accent-2, var(--rv-accent)); background: color-mix(in srgb, var(--panel-2, Canvas) 70%, transparent); }
+.research_view .research_paper_section { --rv-tone: var(--accent, LinkText); display: grid; gap: .5rem; border: 1px solid var(--rv-line); border-left: 4px solid var(--rv-tone); border-radius: .6rem; background: color-mix(in srgb, var(--panel, Canvas) 78%, transparent); padding: .6rem .7rem .7rem; }
+.research_view .research_paper_section[data-depth="2"], .research_view .research_paper_section[data-depth="4"], .research_view .research_paper_section[data-depth="6"] { --rv-tone: var(--accent-2, var(--accent, LinkText)); }
+.research_view .research_paper_section .research_paper_section { background: color-mix(in srgb, var(--panel-2, Canvas) 70%, transparent); }
 .research_view .research_paper_heading { font-size: 1.1em; font-weight: 700; font-style: normal; font-variant: normal; text-align: left; margin: 0; line-height: 1.3; }
 .research_view h3.research_paper_heading { font-size: 1.02em; }
 .research_view h4.research_paper_heading, .research_view h5.research_paper_heading, .research_view h6.research_paper_heading { font-size: 1em; margin: 0; }
 .research_view .research_paper_section > [data-sync].research_paper_heading { border: 0; background: transparent; padding: .1rem .2rem; }
-.research_view .research_paper_number { display: inline-block; min-width: 1.8em; padding: 0 .35em; margin-right: .6em; border: 1px solid var(--rv-accent); border-radius: .3em; font-size: .8em; text-align: center; font-weight: 600; }
+.research_view .research_paper_number { display: inline; min-width: 0; padding: 0; margin-right: .55em; border: 0; color: var(--rv-tone, var(--rv-accent)); font-size: 1em; font-weight: 800; }
 .research_view .research_paper_abstract, .research_view .research_paper_keywords { font-weight: 600; }
 .research_view .research_paper_abstract p { font-weight: 600; }
 .research_view .research_paper_running { font-size: .8em; opacity: .75; margin: 0; }
@@ -93,7 +95,21 @@ export const research_screen_css = `
 .desk_side_item[data-point] > .desk_side_item_box > .desk_side_item_body { display: block; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85em; opacity: .75; }
 .desk_side_item[data-point].is_active > .desk_side_item_box > .desk_side_item_head { background: color-mix(in srgb, var(--solid, Highlight) 28%, transparent); box-shadow: inset 3px 0 0 var(--accent, LinkText); }
 .desk_side_item[data-point].is_active > .desk_side_item_box > .desk_side_item_body { opacity: 1; }
-.desk_overview_bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 1rem; position: sticky; top: 0; z-index: 2; padding: .25rem 0; background: inherit; }
+.desk_overview { --rv-step: 2.15rem; --rv-run-h: 1.85rem; --rv-sticky-bg: color-mix(in srgb, var(--panel, Canvas) 97%, transparent); }
+.desk_overview:has(.desk_overview_bar) { --rv-offset: 3rem; }
+.research_view .research_paper:has(> .research_paper_running) { --rv-run: var(--rv-run-h); }
+.research_view .research_paper > .research_paper_running { position: sticky; top: var(--rv-offset, 0px); z-index: 40; box-sizing: border-box; height: var(--rv-run-h); display: flex; align-items: center; margin: 0; padding: 0 .7rem; border: 0; border-bottom: 1px solid var(--rv-line); border-radius: 0; background: var(--rv-sticky-bg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1; font-size: .8em; }
+.research_view .research_paper_section > .research_paper_heading, .research_view .research_paper_section > .desk_overview_row[data-tag="point"] { position: sticky; z-index: 30; box-sizing: border-box; margin-inline: -.7rem; padding-inline: 1.1rem .9rem; background: var(--rv-sticky-bg); border-bottom: 1px solid var(--rv-line); }
+.research_view .research_paper_section > .research_paper_heading { height: var(--rv-step); display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 0; }
+.research_view .research_paper_section > .research_paper_heading > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.research_view .research_paper_section > .desk_overview_row[data-tag="point"] { min-height: var(--rv-step); align-items: center; }
+.research_view .research_paper_section[data-depth="1"] > .research_paper_heading, .research_view .research_paper_section[data-depth="1"] > .desk_overview_row[data-tag="point"] { top: calc(var(--rv-offset, 0px) + var(--rv-run, 0px) + 0 * var(--rv-step)); z-index: 39; }
+.research_view .research_paper_section[data-depth="2"] > .research_paper_heading, .research_view .research_paper_section[data-depth="2"] > .desk_overview_row[data-tag="point"] { top: calc(var(--rv-offset, 0px) + var(--rv-run, 0px) + 1 * var(--rv-step)); z-index: 38; }
+.research_view .research_paper_section[data-depth="3"] > .research_paper_heading, .research_view .research_paper_section[data-depth="3"] > .desk_overview_row[data-tag="point"] { top: calc(var(--rv-offset, 0px) + var(--rv-run, 0px) + 2 * var(--rv-step)); z-index: 37; }
+.research_view .research_paper_section[data-depth="4"] > .research_paper_heading, .research_view .research_paper_section[data-depth="4"] > .desk_overview_row[data-tag="point"] { top: calc(var(--rv-offset, 0px) + var(--rv-run, 0px) + 3 * var(--rv-step)); z-index: 36; }
+.research_view .research_paper_section[data-depth="5"] > .research_paper_heading, .research_view .research_paper_section[data-depth="5"] > .desk_overview_row[data-tag="point"] { top: calc(var(--rv-offset, 0px) + var(--rv-run, 0px) + 4 * var(--rv-step)); z-index: 35; }
+.research_view .research_paper_section[data-depth="6"] > .research_paper_heading, .research_view .research_paper_section[data-depth="6"] > .desk_overview_row[data-tag="point"] { top: calc(var(--rv-offset, 0px) + var(--rv-run, 0px) + 5 * var(--rv-step)); z-index: 34; }
+.desk_overview_bar { z-index: 50; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0; position: sticky; top: 0; z-index: 2; padding: .5rem 0; background: var(--rv-sticky-bg); }
 .desk_overview_bar button { font: inherit; padding: .25em .7em; border: 1px solid currentColor; border-radius: .4em; background: transparent; color: inherit; cursor: pointer; }
 .desk_overview_bar button:disabled { opacity: .4; cursor: default; }
 .desk_overview_status { margin: 0; font-size: .85em; opacity: .8; }

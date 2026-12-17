@@ -19,7 +19,7 @@ const labels = (key: string) => text(key)
 export function init_overview(desk: HTMLElement): () => void {
     const abort = new AbortController(), { signal } = abort
     const host = el("section", "desk_overview"); host.hidden = true; host.setAttribute("aria-label", text("desk_map")); desk.append(host)
-    let visible = false, view: HTMLElement | null = null, home: Element | null = null, doc: live | undefined, status: HTMLElement | undefined, token = 0
+    let loading = false, visible = false, view: HTMLElement | null = null, home: Element | null = null, doc: live | undefined, status: HTMLElement | undefined, token = 0
     let current: HTMLElement | null = null
     const sync = init_sync(desk, host, () => current?.closest<HTMLElement>(".desk_side_page") ?? null, signal)
     const ids = () => { const match = location.pathname.match(/^\/projects\/([^/]+)/); return { project: match?.[1] ?? "", lang: document.documentElement.lang || "en" } }
@@ -108,12 +108,14 @@ export function init_overview(desk: HTMLElement): () => void {
     async function load(): Promise<void> {
         const { project, lang } = ids(), mine = ++token
         if (!project) return
+        loading = true
         try {
             const result = await command({ action: "read", target: "research", project, lang, path: "/" }) as Editor_Research
             if (mine !== token || !visible) return
             if (!result.editable || !result.blocks || !result.revision) { doc = undefined; mount_static(); return }
             doc = { project, lang, name: result.name ?? project, revision: result.revision, blocks: result.blocks, dirty: false }; render()
         } catch { if (mine === token) { doc = undefined; mount_static() } }
+        finally { if (mine === token) loading = false }
     }
     async function persist(): Promise<void> {
         if (!doc?.dirty) return
@@ -133,10 +135,10 @@ export function init_overview(desk: HTMLElement): () => void {
         const found = map?.querySelector<HTMLElement>(".research_view") ?? null
         if (found && found !== view) { view = found; home = found.parentElement }
         if (view && !doc) { host.replaceChildren(view); sync.refresh(); sync.reapply() }
-        if (!doc) void load()
+        if (!doc && !loading) void load()
     }
     function hide(): void {
-        visible = false; host.hidden = true; token++
+        visible = false; host.hidden = true; token++; loading = false
         if (view && home && host.contains(view)) home.append(view)
     }
     desk.addEventListener("jazu:overview", event => { const detail = (event as CustomEvent<{ visible: boolean, map: HTMLElement | null }>).detail; detail.visible ? show(detail.map) : hide() }, { signal })

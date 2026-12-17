@@ -16,20 +16,23 @@ export function init_sync(desk: HTMLElement, host: HTMLElement, page: () => HTML
         }
         return null
     }
+    const root_page = () => page()
     const calm = () => !!host.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
     function paint(origin: sync_origin): void {
-        host.querySelectorAll(".is_active").forEach(node => { node.classList.remove("is_active"); node.removeAttribute("aria-current") })
-        page()?.querySelectorAll(".desk_side_item.is_active").forEach(node => node.classList.remove("is_active"))
+        const block = active ? (active.element && host.contains(active.element) ? active.element : target(active.path)) : null
+        host.querySelectorAll(".is_active").forEach(node => { if (node !== block) { node.classList.remove("is_active"); node.removeAttribute("aria-current") } })
+        const entry = active ? owner(active.path) : null
+        page()?.querySelectorAll(".desk_side_item.is_active").forEach(node => { if (node !== entry) node.classList.remove("is_active") })
         if (!active) return
-        const block = active.element && host.contains(active.element) ? active.element : target(active.path)
         if (block) {
-            block.classList.add("is_active"); block.setAttribute("aria-current", "true")
+            if (!block.classList.contains("is_active")) block.classList.add("is_active")
+            if (block.getAttribute("aria-current") !== "true") block.setAttribute("aria-current", "true")
             if (origin === "menu" || origin === "link") block.scrollIntoView?.({ block: "center", behavior: calm() ? "auto" : "smooth" })
         }
-        const entry = owner(active.path)
         if (entry) {
-            entry.classList.add("is_active")
-            for (let up = entry.parentElement; up; up = up.parentElement) if (up.tagName === "DETAILS") (up as HTMLDetailsElement).open = true
+            if (!entry.classList.contains("is_active")) entry.classList.add("is_active")
+            // Writing `open` (even to its current value) is a mutation the workspace observes, so only change what must change.
+            if (origin !== "none") for (let up = entry.parentElement; up; up = up.parentElement) { if (up.tagName === "DETAILS" && !(up as HTMLDetailsElement).open) (up as HTMLDetailsElement).open = true; if (up === root_page()) break }
             if (origin === "map" || origin === "link") entry.scrollIntoView?.({ block: "nearest" })
         }
     }

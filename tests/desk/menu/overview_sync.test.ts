@@ -73,3 +73,24 @@ test("blocks become focusable and focusing one activates it; disposing stops lis
     assert.deepEqual(active(".desk_side_item.is_active > details > summary"), ["History"])
     abort.abort() // listeners are registered with this signal (linkedom ignores it, so removal is not asserted here)
 })
+
+test("never rewrites an already-open entry: the workspace observes `open`, so a redundant write re-triggers it forever", () => {
+    const { document, sync } = setup()
+    const writes: string[] = []
+    for (const details of document.querySelectorAll<HTMLDetailsElement>("details")) {
+        let value = details.hasAttribute("open")
+        Object.defineProperty(details, "open", { configurable: true, get: () => value, set: next => { writes.push(`${details.closest(".desk_side_item")?.getAttribute("data-point")}=${next}`); value = next } })
+    }
+    sync.activate("3.1.0", "map"); sync.activate("3.1", "menu"); sync.activate("c.0", "link")
+    assert.deepEqual(writes, [], "every ancestor was already open")
+    sync.reapply(); sync.reapply(); sync.reapply()
+    assert.deepEqual(writes, [])
+    const closed = document.querySelector('[data-point="3"] > details') as HTMLDetailsElement
+    closed.open = false; writes.length = 0
+    sync.reapply()
+    assert.deepEqual(writes, [], "re-applying after a render never changes the menu")
+    sync.activate("3.1.0", "map")
+    assert.deepEqual(writes, ["3=true"], "a real activation opens a closed ancestor exactly once")
+    sync.activate("3.1.0", "map")
+    assert.deepEqual(writes, ["3=true"])
+})
