@@ -100,16 +100,20 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         })
     }
     function save_later(): void { clearTimeout(save_timer); save_timer = window.setTimeout(save_now, 180); recovery_controls() }
+    // Room above the content: clears the breadcrumb header when this map has one (Sites has none), plus the nodes' top buttons.
+    const top_inset = (): number => crumbs.isConnected && crumbs.offsetHeight > 0 && getComputedStyle(crumbs).display !== "none" ? crumbs.offsetTop + crumbs.offsetHeight + 28 : 40
     function fit_nodes(): void {
         if (!nodes.length) { view = { x: 0, y: 0, scale: 1 }; transform(); return }
+        const inset = top_inset()
         const left = Math.min(...nodes.map(node => node.x)), top = Math.min(...nodes.map(node => node.y)), right = Math.max(...nodes.map(node => node.x + node.width)), bottom = Math.max(...nodes.map(node => node.y + node.height))
-        const scale = Math.max(.2, Math.min(1, (surface.clientWidth - 80) / Math.max(cell, right - left), (surface.clientHeight - 100) / Math.max(cell, bottom - top)))
-        view = { x: 40 - left * scale, y: 40 - top * scale, scale }; transform()
+        const scale = Math.max(.2, Math.min(1, (surface.clientWidth - 80) / Math.max(cell, right - left), (surface.clientHeight - inset - 60) / Math.max(cell, bottom - top)))
+        view = { x: 40 - left * scale, y: inset - top * scale, scale }; transform()
     }
     function fit_root(): void {
+        const inset = top_inset()
         const boxes = [...nodes, ...document_state.decorations], left = Math.min(0, ...boxes.map(box => box.x)), top = Math.min(0, ...boxes.map(box => box.y)), right = Math.max(1040, ...boxes.map(box => box.x + (box.width || cell))), bottom = Math.max(440, ...boxes.map(box => box.y + (box.height || cell)))
-        const scale = Math.max(.2, Math.min(1, (surface.clientWidth - 80) / (right - left), (surface.clientHeight - 80) / (bottom - top)))
-        view = { x: 40 - left * scale, y: 40 - top * scale, scale }; transform()
+        const scale = Math.max(.2, Math.min(1, (surface.clientWidth - 80) / (right - left), (surface.clientHeight - inset - 40) / (bottom - top)))
+        view = { x: 40 - left * scale, y: inset - top * scale, scale }; transform()
     }
     function center(): void { if (kind === "files" && file_path === "/") fit_root(); else if (["windows", "computes"].includes(kind)) fit_nodes(); else { view = { x: 0, y: 0, scale: 1 }; transform() }; save_later() }
     tool("out", "map_zoom_out", () => zoom(1 / 1.2)); tool("in", "map_zoom_in", () => zoom(1.2)); tool("reset", "map_reset", center)
@@ -361,7 +365,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         nodes = place_nodes(graph_value, map.dataset.mapLayout || (kind === "people" ? "tree" : "graph")).map(node => {
             const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 6 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
             const height = kind === "computes" || kind === "overview" ? cell * 3 : kind === "versions" || kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
-            const at = document_state.positions[node.id]
+            const at = kind === "computes" && !editing ? undefined : document_state.positions[node.id]
             const auto = tree?.get(node.id)
             return Object.assign({ ...node, x: snap(auto ? auto.x + cell : node.x), y: snap(auto ? auto.y + cell : node.y), width, height }, at)
         })
@@ -397,6 +401,19 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
                     source_entry(node.id)?.querySelector<HTMLElement>(":scope > details > summary")?.click()
                 }, { signal })
                 if (node.active) card.setAttribute("aria-current", "true")
+                if (node.active || node.picked) {
+                    // Bottom: add a child (router -> computer, computer -> filesystem). Top right: delete this entity.
+                    const actions: [string, string, string, string][] = []
+                    if (node.kind === "router") actions.push(["add", "+", "Add computer", "Compute"])
+                    else if (node.kind === "computer") actions.push(["add", "+", "Add filesystem", "Filesystem"])
+                    actions.push(["delete", "\u2212", `Delete ${node.name}`, "Delete"])
+                    for (const [type, glyph, label, title] of actions) {
+                        const button = el("button", `desk_map_action desk_map_action_${type}`, glyph); button.type = "button"; button.ariaLabel = label; button.title = label
+                        button.addEventListener("pointerdown", event => event.stopPropagation(), { signal })
+                        button.addEventListener("click", event => { event.stopPropagation(); const real = proxy(title); if (real && !real.disabled) real.click() }, { signal })
+                        card.append(button)
+                    }
+                }
             }
             const icon = el("span", "desk_map_icon"); icon.setAttribute("aria-hidden", "true"); icon.textContent = node.icon || state.data?.icons?.[node.kind === "folder" || node.kind === "desktop" ? "folder" : kind === "computes" ? "compute" : "file"] || ""
             if (kind === "computes" && node_kind_icon(node.kind)) head.append(node_kind_icon(node.kind)!)
@@ -479,6 +496,8 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         }
         card.append(form)
     }
+    // The list's own New / Delete buttons do the real work (create, confirm, persist); the map's buttons press them for the picked node.
+    const proxy = (title: string): HTMLButtonElement | null => desk.querySelector<HTMLButtonElement>(`.desk_menu_options[data-options-for="desk:computes"] button[title="${title}"]`)
     function source_entry(id: string): HTMLElement | undefined { return [...(page?.querySelectorAll<HTMLElement>("[data-compute-id], [data-router-id]") || [])].find(entry => `entry:${entry.dataset.computeId || entry.dataset.routerId}` === id) }
     function draw_decoration(item: Decoration): void {
         const card = el("div", `desk_map_decoration desk_map_decoration_${item.kind}`); if (item.kind !== "elbow") card.tabIndex = 0; card.dataset.mapDecoration = item.id; card.toggleAttribute("data-selected", selected === item.id)
