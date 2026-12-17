@@ -1,6 +1,6 @@
 /* The research paper as semantic HTML (h1 title, h2 to h6 points). One renderer serves the static print
  * built from XML and the live, single-column Overview view; layout (two columns, A4) is pure CSS. */
-import { jsx, type vnode, type child } from "../vnode/vnode.tsx"
+import { jsx, raw_text, type vnode, type child } from "../vnode/vnode.tsx"
 import type { xml_node } from "../content/xml.ts"
 import { block_equation, research_inline_parents } from "../content/research_body.ts"
 import { build_paper, cite_text, labeled_list, letters, paper_of, plain_text, resolve_cite, roman, type paper, type paper_entry, type paper_lookup, type paper_source } from "./paper.ts"
@@ -200,7 +200,10 @@ export function render_paper(source: paper_source, env: paper_env, anchor = "res
             <div class="research_paper_body">{top_points(root, ctx, state)}{contents(ctx)}</div>
         </article>
     )
-    // A fixed descendant of a multi-column element is misplaced by Chromium when a column-spanning figure fragments.
-    return env.print ? { tag: null, attrs: {}, children: [running, result] } : result
+    // Fixed elements with negative top offsets are misplaced by Chromium's paged columns. Both print engines support margin boxes.
+    if (!env.print) return result
+    const text = (header ? plain_text(header) : "").replace(/[\\"\n\r\f<>]/g, character => `\\${character.codePointAt(0)!.toString(16)} `)
+    const margin = <style media="print">{raw_text(`@page { @top-left { content: "${text}"; font: bold 8pt/10pt "Times New Roman", Times, serif; vertical-align: bottom; padding-bottom: 2mm; } }`)}</style>
+    return { tag: null, attrs: {}, children: [margin, result] }
 }
 export { build_paper, research_inline_parents }

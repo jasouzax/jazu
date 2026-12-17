@@ -35,6 +35,7 @@ test("the Overview print renders headings, numbers and serializes into SPA paylo
     assert.equal(document.querySelector("script"), null)
     assert(document.querySelector(".research_math_svg svg path"), "static equations carry vector glyphs for WeasyPrint")
     assert.equal(document.querySelector(".research_math_svg use"), null, "formulas never depend on an external glyph cache")
+    assert(document.querySelector('style[media="print"]')?.textContent.includes("@top-left"))
     assert.equal(document.querySelector(".research_print")?.getAttribute("data-print-menu"), "overview")
 })
 test("a project page without its own print uses the declared Overview layout", () => {
