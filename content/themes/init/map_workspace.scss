@@ -306,21 +306,31 @@ body:has(.desk[data-site-desk]) {
 .desk_map_action:is(:hover, :focus-visible) { transform: scale(1.12); }
 .desk_map_action:disabled { opacity: .4; cursor: default; }
 
-// Files map: same visual language as the Computes map (accent stripe, gradient, bottom shadow, icon badge, textured zones)
+// Files map: same visual language as the Computes map (accent stripe, gradient, bottom shadow, icon badge, textured zones),
+// applied to top-level nodes and to the nodes nested inside a folder's body alike.
 .desk_map_view[data-map-kind="files"] {
-    .desk_map_node { --node-accent: color-mix(in srgb, var(--accent) 45%, var(--bg-glow-start, var(--accent-2, var(--accent)))); }
-    .desk_map_node[data-map-node-kind="folder"] { --node-accent: var(--accent); }
-    .desk_map_node:not([data-map-compact]) > .desk_map_node_head {
+    :is(.desk_map_node, .desk_map_subdesk_node) { --node-accent: color-mix(in srgb, var(--accent) 45%, var(--bg-glow-start, var(--accent-2, var(--accent)))); --hover-tint: transparent; }
+    :is(.desk_map_node, .desk_map_subdesk_node):is([data-map-node-kind="folder"], [data-map-open-kind="folder"]) { --node-accent: var(--accent); }
+    // Hovering lights up the node and its body; every ancestor is hovered too, so nested bodies stack tints and the structure reads at a glance.
+    :is(.desk_map_node, .desk_map_subdesk_node):hover { --hover-tint: color-mix(in srgb, var(--accent) 16%, transparent); }
+    :is(.desk_map_node, .desk_map_subdesk_node) { background: var(--hover-tint); border-radius: var(--map-border-radius); transition: background-color .12s ease; }
+    :is(.desk_map_node, .desk_map_subdesk_node) > .desk_map_subdesk { background: var(--hover-tint); }
+    .desk_map_subdesk_node { border: 2px solid var(--map-primary); }
+    :is(.desk_map_node:not([data-map-compact]), .desk_map_subdesk_node) > .desk_map_node_head {
         border: 0;
         padding-inline-start: .9em;
-        background: linear-gradient(color-mix(in srgb, var(--node-accent) 14%, var(--map-node-background)), var(--map-node-background) 75%);
+        background:
+            linear-gradient(var(--hover-tint), var(--hover-tint)),
+            linear-gradient(color-mix(in srgb, var(--node-accent) 14%, var(--map-node-background)), var(--map-node-background) 75%);
         box-shadow: inset .32rem 0 0 var(--node-accent), inset 0 -.4rem 0 color-mix(in srgb, var(--node-accent) 24%, transparent);
     }
     .desk_map_node[data-map-focused] > .desk_map_node_head, .desk_map_node[data-active] > .desk_map_node_head { box-shadow: inset .32rem 0 0 var(--node-accent), 0 0 0 3px var(--panel), 0 0 0 5px var(--node-accent); }
-    .desk_map_node:not([data-map-compact]) > .desk_map_node_head > span.desk_map_icon {
+    :is(.desk_map_node:not([data-map-compact]), .desk_map_subdesk_node) > .desk_map_node_head > span.desk_map_icon {
         display: grid; place-items: center; flex: 0 0 1.5rem; width: 1.5rem; height: 1.5rem; box-sizing: border-box; border-radius: .4rem;
         background: var(--node-accent); color: var(--bg-valley, var(--panel)); font-size: .85rem; line-height: 1;
     }
+    // Names may be links; their own underline/shade would cut through the node's gradient.
+    .desk_map_node_name { background: none; box-shadow: none; text-decoration: none; border: 0; }
     .desk_map_node[data-hidden-resource]::after { border-style: dashed; }
     // Zones: tinted, dotted texture and an accent title tab
     .desk_map_decoration_rectangle:has(> .desk_map_group_title) {

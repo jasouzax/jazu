@@ -38,6 +38,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
     axes.setAttribute("aria-hidden", "true"); surface.append(grid, axes, canvas); viewport.append(surface, crumbs, tools, status); desk.append(viewport); toggle.setAttribute("aria-controls", viewport.id)
     let map: HTMLElement | null = null, page: HTMLElement | null = null, kind = "generic", readonly = false, loaded = false, serial = 0, graph_key = "", storage: Map_Storage | null = null, document_state = empty_document()
     let changing_mode = false
+    let clearance_pending = false
     let editing = false, focused_node = "", pending_image = "", image_revision = 0
     let text_range: Range | null = null
     let view = { x: 0, y: 0, scale: 1 }, file_path = "", desktop_scope = "", desktop_name = "", config = "", selected = "", suppress_click = false
@@ -331,7 +332,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
             if (target.readonly) { readonly = true; controls() }
             const root_seeded = kind === "files" && shared_root && !target.exists && root_layout(stored, files_graph)
             if (kind === "files") place_directory(files_graph, stored)
-            storage = target; document_state = stored; view = stored.view || (kind === "files" ? { x: 0, y: crumbs_clear(), scale: 1 } : view); fit_pending = !stored.view && ["windows", "computes"].includes(kind); root_fit_pending = !!root_seeded && !stored.view; loaded = true; transform(); breadcrumbs(); force(); clean_state = signature(); pending_state = ""; pending_revision = ""; controls(); transform(); recovery_controls()
+            clearance_pending = true; storage = target; document_state = stored; view = stored.view || (kind === "files" ? { x: 0, y: crumbs_clear(), scale: 1 } : view); fit_pending = !stored.view && ["windows", "computes"].includes(kind); root_fit_pending = !!root_seeded && !stored.view; loaded = true; transform(); breadcrumbs(); force(); clean_state = signature(); pending_state = ""; pending_revision = ""; controls(); transform(); recovery_controls()
         } catch (error) { if (revision === serial && !signal.aborted) { loaded = true; readonly = true; controls(); report(error); force() } }
     }
     function graph(): Map_Graph {
@@ -375,6 +376,12 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         const old_cards = new Map([...canvas.querySelectorAll<HTMLElement>(":scope > [data-map-id]")].map(card => [card.dataset.mapId!, card]))
         for (const child of [...canvas.children]) if (!(child instanceof HTMLElement) || !child.dataset.mapId || !nodes.some(node => node.id === child.dataset.mapId)) child.remove()
         for (const decoration of document_state.decorations) draw_decoration(decoration)
+        // A saved pan can leave the top row under the breadcrumb header: raise it just enough, once per load (idempotent, nothing stored).
+        if (clearance_pending && kind === "files" && (nodes.length || document_state.decorations.length)) {
+            clearance_pending = false
+            const top = Math.min(...nodes.map(node => node.y), ...document_state.decorations.map(item => item.y)), shortfall = crumbs_clear() - (top * view.scale + view.y)
+            if (shortfall > 0) { view = { ...view, y: view.y + shortfall }; transform() }
+        }
         draw_edges()
         for (const [index, node] of nodes.entries()) {
             const { x, y, width, height, ...content } = node
