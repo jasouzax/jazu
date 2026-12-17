@@ -83,3 +83,21 @@ export class Window_Store {
     of_script(path: string): Window_Info[] { return [...this.#windows.values()].filter(window => window.script === path) }
     all(): Window_Info[] { return [...this.#windows.values()] }
 }
+
+// What a person types for a website: an http(s) address of another origin, or a bare name such as google.com or localhost:3000 (https is assumed).
+// A bare name that ends like a file (notes.md, photo.png) stays a file name.
+const file_endings = new Set("txt md json js ts tsx jsx mjs cjs css scss html htm xml svg png jpg jpeg gif webp bmp ico pdf zip gz tar tgz csv tsv yml yaml toml ini log sh bat cmd ps1 py rb rs go java kt swift c h cpp hpp cs php sql wasm mp3 mp4 wav ogg webm mov mkv doc docx xls xlsx ppt pptx exe dll so bin iso dmg lock map".split(" "))
+export function site_address(value: string): string | null {
+    const text = value.trim()
+    if (!text || /\s/.test(text)) return null
+    let candidate: string | null = null
+    if (/^https?:\/\//i.test(text)) candidate = text
+    else if (!/^[a-z][a-z\d+.-]*:\/\//i.test(text) && !text.startsWith("/")) {
+        const name = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+([a-z]{2,})(?::\d{1,5})?(?:[/?#]\S*)?$/i.exec(text)
+        const bare = /^[^/?#]*$/.test(text.replace(/:\d{1,5}$/, ""))
+        if ((name && !(bare && file_endings.has(name[1].toLowerCase()))) || /^localhost(?::\d{1,5})?(?:[/?#]\S*)?$/i.test(text)) candidate = `https://${text}`
+    }
+    if (!candidate || !is_site_url(candidate)) return null
+    try { if (new URL(candidate).origin === location.origin) return null } catch { return null }
+    return candidate
+}

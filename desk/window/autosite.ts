@@ -20,14 +20,15 @@ import { state, text } from "../index.ts"
 import { render_window, uri_handlers, process_hooks } from "./index.ts"
 import { owner_link } from "../server/owner.ts"
 import { agent_for } from "../host/context.ts"
-import { host_link, type Agent_Context } from "../host/agent.ts"
+import { host_link, is_host_compute, type Agent_Context } from "../host/agent.ts"
+import { selected_compute } from "../menu/computes.ts"
 import { Touch_control } from "../server/touch.ts"
 import { server_audio } from "../server/audio.ts"
 import { override_navigation, sync_navigation, type Live_Navigation } from "../action/history.ts"
 import { window_audio_enabled } from "../action/volume.ts"
 import { window_volume, remote_audio_state } from "../action/volume.ts"
 import { Click_Counter, copy_shortcut, key_events, modifiers, mouse_button, page_point, wheel_pixels } from "../server/input.ts"
-import { host_window_id_of, is_site_url, site_key, site_url_of, window_id_of } from "../server/windows.ts"
+import { host_window_id_of, is_site_url, site_address, site_key, site_url_of, window_id_of } from "../server/windows.ts"
 import type { Input_Event, Window_Info } from "../../shared/protocol/wire.ts"
 
 export const site_mime = "application/auto-site"
@@ -334,9 +335,12 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
 export function init_site_sources(): void {
     if (uri_handlers.some(handler => (handler as { site?: boolean }).site)) return
     const handler = async (item: desk_window, uri: string): Promise<boolean> => {
-        const trimmed = uri.trim()
+        let trimmed = uri.trim()
+        // On the Host Computer an address typed into a window (google.com or https://...) is a live site of the desktop's own browser
+        const typed = host_link() && is_host_compute(selected_compute()) ? site_address(trimmed) : null
+        if (typed) trimmed = typed
         // Addresses belong to the personal server's browser; a window of the Host Computer is named host:window:<id>
-        const host_window = host_window_id_of(trimmed) !== null && host_link() !== null
+        const host_window = (host_window_id_of(trimmed) !== null || typed !== null) && host_link() !== null
         if (!host_window && (!owner_link() || !(is_site_url(trimmed) || window_id_of(trimmed) !== null))) return false
         process_hooks.release(item)
         item.file = null; item.save = null; item.pid = null; item.error = ""

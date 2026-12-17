@@ -1,6 +1,6 @@
 import { collection_body, add_uploads, add_imports, collection_active, cancel_collection, dispose_collection } from "./collection.ts"
 import { capture_imports, import_from_node } from "./folder/drop.ts"
-import { selected_compute, selected_computer } from "../menu/computes.ts"
+import { compute_is_real, selected_compute, selected_computer } from "../menu/computes.ts"
 import { virtual_network, load_network } from "../menu/computes/network.ts"
 import { media_editor } from "./media/editor.ts"
 import { mount_device_folder } from "../menu/computes.ts"
@@ -221,7 +221,7 @@ export async function open_source(item: desk_window, uri: string): Promise<void>
         const path = uri.replace(/^file:\/\//, "")
         const url = new URL(path, location.href)
         load_network()
-        if (["http:", "https:"].includes(url.protocol) && url.origin !== location.origin && !virtual_network.internet(selected_compute())) throw new Error("Internet is disabled for this computer's router")
+        if (["http:", "https:"].includes(url.protocol) && url.origin !== location.origin && !compute_is_real(selected_compute()) && !virtual_network.internet(selected_compute())) throw new Error("Internet is disabled for this computer's router")
         if (!["https:", "http:", "blob:", "data:"].includes(url.protocol)) throw new Error("Unsupported URI")
         const response = await fetch(url)
         if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)

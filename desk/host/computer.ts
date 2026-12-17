@@ -32,7 +32,7 @@ export const drive_compute_id = (drive: Host_Drive) => `${host_compute_id}:${dri
 export async function sync_host_computer(info: Desktop_Info, request: Request): Promise<void> {
     const client: Fs_Client = { fs: value => request<Fs_Result>({ op: "fs", request: value }) }
     if (!release_host) {
-        release_host = register_compute(host_compute_id, text("host_computer"), remote_directory(client), "server", false, { home: info.home })
+        release_host = register_compute(host_compute_id, text("host_computer"), remote_directory(client), "server", false, { home: info.home, real: true, detail: [info.hostname, info.platform, info.shell].filter(Boolean).join(" · ") })
         console.info("Host Computer registered", info.layout, (info.drives ?? []).map(drive => drive.name).join(" "))
     }
     apply_drives(info.drives ?? [], client)
