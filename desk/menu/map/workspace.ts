@@ -63,11 +63,14 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
     const transform = () => {
         const view_scale = .85
         canvas.style.transform = editing ? `translate(${view.x}px, ${view.y}px) scale(${view.scale})` : `scale(${view_scale})`
+        // Reading mode scrolls natively instead of panning, so room under the breadcrumb header is a real top margin (Files only; Sites has no header).
+        const head = !editing && kind === "files" ? crumbs_clear() : 0
+        canvas.style.marginTop = head ? `${head}px` : ""
         if (editing) { canvas.style.width = ""; canvas.style.height = "" }
         else {
             const boxes = [...nodes, ...document_state.decorations, ...[...routes.values()].flat().map(point => ({ ...point, width: 1, height: 1 }))]
-            canvas.style.width = `${Math.max(surface.clientWidth / view_scale, ...boxes.map(box => Math.max(0, box.x + (box.width || cell) + 1)))}px`
-            canvas.style.height = `${Math.max(surface.clientHeight / view_scale, ...boxes.map(box => Math.max(0, box.y + (box.height || cell) + 1)))}px`
+            canvas.style.width = `${Math.max((surface.clientWidth - 1) / view_scale, ...boxes.map(box => Math.max(0, box.x + (box.width || cell) + 1)))}px`
+            canvas.style.height = `${Math.max((surface.clientHeight - head - 1) / view_scale, ...boxes.map(box => Math.max(0, box.y + (box.height || cell) + 1)))}px`
         }
         grid.style.backgroundSize = `${cell * view.scale}px ${cell * view.scale}px`; grid.style.backgroundPosition = `${view.x}px ${view.y}px`
         axes.style.setProperty("--map-origin-x", `${view.x}px`); axes.style.setProperty("--map-origin-y", `${view.y}px`)

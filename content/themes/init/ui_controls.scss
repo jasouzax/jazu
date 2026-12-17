@@ -44,6 +44,6 @@
 @media (forced-colors: active) { :where(button, a, summary, input, select, textarea, [tabindex]):focus-visible { outline-color: Highlight !important; } .desk_save_dialog { border-color: CanvasText; box-shadow: none; } .desk_dialog_actions > button[type="submit"] { border-color: ButtonText; background: ButtonFace; color: ButtonText; } }
 
 // Window controls with no focused window to act on
-#head_window :is(#head_mini, #head_full, #head_exit):disabled { cursor: default; }
+#head_window :is(#head_mini, #head_full, #head_exit):disabled { cursor: default; opacity: 1; }
 #head_window :is(#head_mini, #head_full, #head_exit) .list_drop_icon { transition: opacity .15s ease; }
-#head_window :is(#head_mini, #head_full, #head_exit):disabled .list_drop_icon { opacity: .5; }
+#head_window :is(#head_mini, #head_full, #head_exit):disabled .list_drop_icon { opacity: .65; }
