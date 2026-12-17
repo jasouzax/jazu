@@ -19,10 +19,9 @@ import type { desk_window } from "../index.ts"
 import { state, text } from "../index.ts"
 import { render_window, uri_handlers, process_hooks } from "./index.ts"
 import { owner_link } from "../server/owner.ts"
-import { agent_for } from "../host/context.ts"
-import { views_ready } from "../host/views.ts"
+import { agent_for, native_profile_for, native_profile_of } from "../host/context.ts"
 import { native_site } from "./native_site.ts"
-import { host_link, is_host_compute, type Agent_Context } from "../host/agent.ts"
+import { host_link, type Agent_Context } from "../host/agent.ts"
 import { selected_compute } from "../menu/computes.ts"
 import { Touch_control } from "../server/touch.ts"
 import { server_audio } from "../server/audio.ts"
@@ -63,7 +62,9 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string,
 export function auto_site_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
     // The Host Computer's own automation or the personal server's, by the compute the file was opened from
     const agent = agent_for(item)
-    if (!agent) return fallback()
+    // In the desktop every computer can browse natively, each in its own profile
+    const native = native_profile_for(item)
+    if (!agent && !native) return fallback()
     const root = make("div", "server_site")
     const note = make("div", "server_site_note")
     root.append(note)
@@ -71,8 +72,9 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         if (signal.aborted) return
         if (source.kind === "error") { note.textContent = source.message; return }
         note.remove()
-        // On the Host Computer a site is the desktop's own Chromium, placed in this window (no stream, no proxy)
-        if (source.kind === "site" && agent.host && views_ready() && item.mode !== "edit") { root.append(native_site(item, signal, source.url)); return }
+        // A site is the desktop's own Chromium placed in this window (no stream, no proxy), in the profile of the computer it was opened from
+        if (native && source.kind === "site" && item.mode !== "edit") { root.append(native_site(item, signal, source.url, native.profile)); return }
+        if (!agent) { root.append(note); note.textContent = text("server_offline"); return }
         root.append(...build(item, signal, agent, source))
     })
     return root
@@ -341,11 +343,11 @@ export function init_site_sources(): void {
     const handler = async (item: desk_window, uri: string): Promise<boolean> => {
         let trimmed = uri.trim()
         // On the Host Computer an address typed into a window (google.com or https://...) is a live site of the desktop's own browser
-        const typed = host_link() && is_host_compute(selected_compute()) ? site_address(trimmed) : null
+        const typed = native_profile_of(selected_compute()) ? site_address(trimmed) : null
         if (typed) trimmed = typed
         // Addresses belong to the personal server's browser; a window of the Host Computer is named host:window:<id>
-        const host_window = (host_window_id_of(trimmed) !== null || typed !== null) && host_link() !== null
-        if (!host_window && (!owner_link() || !(is_site_url(trimmed) || window_id_of(trimmed) !== null))) return false
+        const host_window = host_window_id_of(trimmed) !== null && host_link() !== null
+        if (!typed && !host_window && (!owner_link() || !(is_site_url(trimmed) || window_id_of(trimmed) !== null))) return false
         process_hooks.release(item)
         item.file = null; item.save = null; item.pid = null; item.error = ""
         item.path = trimmed

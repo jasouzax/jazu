@@ -12,15 +12,16 @@
  */
 import { WebContentsView, type BrowserWindow } from "electron"
 import { browser_address } from "../browser/address.ts"
-import { browser_profile } from "../browser.ts"
-import { max_views, parse_view_request, type View_Reply } from "../../../shared/host/views.ts"
+import { browser_profile, forget_browser_profile } from "../browser.ts"
+import { max_profiles, max_views, parse_view_request, type View_Reply } from "../../../shared/host/views.ts"
 
 const hide_wait_ms = 250
-type Entry = { view: WebContentsView, visible: boolean }
+type Entry = { view: WebContentsView, visible: boolean, profile?: string }
 export type Host_Views = { receive(message: unknown): boolean, detach(): void, dispose(): void }
 
 export function host_views(window: BrowserWindow): Host_Views {
     const views = new Map<number, Entry>()
+    const profiles = new Set<string>()
     const send = (reply: View_Reply) => { if (!window.isDestroyed()) window.webContents.send("jazu-host", reply) }
     const alive = (entry: Entry | undefined): entry is Entry => !!entry && !entry.view.webContents.isDestroyed()
 
@@ -36,13 +37,17 @@ export function host_views(window: BrowserWindow): Host_Views {
         try { window.contentView.removeChildView(entry.view) } catch { /* the window is already closing */ }
         if (!entry.view.webContents.isDestroyed()) entry.view.webContents.close({ waitForBeforeUnload: false })
     }
-    function open(id: number, url: string): void {
+    function open(id: number, url: string, profile?: string): void {
         if (views.has(id)) return
         if (views.size >= max_views) { send({ type: "view_error", id, message: "Too many browser views" }); return }
+        if (profile && !profiles.has(profile)) {
+            if (profiles.size >= max_profiles) { send({ type: "view_error", id, message: "Too many browser profiles" }); return }
+            profiles.add(profile)
+        }
         let address: string
         try { address = browser_address(url, true) } catch (error) { send({ type: "view_error", id, message: error instanceof Error ? error.message : String(error) }); return }
-        const view = new WebContentsView({ webPreferences: { session: browser_profile(), sandbox: true, contextIsolation: true, nodeIntegration: false } })
-        const entry: Entry = { view, visible: false }
+        const view = new WebContentsView({ webPreferences: { session: browser_profile(profile), sandbox: true, contextIsolation: true, nodeIntegration: false } })
+        const entry: Entry = { view, visible: false, profile }
         views.set(id, entry)
         view.setVisible(false)
         view.setBounds({ x: 0, y: 0, width: 1, height: 1 })
@@ -74,7 +79,14 @@ export function host_views(window: BrowserWindow): Host_Views {
         receive(message) {
             const request = parse_view_request(message)
             if (!request) return false
-            if (request.op === "open") { open(request.id, request.url); return true }
+            if (request.op === "open") { open(request.id, request.url, request.profile); return true }
+            if (request.op === "forget") {
+                // Views that still show the profile go first, then its data
+                for (const [id, entry] of [...views]) if (entry.profile === request.profile) { close(id); send({ type: "view_gone", id }) }
+                profiles.delete(request.profile)
+                void forget_browser_profile(request.profile).catch(() => {})
+                return true
+            }
             const entry = views.get(request.id)
             if (!alive(entry)) { if (request.op !== "close") send({ type: "view_gone", id: request.id }); return true }
             const contents = entry.view.webContents

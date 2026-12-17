@@ -13,9 +13,15 @@
  */
 export const max_views = 16
 export const max_view_address = 8192
+export const max_profiles = 64
+export const profile_pattern = /^[a-z0-9][a-z0-9_-]{0,63}$/
 
 export type View_Request =
-    | { type: "view", op: "open" | "navigate", id: number, url: string }
+    // `profile` names the browser profile (cookies, logins, storage) of a computer; none is the desktop's own browser profile
+    | { type: "view", op: "open", id: number, url: string, profile?: string }
+    | { type: "view", op: "navigate", id: number, url: string }
+    // Erase everything a profile stored (a deleted computer)
+    | { type: "view", op: "forget", profile: string }
     | { type: "view", op: "bounds", id: number, x: number, y: number, width: number, height: number }
     | { type: "view", op: "show" | "hide" | "back" | "forward" | "reload" | "stop" | "close" | "focus", id: number }
 
@@ -33,9 +39,15 @@ export function parse_view_request(value: unknown): View_Request | null {
     if (!value || typeof value !== "object") return null
     const raw = value as Record<string, unknown>
     if (raw.type !== "view" || typeof raw.op !== "string") return null
+    if (raw.op === "forget") return typeof raw.profile === "string" && profile_pattern.test(raw.profile) ? { type: "view", op: "forget", profile: raw.profile } : null
     const id = raw.id
     if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 1_000_000_000) return null
-    if (raw.op === "open" || raw.op === "navigate") return typeof raw.url === "string" && raw.url.length > 0 && raw.url.length <= max_view_address ? { type: "view", op: raw.op, id, url: raw.url } : null
+    if (raw.op === "open" || raw.op === "navigate") {
+        if (typeof raw.url !== "string" || raw.url.length === 0 || raw.url.length > max_view_address) return null
+        if (raw.op === "navigate") return { type: "view", op: "navigate", id, url: raw.url }
+        if (raw.profile === undefined) return { type: "view", op: "open", id, url: raw.url }
+        return typeof raw.profile === "string" && profile_pattern.test(raw.profile) ? { type: "view", op: "open", id, url: raw.url, profile: raw.profile } : null
+    }
     if (raw.op === "bounds") return finite(raw.x) && finite(raw.y) && finite(raw.width) && finite(raw.height) && raw.width >= 0 && raw.height >= 0 ? { type: "view", op: "bounds", id, x: raw.x, y: raw.y, width: raw.width, height: raw.height } : null
     if (simple.has(raw.op)) return { type: "view", op: raw.op as "show", id }
     return null

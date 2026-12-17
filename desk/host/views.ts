@@ -18,15 +18,17 @@ export class Views_Client {
     readonly #listeners = new Map<number, View_Listener>()
     #next = 1
     constructor(post: (message: View_Request) => void) { this.#post = post }
-    open(url: string, listener: View_Listener): number {
+    open(url: string, listener: View_Listener, profile?: string): number {
         const id = this.#next++
         this.#listeners.set(id, listener)
-        this.#post({ type: "view", op: "open", id, url })
+        this.#post(profile ? { type: "view", op: "open", id, url, profile } : { type: "view", op: "open", id, url })
         return id
     }
     bounds(id: number, x: number, y: number, width: number, height: number): void { this.#post({ type: "view", op: "bounds", id, x, y, width, height }) }
     navigate(id: number, url: string): void { this.#post({ type: "view", op: "navigate", id, url }) }
     command(id: number, op: "show" | "hide" | "back" | "forward" | "reload" | "stop" | "focus"): void { this.#post({ type: "view", op, id }) }
+    // A deleted computer: its browser profile is erased and its views close
+    forget(profile: string): void { this.#post({ type: "view", op: "forget", profile }) }
     close(id: number): void {
         if (!this.#listeners.delete(id)) return
         this.#post({ type: "view", op: "close", id })
@@ -45,6 +47,12 @@ export class Views_Client {
 let ready = false
 let client: Views_Client | null = null
 export const views_ready = (): boolean => ready
+// The browser profile of a computer: the Host Computer keeps the desktop's own profile, every other computer has a profile of its own
+export function profile_of(compute: string): string | undefined {
+    if (compute === "host-computer" || compute.startsWith("host-computer:")) return undefined
+    const name = (compute === "vfs" ? "shared" : compute).toLowerCase().replace(/[^a-z0-9_-]/g, "_").replace(/^[^a-z0-9]+/, "").slice(0, 64)
+    return name || "computer"
+}
 export function set_views_ready(value: boolean): void { ready = value }
 
 export function views_client(): Views_Client {

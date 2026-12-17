@@ -10,3 +10,13 @@ test("view requests are validated field by field", () => {
         { type: "view", op: "open", id: 1, url: "x".repeat(9000) }, { type: "view", op: "bounds", id: 1, x: NaN, y: 0, width: 1, height: 1 }, { type: "view", op: "bounds", id: 1, x: 0, y: 0, width: -1, height: 1 },
         { type: "view", op: "bounds", id: 1, x: 1e9, y: 0, width: 1, height: 1 }, { type: "view", op: "eval", id: 1 }, { type: "agent", op: "open" }]) assert.equal(parse_view_request(bad), null, JSON.stringify(bad))
 })
+
+test("a profile names one computer's browser data and nothing else", () => {
+    assert.deepEqual(parse_view_request({ type: "view", op: "open", id: 1, url: "https://a.test", profile: "work-1" }), { type: "view", op: "open", id: 1, url: "https://a.test", profile: "work-1" })
+    assert.deepEqual(parse_view_request({ type: "view", op: "forget", profile: "abc_12" }), { type: "view", op: "forget", profile: "abc_12" })
+    for (const profile of ["", "Upper", "../x", "a b", "-x", "x".repeat(65), 5, null]) {
+        assert.equal(parse_view_request({ type: "view", op: "open", id: 1, url: "https://a.test", profile }), null, String(profile))
+        assert.equal(parse_view_request({ type: "view", op: "forget", profile }), null, String(profile))
+    }
+    assert.equal(parse_view_request({ type: "view", op: "forget" }), null)
+})

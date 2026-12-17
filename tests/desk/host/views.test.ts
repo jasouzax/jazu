@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { Views_Client } from "../../../desk/host/views.ts"
+import { Views_Client, profile_of } from "../../../desk/host/views.ts"
 import type { View_Request } from "../../../shared/host/views.ts"
 
 test("the client numbers views, posts requests and routes replies by id", () => {
@@ -34,4 +34,23 @@ test("a view that Electron lost is forgotten", () => {
     const id = client.open("https://a.test", reply => got.push(reply.type))
     client.handle({ type: "view_gone", id })
     assert.deepEqual(got, ["view_gone"]); assert.equal(client.count, 0)
+})
+
+test("each computer has its own profile and the host keeps the desktop's", () => {
+    assert.equal(profile_of("host-computer"), undefined)
+    assert.equal(profile_of("host-computer:c"), undefined)
+    assert.equal(profile_of("vfs"), "shared")
+    assert.equal(profile_of("3F2504E0-4F89-11D3-9A0C-0305E82C3301"), "3f2504e0-4f89-11d3-9a0c-0305e82c3301")
+    assert.notEqual(profile_of("a-computer"), profile_of("b-computer"))
+    assert.match(profile_of("Weird name / ../x")!, /^[a-z0-9][a-z0-9_-]{0,63}$/)
+    assert.match(profile_of("___")!, /^[a-z0-9][a-z0-9_-]*$/)
+})
+
+test("a view opens in a profile and a deleted computer's profile is forgotten", () => {
+    const posted: View_Request[] = []
+    const client = new Views_Client(message => posted.push(message))
+    client.open("https://a.test", () => {}, "work")
+    client.open("https://b.test", () => {})
+    client.forget("work")
+    assert.deepEqual(posted, [{ type: "view", op: "open", id: 1, url: "https://a.test", profile: "work" }, { type: "view", op: "open", id: 2, url: "https://b.test" }, { type: "view", op: "forget", profile: "work" }])
 })

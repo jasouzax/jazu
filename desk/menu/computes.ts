@@ -1,3 +1,4 @@
+import { profile_of, views_client, views_ready } from "../host/views.ts"
 import { saved_computes, save_compute, forget_compute, computer_directory, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
 import { get_auth } from "../work/sign.ts"
 import { virtual_network, load_network, save_network, validate_router, type Router } from "./computes/network.ts"
@@ -51,6 +52,11 @@ export async function prefer_compute(id: string): Promise<void> {
     preferred = id
     await initialized
     if (menu_ready && computes.has(id) && selected !== id) await select_compute(id).catch(() => {})
+}
+// A deleted computer takes its browser profile (logins, cookies, storage) with it
+function forget_browser_data(id: string): void {
+    const profile = profile_of(id)
+    if (profile && views_ready()) views_client().forget(profile)
 }
 export function has_compute(id: string): boolean { return computes.has(id) }
 // A real machine answers for itself: the virtual router neither addresses it nor switches its internet off
@@ -196,7 +202,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             compute.connection = undefined
             if (compute.kind === "wasm") { for (const proc of kernel.table.values()) if (proc.filesystem?.scope === compute.root) kill(proc.pid, 129); await delete_computer_files(compute.id) }
             for (const fs of computes.values()) if (fs.saved?.computers?.includes(compute.id)) { fs.saved.computers = fs.saved.computers.filter(id => id !== compute.id); await persist(fs) }
-            await forget_compute(compute.id); computes.delete(compute.id); delete virtual_network.clients[compute.id]; save_network(); picked = selected; network(); await sync_mounts(); draw()
+            await forget_compute(compute.id); forget_browser_data(compute.id); computes.delete(compute.id); delete virtual_network.clients[compute.id]; save_network(); picked = selected; network(); await sync_mounts(); draw()
         })().catch(report)
     })
     const router_button = option_button("Router", "compute", () => {

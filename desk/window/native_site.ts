@@ -15,7 +15,7 @@ import { override_navigation, sync_navigation, type Live_Navigation } from "../a
 import { views_client } from "../host/views.ts"
 import { site_address } from "../server/windows.ts"
 
-export function native_site(item: desk_window, signal: AbortSignal, url: string): HTMLElement {
+export function native_site(item: desk_window, signal: AbortSignal, url: string, profile?: string): HTMLElement {
     const views = views_client()
     const root = document.createElement("div"); root.className = "server_site server_site_native"
     const place = document.createElement("div"); place.className = "server_site_feed server_site_view"
@@ -44,7 +44,7 @@ export function native_site(item: desk_window, signal: AbortSignal, url: string)
             case "view_error": place.dataset.state = reply.message; break
             case "view_gone": place.dataset.state = text("server_site_gone"); break
         }
-    })
+    }, profile)
 
     // Where the placeholder is, and whether the native view may cover it
     const wanted = (): boolean => {

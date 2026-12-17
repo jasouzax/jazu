@@ -7,13 +7,14 @@ import { browser_text } from "./browser/text.ts"
 const toolbar_html = (labels: ReturnType<typeof browser_text>) => `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"><title>${labels.title}</title><style>
 *{box-sizing:border-box}body{margin:0;background:#202329;color:#f4f5f7;font:14px system-ui}form{display:flex;gap:6px;padding:6px;height:44px}button,input{font:inherit;border:1px solid #606773;border-radius:5px;background:#30353e;color:inherit;padding:4px 10px}button:disabled{opacity:.4}input{flex:1;min-width:0}#status{height:22px;padding:0 10px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style><form><button type="button" data-action="back" aria-label="${labels.back}">←</button><button type="button" data-action="forward" aria-label="${labels.forward}">→</button><button type="button" data-action="reload" aria-label="${labels.reload}">↻</button><input id="address" aria-label="${labels.address}" placeholder="${labels.placeholder}" autocomplete="off"><button type="submit">${labels.go}</button></form><div id="status" role="status"></div>`
 const height = 66
-let permissions_configured = false
+const configured = new WeakSet<Electron.Session>()
 
-// The persistent profile of every browser surface (Ctrl+N windows and the Host Computer's embedded sites), with its permission prompts
-export function browser_profile(): Electron.Session {
-    const labels = browser_text(app.getLocale()), profile = session.fromPartition("persist:workspace-browser")
-    if (!permissions_configured) {
-        permissions_configured = true
+// The persistent profile of a browser surface, with its permission prompts. Without a name it is the desktop's browser profile
+// (Ctrl+N windows and the Host Computer); a name is one computer's own profile, sharing nothing with any other.
+export function browser_profile(name?: string): Electron.Session {
+    const labels = browser_text(app.getLocale()), profile = session.fromPartition(name ? `persist:computer-${name}` : "persist:workspace-browser")
+    if (!configured.has(profile)) {
+        configured.add(profile)
         profile.setPermissionRequestHandler((contents, permission, callback, details) => {
             if (!["media", "notifications", "clipboard-sanitized-write"].includes(permission)) {callback(false);return}
             let origin: string
@@ -23,6 +24,14 @@ export function browser_profile(): Electron.Session {
         })
     }
     return profile
+}
+
+// Everything a profile stored: cookies, logins, local storage, databases, caches
+export async function forget_browser_profile(name: string): Promise<void> {
+    const profile = session.fromPartition(`persist:computer-${name}`)
+    await profile.clearStorageData()
+    await profile.clearCache()
+    await profile.clearAuthCache()
 }
 
 export function open_browser(value: string, directory: string): BrowserWindow {

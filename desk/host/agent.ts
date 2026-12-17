@@ -111,18 +111,21 @@ export function stop_host_agent(): void {
 export type Agent_Context = { link: Server_Link, windows: Window_Store, host: boolean }
 export type Agent_Deps = { selected: () => string, owner: () => { link: Server_Link, windows: Window_Store } | null }
 
-const stamps = new WeakMap<object, { path: string, host: boolean }>()
-// The agent that runs a file shown in `item`: decided when the file is first shown, so changing the selected compute later does not move a running window
+const stamps = new WeakMap<object, { path: string, compute: string }>()
+// The computer a file was opened from: decided when it is first shown, so changing the selected computer later does not move a window
+export function compute_of(item: { path: string }, selected: () => string): string {
+    const path = item.path.trim()
+    if (path.startsWith("host:window:")) return host_compute_id
+    const stamp = stamps.get(item)
+    if (stamp?.path === path) return stamp.compute
+    const compute = selected()
+    stamps.set(item, { path, compute })
+    return compute
+}
+
 export function pick_agent(item: { path: string }, deps: Agent_Deps): Agent_Context | null {
     const path = item.path.trim()
-    let host: boolean
-    if (path.startsWith("host:window:")) host = true
-    else if (path.startsWith("server:window:")) host = false
-    else {
-        const stamp = stamps.get(item)
-        if (stamp?.path === path) host = stamp.host
-        else { host = is_host_compute(deps.selected()); stamps.set(item, { path, host }) }
-    }
+    const host = path.startsWith("host:window:") || (!path.startsWith("server:window:") && is_host_compute(compute_of(item, deps.selected)))
     if (host) return link ? { link, windows: host_windows, host: true } : null
     const owner = deps.owner()
     return owner ? { ...owner, host: false } : null

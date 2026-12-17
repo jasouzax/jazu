@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { Window_Store } from "../../../desk/server/windows.ts"
+import { compute_of } from "../../../desk/host/agent.ts"
 import { Server_Link } from "../../../desk/server/link.ts"
 import { Host_Socket, pick_agent, host_link, start_host_agent, stop_host_agent } from "../../../desk/host/agent.ts"
 import { host_window_id_of, window_id_of, window_uri } from "../../../desk/server/windows.ts"
@@ -76,4 +77,13 @@ test("host and server windows have distinct addresses", () => {
     assert.equal(host_window_id_of("server:window:4"), null)
     assert.equal(window_id_of("host:window:4"), null)
     assert.equal(host_window_id_of("host:window:x"), null)
+})
+
+test("a window remembers the computer it was opened from", () => {
+    const item = { path: "/a.auto.site" }
+    assert.equal(compute_of(item, () => "vfs"), "vfs")
+    assert.equal(compute_of(item, () => "other"), "other".length ? "vfs" : "", "the first computer stays")
+    item.path = "/b.auto.site"
+    assert.equal(compute_of(item, () => "other"), "other", "a new file is decided again")
+    assert.equal(compute_of({ path: "host:window:3" }, () => "vfs"), "host-computer")
 })
