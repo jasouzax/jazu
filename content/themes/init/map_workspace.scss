@@ -353,3 +353,20 @@ body:has(.desk[data-site-desk]) {
 .desk_map_ghost { opacity: .9; box-shadow: 0 .6rem 1.4rem color-mix(in srgb, var(--text) 30%, transparent); cursor: grabbing; }
 .desk_map_ghost::before { content: attr(data-drop-label); position: absolute; left: 50%; top: calc(100% + .4rem); transform: translateX(-50%); padding: .15rem .6rem; border-radius: 1rem; background: var(--text); color: var(--bg-valley, var(--panel)); font-size: .7rem; white-space: nowrap; }
 .desk_map_node[data-drop-target] { outline: 3px dashed var(--node-accent, var(--accent)); outline-offset: 6px; border-radius: var(--node-radius); }
+
+// Portrait menu drawer for every desk that is not a site desk (e.g. the runtime Desktop page). It used to sit in the desk's grid cell:
+// a short menu left the window showing below it, and a long one grew the page and scrolled under the header. As a fixed box between the
+// header and the taskbar it always fills that space and scrolls inside itself.
+@media screen and (orientation: portrait) {
+    html body .desk:not([data-site-desk]) > .desk_side {
+        position: fixed !important; inset: var(--site-header-inset) 0 calc(var(--site-taskbar-inset) + var(--site-footer-inset)) !important;
+        grid-area: auto !important; width: auto !important; height: auto !important; min-height: 0 !important; right: auto !important;
+        overflow: hidden auto !important; overscroll-behavior: contain; z-index: 10;
+        transform: translateX(100%) !important; visibility: hidden;
+        transition: transform .3s ease, visibility .3s allow-discrete;
+    }
+    html body:has(#head_menu[open]) .desk:not([data-site-desk]) > .desk_side { transform: none !important; visibility: visible; }
+    html body:has(#head_menu[open]) .desk:not([data-site-desk]) > .desk_side > .desk_side_head { position: sticky; top: 0; z-index: 4; }
+    html body:has(#head_menu[open]) .desk:not([data-site-desk]) > .desk_side > .desk_side_page { overflow: visible; margin-bottom: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) and (orientation: portrait) { html body .desk:not([data-site-desk]) > .desk_side { transition: none; } }
