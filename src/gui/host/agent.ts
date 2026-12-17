@@ -20,6 +20,9 @@ import type { Host_Fs } from "../../../shared/host/computer.ts"
 export const automation_file = (directory: string) => join(directory, "automation.cjs")
 export const has_automation = (directory: string) => existsSync(automation_file(directory))
 
+// A page load ends the page's connection to the automation; an in-place navigation (history.pushState, a hash change) keeps the same page and its connection
+export const navigation_detaches = (in_place: boolean, main_frame: boolean): boolean => main_frame && !in_place
+
 export type Host_Agent = { receive(message: unknown): boolean, detach(): void, dispose(): Promise<void> }
 
 export function host_agent(window: BrowserWindow, directory: string, host: Host_Fs, load: Create_Host_Automation = defaults(directory)): Host_Agent {

@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { host_agent } from "../../../src/gui/host/agent.ts"
+import { host_agent, navigation_detaches } from "../../../src/gui/host/agent.ts"
 import { create_host_fs } from "../../../shared/host/computer.ts"
 import type { Host_Automation, Host_Output } from "../../../shared/host/agent.ts"
 
@@ -72,4 +72,10 @@ test("a runtime that cannot load is reported to the page", async () => {
     const agent = host_agent(window, "/runtime", create_host_fs({ kind: "directory", root: "/tmp" }), async () => { throw new Error("no runtime") })
     agent.receive({ type: "agent", op: "open" }); await tick()
     assert.deepEqual(sent, [{ type: "agent_error", message: "no runtime" }])
+})
+
+test("only a real page load detaches the page; history.pushState keeps the connection", () => {
+    assert.equal(navigation_detaches(false, true), true)
+    assert.equal(navigation_detaches(true, true), false, "the desk changes its address while you work")
+    assert.equal(navigation_detaches(false, false), false, "frames inside the page do not matter")
 })

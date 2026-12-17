@@ -6,7 +6,7 @@ import { Frame_Reader, encode_frame } from "../../../shared/host/frame.ts"
 import { parse_request } from "../../../shared/host/protocol.ts"
 import { desktop_service } from "./desktop.ts"
 import { create_host_fs, host_layout } from "../../../shared/host/computer.ts"
-import { has_automation, host_agent } from "./agent.ts"
+import { has_automation, host_agent, navigation_detaches } from "./agent.ts"
 import { authenticated_host, host_login_required } from "../../../shared/host/login.ts"
 
 export function attach_host(window: BrowserWindow, origin: string, directory: string): void {
@@ -72,6 +72,6 @@ export function attach_host(window: BrowserWindow, origin: string, directory: st
         const epoch = generation
         void authorize().then(allowed => { if (!allowed && epoch === generation) { close(); send({ type: "host_closed" }) } }).finally(() => { checking = false })
     }, 1000) : undefined
-    window.webContents.on("did-start-navigation", (_event, _url, _in_place, main) => { if (main) { close(); agent.detach() } })
+    window.webContents.on("did-start-navigation", (_event, _url, in_place, main) => { if (main) close(); if (navigation_detaches(in_place, main)) agent.detach() })
     window.once("closed", () => { clearInterval(timer); close(); void agent.dispose(); ipcMain.removeListener("jazu-host", receive) })
 }
