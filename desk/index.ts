@@ -27,6 +27,7 @@ import { init_people } from "./menu/people.ts"
 import { init_repository } from "./menu/repository.ts"
 import type { Desktop_Layout } from "./menu/windows/model.ts"
 import { retained_windows } from "../shared/desk/retention.ts"
+import { init_groups } from "./window/groups.ts"
 
 export type desk_data = {
     confidential_projects?: string[]
@@ -46,6 +47,11 @@ export type desk_window = {
     tab: HTMLAnchorElement
     minimized: boolean
     hidden?: boolean
+    // Tab groups (a theme opts in with --desk-tab-groups, see window/groups.ts): windows that share `group` share one cell; only the one that is
+    // not `stacked` is on the desk. Both are unset (every window has its own cell) in every other theme.
+    group?: number
+    stacked?: boolean
+    rank?: number
     folder_view?: boolean
     uploads?: Collection_Entry[]
     collection_extra?: Collection_Entry[]
@@ -109,9 +115,14 @@ let row_weights: number[] = []
 let rows: desk_window[][] = []
 let custom = false
 export function capture_layout(): Desktop_Layout {
-    return { rows: rows.map(row => row.map(item => item.id)), columns: col_weights.slice(), heights: row_weights.slice(), custom, focused: state.focused?.id ?? null, maximized: state.maximized?.id ?? null }
+    // a group is saved under the lowest id among its members, so the key always names a window that is in the snapshot
+    const lowest = new Map<number, number>()
+    for (const item of state.windows) { const key = item.group ?? item.id; lowest.set(key, Math.min(lowest.get(key) ?? item.id, item.id)) }
+    const groups = state.windows.filter(item => item.group !== undefined || item.stacked).map((item): [number, number, boolean] => [item.id, lowest.get(item.group ?? item.id)!, Boolean(item.stacked)])
+    return { rows: rows.map(row => row.map(item => item.id)), columns: col_weights.slice(), heights: row_weights.slice(), custom, focused: state.focused?.id ?? null, maximized: state.maximized?.id ?? null, ...(groups.length ? { groups } : {}) }
 }
 export function restore_layout(layout: Desktop_Layout, windows: Map<number, desk_window>): void {
+    for (const [id, group, stacked] of layout.groups ?? []) { const item = windows.get(id); if (item) { item.group = group; item.stacked = stacked } }
     rows = layout.rows.map(row => row.map(id => windows.get(id)!).filter(Boolean)).filter(row => row.length)
     col_weights = layout.columns.slice(); row_weights = layout.heights.slice(); custom = layout.custom
     state.focused = windows.get(layout.focused ?? -1) ?? null
@@ -133,7 +144,7 @@ let dispose_people: (() => void) | null = null
 let dispose_repository: (() => void) | null = null
 
 const portrait = matchMedia("(orientation: portrait)")
-function compact_desk(): boolean { return portrait.matches || !!state.desk?.hasAttribute("data-constrained") }
+export function compact_desk(): boolean { return portrait.matches || !!state.desk?.hasAttribute("data-constrained") }
 
 export function text(key: string): string {
     return state.data?.text[key] ?? key
@@ -201,9 +212,22 @@ function restore_tabs(): void {
 
 // ---- layout -----------------------------------------------------------------------------------------------------------------------
 
+// window/groups.ts plugs in here (so this file does not import it): `arrange` runs first in every arrange(); `closing` before a window goes.
+export const group_hooks = { arrange: (): void => {}, closing: (_item: desk_window): void => {} }
+
+// `next` takes the cell `item` has now (call while `item` is still live); with no `next` the cell goes away.
+export function swap_cell(item: desk_window, next: desk_window | null): void {
+    sync_rows()
+    for (const row of rows) { const index = row.indexOf(item); if (index >= 0) { if (next) row[index] = next; else row.splice(index, 1) } }
+    rows = rows.filter(row => row.length > 0)
+}
+
+// a window takes a cell on the desk unless it is minimized, hidden, or stacked behind the active tab of its group
+function is_live(item: desk_window): boolean { return !item.minimized && !item.hidden && !item.stacked }
+
 function shown_windows(): desk_window[] {
     if (state.desk?.dataset.displayMode === "map") return []
-    let list = state.windows.filter(item => !item.minimized && !item.hidden)
+    let list = state.windows.filter(is_live)
     if (state.maximized) list = [state.maximized]
     // portrait is one window at a time: the focused one. When the focused window is minimized nothing is shown (like the Windows taskbar),
     // so a tab pressed to minimize the window in view really leaves an empty desk instead of revealing another window.
@@ -229,7 +253,7 @@ function auto_rows(list: desk_window[]): desk_window[][] {
 
 // brings `rows` in line with the windows that are not minimized: gone ones leave, new ones come in
 function sync_rows(): void {
-    const live = state.windows.filter(item => !item.minimized && !item.hidden)
+    const live = state.windows.filter(is_live)
     const kept = rows.map(row => row.filter(item => live.includes(item))).filter(row => row.length > 0)
     const placed = new Set(kept.flat())
     const added = live.filter(item => !placed.has(item))
@@ -258,7 +282,7 @@ function normalized(weights: number[], count: number): number[] {
 }
 
 export function fix_focus(): void {
-    const list = state.windows.filter(item => !item.minimized && !item.hidden)
+    const list = state.windows.filter(is_live)
     if (state.maximized && !list.includes(state.maximized)) state.maximized = null
     // A minimized window keeps the focus (so the menu's Minimize brings it back); only a window that is gone loses it.
     if (!state.focused || state.focused.hidden || !state.windows.includes(state.focused)) state.focused = state.maximized ?? list[list.length - 1] ?? null
@@ -302,6 +326,7 @@ function sync_window_buttons(): void {
 export function arrange(): void {
     const desk = state.desk
     if (!desk) return
+    group_hooks.arrange()
     fix_focus()
     sync_window_buttons()
     sync_rows()
@@ -649,7 +674,7 @@ function move_tab(item: desk_window, target: desk_window, after: boolean): void 
     state.windows.splice(state.windows.indexOf(item), 1)
     state.windows.splice(state.windows.indexOf(target) + Number(after), 0, item)
     // Retain the landscape grid's shape while bringing its cells into the new tab order.
-    const live = state.windows.filter(item => !item.minimized && !item.hidden)
+    const live = state.windows.filter(is_live)
     let index = 0
     rows = rows.map(row => row.map(() => live[index++]))
     state.focused = item
@@ -896,6 +921,7 @@ export function close_window(item: desk_window | null): void {
         void item.native.close().then(() => { delete item.native; close_window(item) }).catch(error => { if (item.native) item.native.closing = false; item.el.dispatchEvent(new CustomEvent("jazu:native:error", { detail: error })) })
         return
     }
+    group_hooks.closing(item)
     const index = state.windows.indexOf(item)
     window_hooks.closed(item)
     item.el.remove()
@@ -1094,6 +1120,7 @@ export function bind_desk(): void {
     if (bound) return
     bound = true
     init_view(new_window)
+    init_groups()
     init_proc()
     init_server()
     init_server_owner()

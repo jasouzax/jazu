@@ -295,6 +295,8 @@ function render_node(node: fs_node, current: tree_state): HTMLElement {
     article.className = "desk_side_item"
     article.dataset.kind = node.kind
     article.dataset.path = node.path
+    // the file's extension, so a theme can draw and colour a per-language icon (CSS cannot read the name)
+    if (node.kind !== "dir" && node.name.includes(".")) article.dataset.ext = node.name.slice(node.name.lastIndexOf(".") + 1).toLowerCase()
     const box = document.createElement("details")
     box.className = "desk_side_item_box"
     box.open = node.kind === "dir" ? current.open.has(node.path) : current.selected === node && current.tools_visible
