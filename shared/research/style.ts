@@ -77,7 +77,7 @@ export const research_screen_css = `
 .research_view .research_paper_heading { font-size: 1.1em; font-weight: 700; font-style: normal; font-variant: normal; text-align: left; margin: 0; line-height: 1.3; }
 .research_view h3.research_paper_heading { font-size: 1.02em; }
 .research_view h4.research_paper_heading, .research_view h5.research_paper_heading, .research_view h6.research_paper_heading { font-size: 1em; margin: 0; }
-.research_view .research_paper_section > [data-sync].research_paper_heading { border: 0; background: transparent; padding: .1rem .2rem; }
+.research_view .research_paper_section > [data-sync].research_paper_heading { border: 0; padding: .1rem .2rem; }
 .research_view .research_paper_number { display: inline; min-width: 0; padding: 0; margin-right: .55em; border: 0; color: var(--rv-tone, var(--rv-accent)); font-size: 1em; font-weight: 800; }
 .research_view .research_paper_abstract, .research_view .research_paper_keywords { font-weight: 600; }
 .research_view .research_paper_abstract p { font-weight: 600; }
@@ -95,7 +95,7 @@ export const research_screen_css = `
 .desk_side_item[data-point] > .desk_side_item_box > .desk_side_item_body { display: block; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85em; opacity: .75; }
 .desk_side_item[data-point].is_active > .desk_side_item_box > .desk_side_item_head { background: color-mix(in srgb, var(--solid, Highlight) 28%, transparent); box-shadow: inset 3px 0 0 var(--accent, LinkText); }
 .desk_side_item[data-point].is_active > .desk_side_item_box > .desk_side_item_body { opacity: 1; }
-.desk_overview { --rv-step: 2.15rem; --rv-run-h: 1.85rem; --rv-sticky-bg: color-mix(in srgb, var(--panel, Canvas) 97%, transparent); }
+.desk_overview { --rv-step: 2.15rem; --rv-run-h: 1.85rem; --rv-sticky-bg: var(--panel, Canvas); }
 .desk_overview:has(.desk_overview_bar) { --rv-offset: 3rem; }
 .research_view .research_paper:has(> .research_paper_running) { --rv-run: var(--rv-run-h); }
 .research_view .research_paper > .research_paper_running { position: sticky; top: var(--rv-offset, 0px); z-index: 40; box-sizing: border-box; height: var(--rv-run-h); display: flex; align-items: center; margin: 0; padding: 0 .7rem; border: 0; border-bottom: 1px solid var(--rv-line); border-radius: 0; background: var(--rv-sticky-bg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1; font-size: .8em; }

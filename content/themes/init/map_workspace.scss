@@ -388,7 +388,8 @@ body:has(.desk[data-site-desk]) {
         min-height: calc(100dvh - var(--site-header-inset) - var(--site-taskbar-inset) - var(--site-footer-inset)) !important;
         overflow: visible !important; overflow-x: clip !important; transition: none;
     }
-    html body:has(#head_menu[open]) .desk.desk > .desk_side > .desk_side_head { position: sticky; top: var(--site-header-inset); z-index: 4; background: var(--panel, Canvas); }
+    html body:has(#head_menu[open]) .desk.desk > .desk_side > .desk_side_head { position: sticky; top: var(--site-header-inset); z-index: 4; }
     html body:has(#head_menu[open]) .desk.desk > .desk_side > .desk_side_page { max-height: none !important; min-width: 0; overflow: visible !important; overflow-x: clip !important; }
+    html body:has(#head_menu[open]) .desk.desk > .desk_side > .desk_side_page { flex: 1 0 auto; margin-bottom: 0; }
     html body:has(#head_menu[open]) .desk.desk:not([data-site-desk]) > .desk_side { padding-bottom: calc(var(--site-taskbar-inset) + var(--site-footer-inset)); }
 }
