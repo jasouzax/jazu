@@ -7,7 +7,7 @@ export function cloud_api(token: string, request: typeof fetch = fetch) {
         const response = await request(`https://api.cloudflare.com/client/v4${path}`, { ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(30000) })
         const body = await response.json().catch(() => null) as { success?: boolean, result?: T, result_info?: unknown } | null
         if (!response.ok || body?.success !== true) throw new Cloud_Error(response.status, label)
-            return body as T // Internal envelope; result() and list() expose only checked results.
+        return body as T // Internal envelope; result() and list() expose only checked results.
     }
     return {
         async result<T>(path: string, label: string, init?: RequestInit): Promise<T> {
@@ -17,9 +17,9 @@ export function cloud_api(token: string, request: typeof fetch = fetch) {
             try { return await this.result<T>(path, label) } catch (error) { if (error instanceof Cloud_Error && error.status === 404) return undefined; throw error }
         },
         async list<T>(path: string, label: string, field?: string): Promise<T[]> {
-            const values: T[] = [], seen = new Set<string>(); let cursor = ""
+            const values: T[] = [], seen = new Set<string>(), page_size = path.includes("/pages/") ? 10 : 100; let cursor = ""
             for (let page = 1; page <= 1000; page++) {
-                const query = new URLSearchParams({ per_page: "100", page: String(page), ...(cursor ? { cursor } : {}) })
+                const query = new URLSearchParams({ per_page: String(page_size), page: String(page), ...(cursor ? { cursor } : {}) })
                 const data = await get<{ result: T[] | Record<string, T[]>, result_info?: { total_pages?: number, total_count?: number, cursor?: string, cursors?: { after?: string } } }>(`${path}${path.includes("?") ? "&" : "?"}${query}`, label)
                 const items = field ? (data.result as Record<string, T[]>)[field] : data.result
                 if (!Array.isArray(items)) throw new Error(`Invalid Cloudflare ${label} listing`)
@@ -29,8 +29,8 @@ export function cloud_api(token: string, request: typeof fetch = fetch) {
                 if (grouped.truncated && !next) throw new Error(`Incomplete Cloudflare ${label} cursor`)
                 if (next) { if (seen.has(next)) throw new Error(`Repeated Cloudflare ${label} cursor`); seen.add(next); cursor = next }
                 else {
-                    const pages = data.result_info?.total_pages ?? (data.result_info?.total_count !== undefined ? Math.ceil(data.result_info.total_count / 100) : undefined)
-                    if (pages !== undefined ? page >= pages : items.length < 100 || Boolean(field)) return values
+                    const pages = data.result_info?.total_pages ?? (data.result_info?.total_count !== undefined ? Math.ceil(data.result_info.total_count / page_size) : undefined)
+                    if (pages !== undefined ? page >= pages : items.length < page_size || Boolean(field)) return values
                     const fingerprint = JSON.stringify(items)
                     if (seen.has(fingerprint)) throw new Error(`Repeated Cloudflare ${label} page`)
                     seen.add(fingerprint)

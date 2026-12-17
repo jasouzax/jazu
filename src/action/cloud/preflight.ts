@@ -21,7 +21,7 @@ function append_generated(file: string, values: Record<string, string>, env: Nod
     const source = existsSync(file) ? readFileSync(file, "utf8") : ""
     const current = parseEnv(source), added: string[] = [], lines: string[] = [], updates: Record<string, string> = {}
     for (const [name, value] of Object.entries(values)) {
-        if (!/^[A-Z][A-Z0-9_]*$/.test(name) || /[\r\n\0]/.test(value)) throw new Error("Invalid generated environment entry")
+        if (!/^(?:[A-Z][A-Z0-9_]*|TF_VAR_[a-z][a-z0-9_]*)$/.test(name) || /[\r\n\0]/.test(value)) throw new Error("Invalid generated environment entry")
         if (current[name]) { updates[name] = env[name] || current[name]; continue }
         const selected = env[name] || value
         if (!selected) continue

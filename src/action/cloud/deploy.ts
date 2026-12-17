@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url"
 import type { Deployment_Decision } from "./revision.ts"
 import { persist_cloud_outputs } from "./outputs.ts"
 import { roles } from "../../server/role.ts"
-import { activate_state, finish_state_migration, type Remote_State } from "./state.ts"
+import { connect_state, type Remote_State } from "./state.ts"
 import { publish_repository_sources } from "./repositories.ts"
 
 export type asset_upload = Asset_Upload
@@ -63,11 +63,12 @@ function run(root: string, command: string, args: string[], env: NodeJS.ProcessE
     const environment = { ...process.env, ...env }
     if (environment.JAZU_DEPLOY_API_TOKEN) environment.CLOUDFLARE_API_TOKEN = environment.JAZU_DEPLOY_API_TOKEN
     const result = spawnSync(command, args, { cwd: root, stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit", encoding: "utf8", env: environment, windowsHide: true })
+    if (result.error && (result.error as NodeJS.ErrnoException).code === "ENOENT") throw new Error("Terraform is required for cloud setup/recovery/deployment; install Terraform >=1.10 or set TERRAFORM_BIN to its executable")
     if (result.status !== 0) throw new Error(`${command} ${args[0] ?? ""} failed (${result.status ?? result.error?.message})`)
     if (capture) return result.stdout
 }
 
-export function terraform(root: string, args: string[], execute = run, capture = false, env: NodeJS.ProcessEnv = {}): string | void {
+export function terraform(root: string, args: string[], execute = run, capture = false, env: NodeJS.ProcessEnv = {}, directory?: string): string | void {
     const source = fileURLToPath(new URL("../../../cloud/", import.meta.url)), workspace = join(root, ".cache/cloud/source"), copied: string[] = []
     const copy = (relative: string): void => {
         const directory = join(source, relative)
@@ -88,7 +89,9 @@ export function terraform(root: string, args: string[], execute = run, capture =
         if (existsSync(target)) unlinkSync(target)
     }
     writeFileSync(manifest, JSON.stringify(copied))
-    return execute(root, process.env.TERRAFORM_BIN || "terraform", [`-chdir=${join(workspace, "cloud/infra")}`, ...args], env, capture)
+    const local_terraform = join(root, ".cache/tools/terraform", process.platform === "win32" ? "terraform.exe" : "terraform")
+    const executable = process.env.TERRAFORM_BIN || env.TERRAFORM_BIN || (existsSync(local_terraform) ? local_terraform : "terraform")
+    return execute(root, executable, [`-chdir=${directory ?? join(workspace, "cloud/infra")}`, ...args], env, capture)
 }
 
 // Terraform resources each target covers (dependencies such as the R2 bucket come along automatically).
@@ -114,13 +117,12 @@ export async function deploy(root: string, out: string, result: build_result, ta
     if (!process.env.CLOUDFLARE_API_TOKEN) throw new Error("CLOUDFLARE_API_TOKEN is not set (shell or .env)")
     const flags = target === "all" ? [] : targets[target].map(item => `-target=${item}`)
     if (options.plan || options.decision?.apply !== false) {
-        const backend = options.state ? await activate_state(options.state) : undefined
-        terraform(root, backend?.init ?? ["init", "-input=false"], options.execute, false, backend?.env)
-        if (backend?.migrate) { terraform(root, ["state", "push", "-lock=true", backend.migrate], options.execute, false, backend.env); finish_state_migration(root) }
-        terraform(root, ["plan", "-input=false", `-var-file=${stage.var_file}`, ...flags], options.execute, false, backend?.env)
+        const backend_env = options.state ? await connect_state(options.state, (args, env, capture, directory) => terraform(root, args, options.execute, capture, env, directory)) : undefined
+        if (!options.state) terraform(root, ["init", "-input=false"], options.execute)
+        terraform(root, ["plan", "-input=false", `-var-file=${stage.var_file}`, ...flags], options.execute, false, backend_env)
         if (options.plan) return
-        terraform(root, ["apply", "-auto-approve", "-input=false", `-var-file=${stage.var_file}`, ...flags], options.execute, false, backend?.env)
-        const outputs = terraform(root, ["output", "-json"], options.execute, true, backend?.env)
+        terraform(root, ["apply", "-auto-approve", "-input=false", `-var-file=${stage.var_file}`, ...flags], options.execute, false, backend_env)
+        const outputs = terraform(root, ["output", "-json"], options.execute, true, backend_env)
         if (typeof outputs !== "string") throw new Error("Terraform outputs could not be read; no generated credentials were written")
         persist_cloud_outputs(root, JSON.parse(outputs))
     } else console.log("Skipped infrastructure: deployed revision is equal or newer (use cloud force to override)")

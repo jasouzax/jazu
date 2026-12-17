@@ -18,8 +18,8 @@ export async function provision_cloud_tokens(root: string, account: string, zone
     if (verified.status !== "active") throw new Error("The bootstrap token is not active")
     const details = await api.result<{ policies: Policy[] }>(`${base}/${verified.id}`, "bootstrap token policy")
     const groups = await api.result<Group[]>(`${base}/permission_groups`, "token permission groups")
-    const find = (name: string) => {
-        const candidates = groups.filter(group => group.name === name && (!group.scopes || group.scopes.includes(`com.cloudflare.api.${kind}`)))
+    const find = (name: string, scope = kind) => {
+        const candidates = groups.filter(group => group.name === name && (!group.scopes || group.scopes.includes(`com.cloudflare.api.${scope}`)))
         if (candidates.length !== 1) throw new Error(`Cannot identify Cloudflare ${name}; token creation stopped`)
         return { id: candidates[0].id }
     }
@@ -43,7 +43,7 @@ export async function provision_cloud_tokens(root: string, account: string, zone
         const read = find(kind === "user" ? "API Tokens Read" : "Account API Tokens Read")
         const user_resources = Object.assign({}, ...details.policies.filter(policy => policy.effect === "allow").map(policy => Object.fromEntries(Object.entries(policy.resources).filter(([key]) => key.startsWith(resource)))))
         await save("deploy", [
-            { effect: "allow", resources: account_resources, permission_groups: write_permissions.filter(permission => permission.scope === "account").map(permission => ({ id: permission.alternatives[0][0] })) },
+            { effect: "allow", resources: account_resources, permission_groups: [...write_permissions.filter(permission => permission.scope === "account").map(permission => ({ id: permission.alternatives[0][0] })), find("D1 Read", "account"), find("Workers KV Storage Read", "account")] },
             { effect: "allow", resources: zone_resources, permission_groups: write_permissions.filter(permission => permission.scope === "zone").map(permission => ({ id: permission.alternatives[0][0] })) },
             { effect: "allow", resources: kind === "user" ? user_resources : account_resources, permission_groups: [read] },
         ], (id, value) => ({ JAZU_DEPLOY_TOKEN_ID: id, JAZU_DEPLOY_API_TOKEN: value }))

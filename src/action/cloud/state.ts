@@ -16,7 +16,7 @@ export function s3_headers(url: URL, key: string, secret: string, now = new Date
 }
 
 type State = { lineage: string, serial: number, resources: unknown[], outputs?: unknown }
-export type Remote_State = { root: string, account: string, bucket: string, key: string, token: string, access: string, secret: string, exists: boolean, mode: "remote" | "new" | "migrate", plan: boolean, migration?: { lineage: string, serial: number, fingerprint: string } }
+export type Remote_State = { root: string, account: string, bucket: string, key: string, token: string, access: string, secret: string, exists: boolean, mode: "remote" | "new" | "migrate", plan: boolean, migration?: { lineage: string, serial: number, fingerprint: string }, completed_migration?: { fingerprint: string } }
 function state(value: unknown): State {
     const data = value as State
     if (!data || typeof data.lineage !== "string" || !data.lineage || !Number.isSafeInteger(data.serial) || data.serial < 0 || !Array.isArray(data.resources)) throw new Error("Invalid Terraform state; restore its original before deployment")
@@ -57,15 +57,17 @@ export async function inspect_state(root: string, config: site_config, env: Node
     }
     const directory = join(root, ".cache/cloud/source/cloud/infra"), local_file = join(directory, "terraform.tfstate"), metadata = join(directory, ".terraform/terraform.tfstate")
     const local = existsSync(local_file) ? state(JSON.parse(readFileSync(local_file, "utf8"))) : undefined
-    if (remote && local) {
+    const marker = join(directory, "jazu_state_migration.json")
+    const pending = existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : null
+    const pending_matches = local && pending?.bucket === bucket && pending?.key === key && pending.migration?.fingerprint === sha(canonical(local))
+    const completed = remote && local && pending_matches && canonical({ resources: remote.resources, outputs: remote.outputs }) === canonical({ resources: local.resources, outputs: local.outputs })
+    if (remote && local && !completed) {
         if (remote.lineage !== local.lineage || remote.serial < local.serial || remote.serial === local.serial && canonical({ resources: remote.resources, outputs: remote.outputs }) !== canonical({ resources: local.resources, outputs: local.outputs })) throw new Error("Local and remote Terraform states conflict; reconcile their lineage and serial before deployment. Neither was overwritten.")
     }
     const migration = local && !remote ? { lineage: local.lineage, serial: local.serial, fingerprint: sha(canonical(local)) } : undefined
-    const marker = join(directory, "jazu_state_migration.json")
-    const pending = existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : null
     const resumable = migration && pending?.bucket === bucket && pending?.key === key && canonical(pending.migration) === canonical(migration)
     if (!remote && (existsSync(metadata) && JSON.parse(readFileSync(metadata, "utf8")).backend?.type === "s3" && !resumable || !local && options.deployed && !options.recover)) throw new Error("An existing deployment has no recoverable Terraform state; run cloud recover --dry_run to inspect recovery, then cloud recover to import existing resources without deploying")
-    return { root, account, bucket, key, token, access, secret, exists: inspected.ok, mode: remote ? "remote" : local ? "migrate" : "new", plan: options.plan, ...(migration ? { migration } : {}) }
+    return { root, account, bucket, key, token, access, secret, exists: inspected.ok, mode: remote ? "remote" : local ? "migrate" : "new", plan: options.plan, ...(migration ? { migration } : {}), ...(completed ? { completed_migration: { fingerprint: sha(canonical(local!)) } } : {}) }
 }
 
 export async function activate_state(info: Remote_State, request: typeof fetch = fetch): Promise<{ init: string[], env: NodeJS.ProcessEnv, migrate?: string }> {
@@ -84,10 +86,68 @@ export async function activate_state(info: Remote_State, request: typeof fetch =
         const config = { bucket: info.bucket, key: info.key, region: "auto", endpoints: { s3: `https://${info.account}.r2.cloudflarestorage.com` }, skip_credentials_validation: true, skip_metadata_api_check: true, skip_region_validation: true, skip_requesting_account_id: true, skip_s3_checksum: true, use_path_style: true, use_lockfile: true }
         writeFileSync(backend, JSON.stringify({ terraform: { backend: { s3: config } } }, null, 2))
     } else if (existsSync(backend)) unlinkSync(backend)
-    if (exists) writeFileSync(imports, `import { to = cloudflare_r2_bucket.state[0]\n id = ${JSON.stringify(`${info.account}/${info.bucket}`)} }\n`)
+    if (exists) writeFileSync(imports, `import {\n  to = cloudflare_r2_bucket.state[0]\n  id = ${JSON.stringify(`${info.account}/${info.bucket}/default`)}\n}\n`)
     else if (existsSync(imports)) unlinkSync(imports)
     if (!info.plan && info.migration) writeFileSync(join(directory, "jazu_state_migration.json"), JSON.stringify({ bucket: info.bucket, key: info.key, migration: info.migration }))
     return { init: ["init", "-reconfigure", "-input=false"], env, ...(!info.plan && info.mode === "migrate" ? { migrate: join(directory, "terraform.tfstate") } : {}) }
+}
+
+export type State_Command = (args: string[], env: NodeJS.ProcessEnv, capture?: boolean, directory?: string) => string | void
+
+function preserve_local_state(directory: string): string | undefined {
+    const file = join(directory, "terraform.tfstate")
+    if (!existsSync(file)) return undefined
+    const bytes = readFileSync(file), snapshot = join(directory, `terraform.tfstate.before-remote-${sha(bytes.toString("utf8")).slice(0, 20)}`)
+    state(JSON.parse(bytes.toString("utf8")))
+    if (existsSync(snapshot)) {
+        if (!readFileSync(snapshot).equals(bytes)) throw new Error("The state migration backup conflicts with local state; neither was overwritten")
+    } else writeFileSync(snapshot, bytes, { mode: 0o600, flag: "wx" })
+    return snapshot
+}
+
+async function verify_remote_state(info: Remote_State, request: typeof fetch, optional = false): Promise<State | undefined> {
+    const url = new URL(`https://${info.account}.r2.cloudflarestorage.com/${info.bucket}/${info.key}`)
+    const response = await request(url, { headers: s3_headers(url, info.access, info.secret), redirect: "error", signal: AbortSignal.timeout(15000) })
+    if (!response.ok) { await response.arrayBuffer(); if (optional && response.status === 404) return undefined; throw new Error(`Cannot verify backed-up Terraform state (${response.status}); local state and migration record were retained`) }
+    return state(await bounded_json(response))
+}
+
+/* An empty, backend-only directory avoids Terraform's interactive local-to-S3 copy prompt.
+ * The checked state push remains locked and never uses -force or -force-copy. */
+export async function connect_state(info: Remote_State, command: State_Command, request: typeof fetch = fetch): Promise<NodeJS.ProcessEnv> {
+    const backend = await activate_state(info, request)
+    const directory = join(info.root, ".cache/cloud/source/cloud/infra"), local = join(directory, "terraform.tfstate")
+    let remote: State | undefined
+    let transferred: string | undefined
+    if (backend.migrate) {
+        const original = state(JSON.parse(readFileSync(backend.migrate, "utf8")))
+        if (sha(canonical(original)) !== info.migration?.fingerprint) throw new Error("Local Terraform state changed after inspection; migration stopped before upload")
+        const snapshot = preserve_local_state(directory)!
+        const staging = join(info.root, ".cache/cloud/backend-migration")
+        mkdirSync(staging, { recursive: true })
+        if (existsSync(join(staging, "terraform.tfstate"))) throw new Error("Backend migration directory unexpectedly contains local state; inspect it before retrying")
+        writeFileSync(join(staging, "jazu_backend.tf.json"), readFileSync(join(directory, "jazu_backend.tf.json")))
+        command(backend.init, backend.env, false, staging)
+        const target = await verify_remote_state(info, request, true)
+        const same_contents = (value: State) => canonical({ resources: value.resources, outputs: value.outputs }) === canonical({ resources: original.resources, outputs: original.outputs })
+        if (target && (target.resources.length || Object.keys(target.outputs ?? {}).length) && !same_contents(target)) throw new Error("The remote state changed before migration; local state was retained and no upload was forced")
+        if (!target || !same_contents(target)) command(["state", "push", "-lock=true", snapshot], backend.env, true, staging)
+        remote = await verify_remote_state(info, request)
+        // S3 may initialize an empty state with its own lineage and serial before state push.
+        if (!remote || !same_contents(remote) || (remote.lineage !== original.lineage && remote.lineage !== target?.lineage) || remote.serial < (remote.lineage === original.lineage ? original.serial : target?.serial ?? 0)) throw new Error("Uploaded Terraform state verification failed; original state and migration record were retained")
+        transferred = sha(canonical(original))
+    } else if (info.mode === "remote" && existsSync(local)) remote = await verify_remote_state(info, request)
+    if (remote && existsSync(local)) {
+        const current = state(JSON.parse(readFileSync(local, "utf8")))
+        const expected = transferred || info.completed_migration?.fingerprint
+        if (expected ? sha(canonical(current)) !== expected || canonical({ resources: current.resources, outputs: current.outputs }) !== canonical({ resources: remote.resources, outputs: remote.outputs }) : current.lineage !== remote.lineage || current.serial > remote.serial || current.serial === remote.serial && canonical({ resources: current.resources, outputs: current.outputs }) !== canonical({ resources: remote.resources, outputs: remote.outputs })) throw new Error("Local state changed during backend connection; its original was retained")
+        preserve_local_state(directory)
+        // Retire the default local filename only after its backup and the remote copy are verified.
+        unlinkSync(local)
+    }
+    command(backend.init, backend.env)
+    if (!info.plan) finish_state_migration(info.root)
+    return backend.env
 }
 
 export function finish_state_migration(root: string): void {

@@ -3,7 +3,7 @@ import type { site_config } from "../../../shared/config.ts"
 import { cloud_api } from "./api.ts"
 import { node_listener_port } from "../../../shared/nodes.ts"
 
-export type Cloud_Import = { address: string, id: string }
+export type Cloud_Import = { address: string, id: string, state_id?: string }
 export type Cloud_Inventory = { imports: Cloud_Import[], variables: Record<string, unknown>, inherited: string[], existing_worker: boolean }
 type Item = { id?: string, uuid?: string, name?: string, title?: string, pattern?: string, script?: string, domain?: string, client_id?: string, config_src?: string, type?: string }
 type Binding = { name: string, type: string, namespace_id?: string, bucket_name?: string, id?: string, text?: string }
@@ -11,9 +11,9 @@ type Binding = { name: string, type: string, namespace_id?: string, bucket_name?
 export async function discover_cloud(config: site_config, account: string, zone: string, env: NodeJS.ProcessEnv, request: typeof fetch = fetch): Promise<Cloud_Inventory> {
     const api = cloud_api(env.CLOUDFLARE_API_TOKEN!, request), base = `/accounts/${account}`, worker = config.deploy.worker_name, domain = new URL(config.base_url).hostname
     const imports: Cloud_Import[] = [], variables: Record<string, unknown> = { worker_name: worker, pages_project: config.deploy.pages_project, domain, work_owner_email: config.owner.email, nodes: Object.fromEntries((config.servers ?? []).filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port: node_listener_port(node) }])) }
-    const add = (address: string, id: string) => {
+    const add = (address: string, id: string, state_id?: string) => {
         if (!id || /[\r\n\0]/.test(id) || imports.some(item => item.address === address)) throw new Error(`Invalid or repeated import for ${address}`)
-        imports.push({ address, id })
+        imports.push({ address, id, ...(state_id ? { state_id } : {}) })
     }
     const one = (items: Item[], matches: (item: Item) => boolean, label: string) => {
         const selected = items.filter(matches)
@@ -43,7 +43,7 @@ export async function discover_cloud(config: site_config, account: string, zone:
     }
     const bucket_name = bound("ASSETS")?.bucket_name || env.TF_VAR_assets_bucket_name || env.JAZU_ASSETS_BUCKET || "jazu-assets"
     variables.assets_bucket_name = bucket_name
-    if (one(buckets, item => item.name === bucket_name, "assets bucket")) add("cloudflare_r2_bucket.assets", `${account}/${bucket_name}`)
+    if (one(buckets, item => item.name === bucket_name, "assets bucket")) add("cloudflare_r2_bucket.assets", `${account}/${bucket_name}/default`, bucket_name)
     for (const [binding, address, fallback] of [["REGISTRY", "registry", env.TF_VAR_kv_namespace_title || "jazu-registry"], ["REPOSITORIES", "repositories", `${worker}-repositories`]]) {
         const id = bound(binding)?.namespace_id
         const selected = one(namespaces, item => id ? item.id === id : item.title === fallback, `${binding} namespace`)

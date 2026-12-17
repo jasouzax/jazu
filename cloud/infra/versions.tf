@@ -4,7 +4,7 @@ terraform {
   required_providers {
     cloudflare = {
       source  = "cloudflare/cloudflare"
-      version = "~> 5.0"
+      version = "~> 5.30"
     }
     # R2 is S3-compatible; the Cloudflare provider has no R2 object resource.
     aws = {
