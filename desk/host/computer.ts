@@ -33,6 +33,7 @@ export async function sync_host_computer(info: Desktop_Info, request: Request): 
     const client: Fs_Client = { fs: value => request<Fs_Result>({ op: "fs", request: value }) }
     if (!release_host) {
         release_host = register_compute(host_compute_id, text("host_computer"), remote_directory(client), "server", false, { home: info.home })
+        console.info("Host Computer registered", info.layout, (info.drives ?? []).map(drive => drive.name).join(" "))
     }
     apply_drives(info.drives ?? [], client)
     if (remembered) { try { sessionStorage.setItem("jazu:compute", remembered) } catch { /* private mode */ } }

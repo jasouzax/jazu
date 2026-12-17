@@ -45,8 +45,8 @@ export async function start_gui(address: string, directory: string): Promise<voi
     Menu.setApplicationMenu(Menu.buildFromTemplate([{label:labels.workspace,submenu:[{id:"workspace-new-browser",label:labels.new_window,accelerator:"CmdOrCtrl+N",click:()=>open_browser("about:blank",directory)},{type:"separator"},{role:"close"}]},{role:"editMenu"},{role:"viewMenu"}]))
     window.webContents.on("before-input-event",(event,input)=>{if(input.type==="keyDown"&&(input.control||input.meta)&&input.key.toLowerCase()==="n"){event.preventDefault();open_browser("about:blank",directory)}})
     if (process.env.JAZU_GUI_DEBUG === "1") {
-        // Only when asked for with `gui debug` or `-gb`: developer tools open detached, F12 or Ctrl+Shift+I toggles them
-        window.webContents.openDevTools({ mode: "detach" })
+        // Only when asked for with `gui debug` or `-gb`: developer tools dock inside this window (no extra window), F12 or Ctrl+Shift+I toggles them
+        window.webContents.openDevTools({ mode: "right" })
         window.webContents.on("before-input-event", (event, input) => {
             if (input.type === "keyDown" && (input.key === "F12" || ((input.control || input.meta) && input.shift && input.key.toLowerCase() === "i"))) { event.preventDefault(); window.webContents.toggleDevTools() }
         })

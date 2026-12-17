@@ -6,6 +6,7 @@ import { start_host_agent, stop_host_agent } from "./agent.ts"
 import { native_windows } from "./native_windows.ts"
 import { native_audio_controls } from "./audio.ts"
 import { native_text } from "./text.ts"
+import { is_server_page } from "../server/text.ts"
 
 const pending = new Map<number, { resolve: (value: any) => void, reject: (error: Error) => void, timer: number }>()
 let next_id = 1, initialized = false, info: Desktop_Info | null = null, starting = false
@@ -13,7 +14,9 @@ let panel: HTMLElement | null = null, generation = 0
 let sync_queue: Promise<void> = Promise.resolve()
 let stop_native_windows: (() => void) | null = null
 let stop_audio_controls: (() => void) | null = null
-const local_desk = () => /^\/(?:[a-z]{2}\/)?desk(?:\/|$)/.test(location.pathname) && !!document.querySelector(".desk[data-runtime]")
+// Every desk page of the desktop, not only /desk (embedded fixed desks and the personal server's own pages excluded)
+const local_desk = () => !!document.querySelector(".desk[data-runtime]:not([data-fixed])") && !is_server_page(location.pathname)
+const in_electron = () => /\bElectron\//.test(navigator.userAgent)
 
 export function desktop_request<T = unknown>(request: Desktop_Request): Promise<T> {
     const id = next_id++
@@ -85,10 +88,11 @@ async function apply_desktop(): Promise<void> {
     if (!info) return
     const epoch = ++generation
     if (!local_desk()) { leave_desktop(); return }
-    await filesystem_initialized()
-    if (epoch !== generation || !local_desk()) return
-    // The native filesystem is the Host Computer, a compute of its own: the Shared Computer keeps the browser's filesystem
+    // The native filesystem is the Host Computer, a compute of its own: the Shared Computer keeps the browser's filesystem.
+    // It registers at once; selecting it waits for the desk's filesystem inside sync_host_computer
     await sync_host_computer(info, desktop_request)
+    if (epoch !== generation || !local_desk()) return
+    await filesystem_initialized()
     if (epoch !== generation || !local_desk()) return
     if (info.agent) start_host_agent()
     if (!panel?.isConnected) { panel = native_panel(); document.querySelector('[data-options-for="file:///"]')?.append(panel) }
@@ -107,6 +111,12 @@ function sync_desktop(): Promise<void> {
     return sync_queue
 }
 
+function load_info(): void {
+    if (info || starting || !in_electron()) return
+    starting = true
+    void desktop_request<Desktop_Info>({ op: "info" }).then(value => { info = value; return sync_desktop() }).catch(error => console.error("Desktop:", error)).finally(() => { starting = false })
+}
+
 export function init_native_desktop(): void {
     if (initialized) return
     initialized = true
@@ -120,12 +130,11 @@ export function init_native_desktop(): void {
             if (message.error) current.reject(Object.assign(new Error(message.error.message), { code: message.error.code }))
             else current.resolve(message.result)
         }
-        if (message?.type === "hello" && message.extension === "electron" && !starting) {
-            starting = true
-            void desktop_request<Desktop_Info>({ op: "info" }).then(value => { info = value; return sync_desktop() }).catch(error => console.error("Desktop:", error)).finally(() => { starting = false })
-        }
+        if (message?.type === "hello" && message.extension === "electron") load_info()
     })
-    document.addEventListener("jazu:fs:init", () => { void sync_desktop().catch(console.error) })
+    document.addEventListener("jazu:fs:init", () => { if (info) void sync_desktop().catch(console.error); else load_info() })
+    // The bridge answers without a hello, so the desktop does not depend on a handshake that may have happened before this page's script ran
+    load_info()
     // Capture precedes init_desk's bubble listener: the next page must initialize against browser handles.
     document.addEventListener("jazu:page", () => {
         generation++
