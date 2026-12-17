@@ -21,6 +21,19 @@ export const skeleton_css = `
 #head_path_logo { transform-box: view-box; transform-origin: center; }
 :root[data-signature-intro] #head_signature::before { content: ''; display: block; width: calc(2em * 19 / 6.4); height: 2em; }
 :root[data-signature-intro] #head_path_logo { position: fixed !important; left: 50vw !important; top: 50vh !important; translate: -50% -50% !important; width: 25vmin !important; height: auto !important; max-width: none !important; z-index: 1003; color: var(--text, var(--loading-ink)); filter: drop-shadow(0 0 2px var(--loading-bg)) drop-shadow(0 0 6px var(--loading-bg)) drop-shadow(0 0 12px var(--loading-bg)) !important; }
+#page_skeleton { position: fixed; left: 0; right: 0; bottom: 0; top: var(--site-header-inset, 2.5em); z-index: 3; pointer-events: none; overflow: hidden; animation: skeleton_enter .3s ease both; }
+/* While any skeleton is up, blur-behind effects are off: each one makes the GPU re-blur everything under it on every frame. */
+:root[data-skeleton] *, :root[data-skeleton] *::before, :root[data-skeleton] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+img.media_loading, video.media_loading { background: var(--loading-gray); color: transparent; animation: skeleton_pulse 1.4s ease-in-out infinite; }
+img.media_ready, video.media_ready { animation: media_in .35s ease both; }
+@keyframes media_in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { img.media_loading, video.media_loading, img.media_ready, video.media_ready { animation: none; } }
+#page_signature_ghost { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; opacity: .5; }
+#page_signature_ghost svg { width: 25vmin; height: auto; max-width: none; color: var(--text, var(--loading-ink)); transform-box: view-box; transform-origin: center; }
+#page_skeleton .loading_shapes::after, #loading_overlay .loading_shapes::after { display: none; }
+#page_skeleton .loading_placeholder, #loading_overlay .loading_placeholder { animation: skeleton_pulse 1.4s ease-in-out infinite; }
+@keyframes skeleton_pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #page_skeleton .loading_placeholder, #loading_overlay .loading_placeholder { animation: none; } }
 #loading_overlay { position: fixed; inset: 0; z-index: 999; pointer-events: none; overflow: hidden; animation: skeleton_enter .3s ease both; }
 #loading_overlay::before { content: ''; position: absolute; inset: 0; background: var(--loading-bg); transition: opacity .45s ease; }
 #loading_overlay.background_fade::before { opacity: 0; }

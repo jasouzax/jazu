@@ -4824,8 +4824,10 @@ body::after {
         display: none;
     }
 
-    #head_tabs {
-        background: var(--surface-strong);
+    // --panel is the opaque surface meant for sticky bars: the translucent glass let the next section's text show through.
+    // #head #head_tabs outranks every plain #head_tabs rule (e.g. the transparent one inside #head).
+    #head #head_tabs {
+        background: var(--panel);
         border-top: 0;
         box-shadow: 0 -1px 0 var(--edge);
         -webkit-backdrop-filter: blur(14px) saturate(1.4);
@@ -8254,16 +8256,6 @@ body:has(#motion_pause:checked) {
         .list_drop_search { min-width: 0; }
         .list_drop_li > :is(a, button, label) { white-space: normal; overflow-wrap: anywhere; }
     }
-    @media (width < 56em) {
-        @media (orientation: landscape) {
-            // Window/page tabs keep their own row instead of squeezing the
-            // compact caption bar when a phone is turned sideways.
-            body { margin-bottom: calc(3em + var(--safe_bottom)); }
-            .article { min-height: calc(100dvh - 5.5em - var(--safe_bottom)); }
-            .desk { height: calc(100dvh - 5.5em - var(--safe_bottom)); }
-            #head_tabs { position: fixed; inset: auto 0 0; width: auto; height: calc(3em + var(--safe_bottom)); margin: 0; padding: 0 0 var(--safe_bottom); box-sizing: border-box; justify-content: center; }
-        }
-    }
 }
 
 .desk_wbox_head_tools { display: contents; }
@@ -8766,4 +8758,22 @@ body:has(#motion_pause:checked) {
     body:has(#head_menu[open]) .desk[data-constrained] > .desk_side { visibility: visible; }
     .desk[data-constrained] > .desk_gap { display: none; }
     .desk[data-constrained] > .desk_map_view { grid-area: 1 / 1; min-height: 0; }
+}
+
+// Static pre-rendered background for slow devices (see contour.js go_static)
+.background.static > :not(.background_canvas),
+.background.static ~ .background_globe {
+    display: none;
+}
+
+.background.static {
+    background: url('poster-light.webp') center / cover no-repeat !important;
+}
+:root[data-mode="dark"] .background.static {
+    background-image: url('poster-dark.webp') !important;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-mode="light"]) .background.static {
+        background-image: url('poster-dark.webp') !important;
+    }
 }

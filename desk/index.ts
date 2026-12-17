@@ -291,10 +291,17 @@ function make_gap(vertical: boolean, label: string): HTMLElement {
     return gap
 }
 
+// Minimize / maximize / close act on the focused window: with none focused (or a fixed desk) they have nothing to do, so they are disabled.
+function sync_window_buttons(): void {
+    const usable = Boolean(state.focused && !state.focused.minimized && state.windows.includes(state.focused)) && !state.desk?.hasAttribute("data-fixed")
+    for (const control of document.querySelectorAll<HTMLButtonElement>("#head_mini, #head_full, #head_exit")) control.disabled = !usable
+}
+
 export function arrange(): void {
     const desk = state.desk
     if (!desk) return
     fix_focus()
+    sync_window_buttons()
     sync_rows()
     const menu_open = document.getElementById("head_menu")?.hasAttribute("open")
     const reserved_menu_width = menu_open ? parseFloat(desk.style.getPropertyValue("--desk-menu-width")) || 20 * parseFloat(getComputedStyle(desk).fontSize) : 0
@@ -533,6 +540,7 @@ function on_click(event: MouseEvent): void {
     const button = target.closest<HTMLElement>("#head_new, #head_mini, #head_full, #head_exit")
     if (button && state.desk) {
         event.preventDefault()
+        if ((button as HTMLButtonElement).disabled) return
         close_menu(button)
         if (button.id === "head_new") new_window()
         else if (button.id === "head_mini") toggle_minimize(state.focused)
@@ -965,20 +973,37 @@ export function init_desk(): void {
     // A desk whose windows are all made by the runtime starts blank: it opens with one empty window (the first file opened fills it).
     if (state.windows.length === 0 && !desk.hasAttribute("data-site-desk")) new_window()
     arrange()
-    dispose_computes = init_computes_menu(desk)
-    init_workflow(desk)
-    dispose_map = init_map(desk)
-    dispose_versions = init_versions(desk)
-    dispose_windows_menu = init_windows_menu(desk)
-    dispose_conversion_menu = init_conversion_menu(desk)
-    dispose_options = init_menu_options(desk)
-    dispose_sites = init_sites(desk)
-    dispose_people = init_people(desk)
-    dispose_repository = init_repository(desk)
-    dispose_context = init_context_menus(desk)
-    dispose_rooms = init_rooms(desk)
+    // The windows above are what the page needs to look right. The menus and services below are set up one task at a time,
+    // so a navigation keeps painting (background, wipe, skeleton) instead of freezing for the whole setup.
+    const token = ++init_token
+    const steps: [string, () => void][] = [
+        ["computes", () => { dispose_computes = init_computes_menu(desk) }],
+        ["workflow", () => init_workflow(desk)],
+        ["map", () => { dispose_map = init_map(desk) }],
+        ["versions", () => { dispose_versions = init_versions(desk) }],
+        ["windows_menu", () => { dispose_windows_menu = init_windows_menu(desk) }],
+        ["conversion_menu", () => { dispose_conversion_menu = init_conversion_menu(desk) }],
+        ["options", () => { dispose_options = init_menu_options(desk) }],
+        ["sites", () => { dispose_sites = init_sites(desk) }],
+        ["people", () => { dispose_people = init_people(desk) }],
+        ["repository", () => { dispose_repository = init_repository(desk) }],
+        ["context", () => { dispose_context = init_context_menus(desk) }],
+        ["rooms", () => { dispose_rooms = init_rooms(desk) }],
+    ]
     if (initial.length && desk.hasAttribute("data-site-desk") && desk.dataset.network !== "true") focus_window(state.windows.find(item => item.el === initial[0]) || null)
+    void (async () => {
+        const perf = (() => { try { return location.search.includes("perf") || !!localStorage.getItem("jazu_perf") } catch { return false } })()
+        for (const [name, step] of steps) {
+            await next_task()
+            if (token !== init_token || state.desk !== desk || !desk.isConnected) return
+            const started = performance.now()
+            step()
+            if (perf && performance.now() - started > 30) console.warn(`[perf] desk init ${name} ${Math.round(performance.now() - started)}ms`)
+        }
+    })()
 }
+let init_token = 0
+const next_task = (): Promise<void> => (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler?.yield?.() ?? new Promise(done => setTimeout(done))
 
 /** Carry the live desktop into the next route, retaining processes, viewers and filesystem selection. */
 export function preserve_site_desk(next: Node): void {

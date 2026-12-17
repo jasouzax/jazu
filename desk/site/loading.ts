@@ -13,63 +13,66 @@ function busy(value: boolean): void {
 }
 
 const content_targets = "#main-content, #head > :not(#head_signature):not(#head_tray), #head_tray > *, .site_foot"
-const page_targets = "#main-content, #head > :not(#head_signature):not(#head_tray), .site_foot"
+// #head_path is excluded so the breadcrumbs, updated at click time, stay put while the page wipes
+const page_targets = "#main-content, #head > :not(#head_signature):not(#head_tray):not(#head_path), .site_foot"
 
-// Navigation may finish at any point in the signature's entrance. Every effect
-// belongs to this navigation so a subsequent click can cancel it synchronously.
+// During a page change a second, translucent signature draws itself in the middle of the screen while the page wipes away,
+// then scales to 0.9 and fades out. The header signature is never touched, so nothing jumps between header and center.
+// (The one-time intro on first load still moves the real signature: see start_signature_intro.)
 export function page_signature(): { show(): Promise<void>; finish(): Promise<void>; cancel(): void } {
-    const source = document.getElementById("head_path_logo") as SVGSVGElement | null
-    const root = document.documentElement
-    const effects = new Set<Animation>()
-    let stopped = false, centered = false
-    const animate = async (from: number, to: number, duration: number): Promise<void> => {
-        if (!source || motion_reduced()) return
-        const effect = source.animate([{ transform: `scale(${from})` }, { transform: `scale(${to})` }],
-            { duration, easing: "ease-in-out", fill: "both" })
-        effects.add(effect)
-        await effect.finished.catch(() => {})
-    }
-    const clear = (): void => { effects.forEach(effect => effect.cancel()); effects.clear() }
-    const complete_drawing = (): void => {
-        if (!source) return
-        const seconds = (value: string | null): number => value ? parseFloat(value) * (value.endsWith("ms") ? .001 : 1) : 0
-        source.pauseAnimations()
-        source.setCurrentTime(Math.max(0, ...Array.from(source.querySelectorAll("animate,set"), tag =>
-            seconds(tag.getAttribute("begin")) + seconds(tag.getAttribute("dur")))) + .05)
-    }
+    let ghost: HTMLElement | null = null, drawn = false, released = false, fading: Promise<void> | null = null
+    const remove = (): void => { ghost?.remove(); ghost = null }
+    // After the page is ready the ghost scales to 0.9 and fades over 500ms, on top of the incoming wipe, so the screen is never blank.
+    const fade_out = (box: HTMLElement): Promise<void> => fading ??= (async () => {
+        await box.animate([{ opacity: .5, transform: "scale(1)" }, { opacity: 0, transform: "scale(.9)" }], { duration: 500, easing: "ease-out", fill: "forwards" }).finished.catch(() => {})
+        if (ghost === box) remove()
+    })()
     return {
         async show() {
-            await animate(1, 0, 180)
-            if (stopped || !source) return
-            centered = true
-            root.dataset.signatureIntro = ""
-            // Reuse the initial loader's drawing, on the original SVG paths.
-            delete (window as loading_window).jazu_signature_done
-            start_signature_intro()
-            for (const effect of source.getAnimations({ subtree: true })) effects.add(effect)
-            await animate(0, 1, 220)
-        },
-        async finish() {
-            stopped = true
-            clear()
-            if (centered) {
-                await animate(1, 0, 160)
-                if (!centered) return
+            const logo = document.getElementById("head_path_logo")
+            if (ghost || motion_reduced() || !(logo instanceof SVGSVGElement)) return
+            const clone = logo.cloneNode(true) as SVGSVGElement
+            clone.removeAttribute("id")
+            const box = document.createElement("div")
+            box.id = "page_signature_ghost"
+            box.setAttribute("aria-hidden", "true")
+            box.append(clone)
+            document.body.append(box)
+            ghost = box
+            const seconds = (value: string | null): number => value ? parseFloat(value) * (value.endsWith("ms") ? .001 : 1) : 0
+            // Same frame-by-frame drawing as the intro, on the clone's own paths.
+            clone.pauseAnimations()
+            clone.setCurrentTime(0)
+            const drawing: Animation[] = []
+            let end = 0
+            for (const tag of clone.querySelectorAll("animate,set")) {
+                const target = tag.parentElement
+                if (!target) continue
+                const begin = seconds(tag.getAttribute("begin")) * 1000, length = seconds(tag.getAttribute("dur")) * 1000
+                if (tag.getAttribute("attributeName") === "d") {
+                    const values = tag.getAttribute("values")?.split(";") ?? []
+                    const offsets = tag.getAttribute("keyTimes")?.split(";").map(Number)
+                    if (!values.length) continue
+                    drawing.push(target.animate(values.map((value, index) => ({ d: `path(${JSON.stringify(value)})`, offset: offsets?.[index] ?? index / Math.max(1, values.length - 1) })), { duration: length, delay: begin, fill: "forwards" }))
+                } else if (tag.getAttribute("attributeName") === "visibility") {
+                    drawing.push(target.animate([{ visibility: tag.getAttribute("to") ?? "visible" }], { duration: 0, delay: begin, fill: "forwards" }))
+                }
+                end = Math.max(end, begin + length)
             }
-            complete_drawing()
-            delete root.dataset.signatureIntro
-            centered = false
-            clear()
-            await animate(0, 1, 180)
-            clear()
+            // Squeeze the whole drawing into ~420ms so it completes inside the 500ms wipe.
+            const rate = end > 420 ? end / 420 : 1
+            for (const animation of drawing) animation.playbackRate = rate
+            await Promise.allSettled(drawing.map(animation => animation.finished))
+            if (ghost !== box) return
+            drawn = true
+            if (released) await fade_out(box)
         },
-        cancel() {
-            stopped = true
-            centered = false
-            complete_drawing()
-            clear()
-            delete root.dataset.signatureIntro
-        }
+        // The page is ready: let the finished signature fade out (does not need to be awaited).
+        finish(): Promise<void> {
+            released = true
+            return drawn && ghost ? fade_out(ghost) : Promise.resolve()
+        },
+        cancel() { remove() }
     }
 }
 
@@ -223,7 +226,6 @@ export function capture_skeleton(): void {
         add_box(element.getBoundingClientRect())
     }
     // One viewport-sized light layer, clipped to the union of all boxes.
-    shapes.style.clipPath = `path("${shine_bounds.join(" ")}")`
     document.body.append(overlay)
 }
 
@@ -310,7 +312,7 @@ export function cancel_page_loading(): void {
 
 // Bound every optional resource: broken fonts/media must not trap a visitor in a
 // skeleton. Lazy images, videos and below-the-fold media remain lazy.
-export async function wait_resources(scope: ParentNode = document, paint = true): Promise<void> {
+export async function wait_resources(scope: ParentNode = document, paint = true, limit = 4000): Promise<void> {
     const pending: Promise<unknown>[] = []
     // Applying a new skin may request a different font only during layout.
     document.documentElement.getBoundingClientRect()
@@ -331,7 +333,7 @@ export async function wait_resources(scope: ParentNode = document, paint = true)
             image.addEventListener("error", () => done(), { once: true })
         }))
     }
-    await Promise.race([Promise.allSettled(pending), delay(4000)])
+    await Promise.race([Promise.allSettled(pending), delay(limit)])
     // Give styles and fonts a layout/paint opportunity before removing the cover.
     // View-transition updates suspend painting until their callback returns.
     // Waiting for animation frames inside that callback would force even a
@@ -343,7 +345,7 @@ export function boot_css_ready(): Promise<void> {
     return (window as loading_window).jazu_boot_css ?? Promise.resolve()
 }
 
-export function wipe_page(direction: "out" | "in"): { finished: Promise<unknown>; cancel(): void } {
+export function wipe_page(direction: "out" | "in", duration = 360): { finished: Promise<unknown>; cancel(): void } {
     if (motion_reduced()) return { finished: Promise.resolve(), cancel() {} }
     const targets = document.querySelectorAll<HTMLElement>(page_targets + (direction === "in" ? ", #loading_overlay" : ""))
     const gradient = direction === "out"
@@ -354,10 +356,124 @@ export function wipe_page(direction: "out" | "in"): { finished: Promise<unknown>
         return target.animate([
             { maskImage: gradient, maskSize: "300vw 300vh", maskPosition: `${-2 * innerWidth - rect.left}px ${-2 * innerHeight - rect.top}px`, maskRepeat: "no-repeat" },
             { maskImage: gradient, maskSize: "300vw 300vh", maskPosition: `${-rect.left}px ${-rect.top}px`, maskRepeat: "no-repeat" }
-        ], { duration: 360, easing: "ease-in-out", fill: "both" })
+        ], { duration, easing: "ease-in-out", fill: "both" })
     })
     let timer: ReturnType<typeof setTimeout>
     const deadline = new Promise<void>(done => { timer = setTimeout(done, 1500) })
     const finished = Promise.race([Promise.allSettled(animations.map(animation => animation.finished)), deadline]).finally(() => clearTimeout(timer))
     return { finished, cancel: () => { clearTimeout(timer); animations.forEach(animation => animation.cancel()) } }
+}
+
+// ---- Page shapes: what a page looked like last time, so the next visit can show the right skeleton ----
+// Boxes are fractions of the content area (viewport minus the header), keyed by path and orientation.
+type shape = [number, number, number, number][]
+const SHAPES_KEY = "jazu_page_shapes"
+// Layouts reflow at different widths, so a shape is only reused for the same orientation and width class.
+const width_class = (): number => [600, 900, 1200, 1600].filter(limit => innerWidth >= limit).length
+const shape_key = (path: string): string => `${path.replace(/\/$/, "") || "/"}|${innerWidth > innerHeight ? "l" : "p"}${width_class()}`
+const read_shapes = (): Record<string, shape> => { try { return JSON.parse(localStorage.getItem(SHAPES_KEY) ?? "{}") } catch { return {} } }
+
+export function default_shape(): shape {
+    return [[.03, .04, .4, .05], [.03, .14, .9, .04], [.03, .2, .8, .04], [.03, .26, .85, .04], [.03, .32, .6, .04]]
+}
+
+export function stored_shape(path: string): shape | undefined {
+    return read_shapes()[shape_key(path)]
+}
+
+// Called once a page has settled. IntersectionObserver reports each element's rect from the normal rendering step, so recording
+// never forces a synchronous layout (the old getBoundingClientRect scan cost 600ms on a heavy desktop page).
+const shape_selector = ".desk_wbox,.desk_side,h1,h2,h3,p,button,.landing_btn,.landing_contact,img,.expertise_box,.slide_card"
+export function record_shape(path: string): void {
+    const root = document.documentElement, main = document.getElementById("main-content")
+    if (!main || root.hasAttribute("data-skeleton") || root.hasAttribute("data-spa") || scrollY > 40) return
+    const targets = Array.from(main.querySelectorAll(shape_selector)).filter(element => !element.parentElement?.closest(shape_selector)).slice(0, 60)
+    const head_targets = Array.from(document.querySelectorAll("#head > *:not(#head_signature):not(#head_skip)"))
+    if (!targets.length) return
+    const top = document.getElementById("head")?.offsetHeight ?? 0, height = Math.max(1, innerHeight - top)
+    const observer = new IntersectionObserver(entries => {
+        observer.disconnect()
+        const boxes: shape = [], head: shape = []
+        for (const { boundingClientRect: box, target } of entries) {
+            if (!box.width || !box.height || target.closest("[hidden]")) continue
+            if (target.closest("#head")) { if (box.width > 8 && box.top < top) head.push([box.left / innerWidth, box.top, box.width / innerWidth, box.height].map(value => Math.round(value * 1000) / 1000) as shape[number]); continue }
+            // Skip slivers, invisible controls and anything in the footer strip: they are not real content blocks.
+            if (box.width < 40 || box.height < 16 || box.top > innerHeight - 44 || target.closest(".site_foot")) continue
+            const y = box.top - top
+            if (y + box.height < 0 || y > height || box.left > innerWidth) continue
+            boxes.push([box.left / innerWidth, Math.max(0, y) / height, box.width / innerWidth, Math.min(box.height, height - Math.max(0, y)) / height].map(value => Math.round(value * 1000) / 1000) as shape[number])
+        }
+        if (!boxes.length || current_shape_path() !== path) return
+        try { localStorage.setItem("jazu_head_h", String(top)) } catch {}
+        const shapes = read_shapes(), key = shape_key(path)
+        delete shapes[key]
+        shapes[key] = boxes.slice(0, 40)
+        shapes[key + "|h"] = head.slice(0, 12)
+        for (const old of Object.keys(shapes).slice(0, Math.max(0, Object.keys(shapes).length - 40))) delete shapes[old]
+        try { localStorage.setItem(SHAPES_KEY, JSON.stringify(shapes)) } catch {}
+    })
+    for (const target of [...targets, ...head_targets]) observer.observe(target)
+}
+const current_shape_path = (): string => location.pathname
+
+// Content-area skeleton under the live header, so the breadcrumbs stay interactive. Returns its remover.
+export function show_shape(boxes: shape): () => void {
+    const overlay = document.createElement("div")
+    overlay.id = "page_skeleton"
+    overlay.setAttribute("aria-hidden", "true")
+    const shapes = document.createElement("div")
+    shapes.className = "loading_shapes"
+    overlay.append(shapes)
+    const width = innerWidth, height = Math.max(1, innerHeight - (document.getElementById("head")?.getBoundingClientRect().height ?? 0))
+    for (const [x, y, w, h] of boxes) {
+        const item = document.createElement("div")
+        item.className = "loading_placeholder"
+        Object.assign(item.style, { left: `${x * width}px`, top: `${y * height}px`, width: `${w * width}px`, height: `${h * height}px`, boxSizing: "border-box" })
+        shapes.append(item)
+    }
+    document.body.append(overlay)
+    return () => overlay.remove()
+}
+
+// Images and videos that are still downloading get the same placeholder pulse as the page skeleton, then fade in.
+export function mark_media_loading(scope: ParentNode): void {
+    for (const media of scope.querySelectorAll<HTMLImageElement | HTMLVideoElement>("img, video")) {
+        const video = media instanceof HTMLVideoElement
+        if (video ? media.readyState >= 2 : media.complete) continue
+        media.classList.add("media_loading")
+        const done = (): void => { media.classList.remove("media_loading"); media.classList.add("media_ready") }
+        media.addEventListener(video ? "loadeddata" : "load", done, { once: true })
+        media.addEventListener("error", () => media.classList.remove("media_loading"), { once: true })
+    }
+}
+
+// First-load skeleton. The page is still unstyled here (theme CSS applies later), so measuring it would draw the wrong layout.
+// Instead replay the boxes recorded from this page's last styled render; with none recorded (first ever visit), draw no boxes
+// rather than misleading ones, and let the signature carry the wait.
+export function capture_boot_skeleton(): void {
+    if (document.getElementById("loading_overlay")) return
+    const overlay = document.createElement("div")
+    overlay.id = "loading_overlay"
+    overlay.dataset.started = String(performance.now())
+    overlay.setAttribute("aria-hidden", "true")
+    const shapes = document.createElement("div")
+    shapes.className = "loading_shapes"
+    overlay.append(shapes)
+    const boxes = stored_shape(location.pathname)
+    let top = 44
+    try { top = Number(localStorage.getItem("jazu_head_h")) || top } catch {}
+    const height = Math.max(1, innerHeight - top)
+    for (const [x, y, w, h] of read_shapes()[shape_key(location.pathname) + "|h"] ?? []) {
+        const item = document.createElement("div")
+        item.className = "loading_placeholder"
+        Object.assign(item.style, { left: `${x * innerWidth}px`, top: `${y}px`, width: `${w * innerWidth}px`, height: `${h}px`, boxSizing: "border-box" })
+        shapes.append(item)
+    }
+    for (const [x, y, w, h] of boxes ?? []) {
+        const item = document.createElement("div")
+        item.className = "loading_placeholder"
+        Object.assign(item.style, { left: `${x * innerWidth}px`, top: `${top + y * height}px`, width: `${w * innerWidth}px`, height: `${h * height}px`, boxSizing: "border-box" })
+        shapes.append(item)
+    }
+    document.body.append(overlay)
 }

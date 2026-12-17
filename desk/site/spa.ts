@@ -5,7 +5,7 @@ import { preserve_site_desk } from "../index.ts"
 import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vnode.tsx"
 import { site_url, site_page_path, link_url, site_root, is_file_site } from "./root.ts"
 import { dist_connected } from "./dist.ts"
-import { begin_loading, finish_loading, cancel_page_loading, wait_resources, wipe_page, page_signature, motion_reduced } from "./loading.ts"
+import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, mark_media_loading, wipe_page, page_signature, motion_reduced } from "./loading.ts"
 
 type page_payload = {
     path: string
@@ -105,7 +105,7 @@ function swap_shared_styles(payload: page_payload): Promise<unknown[]> {
         if (previous?.dataset.sharedHref === href || (previous instanceof HTMLLinkElement && link_url(previous) === href)) return Promise.resolve()
         return new Promise(done => {
             const link = document.createElement("link")
-            link.rel = "stylesheet"; link.href = href; link.media = "all"; link.dataset.sharedHref = href
+            link.rel = "stylesheet"; link.href = site_url(href === "/" ? "/index.html" : href + "/index.html"); link.media = "all"; link.dataset.sharedHref = href
             if (theme_name) link.dataset.themeCss = theme_name
             const cancel = () => { clearTimeout(timer); link.remove(); done() }
             const timer = setTimeout(cancel, 20000)
@@ -141,7 +141,16 @@ function swap_header(tree: serialized_node): void {
     }
 }
 
-function swap_page(payload: page_payload): Promise<unknown[]> {
+const perf_on = (): boolean => { try { return location.search.includes("perf") || !!localStorage.getItem("jazu_perf") } catch { return false } }
+// With ?perf (or localStorage.jazu_perf) every phase of a page swap slower than 20ms is logged by name.
+function timed<T>(name: string, run: () => T): T {
+    if (!perf_on()) return run()
+    const started = performance.now(), result = run(), took = performance.now() - started
+    if (took > 20) console.warn(`[perf] ${name} ${Math.round(took)}ms`)
+    return result
+}
+
+function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
     document.title = payload.title
     // switching language swaps the page without a reload: keep <html lang> (fonts, hyphenation, screen readers) and the spinner label in step
     if (payload.loading) document.documentElement.dataset.loading = payload.loading
@@ -154,13 +163,14 @@ function swap_page(payload: page_payload): Promise<unknown[]> {
     }
     document.body.className = payload.body_class
     const styles = Promise.all([swap_page_styles(payload.styles ?? []), swap_shared_styles(payload)])
-    swap_header(payload.header)
-    const next_main = to_dom(deserialize(payload.main))
-    preserve_site_desk(next_main)
-    document.getElementById("main-content")!.replaceChildren(next_main)
+    timed("swap_header", () => swap_header(payload.header))
+    const next_main = prepared ?? to_dom(deserialize(payload.main))
+    timed("preserve_site_desk", () => preserve_site_desk(next_main))
+    timed("replaceChildren", () => document.getElementById("main-content")!.replaceChildren(next_main))
     if (payload.footer !== undefined) document.querySelector(".site_foot")?.replaceWith(to_dom(deserialize(payload.footer)))
-    sync_theme_radios()
-    document.dispatchEvent(new Event("jazu:page"))
+    timed("sync_theme_radios", sync_theme_radios)
+    // Page scripts (desk, header, expertise...) start after the new page has had a chance to paint.
+    requestAnimationFrame(() => setTimeout(() => document.dispatchEvent(new Event("jazu:page"))))
     return styles
 }
 
@@ -217,31 +227,88 @@ function hide_index(url: URL): URL {
     return next
 }
 
+// The destination's trail is known from its URL, so show it before the payload arrives.
+// Reuse the current names for shared ancestors and the clicked link's text for the leaf.
+// After 140ms without a payload, show the destination's remembered layout (or a generic one on a first visit).
+function preview_page(url: URL, label?: string): { show: () => void, stop: () => Promise<void>, restore: () => void } {
+    const path = document.getElementById("head_path")
+    let undo: (() => void) | undefined, remove: (() => void) | undefined, shown_at = 0
+    if (path && url.pathname !== current_path.split("?")[0]) {
+        const before = Array.from(path.childNodes)
+        const known = new Map(Array.from(path.querySelectorAll<HTMLAnchorElement>(":scope > a"), link => [new URL(link.href).pathname.replace(/\/$/, ""), link.textContent!.trim()]))
+        const parts = site_page_path(url.pathname).replace(/(index)?\.html$/, "").split("/").filter(Boolean)
+        path.replaceChildren(...parts.map((part, index) => {
+            const link = document.createElement("a"), href = "/" + parts.slice(0, index + 1).join("/")
+            link.href = href
+            link.textContent = known.get(href) ?? (index === parts.length - 1 && label ? label : decodeURIComponent(part).replace(/[-_]+/g, " "))
+            if (index === parts.length - 1) link.setAttribute("aria-current", "page")
+            return link
+        }))
+        undo = () => path.replaceChildren(...before)
+    }
+    const show = (): void => { if (remove) return; shown_at = performance.now(); remove = show_shape(stored_shape(url.pathname) ?? default_shape()) }
+    const hide = (): void => { remove?.(); remove = undefined }
+    // A skeleton that appears and vanishes within a frame or two reads as a flicker: once shown, keep it ~300ms.
+    const stop = async (): Promise<void> => {
+        if (remove && !motion_reduced()) await new Promise<void>(done => setTimeout(done, Math.max(0, 300 - (performance.now() - shown_at))))
+        hide()
+    }
+    return { show, stop, restore: () => { hide(); undo?.() } }
+}
+
+// Hovering or touching a link starts the download early, so the click often finds the page ready.
+const prefetched = new Map<string, { at: number, payload: Promise<page_payload | null> }>()
+function prefetch(link: HTMLAnchorElement): void {
+    const url = new URL(link.href)
+    if (url.origin !== location.origin || url.pathname === location.pathname || link.target || link.hasAttribute("download")) return
+    const key = json_url(url), found = prefetched.get(key)
+    if (found && Date.now() - found.at < 30000) return
+    prefetched.set(key, { at: Date.now(), payload: fetch_payload(url, new AbortController()) })
+    for (const [old, entry] of prefetched) if (Date.now() - entry.at > 30000) prefetched.delete(old)
+}
+// The last 3 pages come back instantly (and are refreshed in the background), so going back and forth has no download.
+const recent = new Map<string, { at: number, payload: page_payload }>()
+function remember(key: string, payload: page_payload | null): page_payload | null {
+    if (!payload) return null
+    recent.delete(key)
+    recent.set(key, { at: Date.now(), payload })
+    while (recent.size > 3) recent.delete(recent.keys().next().value!)
+    return payload
+}
+function take_payload(url: URL, controller: AbortController): Promise<page_payload | null> {
+    const key = json_url(url), found = prefetched.get(key), cached = recent.get(key)
+    prefetched.delete(key)
+    if (cached && Date.now() - cached.at < 300000) {
+        void fetch_payload(url, new AbortController()).then(payload => remember(key, payload))
+        return Promise.resolve(cached.payload)
+    }
+    const request = found && Date.now() - found.at < 30000 ? found.payload.then(payload => payload ?? fetch_payload(url, controller)) : fetch_payload(url, controller)
+    return request.then(payload => remember(key, payload))
+}
+
 export async function navigate(target: URL, push: boolean, position?: [number, number]): Promise<void> {
     const url = hide_index(target)
     const mine = ++navigation
-    if (!await prepare_navigation()) { if (!push && mine === navigation) history.replaceState(history.state, "", current_path); return }
-    if (mine !== navigation) return
     cancel_navigation()
+    // Feedback first: breadcrumbs and skeleton must not wait for guards (a pending save can take seconds).
+    const label = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).find(link => link.href === url.href)?.textContent?.trim()
+    const preview = preview_page(url, label && label.length < 40 ? label : undefined)
+    cancel_navigation = () => preview.restore()
+    if (!await prepare_navigation()) { if (mine === navigation) { preview.restore(); cancel_navigation = () => {}; if (!push) history.replaceState(history.state, "", current_path) } return }
+    if (mine !== navigation) return
     const root = document.documentElement, controller = new AbortController(), signature = page_signature()
     let outgoing: ReturnType<typeof wipe_page> | undefined
     let incoming: ReturnType<typeof wipe_page> | undefined
     let transition: ViewTransition | undefined
-    let loading = false, showing_signature = false
+    let loading = false, showing_signature = false, prepared: Node | undefined
     const show_signature = (): void => {
         if (showing_signature) return
         showing_signature = true
         void signature.show()
     }
     root.dataset.spa = ""
-    // A warm response gets one continuous old/new wipe and no loader flash.
-    // While a request is slow, wipe the old page and move the live SVG to center.
-    const slow = setTimeout(() => {
-        outgoing = wipe_page("out")
-        show_signature()
-    }, 140)
     cancel_navigation = () => {
-        clearTimeout(slow)
+        preview.restore()
         controller.abort()
         transition?.skipTransition()
         outgoing?.cancel()
@@ -251,7 +318,7 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
         transition_names(false)
         delete root.dataset.spa
     }
-    const start_loading = (center = true): void => {
+    const start_loading = (center = false): void => {
         loading = true
         if (center) show_signature()
         begin_loading("page")
@@ -262,60 +329,54 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
             history.pushState({}, "", hash_history ? page_key(url) : url)
         }
         current_path = page_key(url)
-        const styles = swap_page(payload)
+        const styles = swap_page(payload, prepared)
+        mark_media_loading(document.getElementById("main-content")!)
         if (position) scrollTo({ left: position[0], top: position[1], behavior: "instant" })
         else scroll_to_hash(url.hash)
-        init_reveal()
-        update_tab_spy()
+        timed("init_reveal", init_reveal)
+        timed("update_tab_spy", update_tab_spy)
         // Styles can introduce fonts; wait for them after the CSS has applied.
-        return styles.then(() => wait_resources(document, paint))
+        // Don't hold the page for fonts or images: images and videos show their own placeholders and fade in.
+        return styles.then(() => new Promise<void>(done => requestAnimationFrame(() => done())))
     }
     try {
-        const payload = await fetch_payload(url, controller)
-        clearTimeout(slow)
+        // 1. Wipe the old page away right now (0.5s) while the download runs in the background,
+        //    so the wait is never spent staring at frozen old content.
+        outgoing ??= wipe_page("out", 500)
+        show_signature()
+        let settled = false
+        const pending = take_payload(url, controller)
+        void pending.then(() => { settled = true }, () => { settled = true })
+        await outgoing.finished
+        if (mine !== navigation) return
+        // 2. Still downloading: the wiped screen shows the destination's skeleton.
+        if (!settled) preview.show()
+        const payload = await pending
         if (mine !== navigation) return
         if (!payload) { cancel_navigation(); location.assign(page_href(url)); return }
-        let resources: Promise<unknown>, resources_ready = false
-        if (!outgoing && document.startViewTransition && !motion_reduced()) {
-            transition_names(true)
-            transition = document.startViewTransition(async () => {
-                if (mine !== navigation) return
-                resources = render(payload, false).then(() => { resources_ready = true })
-                transition_names(true)
-                const ready = await Promise.race([resources.then(() => true), delay(140).then(() => false)])
-                if (mine !== navigation) return
-                if (!ready) start_loading(false)
-            })
-            // Skipped transitions still run their DOM update; they must not
-            // trigger a second render or create a second history entry.
-            await transition.updateCallbackDone
-            await transition.finished.catch(() => {})
-            if (mine !== navigation) return
-            transition_names(false)
-            if (loading && !resources_ready) show_signature()
-            await resources!
-        } else {
-            outgoing ??= wipe_page("out")
-            await outgoing.finished
-            if (mine !== navigation) return
-            resources = render(payload)
-            // Let cached images, styles and fonts settle without painting a
-            // skeleton. Slow resources get placeholders before the incoming wipe.
-            const ready = await Promise.race([resources.then(() => true), delay(140).then(() => false)])
-            if (mine !== navigation) return
-            if (!ready) start_loading()
-            outgoing.cancel()
-            incoming = wipe_page("in")
-            await Promise.all([incoming.finished, resources])
-            if (mine !== navigation) return
-            incoming.cancel()
-        }
+        // Build the new DOM while the skeleton shows, so the swap itself is short.
+        prepared = to_dom(deserialize(payload.main))
+        await preview.stop()
         if (mine !== navigation) return
-        await Promise.all([loading ? finish_loading("page") : Promise.resolve(), showing_signature ? signature.finish() : Promise.resolve()])
+        // 3. Swap behind the mask (the old wipe still hides the page), then wipe the new page in.
+        const resources = render(payload)
+        // Let cached images, styles and fonts settle without painting a skeleton. Slow resources get placeholders before the incoming wipe.
+        const ready = await Promise.race([resources.then(() => true), delay(140).then(() => false)])
+        if (mine !== navigation) return
+        if (!ready) start_loading()
+        outgoing.cancel()
+        incoming = wipe_page("in", 350)
+        void signature.finish()
+        await Promise.all([incoming.finished, resources])
+        if (mine !== navigation) return
+        incoming.cancel()
+        if (mine !== navigation) return
+        await (loading ? finish_loading("page") : Promise.resolve())
         if (mine !== navigation) return
         delete root.dataset.spa
         cancel_navigation = () => {}
         announce(payload.title)
+        setTimeout(() => requestIdleCallback?.(() => { if (current_path.split("?")[0] === url.pathname) record_shape(url.pathname) }), 900)
         document.getElementById("main-content")!.focus({ preventScroll: true })
     } catch {
         if (mine !== navigation) return
@@ -325,6 +386,16 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
 }
 
 export function init_spa(): void {
+    // Diagnostics: localStorage.jazu_perf = "1" (or ?perf) logs every main-thread block over 50ms, with the navigation phase it fell in.
+    if (new URLSearchParams(location.search).has("perf") || localStorage.getItem("jazu_perf")) {
+        new PerformanceObserver(list => { for (const task of list.getEntries()) console.warn(`[perf] long task ${Math.round(task.duration)}ms at ${Math.round(task.startTime)}ms`, task) }).observe({ entryTypes: ["longtask"] })
+    }
+    for (const type of ["pointerover", "touchstart", "focusin"]) document.addEventListener(type, event => {
+        const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]")
+        if (link) prefetch(link)
+    }, { passive: true })
+    // Remember the layout of the page that was loaded directly, too.
+    addEventListener("load", () => setTimeout(() => requestIdleCallback?.(() => record_shape(location.pathname)), 1200), { once: true })
     history.scrollRestoration = "manual"
     let scroll_timer = 0
     addEventListener("scroll", () => {
