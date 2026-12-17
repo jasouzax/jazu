@@ -149,7 +149,7 @@ export function init_overview(desk: HTMLElement): () => void {
         document.documentElement.dataset.printMenu = "overview"
         if (!doc) return
         const container = el("div", "research_print research_print_live"), main = document.querySelector("main")
-        container.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks), { lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true, }, "research-print")))
+        container.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks), { lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true, print: true }, "research-print")))
         for (const mark of container.querySelectorAll("[data-block]")) mark.removeAttribute("data-block")
         main?.append(container); printing = container
     }, { signal })

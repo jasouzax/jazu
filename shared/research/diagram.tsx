@@ -37,15 +37,15 @@ export function map_diagram(map: xml_node, alt: string, uid: string): vnode {
         const from = by_id.get(edge.attrs.from), to = by_id.get(edge.attrs.to)
         if (!from || !to) return []
         const start = edge_point(from, centre(to)), end = edge_point(to, centre(from))
-        return [<g><line x1={start[0].toFixed(1)} y1={start[1].toFixed(1)} x2={end[0].toFixed(1)} y2={end[1].toFixed(1)} marker-end={`url(#${uid})`} />{edge.attrs.text ? <text class="research_paper_diagram_edge" x={((start[0] + end[0]) / 2).toFixed(1)} y={((start[1] + end[1]) / 2 - 3).toFixed(1)} text-anchor="middle">{edge.attrs.text}</text> : null}</g>]
+        return [<g><line x1={start[0].toFixed(1)} y1={start[1].toFixed(1)} x2={end[0].toFixed(1)} y2={end[1].toFixed(1)} marker-end={`url(#${uid})`} />{edge.attrs.text ? <text class="research_paper_diagram_edge" fill="currentColor" stroke="none" font-size="9" x={((start[0] + end[0]) / 2).toFixed(1)} y={((start[1] + end[1]) / 2 - 3).toFixed(1)} text-anchor="middle">{edge.attrs.text}</text> : null}</g>]
     })
     return (
         <svg class="research_paper_diagram" role="img" aria-label={alt} viewBox={`${left} ${top} ${width} ${height}`} width={width} height={height} preserveAspectRatio="xMidYMid meet">
             <defs><marker id={uid} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor" /></marker></defs>
             {all.slice().sort((a, b) => a.depth - b.depth).map(item => (
                 <g>
-                    <rect x={item.x.toFixed(1)} y={item.y.toFixed(1)} width={item.w.toFixed(1)} height={item.h.toFixed(1)} rx={item.children.length ? 2 : 8} class={item.children.length ? "research_paper_diagram_group" : "research_paper_diagram_box"} />
-                    <text x={(item.x + item.w / 2).toFixed(1)} y={(item.y + (item.children.length ? 14 : item.h / 2 + 4)).toFixed(1)} text-anchor="middle" font-size={font}>{item.name}</text>
+                    <rect x={item.x.toFixed(1)} y={item.y.toFixed(1)} width={item.w.toFixed(1)} height={item.h.toFixed(1)} rx={item.children.length ? 2 : 8} fill={item.children.length ? "none" : "#f2f2f2"} stroke="currentColor" class={item.children.length ? "research_paper_diagram_group" : "research_paper_diagram_box"} />
+                    <text x={(item.x + item.w / 2).toFixed(1)} y={(item.y + (item.children.length ? 14 : item.h / 2 + 4)).toFixed(1)} fill="currentColor" stroke="none" text-anchor="middle" font-size={font}>{item.name}</text>
                 </g>
             ))}
             <g class="research_paper_diagram_edges" fill="none" stroke="currentColor" stroke-width="1">{edges}</g>

@@ -33,6 +33,8 @@ test("the Overview print renders headings, numbers and serializes into SPA paylo
     assert(html.includes("Equation (1)") && html.includes("Deep text") && html.includes("<math"))
     assert(!html.includes("secret-repo") && !html.includes("secret@example.com"))
     assert.equal(document.querySelector("script"), null)
+    assert(document.querySelector(".research_math_svg svg path"), "static equations carry vector glyphs for WeasyPrint")
+    assert.equal(document.querySelector(".research_math_svg use"), null, "formulas never depend on an external glyph cache")
     assert.equal(document.querySelector(".research_print")?.getAttribute("data-print-menu"), "overview")
 })
 test("a project page without its own print uses the declared Overview layout", () => {
@@ -73,7 +75,9 @@ test("paper size accepts supported formats without interpolating arbitrary CSS a
     const a4 = research_print_css("a4")
     assert.match(a4, /margin: 19mm 13mm 43mm 13mm/)
     assert.match(a4, /column-count: 2; column-gap: 5\.1mm/)
-    assert.match(a4, /html\[data-print-menu="overview"\] body > :not\(main\)/)
+    assert.match(a4, /\[data-print-menu="overview"\]/)
+    assert.match(a4, /\[data-print-default="overview"\]:not\(\[data-print-menu\]\)/)
+    assert.match(a4, /body > :not\(main\)/)
 })
 import { render_map } from "../../../../engine/tags/map.tsx"
 test("the Overview map carries the readable paper for any visitor and no private project's paper", () => {

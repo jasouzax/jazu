@@ -12,6 +12,7 @@ import { ui_text } from "../../load/model.ts"
 import type { site_model } from "../../load/model.ts"
 import type { render_ctx } from "../page/context.tsx"
 import { select_menu_print } from "./model.ts"
+import { print_math } from "./math.ts"
 
 export const research_print_menu = "overview"
 const language = (model: site_model, project: xml_node) => project.attrs.lang ?? model.config.default_language
@@ -38,7 +39,7 @@ function paper_for(ctx: render_ctx, anchor: string, report = true, mark = false)
     if (!project || !source) return null
     const labels = paper_labels(ctx.model, ctx.lang)
     const env: paper_env = {
-        lookup: public_papers(ctx.model, ctx.lang), mark, label: key => labels[key] ?? key, lang: ctx.lang,
+        lookup: public_papers(ctx.model, ctx.lang), mark, print: !mark, math: mark ? undefined : print_math, label: key => labels[key] ?? key, lang: ctx.lang,
         unresolved: (label, node) => report && report_warning(ctx.model.diag, where_of(node), `research citation ${label} in project ${project.attrs.id} does not resolve`),
     }
     return render_paper(source, env, anchor)

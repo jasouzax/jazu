@@ -16,6 +16,7 @@ type page_payload = {
     main: serialized_node
     footer?: serialized_node
     body_class: string
+    print_default?: string
     styles?: { href: string, media: string }[]
     layout_style?: string
     theme_styles?: Record<string, string>
@@ -156,6 +157,8 @@ function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
     if (payload.loading) document.documentElement.dataset.loading = payload.loading
     if (payload.lang) document.documentElement.lang = payload.lang
     if (payload.dir) document.documentElement.dir = payload.dir
+    if (payload.print_default) document.documentElement.dataset.printDefault = payload.print_default
+    else delete document.documentElement.dataset.printDefault
     // description, canonical, hreflang, Open Graph, Twitter and JSON-LD carry data-seo: swap exactly those so a shared or bookmarked URL stays accurate
     if (payload.head !== undefined) {
         for (const node of document.head.querySelectorAll("[data-seo]")) node.remove()
