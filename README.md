@@ -31,7 +31,7 @@ What works today and what does not is tracked as checkboxes in **[docs/feat/READ
 | See what is done / ongoing / todo | [docs/feat/README.md](docs/feat/README.md) |
 | Understand the overall development process, placeholders to replace, known limits | [docs/README.md](docs/README.md) |
 | Understand system, cloud, local and desktop architecture | [docs/arch/README.md](docs/arch/README.md) |
-| Work as an AI agent in this repo | [CLAUDE.md](CLAUDE.md) |
+| Work as an AI agent in this repo | [AGENTS.md](AGENTS.md) |
 
 ---
 
@@ -247,7 +247,7 @@ Use **Chromium** (or Chrome for Testing): branded Google Chrome removed `--load-
 
 ```
 config.json   content/   src/   extension/   docs/   cloud/db/migrations/   cloud/infra/   tests/
-.env.example  cloud/infra/wrangler/local.jsonc  CLAUDE.md
+.env.example  cloud/infra/wrangler/local.jsonc  AGENTS.md
 ```
 
 Generated, never commit: `dist/`, `.cache/`, `.wrangler/`, `.env`, Terraform state/tfvars. Details: [docs/src/README.md](docs/src/README.md).

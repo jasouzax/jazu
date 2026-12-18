@@ -43,7 +43,7 @@ test("Git rules distinguish vision commits from implementation notes and owner a
         assert(check_component_history(f.root, undefined, "owner@example.com").some(issue => issue.message.includes("vision change requires")))
         f.put(document); f.commit("docs(components): restore the feature vision")
         assert.deepEqual(check_component_history(f.root, undefined, "owner@example.com"), [])
-        f.put(document.replace("A feature.", "A different feature.")); writeFileSync(join(f.root, "unrelated.ts"), "export {}\n"); f.commit("docs(components): change feature with unrelated code")
+        f.put(document.replace("A feature.", "A different feature.")); writeFileSync(join(f.root, "unrelated.ts"), "export {}\n"); f.commit("docs(component): change feature with unrelated code")
         assert(check_component_history(f.root, undefined, "owner@example.com").some(issue => issue.message.includes("touch only COMPONENTS.md")))
         f.put(document.replace("[*] Feature", "[x] Feature").replace("        > Adjust this feature.\n", "")); f.commit("fix(feature): claim acceptance")
         assert(check_component_history(f.root, undefined, "owner@example.com").some(issue => issue.message.includes("Only owner.email")))
@@ -59,7 +59,7 @@ test("merge commits preserve reviewed vision commits and inherited acceptance ma
     try {
         f.git("init", "-b", "staging"); f.git("config", "user.name", "Synthetic Agent"); f.git("config", "user.email", "agent@example.com")
         f.put(document); const baseline = f.commit("chore: initialize fixture")
-        f.git("switch", "-c", "feat/example"); f.put(document.replace("A feature.", "A changed feature.")); f.commit("docs(components): change the feature vision")
+        f.git("switch", "-c", "feat/example"); f.put(document.replace("A feature.", "A changed feature.")); f.commit("docs(component): change the feature vision")
         f.put(document.replace("A feature.", "A changed feature.").replace("[*] Feature", "[?] Feature").replace("        > Adjust this feature.\n", "")); f.commit("feat(feature): implement the changed behavior")
         f.git("switch", "staging"); f.git("merge", "--no-ff", "feat/example", "-m", "feat(feature): merge implementation")
         assert.deepEqual(check_component_history(f.root, baseline, "owner@example.com"), [])

@@ -82,14 +82,14 @@ export function check_component_history(root: string, after?: string, owner_emai
             continue
         }
         const files = git(root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit]).split("\n").filter(Boolean)
-        const subject = git(root, ["show", "-s", "--format=%s", commit]), docs_commit = subject.startsWith("docs(components):")
+        const subject = git(root, ["show", "-s", "--format=%s", commit]), docs_commit = /^docs\(components?\): /.test(subject)
         const problem = (message: string) => issues.push({ line: 1, message: `${commit.slice(0, 12)}: ${message}` })
-        if (docs_commit && (files.length !== 1 || files[0] !== "COMPONENTS.md")) problem("A docs(components) commit must touch only COMPONENTS.md")
+        if (docs_commit && (files.length !== 1 || files[0] !== "COMPONENTS.md")) problem("A docs(component) commit must touch only COMPONENTS.md")
         if (!files.includes("COMPONENTS.md")) continue
         const before = parents[0] ? version(root, parents[0]) : "", after_text = version(root, commit)
         const changed = normalized_vision(before) !== normalized_vision(after_text)
-        if (docs_commit && !changed) problem("A docs(components) commit must change the vision, not just checkboxes or notes")
-        if (!docs_commit && changed) problem("A vision change requires a separate docs(components) commit")
+        if (docs_commit && !changed) problem("A docs(component) commit must change the vision, not just checkboxes or notes")
+        if (!docs_commit && changed) problem("A vision change requires a separate docs(component) commit")
         const accepted = new Map(document_items(before).items.map(item => [item.key, item.state]))
         if (document_items(after_text).items.some(item => item.state === "x" && accepted.get(item.key) !== "x") && git(root, ["show", "-s", "--format=%ae", commit]).toLowerCase() !== owner_email.toLowerCase()) problem("Only owner.email may add [x] acceptance marks")
     }

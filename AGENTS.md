@@ -1,10 +1,50 @@
-# Project
+# AGENTS.md - JAZU agent guide
 
 **JAZU** (JAsouZa User interface) is a file-authored portfolio + browser workspace + technical showcase. The owner writes XML/Markdown/SCSS in `content/`; a TypeScript engine in `engine/` validates it and generates a static, multilingual website (`dist/`); a Cloudflare Worker and an optional personal server add dynamic features. Generation 12 (`package.json` version 0.12.0).
 
-**Read first (in this order):** this file → `README.md` (how to run/deploy) → `docs/README.md` (process, placeholders, limits) → `docs/feat/README.md` (what is done / todo) → the specific guide for the area you touch (`docs/src/*.md` for code, `docs/content/*.md` for content rules).
+**Read first (in this order):** this file → `COMPONENTS.md` (Document Rules, then the relevant objectives/components) → `README.md` (how to run/deploy) → `docs/README.md` (process, placeholders, limits) → `docs/feat/README.md` (what is done / todo) → the specific guide for the area you touch (`docs/src/*.md` for code, `docs/content/*.md` for content rules).
 
-This file is the fast map for an AI session. **Keep it current:** when you learn something that would have saved time (a trap, a shortcut, where something really lives), add it under "Notes & tips" before finishing. Fix wrong statements instead of appending contradictions.
+This is the shared entry point for Codex, Claude, ChatGPT and other agents. **Keep it current:** record reusable discoveries under "Notes & tips" before finishing; correct stale statements instead of appending contradictions. Keep task logs, test counts and commit history in Git and the chat, and move detailed explanations into the relevant guide.
+
+## Working agreement
+
+### Start here
+
+- Follow the user's current instructions within the agent runtime's system and developer constraints. This file governs agent workflow; `COMPONENTS.md` governs the agreed product vision, component states and its own editing rules. Read more specific `AGENTS.md` files for directories you touch. If guidance conflicts and these rules do not settle it, ask before the conflicting action.
+- Determine whether the deliverable is a Git checkout or an extracted `codebase.zip`. In Git, inspect `git status --short` and the current branch before editing. In ZIP mode, identify the supplied baseline and the last diff ZIP delivered in this sequence. Do not initialize Git merely to change the delivery mode.
+- If Git contains unrelated staged, unstaged or untracked changes, ask the user how to handle them **before editing**. Never discard, stash, overwrite or commit unrelated work to obtain a clean status. A user-provided rename that is part of the requested task belongs to that task.
+- Read the relevant implementation and tests, then make the smallest complete change. Use the current files as evidence when older map entries or guides name paths that no longer exist. Ask about missing decisions; continue independent work when possible.
+
+### Git delivery
+
+- Stay on the branch checked out when the task starts. Do not create, switch, rename or merge branches, create a separate worktree, rebase, amend existing commits or push unless the user explicitly requests that action. A branch with an old or nonconforming name is not a reason to rename it.
+- Commit completed, validated task changes using focused commits. Stage explicit paths and inspect the staged diff before committing; include additions, deletions and requested renames. Follow the special `COMPONENTS.md` rules below.
+- Before finishing, confirm the original branch is still checked out and `git status --short` is empty, including untracked files. Remove only disposable files created by this task. If permissions, failed validation or a user decision prevents completion, report the blocker and remaining paths; never claim a clean checkout without checking it.
+- Commit subjects use `<type>(<scope>): <message>` or `<type>: <message>`. Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. Type is lowercase; optional scope is kebab-case; message is normal readable text. Example: `fix(version-menu): preserve branch selection`.
+- Only when the user explicitly asks to create a branch, use `<type>/<message>`. Allowed types: `feat`, `fix`, `bugfix`, `hotfix`, `release`, `refactor`, `docs`, `chore`; message is lowercase kebab-case. Example: `fix/version-menu-selection`. Do not prepend an agent name such as `codex/`.
+
+### COMPONENTS.md
+
+- Read its Document Rules before editing it. Component state/checkbox changes and their permitted blockquotes ship with the implementation that justifies them. Agents finish implemented work at `[?]` for human review; only the human accepts it as `[x]`.
+- Changes to vision, objectives, component definitions/descriptions, document rules or other substantive content require user authorization and a separate commit whose subject starts `docs(component): `. That commit contains **only `COMPONENTS.md`**, with no other file additions, edits, renames or deletions. Make an authorized vision change before implementation; if it emerges during work, first commit the task's existing work as required by the Document Rules.
+- Do not silently rewrite objectives discovered to be unsuitable during development. Raise the decision in chat, or the Agent discussion when no chat is available. Follow the document's limits on comments and states.
+- `COMPONENTS.md` is authoritative for component vision and acceptance; `docs/feat/` supplies feature guides and legacy status summaries. Do not treat an old feature checkbox as proof that a component is accepted.
+
+### ZIP delivery
+
+- For work supplied as `codebase.zip`, return a downloadable ZIP containing complete added/modified files at their codebase-relative paths, ready to extract into the codebase root. Do not add a wrapper folder or provide only a textual patch.
+- Name deliveries `codebase-00.zip` through `codebase-99.zip`, increasing by one for each new delivery in the same sequence. The first diff is relative to the supplied codebase; each later diff contains **only changes since the immediately preceding delivered diff**, even if the user has not applied it yet. Never silently reset numbering or overwrite a delivered ZIP; ask for a fresh baseline after `99`.
+- Diffs are incremental, not cumulative: to apply `codebase-04.zip` after applying `00` through `02`, the user must apply `03` first. State the predecessor required by each delivery. If the baseline or predecessor is unavailable, ask for it before claiming to produce a valid diff.
+- A ZIP cannot remove old files. List every required deletion explicitly in chat using codebase-relative paths. Treat a rename as the complete file at its new path plus a deletion instruction for the old path. Keep deletion instructions associated with their delivery.
+- Include only changed deliverable files; exclude secrets, dependencies, caches and generated build output unless those outputs are explicitly requested. Inspect the ZIP's file list and contents against the preceding baseline before sending it. `npm run pack` makes a full source archive, not an incremental delivery.
+- Apply the same component authorization and change-separation rules in ZIP mode. When no Git history can be delivered, identify substantive `COMPONENTS.md` changes separately in chat so the user can commit that file alone as `docs(component): ...`.
+
+### Validation and handoff
+
+- Run checks appropriate to the change. Changes affecting generation require `npm run types`, `npm test`, `npm run check` and `npm run make` per `docs/README.md`; UI/runtime changes also need the relevant browser regression. For documentation-only changes, check links, paths, policy consistency and `git diff --check`; avoid unrelated builds.
+- Tests that create synthetic repositories may create branches inside those disposable fixtures; they must not change the working repository's branch. Keep fixture writes and build outputs isolated from active watchers and owner data.
+- Report actual results, failures and checks that could not run. Do not suppress warnings or label unverified work as tested. Missing ignored artifacts or credentials are limitations to report, not permission to fabricate replacements.
+- Finish with what changed, validation performed and either the commit(s) plus Git status, or the diff ZIP link, required predecessor and deletion list. Do not deploy or publish merely to complete a local implementation task.
 
 ## Commands
 
@@ -105,6 +145,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 - Generated/ignored: `dist/ .cache/ .wrangler/ .env* *.tfstate terraform.tfvars *.wasm *.tar.* test-results/`.
 
 ## Notes & tips (read, and extend)
+
+- On Windows PowerShell, use `npm.cmd` when execution policy blocks `npm.ps1`; no policy change is needed. Component history validation recognizes the historical `docs(components):` prefix, but new component vision commits use `docs(component):`.
 
 - Version graph cards carry structured `commit` metadata through `version.ts` data attributes and `map.ts` into the workspace. Keep the message separate from hash/date. History lanes reserve only pending included ancestors and release completed branches; a monotonic lane counter makes sequential merges grow needlessly wide.
 
