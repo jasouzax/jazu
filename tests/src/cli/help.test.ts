@@ -18,7 +18,11 @@ test("help shows every action and modifier in an aligned, connected tree", () =>
         const width = Math.max(10, ...action.modifiers.map(child => child.word.length))
         for (const [index, child] of action.modifiers.entries()) {
             const row = "\u2502 " + (index === action.modifiers.length - 1 ? "\u2514" : "\u251c") + " " + child.word.padEnd(width) + "  " + child.letter + "   -" + child.word
-            assert(topic.includes(row), row)
+            assert(child.help.trim().length > 0)
+            assert(child.help.length <= 82)
+            const prefix = index === action.modifiers.length - 1 ? "\u2502     " : "\u2502 \u2502   "
+            const suffix = child.value ? " <value>" : child.word === "completion" ? " <bash|zsh|fish>" : ""
+            assert(topic.includes(row + suffix + "\n" + prefix + child.help), row)
             const operands = child.value ? ["value"] : action.word === "node" && ["new", "go"].includes(child.word) ? ["home"] : []
             const short = parse_cli(["-" + action.letter + child.letter, ...operands])
             const long = parse_cli(["--" + action.word + "-" + child.word, ...operands])

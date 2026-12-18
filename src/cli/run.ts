@@ -40,7 +40,7 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
             const last = index === children.length - 1
             const suffix = child.value ? " " + value("<value>") : child.word === "completion" ? " " + value("<bash|zsh|fish>") : ""
             lines.push(guide("│ " + (last ? "└" : "├") + " ") + sub_word(child.word.padEnd(width)) + "  " + option(child.letter) + "   " + option("-" + child.word) + suffix)
-            if (action.word === "help") describe(last ? "│     " : "│ │   ", child.word === "completion" ? "Generate shell completion" : "Show help about the " + child.word + " action")
+            describe(last ? "│     " : "│ │   ", child.help)
         }
         lines.push(guide("│"))
     }

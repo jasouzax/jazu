@@ -82,7 +82,7 @@ Terraform runs in the site’s `.cache/cloud/source/`, copied from installed pub
 
 ## Developer and operator commands
 
-`test` and `build` reject packaged applications even inside a source checkout. Every npm shortcut calls `src/main.ts`. `npm run make` generates the site; `npm run build` packages the executable; `npm run extension` builds the extension. Version output identifies source runs or includes package build metadata. Help renders a connected tree with dim box-drawing guides, cyan actions, green sub-words, yellow options and magenta values. Child columns show the word, short modifier letter and long suffix: `watch w -watch` under `make` means `make watch`, `-mw` or `--make-watch`. Descriptions wrap separately from command rows. Redirected output and `NO_COLOR` omit escape codes.
+`test` and `build` reject packaged applications even inside a source checkout. Every npm shortcut calls `src/main.ts`. `npm run make` generates the site; `npm run build` packages the executable; `npm run extension` builds the extension. Version output identifies source runs or includes package build metadata. Help renders a connected tree with dim box-drawing guides, cyan actions, green sub-words, yellow options and magenta values. Child columns show the word, short modifier letter and long suffix: `watch w -watch` under `make` means `make watch`, `-mw` or `--make-watch`. Every subaction has a one-line description in the registry, rendered below its command row. Action descriptions wrap separately from command rows. Redirected output and `NO_COLOR` omit escape codes.
 
 | Command | Purpose |
 |---|---|
