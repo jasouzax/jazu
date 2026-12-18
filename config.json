@@ -1501,7 +1501,20 @@
         "api",
         "browser",
         "editor"
-      ]
+      ],
+      "deployment": {
+        "platform": "win32",
+        "method": "script",
+        "directory": "D:\\project\\jazui_timeline\\12",
+        "site_directory": "D:\\project\\jazui_timeline\\12",
+        "branch": "fix/general-improvements",
+        "init": "task-scheduler",
+        "service": "jazu-windows-pc",
+        "service_scope": "user",
+        "http_port": 8790,
+        "origin": "https://jasouza.com",
+        "health_url": "http://127.0.0.1:8790/health"
+      }
     }
   ],
   "deploy": {
