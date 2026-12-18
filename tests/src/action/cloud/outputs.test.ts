@@ -9,11 +9,11 @@ test("cloud output persists allowlisted generated credentials without replacing 
     const root = mkdtempSync(join(tmpdir(), "jazu-cloud-output-")), file = join(root, ".env"), env: NodeJS.ProcessEnv = {}
     writeFileSync(file, 'ACCESS_CLIENT_SECRET="original-secret"\n')
     try {
-        const outputs = { assets_bucket: { value: "fixture-assets" }, access_client_id: { value: "fixture-id" }, access_client_secret: { value: "new-secret" }, access_token_managed: { value: true }, node_tunnel_tokens: { value: { "home-node": "fixture-tunnel-token" } }, unexpected: { value: "never-persist-this" } }
+        const outputs = { assets_bucket: { value: "fixture-assets" }, access_client_id: { value: "fixture-id" }, access_client_secret: { value: "new-secret" }, access_token_managed: { value: true }, node_tunnel_tokens: { value: { "home-node": "fixture-tunnel-token", staging: "fixture-staging-token" } }, unexpected: { value: "never-persist-this" } }
         persist_cloud_outputs(root, outputs, env)
         const text = readFileSync(file, "utf8")
         assert.equal(env.ACCESS_CLIENT_SECRET, "original-secret"); assert.equal(env.SERVER_TUNNEL_TOKEN_HOME_NODE, "fixture-tunnel-token")
-        assert.equal(env.ACCESS_TOKEN_MANAGED, "true"); assert.equal(env.JAZU_ASSETS_BUCKET, "fixture-assets")
+        assert.equal(env.SERVER_TUNNEL_TOKEN_STAGING,"fixture-staging-token"); assert.equal(env.ACCESS_TOKEN_MANAGED, "true"); assert.equal(env.JAZU_ASSETS_BUCKET, "fixture-assets")
         assert(!text.includes("new-secret") && !text.includes("never-persist-this"))
         persist_cloud_outputs(root, outputs, env); assert.equal(readFileSync(file, "utf8"), text)
     } finally { rmSync(root, { recursive: true, force: true }) }

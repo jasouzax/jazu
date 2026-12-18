@@ -65,7 +65,7 @@ export function load_env(root: string): void {
 function run(root: string, command: string, args: string[], env: NodeJS.ProcessEnv = {}, capture = false): string | void {
     const environment = { ...process.env, ...env }
     if (environment.JAZU_DEPLOY_API_TOKEN) environment.CLOUDFLARE_API_TOKEN = environment.JAZU_DEPLOY_API_TOKEN
-    const result = spawnSync(command, args, { cwd: root, stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit", encoding: "utf8", env: environment, windowsHide: true })
+    const result = spawnSync(command, args, { cwd: root, stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit", encoding: "utf8", env: environment, windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
     if (result.error && (result.error as NodeJS.ErrnoException).code === "ENOENT") throw new Error("Terraform is required for cloud setup/recovery/deployment; install Terraform >=1.10 or set TERRAFORM_BIN to its executable")
     if (result.status !== 0) throw new Error(`${command} ${args[0] ?? ""} failed (${result.status ?? result.error?.message})`)
     if (capture) return result.stdout
@@ -99,7 +99,6 @@ export function terraform(root: string, args: string[], execute = run, capture =
 
 // Terraform resources each target covers (dependencies such as the R2 bucket come along automatically).
 const targets: Record<string, string[]> = {
-    nodes: ["cloudflare_workers_script.router", "cloudflare_zero_trust_access_service_token.node", "cloudflare_zero_trust_access_policy.node", "cloudflare_zero_trust_tunnel_cloudflared.node", "cloudflare_zero_trust_tunnel_cloudflared_config.node", "cloudflare_zero_trust_access_application.node", "cloudflare_workers_route.node", "cloudflare_dns_record.node", "data.cloudflare_zero_trust_tunnel_cloudflared_token.node"],
     pages: ["cloudflare_pages_project.site", "aws_s3_object.large_assets"],
     worker: ["cloudflare_workers_script.router", "cloudflare_workers_script_subdomain.router", "cloudflare_workers_route.router", "terraform_data.d1_migrations"],
 }
@@ -115,7 +114,7 @@ export async function deploy(root: string, out: string, result: build_result, ta
     const stage = await prepare_deploy(root, out, result, undefined, undefined, options.decision?.revision)
     if (options.inventory) {
         const variables = JSON.parse(readFileSync(stage.var_file, "utf8"))
-        for (const name of ["site_dns_records", "site_custom_domains"]) variables[name] = options.inventory.variables[name] ?? {}
+        for (const name of ["site_dns_records", "site_custom_domains", "node_dns_records", "node_legacy_apps"]) variables[name] = options.inventory.variables[name] ?? {}
         writeFileSync(stage.var_file, JSON.stringify(variables, null, 2))
     }
     console.log(`Prepared Pages files, Worker bundle and Terraform variables; ${stage.uploads.length} large assets go to R2. See .cache/deploy/latest.json`)
@@ -124,8 +123,7 @@ export async function deploy(root: string, out: string, result: build_result, ta
         return
     }
     if (!process.env.CLOUDFLARE_API_TOKEN) throw new Error("CLOUDFLARE_API_TOKEN is not set (shell or .env)")
-    const enrollment = process.env.JAZU_NODE_ENROLL === "1"
-    const flags = enrollment ? targets.nodes.map(item => `-target=${item}`) : target === "all" ? [] : targets[target].map(item => `-target=${item}`)
+    const flags = target === "all" ? [] : targets[target].map(item => `-target=${item}`)
     if (options.plan || options.decision?.apply !== false) {
         const backend_env = options.state ? await connect_state(options.state, (args, env, capture, directory) => terraform(root, args, options.execute, capture, env, directory)) : undefined
         if (!options.state) terraform(root, ["init", "-input=false"], options.execute)
@@ -141,7 +139,6 @@ export async function deploy(root: string, out: string, result: build_result, ta
         if (typeof outputs !== "string") throw new Error("Terraform outputs could not be read; no generated credentials were written")
         persist_cloud_outputs(root, JSON.parse(outputs))
     } else console.log("Skipped infrastructure: deployed revision is equal or newer (use cloud force to override)")
-    if (enrollment) return
     await (options.repositories ?? publish_repository_sources)(root, result.model.config.deploy.worker_name, { domain: new URL(result.model.config.base_url).hostname })
     if (target !== "worker" && options.decision?.publish !== false) {
         // Terraform has no resource for Pages direct-upload deployments, so this is the one remaining wrangler call.
@@ -159,10 +156,19 @@ export async function deploy_node_enrollment(root: string, config: site_config, 
     const env = await connect_state(state, (args, extra, capture, directory) => terraform(root, args, undefined, capture, extra, directory))
     const existing = state.mode === "new" ? {} : JSON.parse(String(terraform(root, ["state", "pull"], undefined, true, env)))
     writeFileSync(join(root, ".cache/cloud/source/cloud/infra/jazu_reconcile.tf"), reconciliation_imports(inventory, existing))
-    terraform(root, ["plan", "-input=false", `-var-file=${var_file}`, ...targets.nodes.map(item => `-target=${item}`), `-out=${plan}`], undefined, false, env)
-    const planned = JSON.parse(String(terraform(root, ["show", "-json", plan], undefined, true, env))) as { resource_changes?: { change: { actions: string[] } }[] }
-    assert_safe_enrollment(planned)
+    terraform(root, ["plan", "-input=false", `-var-file=${var_file}`, ...enrollment_targets(config, process.env.JAZU_NODE_ENROLL_ID).map(item => `-target=${item}`), `-out=${plan}`], undefined, true, env)
+    const planned = JSON.parse(String(terraform(root, ["show", "-json", plan], undefined, true, env))) as { resource_changes?: { address: string, change: { actions: string[] } }[] }
+    assert_safe_enrollment(planned, process.env.JAZU_NODE_ENROLL_ID)
+    for (const item of planned.resource_changes ?? []) if (!item.change.actions.every(action => action === "no-op" || action === "read")) console.log(`Node enrollment: ${item.change.actions.join("/")} ${item.address}`)
     if (plan_only) return
     terraform(root, ["apply", "-input=false", plan], undefined, false, env)
     persist_cloud_outputs(root, JSON.parse(String(terraform(root, ["output", "-json"], undefined, true, env))))
+}
+
+export function enrollment_targets(config: Pick<site_config, "servers">, id?: string): string[] {
+    const selected = id ? config.servers.filter(node => node.id === id) : config.servers
+    if (id && !selected.length) throw Error("The enrollment node is not in the public catalog")
+    const shared = ["cloudflare_workers_script.router", "cloudflare_zero_trust_access_policy.node", "cloudflare_zero_trust_access_service_token.node"]
+    const resources = ["cloudflare_zero_trust_tunnel_cloudflared.node", "cloudflare_zero_trust_tunnel_cloudflared_config.node", "cloudflare_zero_trust_access_application.node", "cloudflare_workers_route.node", "cloudflare_dns_record.node", "data.cloudflare_zero_trust_tunnel_cloudflared_token.node"]
+    return [...shared, ...selected.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).flatMap(node => resources.map(resource => resource + "[" + JSON.stringify(node.id) + "]"))]
 }

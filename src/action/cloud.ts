@@ -47,7 +47,7 @@ async function run_cloud(root:string,flags:flags):Promise<void>{
         process.env.TF_VAR_inherited_secret_names = JSON.stringify(discovered.inherited_secrets ?? [])
         if (flags.preflight) return
         inventory = await discover_cloud(config, discovered.account, discovered.zone, process.env)
-        tunnel_nodes=await inspect_tunnel_nodes(root,config)
+        tunnel_nodes=await inspect_tunnel_nodes(root,process.env.JAZU_NODE_ENROLL_ID ? {...config, servers: config.servers.filter(node => node.id === process.env.JAZU_NODE_ENROLL_ID)} : config)
         process.env.TF_VAR_account_id ||= discovered.account; process.env.TF_VAR_zone_id ||= discovered.zone
         if (discovered.access_service_token_id) process.env.TF_VAR_access_service_token_id ||= discovered.access_service_token_id
         process.env.TF_VAR_r2_access_key_id ||= process.env.R2_ACCESS_KEY_ID || discovered.token_id
@@ -65,7 +65,7 @@ async function run_cloud(root:string,flags:flags):Promise<void>{
     if (process.env.JAZU_NODE_ENROLL === "1" && !flags.dry_run && !flags.preflight) {
         if (!inventory || !state) throw Error("Node enrollment requires verified cloud inventory and state")
         await deploy_node_enrollment(root, config, inventory, state, revision!, Boolean(flags.plan))
-        if (!flags.plan) { await provision_tunnel_nodes(tunnel_nodes); await activate_windows_nodes(root, config, process.env) }
+        if (!flags.plan) { await provision_tunnel_nodes(tunnel_nodes); await activate_windows_nodes(root, process.env.JAZU_NODE_ENROLL_ID ? {...config, servers: config.servers.filter(node => node.id === process.env.JAZU_NODE_ENROLL_ID)} : config, process.env) }
         return
     }
     const apply = !flags.dry_run && !flags.plan && (flags.force || revision! > stamps!.revision)

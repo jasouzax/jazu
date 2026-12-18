@@ -251,10 +251,13 @@ test("discovery preserves address records and Worker-managed DNS, including a se
 test("node Access applications are adopted by exact hostname despite legacy display names",async t=>{
     const f=fixture(t), cfg={...config,servers:[{id:"home",roles:["api"]}]}
     f.data[`/accounts/${account}/cfd_tunnel`]=[]
-    f.data[`/accounts/${account}/access/apps`]=[{id:"home-app",domain:"home-server.example.com",name:"Legacy home",type:"self_hosted"}]
+    f.data[`/accounts/${account}/access/apps`]=[{id:"home-app",domain:"home-server.example.com",name:"Legacy home",type:"self_hosted",policies:[{id:"legacy-policy",precedence:1}]}]
     f.data[`/accounts/${account}/access/policies`]=[]
     f.data[`/accounts/${account}/access/service_tokens`]=[]
+    f.data[`/zones/${zone}/dns_records`]=[{id:"legacy-home-dns",name:"home-server.example.com",type:"CNAME",content:"existing-home.cfargotunnel.com"}]
     const inventory=await discover_cloud(cfg,account,zone,f.env,f.request)
+    assert.deepEqual(inventory.variables.node_dns_records,{home:"existing-home.cfargotunnel.com"})
+    assert.deepEqual(inventory.variables.node_legacy_apps,{home:{name:"Legacy home",policies:[{id:"legacy-policy",precedence:1}]}})
     assert(inventory.imports.some(item=>item.address==='cloudflare_zero_trust_access_application.node["home"]'&&item.id===`accounts/${account}/home-app`))
     f.data[`/accounts/${account}/access/apps`]=[{id:"a",domain:"home-server.example.com"},{id:"b",domain:"home-server.example.com"}]
     await assert.rejects(discover_cloud(cfg,account,zone,f.env,f.request),/Ambiguous/)

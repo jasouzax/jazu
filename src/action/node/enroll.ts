@@ -7,7 +7,7 @@ export async function enroll_node_cloud(root:string,flags:flags,node:Node_Config
     if((node.deployment?.platform !== "win32" && node.deployment?.site_directory!==`/opt/jazu/nodes/${node.id}/site`)||!node.roles.some(role=>["repo","api","pipeline","editor"].includes(role)))return
     if(!process.env.CLOUDFLARE_API_TOKEN){console.log(`Node ${node.id} is installed; run jazu cloud force from the cloud administrator's device to enroll its HTTP origin`);return}
     const args=[fileURLToPath(new URL("../../main.ts",import.meta.url)),"cloud","force",...(flags.config_file?["--config",String(flags.config_file)]:[]),...(process.env.JAZU_ENV_FILE?["--env",process.env.JAZU_ENV_FILE]:[])]
-    const environment:NodeJS.ProcessEnv={...process.env,JAZU_NODE_ENROLL:"1"}
+    const environment:NodeJS.ProcessEnv={...process.env,JAZU_NODE_ENROLL:"1",JAZU_NODE_ENROLL_ID:node.id}
     if(process.versions.electron)environment.ELECTRON_RUN_AS_NODE="1"
     delete environment.JAZU_PROCESS_WORKER
     console.log(`Enrolling node ${node.id} in the cloud catalog`)

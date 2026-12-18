@@ -5,7 +5,7 @@ import { node_listener_port } from "../../../shared/nodes.ts"
 
 export type Cloud_Import = { address: string, id: string, state_id?: string }
 export type Cloud_Inventory = { imports: Cloud_Import[], variables: Record<string, unknown>, inherited: string[], existing_worker: boolean }
-type Item = { id?: string, uuid?: string, name?: string, title?: string, pattern?: string, script?: string, domain?: string, client_id?: string, config_src?: string, type?: string, hostname?: string, service?: string, content?: string, proxied?: boolean, ttl?: number, meta?: { managed_by_apps?: boolean, managed_by_argo_tunnel?: boolean } }
+type Item = { id?: string, uuid?: string, name?: string, title?: string, pattern?: string, script?: string, domain?: string, client_id?: string, config_src?: string, type?: string, hostname?: string, service?: string, content?: string, proxied?: boolean, ttl?: number, policies?: { id: string, precedence?: number }[], meta?: { managed_by_apps?: boolean, managed_by_argo_tunnel?: boolean } }
 type Binding = { name: string, type: string, namespace_id?: string, bucket_name?: string, id?: string, text?: string }
 
 export async function discover_cloud(config: site_config, account: string, zone: string, env: NodeJS.ProcessEnv, request: typeof fetch = fetch): Promise<Cloud_Inventory> {
@@ -87,6 +87,9 @@ export async function discover_cloud(config: site_config, account: string, zone:
     }
     variables.site_dns_records = site_dns
     variables.site_custom_domains = custom_domains
+    const node_dns: Record<string, string> = {}, legacy_apps: Record<string, unknown> = {}
+    variables.node_legacy_apps = legacy_apps
+    variables.node_dns_records = node_dns
     const nodes = Object.keys(variables.nodes as object)
     if (nodes.length) {
         const [tunnels, apps, policies, tokens] = await Promise.all([
@@ -113,6 +116,11 @@ export async function discover_cloud(config: site_config, account: string, zone:
             }
             const application = one(apps, item => item.domain === name && (!item.type || item.type === "self_hosted"), `${node} Access application`)
             if (application) add(`cloudflare_zero_trust_access_application.node${index}`, `accounts/${account}/${application.id}`)
+            const descriptor = config.servers.find(item => item.id === node)!, d = descriptor.deployment
+            const managed = d?.platform === "win32" || d?.directory === `/opt/jazu/nodes/${node}/code` && d.site_directory === `/opt/jazu/nodes/${node}/site`
+            const record = one(dns, item => item.name === name && item.type === "CNAME", `${node} origin DNS`)
+            if (!managed && record?.content) node_dns[node] = record.content
+            if (!managed && application?.policies) legacy_apps[node] = {name: application.name, policies: application.policies.map((policy, index) => ({id: policy.id, precedence: policy.precedence ?? index + 1}))}
             add_dns(name, `cloudflare_dns_record.node${index}`)
             add_route(`${name}/*`, `cloudflare_workers_route.node${index}`)
         }

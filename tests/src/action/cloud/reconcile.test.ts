@@ -1,6 +1,7 @@
 ﻿import {test} from "node:test"
 import assert from "node:assert/strict"
 import {reconciliation_imports,assert_safe_enrollment} from "../../../../src/action/cloud/reconcile.ts"
+import {enrollment_targets} from "../../../../src/action/cloud/deploy.ts"
 import type {Cloud_Inventory} from "../../../../src/action/cloud/discover.ts"
 test("partial applies import only missing resources and refuse conflicting state identities",()=>{
     const inventory={imports:[{address:'cloudflare_dns_record.site["*.example.com"]',id:'zone/dns'},{address:'cloudflare_zero_trust_access_application.node["home"]',id:'account/app'}]} as Cloud_Inventory
@@ -16,4 +17,14 @@ test("partial applies import only missing resources and refuse conflicting state
 test("node enrollment permits additions and updates but blocks removals and replacements",()=>{
     assert_safe_enrollment({resource_changes:[{change:{actions:["create"]}},{change:{actions:["update"]}},{change:{actions:["no-op"]}}]})
     for(const actions of [["delete"],["delete","create"],["create","delete"]]) assert.throws(()=>assert_safe_enrollment({resource_changes:[{address:"existing.node",change:{actions}}]}),/existing.node/)
+})
+
+test("enrolling one node leaves other nodes Access applications and connectors outside its targets",()=>{
+    const targets=enrollment_targets({servers:[{id:"home",roles:["api"]},{id:"windows-pc",roles:["api","browser","editor"]}]},"windows-pc")
+    assert(targets.includes("cloudflare_workers_script.router"))
+    assert(targets.includes('cloudflare_zero_trust_access_application.node["windows-pc"]'))
+    assert(!targets.some(target=>target.includes('["home"]')))
+    assert(!targets.some(target=>target.includes("large_assets")))
+    assert.throws(()=>enrollment_targets({servers:[]},"missing"),/not in the public catalog/)
+    assert.throws(()=>assert_safe_enrollment({resource_changes:[{address:'cloudflare_zero_trust_access_application.node["home"]',change:{actions:["update"]}}]},"windows-pc"),/another node/)
 })

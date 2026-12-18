@@ -17,7 +17,11 @@ export function reconciliation_imports(inventory: Cloud_Inventory, state: { reso
     }).join("\n")
 }
 
-export function assert_safe_enrollment(plan: { resource_changes?: { address?: string, change: { actions: string[] } }[] }): void {
+export function assert_safe_enrollment(plan: { resource_changes?: { address?: string, change: { actions: string[] } }[] }, node_id?: string): void {
+    if (node_id) for (const item of plan.resource_changes ?? []) {
+        const indexed = /^cloudflare_[a-z_]+\.node\["([^"\r\n]+)"\]$/.exec(item.address ?? "")
+        if (indexed && indexed[1] !== node_id && !item.change.actions.every(action => action === "no-op" || action === "read")) throw Error("Node enrollment would change another node: " + indexed[1])
+    }
     const destructive = plan.resource_changes?.find(item => item.change.actions.includes("delete"))
     if (destructive) throw Error("Node enrollment proposed deleting or replacing " + (destructive.address ?? "existing infrastructure") + "; inspect cloud plan before continuing")
 }
