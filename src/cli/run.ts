@@ -12,19 +12,57 @@ import { process_launcher } from "./schedule/process.ts"
 export const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version as string
 export function help_text(topic?: string, color = Boolean(process.stdout.isTTY && !process.env.NO_COLOR)): string {
     const selected = topic ? [action_def(topic)] : actions
-    const paint = (value: string) => color ? `\x1b[36;1m${value}\x1b[0m` : value
-    const lines = ["┌──────────────────────────────────────────────────────────────────────┐", `│ ${`JAZU ${version} · command reference`.padEnd(68)} │`, "└──────────────────────────────────────────────────────────────────────┘", "Copyright © JAZU contributors", "Usage: node src/main.ts <action> [sub-words] [options]", "       jazu -<action><modifiers> | --<action>-<modifier>", ""]
-    for (const action of selected) {
-        lines.push(`${paint(action.word.padEnd(10))} -${action.letter}  --${action.word}  ${action.help}`)
-        let row = "  └─ "
-        for (const modifier of action.modifiers) {
-            const label = `${modifier.word} (-${action.letter}${modifier.letter})`
-            if (row.length + label.length > 88) { lines.push(row.replace(/, $/, "")); row = "     " }
-            row += `${label}, `
+    const paint = (code: string, text: string) => color ? "\x1b[" + code + "m" + text + "\x1b[0m" : text
+    const guide = (text: string) => paint("2", text)
+    const action_name = (text: string) => paint("1;36", text)
+    const sub_word = (text: string) => paint("32", text)
+    const option = (text: string) => paint("33", text)
+    const value = (text: string) => paint("35", text)
+    const lines = [paint("1", "JAZU " + version),
+        guide("│ ") + "usage: " + action_name("<jazu> <action>") + " " + sub_word("[sub-words]") + " " + option("[options]"),
+        guide("│ ") + "       " + action_name("<jazu>") + " " + option("-<action><modifiers> | --<action>-<modifier> [options]"),
+        guide("│ ") + "Sub-word columns: word, short letter, long suffix (" + option("-mw / --make-watch") + ")."]
+    const describe = (prefix: string, text: string) => {
+        let row = ""
+        for (const word of text.split(/\s+/)) {
+            if (row && prefix.length + row.length + word.length + 1 > 88) { lines.push(guide(prefix) + row); row = "" }
+            row += (row ? " " : "") + word
         }
-        if (action.modifiers.length) lines.push(row.replace(/, $/, ""))
+        if (row) lines.push(guide(prefix) + row)
     }
-    lines.push("", "Global: --plan (-p), --config (-fc), --env (-fe), --cli, --detach, --yes", "Source only: test/build. make generates the website; build produces artifacts.", "Operator arguments: put tool-specific options after -- (e.g. test browser desk -- --headed).", "Examples: test check · test artifacts · build gui · build executable · build extension · build pack", "Maintenance: build clean/icons/extinstall · cloud keys/staging/registry/dev/database/publish/pipeline · node admin/custom", "Completion: help completion bash|zsh|fish")
+    for (const action of selected) {
+        const children = action.modifiers
+        const operand = action.word === "help" ? " " + value("[action]") : ""
+        lines.push(guide("├ ") + action_name(action.word.padEnd(10)) + option("-" + action.letter) + "  " + option("--" + action.word) + operand)
+        describe(children.length ? "│ │ " : "│   ", action.help)
+        const width = Math.max(10, ...children.map(child => child.word.length))
+        for (const [index, child] of children.entries()) {
+            const last = index === children.length - 1
+            const suffix = child.value ? " " + value("<value>") : child.word === "completion" ? " " + value("<bash|zsh|fish>") : ""
+            lines.push(guide("│ " + (last ? "└" : "├") + " ") + sub_word(child.word.padEnd(width)) + "  " + option(child.letter) + "   " + option("-" + child.word) + suffix)
+            if (action.word === "help") describe(last ? "│     " : "│ │   ", child.word === "completion" ? "Generate shell completion" : "Show help about the " + child.word + " action")
+        }
+        lines.push(guide("│"))
+    }
+    lines.push(guide("├ ") + paint("1", "options"))
+    const options = [
+        ["--plan", "-p", "Preview the action plan"],
+        ["--config <file>", "-fc", "Select public configuration"],
+        ["--env <file>", "-fe", "Select private environment"],
+        ["--cli", "", "Stay in command-line mode"],
+        ["--detach", "", "Keep ready services running in the background"],
+        ["--yes", "", "Confirm unattended operations"],
+    ]
+    for (const [index, [flag, short, description]] of options.entries()) {
+        const [name, operand] = flag.split(" ")
+        const label = option(name) + (operand ? " " + value(operand) : "")
+        lines.push(guide("│ " + (index === options.length - 1 ? "└" : "├") + " ") + label + " ".repeat(18 - flag.length) + option(short.padEnd(5)) + description)
+    }
+    lines.push(guide("│"))
+    describe("│ ", "Source only: test/build. make generates the website; build produces artifacts.")
+    lines.push(guide("│ ") + "Tool-specific options follow " + option("--") + ": " + sub_word("test browser desk") + " " + option("-- --headed"),
+        guide("│ ") + "Completion: " + sub_word("help completion") + " " + value("bash|zsh|fish"),
+        guide("└ ") + paint("2", "Copyright © JAZU contributors"))
     return lines.join("\n")
 }
 

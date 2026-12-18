@@ -146,6 +146,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- CLI help is rendered by `help_text()` in `src/cli/run.ts` from the command registry. Child letters and long suffixes append to the parent action flag; calculate padding before adding ANSI escapes and keep colored/plain output identical after stripping styles.
+
 - On Windows PowerShell, use `npm.cmd` when execution policy blocks `npm.ps1`; no policy change is needed. Component history validation recognizes the historical `docs(components):` prefix, but new component vision commits use `docs(component):`.
 
 - Version graph cards carry structured `commit` metadata through `version.ts` data attributes and `map.ts` into the workspace. Keep the message separate from hash/date. History lanes reserve only pending included ancestors and release completed branches; a monotonic lane counter makes sequential merges grow needlessly wide.
