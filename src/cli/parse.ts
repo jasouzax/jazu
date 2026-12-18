@@ -102,7 +102,7 @@ export function parse_cli(args: string[]): Invocation {
             current = request("node"); result.actions.push(current)
         } else {
             const def = action_def(current.action)
-            const tail = current.modifiers.some(word => ["browser", "compare", "pack", "icons", "artifacts", "staging", "registry", "admin", "custom", "layers", "release", "extinstall", "extremove", "completion", "format"].includes(word))
+            const tail = current.modifiers.some(word => ["browser", "compare", "pack", "icons", "artifacts", "staging", "registry", "admin", "custom", "layers", "release", "extinstall", "extremove", "completion", "format"].includes(word) && (word !== "browser" || current!.action === "test"))
             const is_operand = tail || current.action === "serve" && /[:.]/.test(arg) || current.action === "test" && current.modifiers.includes("components")
             if (!flag_form && !is_operand && def.modifiers.length && current.operands.length === 0 && !current.modifiers.some(word => ["go", "new", "update"].includes(word))) pending = add_modifier(word_match(current.action === "test" && arg === "icons" ? "icon" : arg, def.modifiers.map(modifier => modifier.word)))
             else current.operands.push(arg)
@@ -124,7 +124,7 @@ export function parse_cli(args: string[]): Invocation {
         }
         if (item.action === "node") { minimum = item.modifiers.includes("new") || item.modifiers.includes("go") ? 1 : 0; maximum = item.modifiers.includes("new") ? 3 : item.modifiers.includes("go") || item.modifiers.includes("update") ? 1 : 0 }
         if (item.action === "test") { maximum = item.modifiers.includes("components") ? 1 : 0; if (item.modifiers.length > 1) throw new Syntax_Error("Choose one test category per action") }
-        if (item.modifiers.some(word => ["browser", "compare", "pack", "icons", "artifacts", "staging", "registry", "admin", "custom", "layers", "release", "extinstall", "extremove", "completion", "format"].includes(word))) maximum = 20
+        if (item.modifiers.some(word => ["browser", "compare", "pack", "icons", "artifacts", "staging", "registry", "admin", "custom", "layers", "release", "extinstall", "extremove", "completion", "format"].includes(word) && (word !== "browser" || item.action === "test"))) maximum = 20
         if (item.action === "build" && item.modifiers.length > 1) throw new Syntax_Error("Choose one build target per action")
         if (item.action === "serve" && item.operands[0]) {
             const address = /^(\[[a-fA-F\d:]+\]|[^:\s]*):(\d+)$/.exec(item.operands[0])

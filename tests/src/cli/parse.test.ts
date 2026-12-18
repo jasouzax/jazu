@@ -80,3 +80,12 @@ test("retired syntax, misspellings, ambiguous prefixes and misplaced words fail 
     assert.throws(() => parse_cli(["test", "conntent"]), /content/)
     assert.deepEqual(parse_cli(["build"]).actions[0], { action: "build", modifiers: [], operands: [], values: {} })
 })
+
+test("browser is a node role and does not swallow subsequent roles as test-browser operands",()=>{
+    for(const words of [['api','browser','editor'],['browser','api','editor'],['browser','editor','api']]){
+        const invocation=parse_cli(['node',...words])
+        assert.deepEqual(invocation.actions[0].modifiers,words)
+        assert.deepEqual(invocation.actions[0].operands,[])
+    }
+    assert.deepEqual(parse_cli(['test','browser','desk']).actions[0].operands,['desk'])
+})

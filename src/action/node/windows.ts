@@ -20,7 +20,7 @@ const digest = (text: string) => createHash("sha256").update(text).digest("hex")
 export function windows_task_script(node: Node_Config, runner: string): string {
     validate_nodes([node])
     const task = quote(node.deployment!.service!)
-    const launcher = `$ErrorActionPreference='Stop'\nSet-Location -LiteralPath ${quote(node.deployment!.site_directory!)}\n& ${quote(process.execPath)} ${quote(runner)} *> ${quote(join(directory(node), "node.log"))}\nexit $LASTEXITCODE\n`
+    const launcher = `$ErrorActionPreference='Stop'\n$runtime=Start-Process -FilePath ${quote(process.execPath)} -ArgumentList ${quote('"'+runner+'"')} -WorkingDirectory ${quote(node.deployment!.site_directory!)} -WindowStyle Hidden -Wait -PassThru\nexit $runtime.ExitCode\n`
     const argument = quote("-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + Buffer.from(launcher, "utf16le").toString("base64"))
     return `$ProgressPreference='SilentlyContinue'\n$ErrorActionPreference='Stop'\n$user=[System.Security.Principal.WindowsIdentity]::GetCurrent().Name\n$action=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ${argument} -WorkingDirectory ${quote(node.deployment!.site_directory!)}\n$trigger=New-ScheduledTaskTrigger -AtLogOn -User $user\n$principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited\n$settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries\n$existing=Get-ScheduledTask -TaskName ${task} -ErrorAction SilentlyContinue\nif($existing -and ($existing.Description -ne ${quote("JAZU " + node.id + " " + digest(runner))})){throw 'Existing task belongs to another installation'}\nRegister-ScheduledTask -TaskName ${task} -Description ${quote("JAZU " + node.id + " " + digest(runner))} -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null\n`
 }
@@ -29,7 +29,7 @@ async function powershell(script: string, root: string, run: Command): Promise<s
     return run("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from("$ProgressPreference='SilentlyContinue';" + script, "utf16le").toString("base64")], root)
 }
 export function windows_runtime_arguments(node: Node_Config, entry = fileURLToPath(new URL("../../main.ts", import.meta.url))): string[] {
-    return [entry, "node", ...node.roles, "--config", join(directory(node), "config.json"), "--env", join(directory(node), "node.env")]
+    return [entry, "node", "--config", join(directory(node), "config.json"), "--env", join(directory(node), "node.env")]
 }
 async function protect_directory(path: string, run: Command): Promise<void> {
     await powershell(`$ErrorActionPreference='Stop';$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value;& icacls.exe ${quote(path)} '/inheritance:r' '/grant:r' ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null;if($LASTEXITCODE -ne 0){throw 'Cannot protect node state'}`, path, run)

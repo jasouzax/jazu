@@ -1,6 +1,8 @@
 ﻿/* Scheduled-task supervisor. Control credentials stay in the per-user ACL-protected state directory. */
 const fs = require('node:fs'), path = require('node:path'), net = require('node:net'), crypto = require('node:crypto'), { spawn, execFile } = require('node:child_process');
 const state = __dirname, control = path.join(state, 'control.json');
+let runtimeLog;
+const report = message => runtimeLog === undefined ? console.error(message) : fs.writeSync(runtimeLog, message + '\n');
 async function call(operation) {
     if (!fs.existsSync(control)) return false;
     const info = JSON.parse(fs.readFileSync(control, 'utf8'));
@@ -14,6 +16,7 @@ async function call(operation) {
 async function main() {
     const operation = process.argv[2];
     if (operation) { const active = await call(operation); if (operation === 'status') console.log(JSON.stringify({ active })); return; }
+    runtimeLog = fs.openSync(path.join(state, 'node.log'), 'a', 0o600);
     const lock = path.join(state, 'runner.lock');
     if (fs.existsSync(lock)) {
         const pid = Number(fs.readFileSync(lock, 'utf8'));
@@ -56,8 +59,8 @@ async function main() {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(pipe, resolve); });
     fs.writeFileSync(control, JSON.stringify({ pipe, token }), { mode: 0o600 });
     function launch(executable, args, env) {
-        const child = spawn(executable, args, { cwd: runtime.root, env, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] }); children.push(child);
-        child.on('error', () => { console.error('Cannot launch node component'); void stop(1); });
+        const child = spawn(executable, args, { cwd: runtime.root, env, windowsHide: true, stdio: ['ignore', runtimeLog, runtimeLog] }); children.push(child);
+        child.on('error', () => { report('Cannot launch node component'); void stop(1); });
         child.on('exit', () => { if (!stopping) void stop(1); });
     }
     const env = { ...process.env }; delete env.NODE_OPTIONS; delete env.JAZU_PROCESS_WORKER; delete env.ELECTRON_RUN_AS_NODE;
@@ -65,4 +68,4 @@ async function main() {
     if (fs.existsSync(path.join(state, 'tunnel-token'))) launch(runtime.cloudflared, ['tunnel', '--no-autoupdate', 'run', '--token-file', path.join(state, 'tunnel-token')], Object.fromEntries(Object.entries(env).filter(([key]) => ['PATH','PATHEXT','SYSTEMROOT','WINDIR','USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP'].includes(key.toUpperCase()))));
     process.once('SIGTERM', () => void stop(0)); process.once('SIGINT', () => void stop(0));
 }
-main().catch(() => { console.error('Windows node supervisor failed'); process.exitCode = 1; });
+main().catch(() => { report('Windows node supervisor failed'); process.exitCode = 1; });
