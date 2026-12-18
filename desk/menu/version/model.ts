@@ -49,14 +49,20 @@ export function history_graph(commits: History_Commit[], refs: History_Ref[], ba
         labels.set(id, [...(labels.get(id) ?? []), ref.name.replace(/^refs\/(?:heads|tags)\//, "")])
     }
     const lanes = new Map<string, number>()
-    let next_lane = 1
+    const included = new Set(commits.map(commit => commit.id))
     const nodes = commits.map((commit, index) => {
-        const lane = lanes.get(commit.id) ?? 0
-        commit.parents.forEach((id, parent) => { if (!lanes.has(id)) lanes.set(id, parent === 0 ? lane : next_lane++) })
+        const free_lane = () => { const used = new Set(lanes.values()); let lane = 0; while (used.has(lane)) lane++; return lane }
+        const lane = lanes.get(commit.id) ?? free_lane()
+        lanes.delete(commit.id)
+        // Only pending ancestors reserve lanes. Finished branches release their lane
+        // for the next merge instead of pushing every later branch farther right.
+        commit.parents.forEach((id, parent) => {
+            if (!included.has(id) || lanes.has(id)) return
+            lanes.set(id, parent === 0 && ![...lanes.values()].includes(lane) ? lane : free_lane())
+        })
         const url = new URL(base)
         url.searchParams.set("ref", commit.id)
-        return { id: commit.id, name: `${commit.id.slice(0, 8)} ${commit.subject}`, info: (labels.get(commit.id) ?? []).join(", "), link: url.href, x: 40 + lane * 400, y: 40 + index * 200 }
+        return { id: commit.id, name: commit.subject, info: (labels.get(commit.id) ?? []).join(", "), link: url.href, x: 40 + lane * 360, y: 40 + index * 160, commit: { hash: commit.id, timestamp: commit.timestamp, merge: commit.parents.length > 1 } }
     })
-    const included = new Set(commits.map(commit => commit.id))
     return { nodes, edges: commits.flatMap(commit => commit.parents.filter(id => included.has(id)).map(to => ({ from: commit.id, to }))) }
 }

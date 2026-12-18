@@ -19,7 +19,23 @@ test("no-ff merge nests only the merged branch and preserves common mainline ent
     const graph = history_graph(commits, [{ name: "refs/tags/v1", hash: oid("b"), commit: oid("f") }], "https://repo.example.com/test/_/log")
     assert.equal(graph.edges.length, 4)
     assert.equal(graph.nodes[0].info, "v1")
-    assert.deepEqual(graph.nodes.map(node => node.y), [40, 240, 440, 640])
+    assert.deepEqual(graph.nodes.map(node => node.y), [40, 200, 360, 520])
+    assert.equal(graph.nodes[0].name, "Merge feature")
+    assert.deepEqual(graph.nodes[0].commit, { hash: oid("f"), timestamp: 4, merge: true })
+})
+
+test("completed branches release lanes instead of widening each subsequent merge", () => {
+    const id = (n: number) => n.toString(16).padStart(40, "0")
+    const history: History_Commit[] = []
+    for (let n = 0; n < 20; n++) {
+        const merge = id(n * 2 + 1), branch = id(n * 2 + 2), parent = id(n * 2 + 3)
+        history.push({ id: merge, parents: [parent, branch], timestamp: 100 - n * 2, subject: "Merge" }, { id: branch, parents: [parent], timestamp: 99 - n * 2, subject: "Branch" })
+    }
+    history.push({ id: id(41), parents: [], timestamp: 1, subject: "Root" })
+    const graph = history_graph(history, [], "https://repo.example.com/test/_/log")
+    assert.deepEqual([...new Set(graph.nodes.map(node => node.x))], [40, 400])
+    assert.equal(graph.edges.length, 60)
+    for (let n = 0; n < 20; n++) assert.equal(graph.nodes[n * 2].x, 40)
 })
 test("history validation rejects malformed, duplicate, oversized and date-invalid snapshots", () => {
     assert.deepEqual(history_page({ commits }), { commits, next: null })

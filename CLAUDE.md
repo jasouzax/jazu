@@ -106,6 +106,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- Version graph cards carry structured `commit` metadata through `version.ts` data attributes and `map.ts` into the workspace. Keep the message separate from hash/date. History lanes reserve only pending included ancestors and release completed branches; a monotonic lane counter makes sequential merges grow needlessly wide.
+
 - Tree row backgrounds must start after the parent guide; painting from `-2px` hides the dashed spine. Child dots align when nested items have no extra margin (watch `init/desk_conversion.scss`, loaded after Default). SPA header replacement preserves landscape menu state and closes it in portrait. Versions use upward parent-to-child connectors, unlike the downward Computes tree.
 
 - Compute creation is contextual: `picked` (which can be cleared) determines whether New Compute forks or creates an independent root. Browser automation uses `shared/host/browser_context.ts` session keys to retain source/profile identity through logs, restarts and additional windows. Electron injects its browser-session resolver through `host/ipc.ts`, keeping the testable agent free of Electron runtime imports. Hosting-service agents opt into the Host Computer adapter with `JAZU_LOCAL_HOST=1`; only an owner status response advertises `local_host` and host metadata travels on the authenticated owner socket.

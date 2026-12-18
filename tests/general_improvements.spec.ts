@@ -35,15 +35,19 @@ test("shared menu trees expose dashed guides aligned with child dots", async ({ 
 })
 
 test("Versions graph connects vertically and wraps commit subjects", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" })
     const oid = (n: string) => n.repeat(40)
+    const timestamp = Date.UTC(2026, 11, 18, 9) / 1000
     await page.route('**/assets/fs/public.json', async route => {
         const response = await route.fetch(), manifest = await response.json()
         manifest.directories.push('/srv/projects/stesis/.git')
         await route.fulfill({ response, json: manifest })
     })
-    await page.route('https://repo.jasouza.com/stesis/_/**', route => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: route.request().url().includes('/refs') ? { refs: [] } : { commits: [
-        { id: oid('f'), parents: [oid('a')], timestamp: 2, subject: 'fix: keep a long descriptive commit subject readable in the version history map' },
-        { id: oid('a'), parents: [], timestamp: 1, subject: 'Initial commit' },
+    await page.route('https://repo.jasouza.com/stesis/_/**', route => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: route.request().url().includes('/refs') ? { refs: [{ name: 'refs/heads/main', hash: oid('f') }] } : { commits: [
+        { id: oid('f'), parents: [oid('d'), oid('e')], timestamp, subject: 'fix: keep a long descriptive commit subject readable in the version history map' },
+        { id: oid('d'), parents: [oid('a')], timestamp: timestamp - 3600, subject: 'fix: align menu guides' },
+        { id: oid('e'), parents: [oid('a')], timestamp: timestamp - 7200, subject: 'feat: compact version cards' },
+        { id: oid('a'), parents: [], timestamp: timestamp - 86400, subject: 'Initial commit' },
     ] } }))
     await page.goto('/projects/stesis')
     if (!await page.locator('#head_menu').evaluate(el => el.hasAttribute('open'))) await page.locator('#head_menu > summary').click()
@@ -54,17 +58,36 @@ test("Versions graph connects vertically and wraps commit subjects", async ({ pa
     }
     await page.locator('.desk_side_item[data-path="/srv/projects/stesis"] > details > summary').click()
     await page.locator('[data-menu-kind="versions"]:not([hidden]) summary').click()
-    await expect(page.locator('.desk_side_page[data-version-url] .version_entries > .desk_side_item')).toHaveCount(2)
+    await expect(page.locator('.desk_side_page[data-version-url] .version_entries .desk_side_item')).toHaveCount(4)
     if (await page.locator('.desk').getAttribute('data-display-mode') !== 'map') await page.locator('.desk_side_mode').click()
     const map = page.locator('.desk_map_view[data-map-kind="versions"]')
-    await expect(map.locator('[data-map-id]')).toHaveCount(2)
+    await expect(map.locator('[data-map-id]')).toHaveCount(4)
     const path = map.locator('.desk_map_edges path[marker-end]')
-    await expect(path).toHaveCount(1)
-    const points = (await path.getAttribute('d'))!.match(/-?\d+(?:\.\d+)?/g)!.map(Number)
+    await expect(path).toHaveCount(4)
+    const points = (await path.first().getAttribute('d'))!.match(/-?\d+(?:\.\d+)?/g)!.map(Number)
     expect(points[0]).toBe(points[2])
     expect(points[1]).toBeGreaterThan(points[3])
     await expect(map.locator('.desk_map_node_name').first()).toHaveCSS('white-space', 'normal')
+    await expect(map.locator('.desk_version_hash').first()).toHaveText('ffffffff')
+    await expect(map.locator('.desk_version_hash').first()).toHaveAttribute('title', oid('f'))
+    await expect(map.locator('.desk_version_date').first()).toHaveAttribute('datetime', '2026-12-18T09:00:00.000Z')
+    await expect(map.locator('.desk_map_node_name').first()).toHaveText('fix: keep a long descriptive commit subject readable in the version history map')
+    expect((await map.locator('[data-map-id]').nth(1).boundingBox())!.height).toBeLessThan(85)
+    for (const data of await path.evaluateAll(paths => paths.map(path => path.getAttribute('d')!))) {
+        const values = data.match(/-?\d+(?:\.\d+)?/g)!.map(Number), xs = values.filter((_, i) => i % 2 === 0)
+        expect(Math.max(...xs)).toBeLessThanOrEqual(Math.max(xs[0], xs.at(-1)!))
+        expect(Math.min(...xs)).toBeGreaterThanOrEqual(Math.min(xs[0], xs.at(-1)!))
+    }
+    const first = await map.locator('[data-map-id]').first().boundingBox(), branch = await map.locator(`[data-map-id="${oid('e')}"]`).boundingBox()
+    expect(branch!.x - first!.x - first!.width).toBeLessThan(50)
+    await expect(map.locator('.desk_map_node_info').first()).toHaveText('main')
+    const badge = await map.locator('.desk_map_node_info').first().boundingBox()
+    expect(badge!.height).toBeLessThan(30)
+    expect(badge!.y + badge!.height).toBeLessThan(first!.y + first!.height)
     await page.screenshot({ path: '.cache/versions-vertical.png' })
+    await page.emulateMedia({ colorScheme: "light" })
+    await expect(map.locator('.desk_version_date').first()).toBeVisible()
+    await page.screenshot({ path: '.cache/versions-compact-light.png' })
 })
 
 test("portrait menu fills a short page and retains its header paint", async ({ page }) => {
