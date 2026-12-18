@@ -30,7 +30,12 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
         }
         if (row) lines.push(guide(prefix) + row)
     }
+    let phase: string | undefined
     for (const action of selected) {
+        if (!topic && phase !== action.phase) {
+            lines.push(guide("│ ") + paint("1;2", "[" + action.phase + "]"))
+            phase = action.phase
+        }
         const children = action.modifiers
         const operand = action.word === "help" ? " " + value("[action]") : ""
         lines.push(guide("├ ") + action_name(action.word.padEnd(10)) + option("-" + action.letter) + "  " + option("--" + action.word) + operand)
@@ -40,7 +45,7 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
             const last = index === children.length - 1
             const suffix = child.value ? " " + value("<value>") : child.word === "completion" ? " " + value("<bash|zsh|fish>") : ""
             lines.push(guide("│ " + (last ? "└" : "├") + " ") + sub_word(child.word.padEnd(width)) + "  " + option(child.letter) + "   " + option("-" + child.word) + suffix)
-            describe(last ? "│     " : "│ │   ", child.help)
+            if (action.word !== "help" || child.word === "completion") describe(last ? "│     " : "│ │   ", child.help)
         }
         lines.push(guide("│"))
     }
