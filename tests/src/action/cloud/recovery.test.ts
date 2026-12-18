@@ -255,7 +255,7 @@ test("node Access applications are adopted by exact hostname despite legacy disp
     f.data[`/accounts/${account}/access/policies`]=[]
     f.data[`/accounts/${account}/access/service_tokens`]=[]
     const inventory=await discover_cloud(cfg,account,zone,f.env,f.request)
-    assert(inventory.imports.some(item=>item.address==='cloudflare_zero_trust_access_application.node["home"]'&&item.id.endsWith('/home-app')))
+    assert(inventory.imports.some(item=>item.address==='cloudflare_zero_trust_access_application.node["home"]'&&item.id===`accounts/${account}/home-app`))
     f.data[`/accounts/${account}/access/apps`]=[{id:"a",domain:"home-server.example.com"},{id:"b",domain:"home-server.example.com"}]
     await assert.rejects(discover_cloud(cfg,account,zone,f.env,f.request),/Ambiguous/)
 })

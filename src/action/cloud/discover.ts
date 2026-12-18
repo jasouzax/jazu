@@ -112,7 +112,7 @@ export async function discover_cloud(config: site_config, account: string, zone:
                 add(`cloudflare_zero_trust_tunnel_cloudflared_config.node${index}`, `${account}/${tunnel.id}`)
             }
             const application = one(apps, item => item.domain === name && (!item.type || item.type === "self_hosted"), `${node} Access application`)
-            if (application) add(`cloudflare_zero_trust_access_application.node${index}`, `${account}/${application.id}`)
+            if (application) add(`cloudflare_zero_trust_access_application.node${index}`, `accounts/${account}/${application.id}`)
             add_dns(name, `cloudflare_dns_record.node${index}`)
             add_route(`${name}/*`, `cloudflare_workers_route.node${index}`)
         }

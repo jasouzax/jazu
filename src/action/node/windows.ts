@@ -32,7 +32,7 @@ export function windows_runtime_arguments(node: Node_Config, entry = fileURLToPa
     return [entry, "node", ...node.roles, "--config", join(directory(node), "config.json"), "--env", join(directory(node), "node.env")]
 }
 async function protect_directory(path: string, run: Command): Promise<void> {
-    await powershell(`$ErrorActionPreference='Stop';$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value;& icacls.exe ${quote(path)} '/inheritance:r' '/grant:r' ($sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null;if($LASTEXITCODE -ne 0){throw 'Cannot protect node state'}`, path, run)
+    await powershell(`$ErrorActionPreference='Stop';$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value;& icacls.exe ${quote(path)} '/inheritance:r' '/grant:r' ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null;if($LASTEXITCODE -ne 0){throw 'Cannot protect node state'}`, path, run)
 }
 export async function write_windows_runtime(node: Node_Config, config: site_config, environment: NodeJS.ProcessEnv, run: Command = command): Promise<void> {
     const d = node.deployment!, state = directory(node)

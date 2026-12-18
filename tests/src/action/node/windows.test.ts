@@ -23,7 +23,7 @@ test('Windows runtime scopes credentials, reuses its files, and refuses outside 
     const root=mkdtempSync(join(tmpdir(),'jazu-win-runtime-'));t.after(()=>rmSync(root,{recursive:true,force:true}))
     const selected={...node,deployment:{...node.deployment!,directory:root,site_directory:root}}
     const state=join(root,'.server/nodes/pc'),calls:string[]=[]
-    const run=async(file:string,args:string[])=>{calls.push(file);assert.equal(file,'powershell.exe');const source=Buffer.from(args.at(-1)!,'base64').toString('utf16le');assert(!source.includes('synthetic-secret'));return ''}
+    const run=async(file:string,args:string[])=>{calls.push(file);assert.equal(file,'powershell.exe');const source=Buffer.from(args.at(-1)!,'base64').toString('utf16le');assert(!source.includes('synthetic-secret'));if(source.includes('icacls.exe'))assert(source.includes("('*'+$sid+':(OI)(CI)F')"));return ''}
     const env={SERVER_AGENT_SECRET:'a'.repeat(32),ORIGIN_HMAC_SECRET:'b'.repeat(32),CLOUDFLARE_API_TOKEN:'synthetic-secret',SERVER_SSH_OTHER:'private-other'}
     const cfg=resolve_config({servers:[selected]})
     await write_windows_runtime(selected,cfg,env,run)
