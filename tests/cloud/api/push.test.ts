@@ -20,7 +20,7 @@ async function fixture() {
     }, async batch(statements) { db.exec("BEGIN"); try { for (const statement of statements) await statement.run(); db.exec("COMMIT") } catch (error) { db.exec("ROLLBACK"); throw error } } } }
     const token = random(), hash = await auth_hash(token), csrf = await auth_hash(`csrf\n${token}`), now = Date.now()
     db.prepare("INSERT INTO auth_users VALUES ('client', 'client@example.com', 'Client', ?)").run(now)
-    db.prepare("INSERT INTO auth_sessions VALUES (?, 'client', ?, ?)").run(hash, now, now)
+    db.prepare("INSERT INTO auth_sessions (token_hash, subject, created_at, last_seen) VALUES (?, 'client', ?, ?)").run(hash, now, now)
     const request = (path: string, body?: unknown, extra: Record<string, string> = {}) => new Request(origin + path, { method: body === undefined ? "GET" : "POST", headers: { origin, cookie: `__Host-jazu_session=${token}`, "x-jazu-work": "1", "x-jazu-csrf": csrf, ...extra }, body: body === undefined ? undefined : JSON.stringify(body) })
     const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"])
     const subscription = { endpoint: "https://fcm.googleapis.com/fcm/send/synthetic-device", expirationTime: null, keys: { p256dh: encode_key(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))), auth: encode_key(crypto.getRandomValues(new Uint8Array(16))) } }

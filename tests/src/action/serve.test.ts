@@ -221,3 +221,27 @@ test("Tor uses existing key directories and fails promptly when the system binar
         assert.equal(readFileSync(join(directory, "hs_ed25519_secret_key"), "utf8"), "synthetic-not-a-real-key")
     } finally { if (old === undefined) delete process.env.TOR_BIN; else process.env.TOR_BIN = old; f.close() }
 })
+
+
+test("configured local accounts issue distinct roles and deny client owner APIs", { timeout: 60000 }, async () => {
+    const { hash_password, parse_accounts } = await import("../../../src/action/serve/accounts.ts")
+    const accounts = parse_accounts({ ADMIN: "admin:" + await hash_password("synthetic"), USER: "reader:" + await hash_password("synthetic") }, 1000)
+    const f = fixture()
+    const server = await cloud_serve(f.root, f.out, resolve_config({ base_url: "https://example.com" }), "127.0.0.1", 0, { accounts })
+    const dispatch = (path: string, init?: RequestInit) => server.miniflare.dispatchFetch("https://localhost" + path, init as any)
+    try {
+        for (const account of accounts) {
+            const login = await dispatch("/api/_/auth/host", { method: "POST", headers: { origin: "https://localhost", "content-type": "application/json", "x-jazu-work": "1" }, body: JSON.stringify({ username: account.username, password: "synthetic" }) })
+            assert.equal(login.status, 200, await login.clone().text())
+            const cookie = login.headers.get("set-cookie")!.split(";")[0]
+            const session = await (await dispatch("/api/_/session", { headers: { cookie } })).json() as any
+            assert.equal(session.user.role, account.role)
+            assert.equal(session.user.email, account.email)
+            assert.equal(session.google_enabled, false)
+            assert.equal((await dispatch("/api/_/auth/google/start")).status, 404)
+            const status = await (await dispatch("/api/_/server", { headers: { cookie } })).json() as any
+            assert.equal(status.owner, account.role === "owner")
+            if (account.role === "client") assert.equal((await dispatch("/api/_/server/ws", { headers: { cookie, origin: "https://localhost", upgrade: "websocket" } })).status, 403)
+        }
+    } finally { await server.close(); f.close() }
+})

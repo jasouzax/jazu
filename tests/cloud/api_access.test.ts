@@ -24,7 +24,7 @@ test("API delegation requires owner CSRF, ignores website cookies and revokes wi
         for (const name of readdirSync("cloud/db/migrations").filter(name => name.endsWith(".sql")).sort()) await db.exec(readFileSync(`cloud/db/migrations/${name}`, "utf8").replace(/--[^\n]*/g, "").split(";").map(sql => sql.trim().replace(/\s+/g, " ")).filter(Boolean).join(";\n"))
         const token = encode_key(crypto.getRandomValues(new Uint8Array(32))), hash = await auth_hash(token), now = Date.now()
         await db.prepare("INSERT INTO auth_users VALUES ('owner','owner@example.com','Owner',?)").bind(now).run()
-        await db.prepare("INSERT INTO auth_sessions VALUES (?,'owner',?,?)").bind(hash, now, now).run()
+        await db.prepare("INSERT INTO auth_sessions (token_hash, subject, created_at, last_seen) VALUES (?,'owner',?,?)").bind(hash, now, now).run()
         for (const id of ["primary", "backup"]) await db.prepare("INSERT INTO auth_passkeys VALUES (?, 'owner','public',0,'[]','Test',?)").bind(id, now).run()
         await db.prepare("INSERT INTO auth_stepups VALUES (?,?)").bind(hash, now).run()
         const cookie = `__Host-jazu_session=${token}`, csrf = await auth_hash(`csrf\n${token}`)

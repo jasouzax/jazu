@@ -32,7 +32,7 @@ async function fixture() {
     const session = async (subject: string) => {
         const token = random(), now = Date.now()
         await db.prepare("INSERT OR IGNORE INTO auth_users VALUES (?, ?, 'Test', ?)").bind(subject, `${subject}@example.com`, now).run()
-        await db.prepare("INSERT INTO auth_sessions VALUES (?, ?, ?, ?)").bind(await auth_hash(token), subject, now, now).run()
+        await db.prepare("INSERT INTO auth_sessions (token_hash, subject, created_at, last_seen) VALUES (?, ?, ?, ?)").bind(await auth_hash(token), subject, now, now).run()
         if (["owner", "passkey-owner"].includes(subject)) {
             for (const id of ["primary", "backup"]) await db.prepare("INSERT OR IGNORE INTO auth_passkeys VALUES (?,?,'public',0,'[]','Test',?)").bind(`${subject}-${id}`, subject, now).run()
             await db.prepare("INSERT INTO auth_stepups VALUES (?,?)").bind(await auth_hash(token), now).run()

@@ -18,7 +18,7 @@ import { session_cookie, session_lifetime as month, cookie, read_cookie } from "
 import { access_cookie, issue_access } from "./auth/jwt.ts"
 import { passkey_route, recent_auth } from "./auth/passkey.ts"
 import { owner_subject, owner_claim } from "./auth/owner.ts"
-import { host_user, host_login } from "./auth/host.ts"
+import { host_user, host_login, host_accounts } from "./auth/host.ts"
 import { revoke_server_session } from "../hub/revoke.ts"
 const flow_cookie = "__Host-jazu_oauth"
 const callback_path = "/api/_/auth/google/callback"
@@ -44,10 +44,15 @@ export async function read_session(request: Request, env: Work_Env): Promise<Aut
 // Durable Objects already hold the refresh hash, never the raw cookie. They use the identical authority check.
 export async function read_session_hash(hash: string, env: Work_Env, csrf: string): Promise<Auth_Session | null> {
     if (!env.DB) return null
-    const row = await env.DB.prepare("SELECT u.subject, u.email, u.name, p.picture, s.last_seen, o.subject AS owner_subject, (SELECT count(*) FROM auth_passkeys k WHERE k.subject = u.subject) AS passkey_count, (SELECT verified_at FROM auth_stepups a WHERE a.session_hash = s.token_hash) AS stepup_verified FROM auth_sessions s JOIN auth_users u ON u.subject = s.subject LEFT JOIN auth_profiles p ON p.subject = u.subject LEFT JOIN auth_owner o ON o.subject = u.subject WHERE s.token_hash = ? AND s.last_seen > ?").bind(hash, Date.now() - month).first<Identity & { last_seen: number, owner_subject: string | null, passkey_count: number, stepup_verified: number | null }>()
+    const row = await env.DB.prepare("SELECT u.subject, u.email, u.name, p.picture, s.last_seen, s.local_credential, o.subject AS owner_subject, (SELECT count(*) FROM auth_passkeys k WHERE k.subject = u.subject) AS passkey_count, (SELECT verified_at FROM auth_stepups a WHERE a.session_hash = s.token_hash) AS stepup_verified FROM auth_sessions s JOIN auth_users u ON u.subject = s.subject LEFT JOIN auth_profiles p ON p.subject = u.subject LEFT JOIN auth_owner o ON o.subject = u.subject WHERE s.token_hash = ? AND s.last_seen > ?").bind(hash, Date.now() - month).first<Identity & { last_seen: number, local_credential?: string | null, owner_subject: string | null, passkey_count: number, stepup_verified: number | null }>()
     if (!row) return null
     const host = host_user(env)
-    if (host) return row.subject === host.subject ? { subject: host.subject, email: host.email, name: host.name, role: "owner", csrf } : null
+    if (host) {
+        const account = host_accounts(env).find(value => value.subject === row.subject)
+        if (!account || (account.version ?? null) !== (row.local_credential ?? null)) return null
+        if (row.last_seen < Date.now() - 300000) await env.DB.prepare("UPDATE auth_sessions SET last_seen = ? WHERE token_hash = ?").bind(Date.now(), hash).run()
+        return { subject: account.subject, email: account.email, name: account.name, role: account.role, csrf }
+    }
     if (row.last_seen < Date.now() - 300000) await env.DB.prepare("UPDATE auth_sessions SET last_seen = ? WHERE token_hash = ?").bind(Date.now(), hash).run()
     const owner = row.subject === await owner_subject(env)
     const pending = (row.passkey_count > 0 || owner) && !row.stepup_verified, locked = owner && (row.passkey_count < 2 || pending)

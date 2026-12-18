@@ -2,11 +2,11 @@
 import type { Work_Env } from "../work.ts"
 import { auth_hash, read_session, valid_csrf } from "../auth.ts"
 import { api_error } from "../../security/headers.ts"
-import { host_user } from "./host.ts"
+import { host_user, host_accounts } from "./host.ts"
 
 export async function owner_subject(env: Work_Env): Promise<string | null> {
     const host = host_user(env)
-    if (host) return host.subject
+    if (host) return host_accounts(env).find(account => account.role === "owner")?.subject ?? null
     if (env.GOOGLE_ADMIN_SUB) return env.GOOGLE_ADMIN_SUB
     return (await env.DB?.prepare("SELECT subject FROM auth_owner_claims WHERE id = 1").first<{ subject: string }>())?.subject ?? null
 }

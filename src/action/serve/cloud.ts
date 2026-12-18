@@ -9,12 +9,13 @@ import type { site_config } from "../../../shared/config.ts"
 import { serve } from "./http.ts"
 import { migrate_local } from "./migrations.ts"
 import { local_hosts } from "./tls.ts"
+import { type Local_Account, account_authenticator } from "./accounts.ts"
 import { host_identity, host_authenticator, type Host_Identity } from "./identity.ts"
 import { local_origin, local_channels } from "./node.ts"
 import { api_proxy } from "./proxy.ts"
 import { host_login_required } from "../../../shared/host/login.ts"
 
-export async function cloud_serve(root: string, out: string, config: site_config, host: string, port: number, options: { proxy_token?: string, onion?: string, editor?: boolean, browser?: boolean, login_required?: boolean, identity?: Host_Identity, verify_password?: (username: string, password: string) => Promise<boolean> } = {}): Promise<{ url: URL, api_url: URL, close(): Promise<void>, miniflare: Miniflare }> {
+export async function cloud_serve(root: string, out: string, config: site_config, host: string, port: number, options: { accounts?: Local_Account[], proxy_token?: string, onion?: string, editor?: boolean, browser?: boolean, login_required?: boolean, identity?: Host_Identity, verify_password?: (username: string, password: string) => Promise<boolean> } = {}): Promise<{ url: URL, api_url: URL, close(): Promise<void>, miniflare: Miniflare }> {
     const source = fileURLToPath(new URL("../../../", import.meta.url)), assets = serve(out, 0, "127.0.0.1")
     let runtime: Miniflare | undefined, node: Awaited<ReturnType<typeof local_origin>> | undefined, channels: Awaited<ReturnType<typeof local_channels>> | undefined
     let api: Awaited<ReturnType<typeof api_proxy>> | undefined
@@ -29,11 +30,14 @@ export async function cloud_serve(root: string, out: string, config: site_config
         bindings.PERSONAL_ORIGIN = node.url.origin
         bindings.NODE_ORIGINS = JSON.stringify({ personal: node.url.origin })
         if (node.repository_auth) bindings.LOCAL_REPO_AUTH = node.repository_auth
-        const identity = options.identity ?? host_identity()
+        const accounts = options.accounts ?? []
+        const public_accounts = accounts.map(({ hash, ...identity }) => identity)
+        const identity = options.identity ?? public_accounts.find(account => account.role === "owner") ?? public_accounts[0] ?? host_identity()
+        if (accounts.length) bindings.HOST_ACCOUNTS = JSON.stringify(public_accounts)
         bindings.HOST_IDENTITY = JSON.stringify(identity)
         if (options.login_required ?? host_login_required(Boolean(process.versions.electron), process.geteuid?.())) bindings.HOST_LOGIN_REQUIRED = "1"
         bindings.WORK_OWNER_EMAIL = identity.email
-        const authenticate = host_authenticator(identity, options.verify_password)
+        const authenticate = accounts.length ? account_authenticator(accounts) : host_authenticator(identity, options.verify_password)
         const runtime_options: Parameters<typeof convertV4MiniflareOptions>[0] = { name: "jazu-local", rootPath: root, script: bundled.outputFiles[0].text, modules: true, compatibilityDate: "2026-11-04", compatibilityFlags: ["enable_request_signal"], host, port, cf: false, bindings, serviceBindings: { HOST_AUTH: request => authenticate(request as unknown as Request) }, resourcePersistencePath: join(root, ".server/serve/cloud"), d1Databases: { DB: "jazu-local" }, kvNamespaces: { REGISTRY: "jazu-local" }, r2Buckets: { ASSETS: "jazu-local" }, durableObjects: { REALTIME: { className: "Realtime_Hub", useSQLite: true }, SERVER_HUB: { className: "Server_Hub", useSQLite: true }, API_LIVE: { className: "Api_Live", useSQLite: true } } };
         runtime = new Miniflare(convertV4MiniflareOptions(runtime_options))
         const url = await runtime.ready

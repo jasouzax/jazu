@@ -20,7 +20,7 @@ export function attach_host(window: BrowserWindow, origin: string, directory: st
     })
     const views = host_views(window)
     const desktop = desktop_service(window, files, has_automation(directory))
-    const required = host_login_required(Boolean(process.versions.electron), process.geteuid?.())
+    const required = process.env.JAZU_GUI_ACCOUNT_LOGIN === "1" || host_login_required(Boolean(process.versions.electron), process.geteuid?.())
     // Share only an in-flight lookup so overlapping input frames resume in arrival order.
     let authorizing: Promise<boolean> | undefined
     const authorize = () => authorizing ??= authenticated_host(() => window.webContents.session.fetch(`${origin}/api/_/session?fresh=1`, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(5000) })).finally(() => { authorizing = undefined })
