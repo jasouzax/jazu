@@ -46,6 +46,40 @@ test("VSCodium uses full-height activity bar, visible controls and a right-align
     await page.screenshot({ path: ".cache/general-vscodium.png" })
 })
 
+test("VSCodium paints the frame, layers breadcrumb menus over tabs and aligns window bottoms", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" })
+    await page.addInitScript(() => localStorage.setItem("jazu_theme", "vscodium"))
+    await page.setViewportSize({ width: 1916, height: 865 })
+    await page.goto("/")
+    expect(await page.locator("html").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await page.locator("body").evaluate(el => getComputedStyle(el).backgroundColor))
+    await page.locator("#head_div > summary").click()
+    const dropdown = page.locator("#head_div > .list_drop")
+    await expect(dropdown).toBeVisible()
+    expect(await dropdown.evaluate(el => {
+        const rect = el.getBoundingClientRect(), tabs = document.querySelector("#head_tabs")!.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.left + 20, tabs.top + tabs.height / 2))
+    })).toBe(true)
+    await page.screenshot({ path: ".cache/vscodium-dropdown-frame.png" })
+    await page.locator("#head_new").click()
+    await expect(page.locator(".desk")).toHaveAttribute("data-display-mode", "window")
+    const checkBottom = async () => {
+        const geometry = await page.evaluate(() => {
+            const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+            return { height: innerHeight, documentHeight: document.documentElement.scrollHeight, side: rect(".desk_side").bottom, icon: rect("#head_theme").bottom, footer: rect(".site_foot").top, window: rect(".desk_wbox:not([hidden])").bottom }
+        })
+        expect(geometry.documentHeight).toBeLessThanOrEqual(geometry.height + 1)
+        expect(geometry.icon).toBeLessThanOrEqual(geometry.side + 1)
+        expect(Math.abs(geometry.side - geometry.window)).toBeLessThan(2)
+        expect(geometry.footer - geometry.side).toBeLessThan(10)
+    }
+    await checkBottom()
+    await page.locator("#head_menu > summary").click()
+    await checkBottom()
+    await page.screenshot({ path: ".cache/vscodium-window-bottom.png" })
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await checkBottom()
+})
+
 test("nested outline heads remain opaque and occupy separate sticky rows", async ({ page }) => {
     await page.goto("/projects/jazu")
     if (await page.locator("#head_menu").getAttribute("open") === null) await page.locator("#head_menu > summary").click()
