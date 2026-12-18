@@ -79,3 +79,10 @@ test("soft dependencies do not invent actions and cyclic plans cannot hang", asy
     }
     assert.equal(process_graph(parse_cli(["node", "update"]))[0].selected, false)
 })
+
+test("new-node role flags become installation inputs before enrollment",()=>{
+    const graph=process_graph(parse_cli(['-nn','windows-pc','-nabo']))
+    assert.equal(graph.length,1)
+    assert.deepEqual(graph[0].request.modifiers,['new'])
+    assert.deepEqual(JSON.parse(graph[0].request.values.node_new_roles),['api','browser','editor'])
+})

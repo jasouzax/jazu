@@ -1494,6 +1494,14 @@
         "origin": "https://staging.jasouza.com",
         "health_url": "http://127.0.0.1:8789/health"
       }
+    },
+    {
+      "id": "windows-pc",
+      "roles": [
+        "api",
+        "browser",
+        "editor"
+      ]
     }
   ],
   "deploy": {

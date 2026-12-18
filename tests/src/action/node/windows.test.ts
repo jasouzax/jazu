@@ -1,0 +1,54 @@
+﻿import {test} from "node:test"
+import assert from "node:assert/strict"
+import {mkdtempSync,readFileSync,writeFileSync,mkdirSync,existsSync,rmSync,copyFileSync} from "node:fs"
+import {tmpdir} from "node:os"
+import {join} from "node:path"
+import {spawn,execFile} from "node:child_process"
+import {promisify,parseEnv} from "node:util"
+import {windows_task_script,windows_runtime_arguments,write_windows_runtime} from "../../../../src/action/node/windows.ts"
+import {validate_nodes,type Node_Config} from "../../../../shared/nodes.ts"
+import {resolve_config} from "../../../../shared/config.ts"
+const execute=promisify(execFile)
+const node:Node_Config={id:'pc',roles:['api','browser','editor'],deployment:{platform:'win32',method:'script',directory:'D:/Jazu Source',site_directory:'D:/Owner Site',branch:'staging',service:'jazu-pc',service_scope:'user',init:'task-scheduler',http_port:8790}}
+test('Windows deployment validation and task arguments preserve paths and interactive ownership',()=>{
+    validate_nodes([node])
+    const runner='D:/Owner Site/.server/nodes/pc/runner.cjs',script=windows_task_script(node,runner)
+    assert(script.includes('-LogonType Interactive'));assert(script.includes('-RunLevel Limited'))
+    assert(script.includes('-AtLogOn'));assert(script.includes('-WindowStyle Hidden'));assert(script.includes('IgnoreNew'))
+    assert(!script.includes('Password'));assert(windows_runtime_arguments(node).includes('--env'))
+    assert.throws(()=>validate_nodes([{...node,deployment:{...node.deployment!,directory:'D:/../escape'}}]),/Windows/)
+    assert.throws(()=>validate_nodes([{...node,deployment:{...node.deployment!,method:'container'}}]),/Windows/)
+})
+test('Windows runtime scopes credentials, reuses its files, and refuses outside runner edits',{skip:process.platform!=='win32'},async t=>{
+    const root=mkdtempSync(join(tmpdir(),'jazu-win-runtime-'));t.after(()=>rmSync(root,{recursive:true,force:true}))
+    const selected={...node,deployment:{...node.deployment!,directory:root,site_directory:root}}
+    const state=join(root,'.server/nodes/pc'),calls:string[]=[]
+    const run=async(file:string,args:string[])=>{calls.push(file);assert.equal(file,'powershell.exe');const source=Buffer.from(args.at(-1)!,'base64').toString('utf16le');assert(!source.includes('synthetic-secret'));return ''}
+    const env={SERVER_AGENT_SECRET:'a'.repeat(32),ORIGIN_HMAC_SECRET:'b'.repeat(32),CLOUDFLARE_API_TOKEN:'synthetic-secret',SERVER_SSH_OTHER:'private-other'}
+    const cfg=resolve_config({servers:[selected]})
+    await write_windows_runtime(selected,cfg,env,run)
+    const contents=readFileSync(join(state,'node.env'),'utf8'),values=parseEnv(contents)
+    assert.equal(values.JAZU_NODE_ID,'pc');assert.equal(values.JAZU_HTTP_PORT,'8790')
+    assert(!contents.includes('synthetic-secret'));assert(!contents.includes('private-other'))
+    await write_windows_runtime(selected,cfg,env,run)
+    assert.equal(calls.length,4)
+    writeFileSync(join(state,'runner.cjs'),'outside edit')
+    await assert.rejects(write_windows_runtime(selected,cfg,env,run),/outside edits/)
+})
+test('supervisor starts real children, reports status, rejects duplicates, and stops the process tree',async t=>{
+    const root=mkdtempSync(join(tmpdir(),'jazu-win-supervisor-')),runner=join(root,'runner.cjs'),pidfile=join(root,'child.pid')
+    copyFileSync(new URL('../../../../src/action/node/windows_runner.cjs',import.meta.url),runner)
+    writeFileSync(join(root,'runtime.json'),JSON.stringify({executable:process.execPath,args:['-e',`require('fs').writeFileSync(${JSON.stringify(pidfile)},String(process.pid));setInterval(()=>{},1000)`],root}))
+    const child=spawn(process.execPath,[runner],{stdio:['ignore','pipe','pipe'],windowsHide:true})
+    let output='';child.stderr.on('data',bytes=>output+=bytes)
+    t.after(async()=>{try{await execute(process.execPath,[runner,'stop'],{timeout:40000,windowsHide:true})}catch{};if(child.exitCode===null){if(process.platform==='win32')await execute('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{windowsHide:true}).catch(()=>{});else child.kill()};rmSync(root,{recursive:true,force:true})})
+    for(let i=0;i<100&&!existsSync(pidfile);i++)await new Promise(resolve=>setTimeout(resolve,50))
+    assert(existsSync(pidfile),output)
+    const status=await execute(process.execPath,[runner,'status'],{windowsHide:true});assert.equal(JSON.parse(status.stdout).active,true)
+    await assert.rejects(execute(process.execPath,[runner],{timeout:5000,windowsHide:true}))
+    const pid=Number(readFileSync(pidfile,'utf8'))
+    await execute(process.execPath,[runner,'stop'],{timeout:40000,windowsHide:true})
+    for(let i=0;i<100&&child.exitCode===null;i++)await new Promise(resolve=>setTimeout(resolve,50))
+    assert.equal(child.exitCode,0,output);assert.throws(()=>process.kill(pid,0));assert(!existsSync(join(root,'control.json')))
+    assert.equal(JSON.parse((await execute(process.execPath,[runner,'status'],{windowsHide:true})).stdout).active,false)
+})

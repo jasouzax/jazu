@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync, copyFileSync, readdirSync, readFi
 import { join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
 import { build as esbuild_build } from "esbuild"
+import type { site_config } from "../../../shared/config.ts"
 import type { build_result } from "../../../engine/build/build.ts"
 import { stage_pages, wrangler_pages_deploy } from "./publish.ts"
 import type { Asset_Upload } from "./publish.ts"
@@ -11,6 +12,8 @@ import { fileURLToPath } from "node:url"
 import type { Deployment_Decision } from "./revision.ts"
 import { persist_cloud_outputs } from "./outputs.ts"
 import { roles } from "../../server/role.ts"
+import type { Cloud_Inventory } from "./discover.ts"
+import { reconciliation_imports, assert_safe_enrollment } from "./reconcile.ts"
 import { connect_state, type Remote_State } from "./state.ts"
 import { publish_repository_sources } from "./repositories.ts"
 
@@ -96,11 +99,12 @@ export function terraform(root: string, args: string[], execute = run, capture =
 
 // Terraform resources each target covers (dependencies such as the R2 bucket come along automatically).
 const targets: Record<string, string[]> = {
+    nodes: ["cloudflare_workers_script.router", "cloudflare_zero_trust_access_service_token.node", "cloudflare_zero_trust_access_policy.node", "cloudflare_zero_trust_tunnel_cloudflared.node", "cloudflare_zero_trust_tunnel_cloudflared_config.node", "cloudflare_zero_trust_access_application.node", "cloudflare_workers_route.node", "cloudflare_dns_record.node", "data.cloudflare_zero_trust_tunnel_cloudflared_token.node"],
     pages: ["cloudflare_pages_project.site", "aws_s3_object.large_assets"],
     worker: ["cloudflare_workers_script.router", "cloudflare_workers_script_subdomain.router", "cloudflare_workers_route.router", "terraform_data.d1_migrations"],
 }
 
-export async function deploy(root: string, out: string, result: build_result, target: string, dry_run: boolean, options: { plan?: boolean, decision?: Deployment_Decision, execute?: typeof run, publish?: typeof wrangler_pages_deploy, repositories?: typeof publish_repository_sources, state?: Remote_State } = {}): Promise<void> {
+export async function deploy(root: string, out: string, result: build_result, target: string, dry_run: boolean, options: { plan?: boolean, decision?: Deployment_Decision, execute?: typeof run, publish?: typeof wrangler_pages_deploy, repositories?: typeof publish_repository_sources, state?: Remote_State, inventory?: Cloud_Inventory } = {}): Promise<void> {
     if (!["pages", "worker", "all"].includes(target)) throw new Error("target must be pages, worker or all")
     load_env(root)
     if (!options.plan && options.decision && !options.decision.apply && (!options.decision.publish || target === "worker")) {
@@ -109,16 +113,27 @@ export async function deploy(root: string, out: string, result: build_result, ta
         return
     }
     const stage = await prepare_deploy(root, out, result, undefined, undefined, options.decision?.revision)
+    if (options.inventory) {
+        const variables = JSON.parse(readFileSync(stage.var_file, "utf8"))
+        for (const name of ["site_dns_records", "site_custom_domains"]) variables[name] = options.inventory.variables[name] ?? {}
+        writeFileSync(stage.var_file, JSON.stringify(variables, null, 2))
+    }
     console.log(`Prepared Pages files, Worker bundle and Terraform variables; ${stage.uploads.length} large assets go to R2. See .cache/deploy/latest.json`)
     if (dry_run) {
         console.log(`Dry run: nothing applied. To preview the infrastructure changes run:\n  terraform -chdir=cloud/infra plan -var-file=${stage.var_file}`)
         return
     }
     if (!process.env.CLOUDFLARE_API_TOKEN) throw new Error("CLOUDFLARE_API_TOKEN is not set (shell or .env)")
-    const flags = target === "all" ? [] : targets[target].map(item => `-target=${item}`)
+    const enrollment = process.env.JAZU_NODE_ENROLL === "1"
+    const flags = enrollment ? targets.nodes.map(item => `-target=${item}`) : target === "all" ? [] : targets[target].map(item => `-target=${item}`)
     if (options.plan || options.decision?.apply !== false) {
         const backend_env = options.state ? await connect_state(options.state, (args, env, capture, directory) => terraform(root, args, options.execute, capture, env, directory)) : undefined
         if (!options.state) terraform(root, ["init", "-input=false"], options.execute)
+        if (options.inventory) {
+            const state = options.state?.mode === "new" ? {} : JSON.parse(String(terraform(root, ["state", "pull"], options.execute, true, backend_env)))
+            const document = reconciliation_imports(options.inventory, state)
+            writeFileSync(join(root, ".cache/cloud/source/cloud/infra/jazu_reconcile.tf"), document)
+        }
         terraform(root, ["plan", "-input=false", `-var-file=${stage.var_file}`, ...flags], options.execute, false, backend_env)
         if (options.plan) return
         terraform(root, ["apply", "-auto-approve", "-input=false", `-var-file=${stage.var_file}`, ...flags], options.execute, false, backend_env)
@@ -126,9 +141,28 @@ export async function deploy(root: string, out: string, result: build_result, ta
         if (typeof outputs !== "string") throw new Error("Terraform outputs could not be read; no generated credentials were written")
         persist_cloud_outputs(root, JSON.parse(outputs))
     } else console.log("Skipped infrastructure: deployed revision is equal or newer (use cloud force to override)")
+    if (enrollment) return
     await (options.repositories ?? publish_repository_sources)(root, result.model.config.deploy.worker_name, { domain: new URL(result.model.config.base_url).hostname })
     if (target !== "worker" && options.decision?.publish !== false) {
         // Terraform has no resource for Pages direct-upload deployments, so this is the one remaining wrangler call.
         ;(options.publish ?? wrangler_pages_deploy)(root, stage.pages_dir, result.model.config.deploy.pages_project, ["--branch", "master"])
     }
+}
+
+/* Enrolling a node updates origins and the Worker without compiling or publishing the authored website. */
+export async function deploy_node_enrollment(root: string, config: site_config, inventory: Cloud_Inventory, state: Remote_State, revision: number, plan_only = false): Promise<void> {
+    load_env(root)
+    const stage = join(root, ".cache/cloud/enrollment"); mkdirSync(stage, { recursive: true })
+    const worker_bundle = join(stage, "worker.js"), var_file = join(stage, "enrollment.tfvars.json"), plan = join(stage, "enrollment.tfplan")
+    await esbuild_build({ entryPoints: [fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", target: "es2022", logLevel: "silent" })
+    writeFileSync(var_file, JSON.stringify({ ...inventory.variables, worker_bundle, infra_revision: String(revision), personal_origin: role_origin(config, "repo") ?? null, inherited_secret_names: JSON.parse(process.env.TF_VAR_inherited_secret_names ?? "[]"), object_migrations: JSON.parse(process.env.TF_VAR_object_migrations ?? "null"), manage_access_service_token: process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id), migration_runner: [process.execPath] }, null, 2))
+    const env = await connect_state(state, (args, extra, capture, directory) => terraform(root, args, undefined, capture, extra, directory))
+    const existing = state.mode === "new" ? {} : JSON.parse(String(terraform(root, ["state", "pull"], undefined, true, env)))
+    writeFileSync(join(root, ".cache/cloud/source/cloud/infra/jazu_reconcile.tf"), reconciliation_imports(inventory, existing))
+    terraform(root, ["plan", "-input=false", `-var-file=${var_file}`, ...targets.nodes.map(item => `-target=${item}`), `-out=${plan}`], undefined, false, env)
+    const planned = JSON.parse(String(terraform(root, ["show", "-json", plan], undefined, true, env))) as { resource_changes?: { change: { actions: string[] } }[] }
+    assert_safe_enrollment(planned)
+    if (plan_only) return
+    terraform(root, ["apply", "-input=false", plan], undefined, false, env)
+    persist_cloud_outputs(root, JSON.parse(String(terraform(root, ["output", "-json"], undefined, true, env))))
 }

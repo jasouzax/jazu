@@ -5,7 +5,7 @@ import { node_listener_port } from "../../../shared/nodes.ts"
 
 export type Cloud_Import = { address: string, id: string, state_id?: string }
 export type Cloud_Inventory = { imports: Cloud_Import[], variables: Record<string, unknown>, inherited: string[], existing_worker: boolean }
-type Item = { id?: string, uuid?: string, name?: string, title?: string, pattern?: string, script?: string, domain?: string, client_id?: string, config_src?: string, type?: string }
+type Item = { id?: string, uuid?: string, name?: string, title?: string, pattern?: string, script?: string, domain?: string, client_id?: string, config_src?: string, type?: string, hostname?: string, service?: string, content?: string, proxied?: boolean, ttl?: number, meta?: { managed_by_apps?: boolean, managed_by_argo_tunnel?: boolean } }
 type Binding = { name: string, type: string, namespace_id?: string, bucket_name?: string, id?: string, text?: string }
 
 export async function discover_cloud(config: site_config, account: string, zone: string, env: NodeJS.ProcessEnv, request: typeof fetch = fetch): Promise<Cloud_Inventory> {
@@ -25,15 +25,16 @@ export async function discover_cloud(config: site_config, account: string, zone:
     if (settings) {
         add("cloudflare_workers_script.router", `${account}/${worker}`)
         add("cloudflare_workers_script_subdomain.router", `${account}/${worker}`)
-        for (const [name, variable] of [["INFRA_REVISION", "infra_revision"], ["PUBLIC_PROJECTS", "public_projects"], ["PROJECT_CLONE_ORIGINS", "project_clone_origins"], ["PAGES_ORIGIN", "pages_origin"]]) {
+        for (const [name, variable] of [["INFRA_REVISION", "infra_revision"], ["PIPELINE_BRANCH", "production_branch"], ["PUBLIC_PROJECTS", "public_projects"], ["PROJECT_CLONE_ORIGINS", "project_clone_origins"], ["PAGES_ORIGIN", "pages_origin"]]) {
             const value = bound(name)?.text
             if (value) variables[variable] = value
         }
     }
-    const [pages, buckets, namespaces, databases, dns, routes] = await Promise.all([
+    const [pages, buckets, namespaces, databases, dns, routes, domains] = await Promise.all([
         api.list<Item>(`${base}/pages/projects`, "Pages projects"), api.list<Item>(`${base}/r2/buckets`, "R2 buckets", "buckets"),
         api.list<Item>(`${base}/storage/kv/namespaces`, "KV namespaces"), api.list<Item>(`${base}/d1/database`, "D1 databases"),
         api.list<Item>(`/zones/${zone}/dns_records`, "DNS records"), api.list<Item>(`/zones/${zone}/workers/routes`, "Worker routes"),
+        api.list<Item>(`${base}/workers/domains`, "Worker Custom Domains"),
     ])
     const project = one(pages, item => item.name === config.deploy.pages_project, "Pages project")
     if (project) {
@@ -65,10 +66,27 @@ export async function discover_cloud(config: site_config, account: string, zone:
             add(address, `${zone}/${route.id}`)
         }
     }
+    const site_dns: Record<string, unknown> = {}, custom_domains: Record<string, string> = {}
     for (const name of [domain, `*.${domain}`]) {
-        add_dns(name, `cloudflare_dns_record.site[${JSON.stringify(name)}]`)
+        const custom = one(domains, item => item.hostname === name, `Custom Domain ${name}`)
+        if (custom) {
+            if (custom.service !== worker && !routes.some(route => (route.pattern === `${name}/*` || route.pattern === `*.${domain}/*`) && route.script === worker)) throw new Error(`Custom Domain ${name} belongs to another Worker without a configured front route; enrollment stopped`)
+            custom_domains[name] = custom.service!
+            add(`cloudflare_workers_custom_domain.site[${JSON.stringify(name)}]`, `${account}/${custom.id}`)
+        } else {
+            const records = dns.filter(item => item.name === name && ["A", "AAAA", "CNAME"].includes(item.type!))
+            if (records.length > 1) throw new Error(`Ambiguous DNS addresses for ${name}; enrollment stopped without changing them`)
+            const record = records[0]
+            if (record) {
+                if (record.meta?.managed_by_apps || record.meta?.managed_by_argo_tunnel) throw new Error(`DNS ${name} is managed by another service; enrollment stopped`)
+                add(`cloudflare_dns_record.site[${JSON.stringify(name)}]`, `${zone}/${record.id}`)
+                if (record.content) site_dns[name] = { type: record.type, content: record.content, proxied: record.proxied ?? true, ttl: record.ttl ?? 1 }
+            }
+        }
         add_route(`${name}/*`, `cloudflare_workers_route.router[${JSON.stringify(`${name}/*`)}]`, worker)
     }
+    variables.site_dns_records = site_dns
+    variables.site_custom_domains = custom_domains
     const nodes = Object.keys(variables.nodes as object)
     if (nodes.length) {
         const [tunnels, apps, policies, tokens] = await Promise.all([
@@ -93,7 +111,7 @@ export async function discover_cloud(config: site_config, account: string, zone:
                 add(`cloudflare_zero_trust_tunnel_cloudflared.node${index}`, `${account}/${tunnel.id}`)
                 add(`cloudflare_zero_trust_tunnel_cloudflared_config.node${index}`, `${account}/${tunnel.id}`)
             }
-            const application = one(apps, item => item.domain === name && item.name === `${worker}-${node}`, `${node} Access application`)
+            const application = one(apps, item => item.domain === name && (!item.type || item.type === "self_hosted"), `${node} Access application`)
             if (application) add(`cloudflare_zero_trust_access_application.node${index}`, `${account}/${application.id}`)
             add_dns(name, `cloudflare_dns_record.node${index}`)
             add_route(`${name}/*`, `cloudflare_workers_route.node${index}`)

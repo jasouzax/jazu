@@ -1,6 +1,6 @@
 /* Existing CLI deploy behavior, owned by its step. */
 import { output_directory } from "../../shared/paths.ts"
-import { deploy } from "./cloud/deploy.ts"
+import { deploy, deploy_node_enrollment } from "./cloud/deploy.ts"
 import { show, run_build } from "./make.ts"
 import type { flags } from "../cli/config.ts"
 import { cloud_preflight } from "./cloud/preflight.ts"
@@ -14,6 +14,8 @@ import { createHash } from "node:crypto"
 import { inspect_state, type Remote_State } from "./cloud/state.ts"
 import { inspect_tunnel_nodes,provision_tunnel_nodes,type Tunnel_Node } from "./cloud/nodes.ts"
 import { with_cloud_lock } from "./cloud/lock.ts"
+import { activate_windows_nodes } from "./node/windows.ts"
+import { discover_cloud, type Cloud_Inventory } from "./cloud/discover.ts"
 import { refresh_cloud_environment } from "./cloud/environment.ts"
 
 export async function cloud_command(root: string, flags: flags): Promise<void> {
@@ -37,12 +39,14 @@ async function run_cloud(root:string,flags:flags):Promise<void>{
     let stamps: Awaited<ReturnType<typeof deployed_stamps>> | undefined
     let state: Remote_State | undefined
     let tunnel_nodes:Tunnel_Node[]=[]
+    let inventory: Cloud_Inventory | undefined
     const revision = flags.dry_run || flags.preflight ? undefined : infra_revision(fileURLToPath(new URL("../../", import.meta.url)))
     if (!flags.dry_run) {
         load_env(root)
         const discovered = await cloud_preflight(root, config, process.env, fetch, { persist: false, inherit: true })
         process.env.TF_VAR_inherited_secret_names = JSON.stringify(discovered.inherited_secrets ?? [])
         if (flags.preflight) return
+        inventory = await discover_cloud(config, discovered.account, discovered.zone, process.env)
         tunnel_nodes=await inspect_tunnel_nodes(root,config)
         process.env.TF_VAR_account_id ||= discovered.account; process.env.TF_VAR_zone_id ||= discovered.zone
         if (discovered.access_service_token_id) process.env.TF_VAR_access_service_token_id ||= discovered.access_service_token_id
@@ -58,14 +62,20 @@ async function run_cloud(root:string,flags:flags):Promise<void>{
             load_env(root)
         }
     }
+    if (process.env.JAZU_NODE_ENROLL === "1" && !flags.dry_run && !flags.preflight) {
+        if (!inventory || !state) throw Error("Node enrollment requires verified cloud inventory and state")
+        await deploy_node_enrollment(root, config, inventory, state, revision!, Boolean(flags.plan))
+        if (!flags.plan) { await provision_tunnel_nodes(tunnel_nodes); await activate_windows_nodes(root, config, process.env) }
+        return
+    }
     const apply = !flags.dry_run && !flags.plan && (flags.force || revision! > stamps!.revision)
     const owner = apply ? owner_bootstrap(process.env,stamps!.revision>0) : {}
     const result = await run_build(root, { ...flags, force: false }, false)
     show(result)
     const out = output_directory(root, String(flags.out ?? "dist"))
     const decision = stamps && deployment_decision(revision!, stamps.revision, content_modified(out), stamps.published, Boolean(flags.force))
-    await deploy(root, out, result, String(flags.target ?? "all"), Boolean(flags.dry_run), { plan: Boolean(flags.plan), decision, state })
-    if(!flags.dry_run&&!flags.plan)await provision_tunnel_nodes(tunnel_nodes)
+    await deploy(root, out, result, String(flags.target ?? "all"), Boolean(flags.dry_run), { plan: Boolean(flags.plan), decision, state, inventory })
+    if(!flags.dry_run&&!flags.plan){await provision_tunnel_nodes(tunnel_nodes);await activate_windows_nodes(root,config,process.env)}
     if (flags.reset_owner) persist_owner_reset(process.env.JAZU_ENV_FILE, process.env.GOOGLE_ADMIN_SUB)
     if (owner.hash) {
         persist_generated(root, { OWNER_CLAIM_HASH: owner.hash })

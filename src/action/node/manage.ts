@@ -22,6 +22,7 @@ export async function manage_command(nodes: Node_Config[], id: string | undefine
     roles.forEach(role_def)
     const node = { ...existing, roles: remove_roles ? existing.roles.filter(role => !roles.includes(role)) : [...new Set([...existing.roles, ...roles])] }
     if (!node.deployment) throw new Error("Configure servers[].deployment before managing this node")
+    if (node.deployment.platform === "win32") return (await import("./windows.ts")).manage_windows_node(node, operation, roles.length > 0)
     const request: Managed_Request = { operation, node }
     if(roles.length&&node.deployment.site_directory)request.secrets=node_secrets(node.roles,{...process.env,JAZU_ORIGIN:node.deployment.origin??process.env.JAZU_ORIGIN})
     const prepare_browser=async(target?:SSH_Target)=>{

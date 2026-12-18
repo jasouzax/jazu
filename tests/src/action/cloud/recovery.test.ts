@@ -28,6 +28,7 @@ function fixture(t: { after(fn: () => void): void }) {
     const calls: { path: string, method: string }[] = []
     const data: Record<string, unknown> = {
         [`/accounts/${account}/workers/scripts/site_router/settings`]: { bindings },
+        [`/accounts/${account}/workers/domains`]: [],
         [`/accounts/${account}/pages/projects`]: [{ name: "site" }, { name: "staging" }],
         [`/accounts/${account}/pages/projects/site/domains`]: [{ name: "example.com" }],
         [`/accounts/${account}/r2/buckets`]: { buckets: [{ name: "production-assets" }, { name: "staging-assets" }] },
@@ -136,8 +137,8 @@ test("an explicit recovery reconnects intact remote state and clears a completed
         return f.request(input, init)
     }) as typeof fetch
     const actions: string[] = []
-    await recover_cloud(f.root, config, f.env, { inventory, execute: (_root, _binary, args) => { actions.push(args[1]); return "" } }, request)
-    assert.deepEqual(actions, ["init"])
+    await recover_cloud(f.root, config, f.env, { inventory, execute: (_root, _binary, args) => { actions.push(args[1]); return args[1] === "state" ? JSON.stringify({version:4, resources:[]}) : "" } }, request)
+    assert.equal(actions[0], "init"); assert.equal(actions[1], "state"); assert.equal(actions.filter(action => action === "import").length, inventory.imports.length)
     assert(!existsSync(join(directory, "jazu_state_migration.json")))
 })
 
@@ -232,4 +233,29 @@ test("fresh authenticated setup identifies missing Google configuration without 
     const before = readFileSync(join(f.root, ".env"), "utf8")
     await cloud_preflight(f.root, config, f.env, request, { inherit: true })
     assert.equal(readFileSync(join(f.root, ".env"), "utf8"), before)
+})
+
+test("discovery preserves address records and Worker-managed DNS, including a separate front Worker", async t => {
+    const f = fixture(t)
+    f.data[`/accounts/${account}/workers/domains`] = [{id:"domain-id", hostname:"example.com", service:"origin_worker"}]
+    f.data[`/zones/${zone}/dns_records`] = [{id:"managed",name:"example.com",type:"AAAA",content:"100::"},{id:"wildcard",name:"*.example.com",type:"A",content:"192.0.2.1",proxied:true,ttl:1}]
+    const inventory = await discover_cloud(config, account, zone, f.env, f.request)
+    assert.deepEqual(inventory.variables.site_custom_domains,{"example.com":"origin_worker"})
+    assert.deepEqual(inventory.variables.site_dns_records,{"*.example.com":{type:"A",content:"192.0.2.1",proxied:true,ttl:1}})
+    assert(!inventory.imports.some(item=>item.address==='cloudflare_dns_record.site["example.com"]'))
+    assert(inventory.imports.some(item=>item.address==='cloudflare_workers_custom_domain.site["example.com"]'))
+    f.data[`/zones/${zone}/workers/routes`]=[]
+    await assert.rejects(discover_cloud(config,account,zone,f.env,f.request),/another Worker/)
+})
+
+test("node Access applications are adopted by exact hostname despite legacy display names",async t=>{
+    const f=fixture(t), cfg={...config,servers:[{id:"home",roles:["api"]}]}
+    f.data[`/accounts/${account}/cfd_tunnel`]=[]
+    f.data[`/accounts/${account}/access/apps`]=[{id:"home-app",domain:"home-server.example.com",name:"Legacy home",type:"self_hosted"}]
+    f.data[`/accounts/${account}/access/policies`]=[]
+    f.data[`/accounts/${account}/access/service_tokens`]=[]
+    const inventory=await discover_cloud(cfg,account,zone,f.env,f.request)
+    assert(inventory.imports.some(item=>item.address==='cloudflare_zero_trust_access_application.node["home"]'&&item.id.endsWith('/home-app')))
+    f.data[`/accounts/${account}/access/apps`]=[{id:"a",domain:"home-server.example.com"},{id:"b",domain:"home-server.example.com"}]
+    await assert.rejects(discover_cloud(cfg,account,zone,f.env,f.request),/Ambiguous/)
 })

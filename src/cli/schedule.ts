@@ -47,9 +47,16 @@ export function process_graph(invocation: Invocation): Process_Node[] {
         }
         const target = selected ?? hostname().toLowerCase(), remote = selected !== undefined
         const roles = request.modifiers.filter(word => !management.includes(word))
+        const creating = last_node.get(target)
+        if (!operation && roles.length && creating?.request.modifiers.includes("new")) {
+            const initial = JSON.parse(creating.request.values.node_new_roles ?? "[]") as string[]
+            creating.request.values.node_new_roles = JSON.stringify([...new Set([...initial, ...roles])])
+            continue
+        }
         if (operation) add({ ...request, modifiers: [operation] }, `${target}:${operation}`, "task", target)
         if (roles.length) {
-            if (operation === "disable") graph.at(-1)!.request.modifiers.push(...roles)
+            if (operation === "new") graph.at(-1)!.request.values.node_new_roles = JSON.stringify(roles)
+            else if (operation === "disable") graph.at(-1)!.request.modifiers.push(...roles)
             else add({ ...request, modifiers: roles, operands: [] }, remote ? `${target}:${roles.join("+")}` : roles.join("+"), remote ? "task" : "service", target)
         } else if (!operation) add(request, remote ? `${target}:node` : "node", remote ? "task" : "service", target)
         for (const node of graph.slice(first)) node.selected = remote

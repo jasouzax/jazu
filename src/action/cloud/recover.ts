@@ -10,10 +10,10 @@ import { terraform } from "./deploy.ts"
 import { persist_generated } from "./preflight.ts"
 
 type Execute = Parameters<typeof terraform>[2]
-function imported(root: string): Map<string, string> {
+function imported(root: string, contents?: string): Map<string, string> {
     const file = join(root, ".cache/cloud/source/cloud/infra/terraform.tfstate"), values = new Map<string, string>()
-    if (!existsSync(file)) return values
-    const state = JSON.parse(readFileSync(file, "utf8"))
+    if (contents === undefined && !existsSync(file)) return values
+    const state = JSON.parse(contents ?? readFileSync(file, "utf8"))
     if (state.version !== 4 || !Array.isArray(state.resources)) throw new Error("Invalid recovery state; original preserved")
     for (const resource of state.resources) if (resource.mode === "managed") for (const instance of resource.instances ?? []) {
         const index = instance.index_key === undefined ? "" : `[${JSON.stringify(instance.index_key)}]`
@@ -41,12 +41,6 @@ export async function recover_cloud(root: string, config: site_config, env: Node
         const value = inventory.variables[name]
         if (value !== undefined) saved[`TF_VAR_${name}`] = String(value)
     }
-    if (info.mode === "remote") {
-        await connect_state({ ...info, plan: false }, (args, extra, capture, directory) => terraform(root, args, options.execute, capture, { ...env, ...extra }, directory), request)
-        if (Object.keys(saved).length) persist_generated(root, { ...saved, JAZU_TF_STATE_BUCKET: info.bucket }, env)
-        console.log("Cloud recovery: the remote state is intact; no imports needed.")
-        return inventory
-    }
     mkdirSync(directory, { recursive: true })
     const local = join(directory, "terraform.tfstate")
     if (existsSync(local)) writeFileSync(join(directory, `terraform.tfstate.before-recovery-${Date.now()}`), readFileSync(local), { mode: 0o600, flag: "wx" })
@@ -55,6 +49,22 @@ export async function recover_cloud(root: string, config: site_config, env: Node
     const var_file = join(directory, "recovery.tfvars.json")
     writeFileSync(var_file, JSON.stringify({ ...variables, worker_bundle: bundle }, null, 2))
     const run = (args: string[], capture = false, extra: NodeJS.ProcessEnv = {}, directory?: string) => terraform(root, args, options.execute, capture, { ...env, ...extra }, directory)
+    if (info.mode === "remote") {
+        const backend = await connect_state({ ...info, plan: false }, (args, extra, capture, directory) => run(args, capture, extra, directory), request)
+        const current = imported(root, String(run(["state", "pull"], true, backend)))
+        for (const item of inventory.imports) {
+            const id = current.get(item.address)
+            if (id !== undefined) {
+                if (![item.id, item.state_id, item.id.split("/").at(-1)].includes(id)) throw Error(`Existing state maps ${item.address} to another resource; recovery stopped`)
+                continue
+            }
+            run(["import", "-input=false", `-var-file=${var_file}`, item.address, item.id], true, backend)
+            console.log(`Recovered ${item.address}`)
+        }
+        if (Object.keys(saved).length) persist_generated(root, { ...saved, JAZU_TF_STATE_BUCKET: info.bucket }, env)
+        console.log("Cloud recovery reconciled the existing remote state. Run cloud plan to review deployment changes.")
+        return inventory
+    }
     if (inventory.imports.some(item => !imported(root).has(item.address))) {
         // Repair generated backend/import configuration from an interrupted handoff before parsing it.
         const local_backend = await activate_state({ ...info, plan: true }, request)

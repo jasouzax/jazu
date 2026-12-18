@@ -2,12 +2,13 @@
 import { roles } from "./protocol/role.ts"
 export type Serve_Config = { host: string, port: number, static: boolean, onion?: string, cert?: string, key?: string }
 export type Deployment_Config = {
+    platform?: "win32"
     method: "exe" | "script" | "container"
     directory: string
     branch: string
     service?: string
     service_scope?: "system" | "user"
-    init?: "systemd" | "openrc" | "runit"
+    init?: "systemd" | "openrc" | "runit" | "task-scheduler"
     site_directory?: string
     http_port?: number
     runit_directory?: "/var/service"|"/etc/service"|"/run/runit/service"
@@ -24,15 +25,18 @@ export type Node_Config = { id: string, roles: string[], serve?: Partial<Serve_C
 export function validate_deployment(value: unknown): asserts value is Deployment_Config {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("deployment must be an object")
     const d = value as Deployment_Config
-    if (Object.keys(d).some(key => !["method", "directory", "branch", "service", "service_scope", "init", "site_directory", "http_port", "runit_directory", "container", "image", "env_file", "env_files", "ports", "ssh_fingerprint", "origin", "health_url"].includes(key))) throw new Error("Unknown deployment setting; SSH credentials belong in the private environment")
+    if (Object.keys(d).some(key => !["platform", "method", "directory", "branch", "service", "service_scope", "init", "site_directory", "http_port", "runit_directory", "container", "image", "env_file", "env_files", "ports", "ssh_fingerprint", "origin", "health_url"].includes(key))) throw new Error("Unknown deployment setting; SSH credentials belong in the private environment")
     if (!["exe", "script", "container"].includes(d.method)) throw new Error("deployment.method must be exe, script or container")
-    if (typeof d.directory !== "string" || !d.directory.startsWith("/") || d.directory === "/" || /[\x00-\x1f]/.test(d.directory) || d.directory.split("/").includes("..")) throw new Error("deployment.directory must be an absolute POSIX installation path")
+    if (d.platform !== undefined && d.platform !== "win32") throw Error("Unsupported deployment platform")
+    const windows_path = (value: unknown) => typeof value === "string" && /^[a-zA-Z]:[\\/]/.test(value) && !/[\x00-\x1f"<>|?*]/.test(value) && !value.split(/[\\/]/).includes("..")
+    if (d.platform === "win32" && (d.method !== "script" || d.init !== "task-scheduler" || !windows_path(d.directory) || !windows_path(d.site_directory))) throw Error("Windows nodes require local script paths and task-scheduler")
+    if (d.platform !== "win32" && (typeof d.directory !== "string" || !d.directory.startsWith("/") || d.directory === "/" || /[\x00-\x1f]/.test(d.directory) || d.directory.split("/").includes(".."))) throw new Error("deployment.directory must be an absolute POSIX installation path")
     if (typeof d.branch !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9/_-]*$/.test(d.branch) || d.branch.includes("//") || d.branch.endsWith("/")) throw new Error("deployment.branch must be a Git branch name")
     if (d.method !== "container" && (!d.service || !/^[a-zA-Z0-9][a-zA-Z0-9_.@-]*$/.test(d.service))) throw new Error("Executable and script deployments require a service name")
     if (d.service_scope !== undefined && !["system", "user"].includes(d.service_scope)) throw new Error("deployment.service_scope must be system or user")
-    if (d.init !== undefined && !["systemd", "openrc", "runit"].includes(d.init)) throw new Error("deployment.init must be systemd, openrc or runit")
-    if (d.service_scope === "user" && d.init && d.init !== "systemd") throw new Error("User service scope requires systemd")
-    if (d.site_directory !== undefined && (!d.site_directory.startsWith("/") || d.site_directory === "/" || /[\x00-\x1f]/.test(d.site_directory) || d.site_directory.split("/").includes(".."))) throw new Error("deployment.site_directory must be an absolute POSIX site path")
+    if (d.init !== undefined && !["systemd", "openrc", "runit", ...(d.platform === "win32" ? ["task-scheduler"] : [])].includes(d.init)) throw new Error("deployment.init must be systemd, openrc or runit")
+    if (d.service_scope === "user" && d.init && d.init !== "systemd" && d.init !== "task-scheduler") throw new Error("User service scope requires systemd")
+    if (d.platform !== "win32" && d.site_directory !== undefined && (!d.site_directory.startsWith("/") || d.site_directory === "/" || /[\x00-\x1f]/.test(d.site_directory) || d.site_directory.split("/").includes(".."))) throw new Error("deployment.site_directory must be an absolute POSIX site path")
     if(d.http_port!==undefined&&(d.method==="container"||!Number.isInteger(d.http_port)||d.http_port<1||d.http_port>65535))throw Error("deployment.http_port must be a native node's TCP listener port")
     if(d.runit_directory!==undefined&&(d.init!=="runit"||!["/var/service","/etc/service","/run/runit/service"].includes(d.runit_directory)))throw Error("Invalid active runit service directory")
     if (d.method === "container" && (!d.container || !/^[a-z0-9][a-z0-9_-]*$/.test(d.container))) throw new Error("Container deployments require a container name")

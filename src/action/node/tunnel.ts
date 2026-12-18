@@ -3,13 +3,15 @@ import { createHash,randomUUID } from "node:crypto"
 import { closeSync,chmodSync,existsSync,lstatSync,mkdirSync,openSync,readFileSync,realpathSync,renameSync,rmSync,unlinkSync,writeFileSync } from "node:fs"
 import { join,dirname } from "node:path"
 import { validate_nodes,type Node_Config } from "../../../shared/nodes.ts"
-import { service_plan } from "./service.ts"
+import { service_plan, linux_init } from "./service.ts"
 import { service_active,service_operation } from "./service_manager.ts"
 import { validate_tunnel_release,type Tunnel_Release } from "./tunnel_release.ts"
 import { command,type Command } from "./update.ts"
 export type Tunnel_Request={node:Node_Config,token:string,release:Tunnel_Release}
 export async function install_tunnel(request:Tunnel_Request,run:Command=command,options:{wait?:()=>Promise<void>}={}):Promise<{id:string,tunnel:true}>{
-    validate_nodes([request.node]);validate_tunnel_release(request.release)
+    validate_nodes([request.node])
+    if (request.node.deployment?.init === "task-scheduler") throw Error("This installer requires a Linux init system")
+    validate_tunnel_release(request.release)
     const {node,release,token}=request,d=node.deployment,home=`/opt/jazu/nodes/${node.id}`,config=`/etc/jazu/nodes/${node.id}`
     if(process.getuid?.()!==0)throw Error("Tunnel installation requires root")
     if(!d||d.directory!==home+"/code"||d.site_directory!==home+"/site"||!existsSync(home)||!node.roles.some(role=>["repo","api","pipeline","editor"].includes(role)))throw Error("Tunnel setup requires a provisioned HTTP node")
@@ -19,7 +21,7 @@ export async function install_tunnel(request:Tunnel_Request,run:Command=command,
         if(!stat.isDirectory()||stat.isSymbolicLink()||realpathSync(directory)!==directory||stat.uid!==0||stat.mode&0o022)throw Error("Connector configuration requires root-owned directories")
     }
     const binary=`/opt/jazu/toolchain/cloudflared-${release.version}-${release.architecture}`,token_file=join(config,"tunnel-token"),manifest=join(config,"tunnel.json")
-    const plan=service_plan(d.init??"systemd",{id:node.id,suffix:"tunnel",runit_directory:d.runit_directory,directory:d.site_directory,executable:binary,args:["tunnel","--no-autoupdate","run","--token-file",token_file]})
+    const plan=service_plan(linux_init(d.init),{id:node.id,suffix:"tunnel",runit_directory:d.runit_directory,directory:d.site_directory,executable:binary,args:["tunnel","--no-autoupdate","run","--token-file",token_file]})
     const guard=openSync(join(config,"tunnel.lock"),"wx",0o600)
     try{
     let prior:{files:{path:string,sha256:string}[]}|undefined

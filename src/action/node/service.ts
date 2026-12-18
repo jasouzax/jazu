@@ -1,11 +1,15 @@
 /* Generate boot services from validated public paths; private values are read only by the launched node. */
-import { validate_nodes } from "../../../shared/nodes.ts"
+import { validate_nodes, type Deployment_Config } from "../../../shared/nodes.ts"
 export type Init_System = "systemd" | "openrc" | "runit"
 export type Service_File = { path: string, text: string, mode: number }
 export type Service_Plan = { name: string, files: Service_File[], enable: string[][], disable: string[][] }
 export type Service_Input = { id: string, directory: string, executable: string, args: string[], env_file?: string, suffix?: "tunnel",runit_directory?:string }
 const shell = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'"
 const unit = (value: string, expand = true) => '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, () => expand ? "$$" : "$") + '"'
+export function linux_init(init: Deployment_Config["init"]): Init_System {
+    if (init === "task-scheduler") throw Error("This installer requires a Linux init system")
+    return init ?? "systemd"
+}
 export function detect_init(paths: Iterable<string>): Init_System {
     const available = new Set(paths)
     if (available.has("/run/systemd/system")) return "systemd"
