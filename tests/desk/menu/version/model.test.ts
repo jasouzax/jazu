@@ -19,7 +19,7 @@ test("no-ff merge nests only the merged branch and preserves common mainline ent
     const graph = history_graph(commits, [{ name: "refs/tags/v1", hash: oid("b"), commit: oid("f") }], "https://repo.example.com/test/_/log")
     assert.equal(graph.edges.length, 4)
     assert.equal(graph.nodes[0].info, "v1")
-    assert.deepEqual(graph.nodes.map(node => node.y), [30, 160, 290, 420])
+    assert.deepEqual(graph.nodes.map(node => node.y), [40, 240, 440, 640])
 })
 test("history validation rejects malformed, duplicate, oversized and date-invalid snapshots", () => {
     assert.deepEqual(history_page({ commits }), { commits, next: null })

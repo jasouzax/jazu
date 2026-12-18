@@ -138,6 +138,9 @@ export function init_sites(desk: HTMLElement): () => void {
         if (bar) { bar.replaceChildren(); if (owner) bar.append(button(text("mode_edit"), () => { void edit().catch(report) })) }
         for (const link of panel!.querySelectorAll<HTMLAnchorElement>("a[href]")) {
             const selected = site_page_path(new URL(link.href).pathname) === site_page_path(location.pathname)
+            const head = link.closest(".desk_side_item_head")
+            head?.toggleAttribute("data-selected", selected)
+            head?.toggleAttribute("data-focused", selected)
             if (selected) { link.setAttribute("aria-current", "page"); let parent = link.parentElement; while (parent && parent !== panel) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement } }
             else link.removeAttribute("aria-current")
         }

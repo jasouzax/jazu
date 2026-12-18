@@ -369,8 +369,8 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         // Computes lay themselves out as a tree (router on top, children below); a saved position always wins.
         const tree = kind === "computes" ? tree_layout(graph_value, cell * 4, cell * 3, cell, cell * 3) : null
         nodes = place_nodes(graph_value, map.dataset.mapLayout || (kind === "people" ? "tree" : "graph")).map(node => {
-            const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 6 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
-            const height = kind === "computes" || kind === "overview" ? cell * 3 : kind === "versions" || kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
+            const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 8 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
+            const height = kind === "computes" || kind === "overview" || kind === "versions" ? cell * 3 : kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
             const at = kind === "computes" && !editing ? undefined : document_state.positions[node.id]
             const auto = tree?.get(node.id)
             return Object.assign({ ...node, x: snap(auto ? auto.x + cell : node.x), y: snap(auto ? auto.y + cell : node.y), width, height }, at)
@@ -583,10 +583,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         canvas.append(card)
     }
     let routes = new Map<string, Point[]>()
-    // Computes connect bottom-to-top (a tree); every other map keeps right-to-left.
-    const out_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y + node.height } : { x: node.x + node.width, y: node.y + snap_connector(node.height / 2) }
-    const in_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y } : { x: node.x, y: node.y + snap_connector(node.height / 2) }
-    const link = (a: Point, b: Point, bends?: Point[]): Point[] => kind === "computes" ? vertical_connector(a, b, bends) : connector(a, b, bends)
+    // History points upward from older parents to newer commits; computes grow downward.
+    const out_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "versions" ? { x: node.x + node.width / 2, y: node.y } : kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y + node.height } : { x: node.x + node.width, y: node.y + snap_connector(node.height / 2) }
+    const in_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "versions" ? { x: node.x + node.width / 2, y: node.y + node.height } : kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y } : { x: node.x, y: node.y + snap_connector(node.height / 2) }
+    const link = (a: Point, b: Point, bends?: Point[]): Point[] => kind === "versions" ? vertical_connector({ x: a.x, y: -a.y }, { x: b.x, y: -b.y }).map(point => ({ x: point.x, y: -point.y })) : kind === "computes" ? vertical_connector(a, b, bends) : connector(a, b, bends)
     function draw_edges(preview?: { from: string, point: Point }): void {
         const previous = canvas.querySelector(".desk_map_edges"); previous?.remove(); routes = new Map()
         if (["files", "chats", "sessions"].includes(kind)) return

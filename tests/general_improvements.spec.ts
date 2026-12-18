@@ -1,5 +1,72 @@
 import { test, expect } from "./desk_fixture.ts"
 
+test("Sites navigation retains the landscape menu and marks the current page", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto("/")
+    await page.locator("#head_menu > summary").click()
+    const sites = page.locator('.desk_side_page[data-path="site:pages"]')
+    await sites.locator('a[href*="/privacy/"]').click()
+    await expect(page).toHaveURL(/\/privacy\/?$/)
+    await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "")
+    await expect(page.locator("#head_menu")).toHaveAttribute("open", "")
+    const current = sites.locator('a[aria-current="page"]')
+    await expect(current).toHaveAttribute("href", /\/privacy\//)
+    await expect(current.locator("xpath=ancestor::*[contains(@class,'desk_side_item_head')]")).toHaveAttribute("data-selected", "")
+    await page.setViewportSize({ width: 585, height: 867 })
+    await sites.locator('a[href*="/sitemap/"]').click()
+    await expect(page).toHaveURL(/\/sitemap\/?$/)
+    await expect(page.locator("#head_menu")).not.toHaveAttribute("open", "")
+})
+
+test("shared menu trees expose dashed guides aligned with child dots", async ({ page }) => {
+    await page.goto("/")
+    await page.locator("#head_menu > summary").click()
+    const sites = page.locator('.desk_side_page[data-path="site:pages"]')
+    const child = sites.locator('.desk_side_item_sub > li > .desk_side_item > details > summary').first()
+    await child.evaluate(head => { for (let el = head.parentElement; el; el = el.parentElement) if (el instanceof HTMLDetailsElement) el.open = true })
+    const guide = await child.evaluate(head => {
+        const list = head.closest("ul")!, icon = head.querySelector(".desk_side_item_icon")!, dot = getComputedStyle(icon, "::before"), paint = getComputedStyle(head, "::before")
+        return { line: list.getBoundingClientRect().left, dot: icon.getBoundingClientRect().left + parseFloat(dot.left) + parseFloat(dot.width) / 2, style: getComputedStyle(list).borderLeftStyle, paint: parseFloat(paint.left) }
+    })
+    expect(guide.style).toBe("dashed")
+    expect(Math.abs(guide.line - guide.dot)).toBeLessThan(2)
+    expect(guide.paint).toBeGreaterThan(2)
+    await page.screenshot({ path: ".cache/menu-tree-guides.png" })
+})
+
+test("Versions graph connects vertically and wraps commit subjects", async ({ page }) => {
+    const oid = (n: string) => n.repeat(40)
+    await page.route('**/assets/fs/public.json', async route => {
+        const response = await route.fetch(), manifest = await response.json()
+        manifest.directories.push('/srv/projects/stesis/.git')
+        await route.fulfill({ response, json: manifest })
+    })
+    await page.route('https://repo.jasouza.com/stesis/_/**', route => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: route.request().url().includes('/refs') ? { refs: [] } : { commits: [
+        { id: oid('f'), parents: [oid('a')], timestamp: 2, subject: 'fix: keep a long descriptive commit subject readable in the version history map' },
+        { id: oid('a'), parents: [], timestamp: 1, subject: 'Initial commit' },
+    ] } }))
+    await page.goto('/projects/stesis')
+    if (!await page.locator('#head_menu').evaluate(el => el.hasAttribute('open'))) await page.locator('#head_menu > summary').click()
+    await page.locator('.desk_side_tabs_drop[data-path="file:///"] > summary').click()
+    for (const path of ['/srv', '/srv/projects']) {
+        const box = page.locator(`.desk_side_page[data-path="file:///"] .desk_side_item[data-path="${path}"] > details`)
+        if (!await box.evaluate(el => (el as HTMLDetailsElement).open)) await box.locator(':scope > summary').click()
+    }
+    await page.locator('.desk_side_item[data-path="/srv/projects/stesis"] > details > summary').click()
+    await page.locator('[data-menu-kind="versions"]:not([hidden]) summary').click()
+    await expect(page.locator('.desk_side_page[data-version-url] .version_entries > .desk_side_item')).toHaveCount(2)
+    if (await page.locator('.desk').getAttribute('data-display-mode') !== 'map') await page.locator('.desk_side_mode').click()
+    const map = page.locator('.desk_map_view[data-map-kind="versions"]')
+    await expect(map.locator('[data-map-id]')).toHaveCount(2)
+    const path = map.locator('.desk_map_edges path[marker-end]')
+    await expect(path).toHaveCount(1)
+    const points = (await path.getAttribute('d'))!.match(/-?\d+(?:\.\d+)?/g)!.map(Number)
+    expect(points[0]).toBe(points[2])
+    expect(points[1]).toBeGreaterThan(points[3])
+    await expect(map.locator('.desk_map_node_name').first()).toHaveCSS('white-space', 'normal')
+    await page.screenshot({ path: '.cache/versions-vertical.png' })
+})
+
 test("portrait menu fills a short page and retains its header paint", async ({ page }) => {
     await page.setViewportSize({ width: 585, height: 867 }); await page.goto("/")
     await page.locator("#head_menu > summary").click()
@@ -122,6 +189,12 @@ test("child computers survive reload and preserve their parent relationship", as
     await page.locator("#head_menu > summary").evaluate((el: HTMLElement) => { const menu = el.parentElement as HTMLDetailsElement; if (!menu.open) el.click() })
     await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').evaluate((el: HTMLElement) => { if (!(el.parentElement as HTMLDetailsElement).open) el.click() })
     await expect(page.locator(`[data-compute-id="vfs"] [data-compute-id="${selected}"]`)).toHaveCount(1)
+    const child = page.locator(`[data-compute-id="vfs"] [data-compute-id="${selected}"]`)
+    await expect(child).toHaveCSS("margin-inline-start", "0px")
+    expect(await child.locator(':scope > details > summary .desk_side_item_icon').evaluate(icon => {
+        const dot = getComputedStyle(icon, "::before"), list = icon.closest("ul")!
+        return Math.abs(icon.getBoundingClientRect().left + parseFloat(dot.left) + parseFloat(dot.width) / 2 - list.getBoundingClientRect().left)
+    })).toBeLessThan(2)
     await page.locator("#head_new").click()
     const restoredAddress = page.locator(".desk_wbox:visible .desk_wbox_head_path").last()
     await restoredAddress.fill("file:///home/user/child-overlay.txt"); await restoredAddress.press("Enter")

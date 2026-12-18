@@ -122,6 +122,7 @@ function swap_shared_styles(payload: page_payload): Promise<unknown[]> {
 }
 
 function swap_header(tree: serialized_node): void {
+    const menu_open = document.getElementById("head_menu")?.hasAttribute("open") ?? false
     const header = document.getElementById("head")!
     const signature = document.getElementById("head_signature")!
     const tray = document.getElementById("head_tray")!
@@ -140,6 +141,7 @@ function swap_header(tree: serialized_node): void {
         } else if (before_signature) header.insertBefore(child, signature)
         else header.append(child)
     }
+    document.getElementById("head_menu")?.toggleAttribute("open", menu_open && !matchMedia("(orientation: portrait)").matches)
 }
 
 const perf_on = (): boolean => { try { return location.search.includes("perf") || !!localStorage.getItem("jazu_perf") } catch { return false } }

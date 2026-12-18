@@ -13,7 +13,7 @@
 .desk_computes_menu form { display: flex; flex-direction: column; gap: .5em; padding: .75em; }
 .desk_computes_menu form label { display: flex; flex-wrap: wrap; gap: .5em; }
 .desk_computes_menu form input:not([type="checkbox"]), .desk_computes_menu select { min-width: 0; max-width: 100%; }
-.desk_computes_menu .desk_side_item .desk_side_item { margin-inline-start: 1em; }
+.desk_computes_menu .desk_side_item .desk_side_item { margin-inline-start: 0; }
 .desk_computes_menu .desk_side_item_info { padding-inline: .75em; overflow-wrap: anywhere; }
 .desk_development { padding: 1em; overflow: auto; }
 .desk_development pre { white-space: pre-wrap; overflow-wrap: anywhere; }

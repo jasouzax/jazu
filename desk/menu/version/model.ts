@@ -55,7 +55,7 @@ export function history_graph(commits: History_Commit[], refs: History_Ref[], ba
         commit.parents.forEach((id, parent) => { if (!lanes.has(id)) lanes.set(id, parent === 0 ? lane : next_lane++) })
         const url = new URL(base)
         url.searchParams.set("ref", commit.id)
-        return { id: commit.id, name: `${commit.id.slice(0, 8)} ${commit.subject}`, info: (labels.get(commit.id) ?? []).join(", "), link: url.href, x: 30 + lane * 280, y: 30 + index * 130 }
+        return { id: commit.id, name: `${commit.id.slice(0, 8)} ${commit.subject}`, info: (labels.get(commit.id) ?? []).join(", "), link: url.href, x: 40 + lane * 400, y: 40 + index * 200 }
     })
     const included = new Set(commits.map(commit => commit.id))
     return { nodes, edges: commits.flatMap(commit => commit.parents.filter(id => included.has(id)).map(to => ({ from: commit.id, to }))) }

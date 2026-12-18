@@ -106,6 +106,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- Tree row backgrounds must start after the parent guide; painting from `-2px` hides the dashed spine. Child dots align when nested items have no extra margin (watch `init/desk_conversion.scss`, loaded after Default). SPA header replacement preserves landscape menu state and closes it in portrait. Versions use upward parent-to-child connectors, unlike the downward Computes tree.
+
 - Compute creation is contextual: `picked` (which can be cleared) determines whether New Compute forks or creates an independent root. Browser automation uses `shared/host/browser_context.ts` session keys to retain source/profile identity through logs, restarts and additional windows. Electron injects its browser-session resolver through `host/ipc.ts`, keeping the testable agent free of Electron runtime imports. Hosting-service agents opt into the Host Computer adapter with `JAZU_LOCAL_HOST=1`; only an owner status response advertises `local_host` and host metadata travels on the authenticated owner socket.
 
 - VSCodium reserves its status bar only through `--site-footer-inset`: keep `--site-taskbar-inset: 0px` on the theme root for both map and window modes, and do not add a bottom body margin. Paint the root canvas as well as the body because the map's title/tab offsets expose document margins. Breadcrumb stacking contexts must sit above the fixed page tabs within `#head`.

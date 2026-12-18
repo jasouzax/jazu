@@ -6956,7 +6956,8 @@ html.desk_dragging {
 
 .desk_computes_menu .desk_side_item .desk_side_item { margin-inline-start: 0; }
 .desk_side_item_head { margin-left: 0; }
-.desk_side_item_head::before { inset-inline-start: -2px; }
+.desk_side_item_head::before { inset-inline-start: calc(.5em - 2px); }
+.desk_side_item_sub > li { margin: 0; padding: 0; }
 .desk_side_item_sub > li > .desk_side_item > .desk_side_item_box > .desk_side_item_head > .desk_side_item_icon::before { left: -.375em; }
 .desk_side_item_head:is([data-focused], [data-selected])::before { left: -2px; box-shadow: inset 2px 0 var(--accent); }
 .desk_side_item_head[data-selected] > .desk_side_item_icon::before { visibility: hidden; }
