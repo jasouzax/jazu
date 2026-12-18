@@ -54,6 +54,8 @@ export interface Windows_Port extends EventEmitter {
 }
 
 export interface Agent_Options {
+    host_fs?: import("../../../shared/host/computer.ts").Host_Fs
+    host_info?: () => Promise<import("../../../shared/host/desktop.ts").Desktop_Info>
     mounts?: () => Record<string, string>
     browser?: boolean
     link: Link_Port
@@ -111,7 +113,7 @@ export class Agent {
 
     #from_page(message: Relayed<Client_Message>): void {
         const peer = message.peer
-        if (this.#o.browser === false && /^(auto_|site_|window_|feed_|clipboard_)/.test(message.t)) {
+        if (this.#o.browser === false && message.t !== "auto_state" && /^(auto_|site_|window_|feed_|clipboard_)/.test(message.t)) {
             this.#o.link.send({ t: "auto_error", path: "", message: "This node does not run the browser role" }, peer); return
         }
         switch (message.t) {
@@ -144,7 +146,7 @@ export class Agent {
         if (!is_id(id)) return
         try {
             const { t: _t, id: _id, peer: _peer, ...request } = message
-            const result = await handle_fs(this.#o.fs_root, request as Fs_Request)
+            const result = this.#o.host_fs ? await this.#o.host_fs.fs(request as Fs_Request) : await handle_fs(this.#o.fs_root, request as Fs_Request)
             this.#o.link.send({ t: "fs_ok", id, result }, peer)
         } catch (error) {
             const known = error instanceof Fs_Error
@@ -153,6 +155,7 @@ export class Agent {
     }
 
     #send_state(peer: string): void {
+        if (this.#o.host_info) void this.#o.host_info().then(info => this.#o.link.send({ t: "host_info", info }, peer), () => {})
         this.#o.link.send({ t: "auto_state", scripts: this.#o.runner.list() }, peer)
         this.#o.link.send({ t: "windows", windows: this.#o.windows.list() }, peer)
     }

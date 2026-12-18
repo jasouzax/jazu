@@ -51,6 +51,8 @@ test("VSCodium paints the frame, layers breadcrumb menus over tabs and aligns wi
     await page.addInitScript(() => localStorage.setItem("jazu_theme", "vscodium"))
     await page.setViewportSize({ width: 1916, height: 865 })
     await page.goto("/")
+    await page.locator("#main-content").focus()
+    await expect(page.locator("#main-content")).toHaveCSS("outline-style", "none")
     expect(await page.locator("html").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await page.locator("body").evaluate(el => getComputedStyle(el).backgroundColor))
     await page.locator("#head_div > summary").click()
     const dropdown = page.locator("#head_div > .list_drop")
@@ -103,7 +105,8 @@ test("child computers survive reload and preserve their parent relationship", as
     await page.locator("#head_menu > summary").click()
     await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()
     const bar = page.locator('[data-options-for="desk:computes"]')
-    await bar.getByRole("button", { name: "Child computer", exact: true }).click()
+    await expect(bar.getByRole("button", { name: "Child computer", exact: true })).toHaveCount(0)
+    await bar.getByRole("button", { name: "Compute", exact: true }).click()
     await expect.poll(() => page.evaluate(() => (window as any).jazu_computes_snapshot?.selected)).not.toBe("vfs")
     const selected = await page.evaluate(() => (window as any).jazu_computes_snapshot.selected)
     await page.locator("#head_new").click()
@@ -123,4 +126,56 @@ test("child computers survive reload and preserve their parent relationship", as
     const restoredAddress = page.locator(".desk_wbox:visible .desk_wbox_head_path").last()
     await restoredAddress.fill("file:///home/user/child-overlay.txt"); await restoredAddress.press("Enter")
     await expect(page.locator(".desk_wbox:visible .desk_wbox_body_text_input").last()).toHaveValue("child bytes")
+})
+
+test("New Compute makes an independent instance when computer focus is cleared", async ({ page }) => {
+    await page.goto("/desk")
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()
+    await page.locator('[data-compute-id="vfs"] > details > summary').click()
+    await page.locator('[data-options-for="desk:computes"]').getByRole("button", { name: "Compute", exact: true }).click()
+    await expect.poll(() => page.evaluate(() => (window as any).jazu_computes_snapshot?.selected)).not.toBe("vfs")
+    const selected = await page.evaluate(() => (window as any).jazu_computes_snapshot.selected)
+    await expect(page.locator(`[data-compute-id="${selected}"]`)).toHaveCount(1)
+    await expect(page.locator(`[data-compute-id="vfs"] [data-compute-id="${selected}"]`)).toHaveCount(0)
+})
+
+test("browser clients discover the authenticated Host Computer and receive streamed sites", async ({ page }) => {
+    const messages: any[] = []
+    let socket: any, jpeg: Buffer | undefined, watched: number | undefined
+    const frame = (id: number) => {
+        if (!jpeg) { watched = id; return }
+        const bytes = Buffer.alloc(5 + jpeg.length); bytes[0] = 1; bytes.writeUInt32BE(id, 1); jpeg.copy(bytes, 5); socket.send(bytes)
+    }
+    await page.route("**/api/_/server", route => route.fulfill({ json: { online: true, owner: true, local_host: true, stale: false, snapshot: null } }))
+    await page.routeWebSocket("**/api/_/server/ws*", route => {
+        socket = route
+        const send = (message: object) => route.send(JSON.stringify(message))
+        route.send(JSON.stringify({ t: "welcome", peer: "owner", node: "personal", online: true }))
+        route.onMessage(raw => {
+            if (raw === "ping") return route.send("pong")
+            const message = JSON.parse(String(raw)); messages.push(message)
+            if (message.t === "auto_state") {
+                send({ t: "host_info", info: { platform: "linux", home: "/", root: "/", user: "tester", hostname: "hosted-test", layout: "directory", wm: null, audio: false, input: false, views: false, agent: true } })
+                send({ t: "auto_state", scripts: [] }); send({ t: "windows", windows: [] })
+            }
+            if (message.t === "fs") send({ t: "fs_ok", id: message.id, result: message.op === "list" ? { op: "list", entries: [] } : { op: "stat", stat: { kind: "dir", size: 0, mtime: 0, mode: 0o755, writable: true } } })
+            if (message.t === "site_open") send({ t: "window_added", window: { id: 42, script: `site:${message.key}`, title: "Hosted site", url: message.url, icon: "", width: 640, height: 480, devtools: null } })
+            if (message.t === "feed_watch" && typeof message.id === "number") frame(message.id)
+        })
+    })
+    await page.goto("/desk")
+    await expect.poll(() => page.evaluate(() => (window as any).jazu_computes_snapshot?.list.some((compute: any) => compute.id === "host-computer"))).toBe(true)
+    await expect(page.locator(".desk")).toHaveAttribute("data-compute", "host-computer")
+    jpeg = await page.screenshot({ type: "jpeg" })
+    await page.locator("#head_new").click()
+    const address = page.locator(".desk_wbox:visible .desk_wbox_head_path").first()
+    await address.fill("https://example.test/"); await address.press("Enter")
+    await expect.poll(() => messages.some(message => message.t === "site_open")).toBe(true)
+    await expect.poll(() => messages.some(message => message.t === "feed_watch" && message.id === 42)).toBe(true)
+    if (watched !== undefined) frame(watched)
+    await expect(page.locator(".desk_wbox:visible .server_site_canvas")).toBeVisible()
+    await expect(page.locator(".server_site_native, .desk_wbox:visible iframe")).toHaveCount(0)
+    await page.reload()
+    await expect.poll(() => page.evaluate(() => (window as any).jazu_computes_snapshot?.list.some((compute: any) => compute.id === "host-computer"))).toBe(true)
 })

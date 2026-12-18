@@ -27,7 +27,21 @@ app.whenReady().then(async () => {
     await childProfile.cookies.set({ url: origin, name: "child", value: "child-only" })
     const unchanged = await parent.webContents.executeJavaScript(`localStorage.getItem('inherited')`)
     const parentCookies = await source.cookies.get({ name: "child" })
-    writeFileSync(resolve('.cache/native-profile-result.json'), JSON.stringify({ cookies: cookies.map(c=>[c.name,c.value]), storage, idb, unchanged, parentCookies: parentCookies.length }))
+    stage = "checking script/site profile identity"
+    process.env.JAZU_GUI_PROCESS = "1"
+    const { Web } = await import("../../../src/server/browser/web.ts")
+    Web.keep_alive = true
+    Web.computer_session = async (computer, parent) => {
+        if (computer && parent) await inherit_browser_profile(computer, parent)
+        return browser_profile(computer)
+    }
+    const script = new Web(page, { computer: "probe-child", parent_computer: "host-computer" })
+    const hostScript = new Web(page)
+    const scriptProfileShared = (await script.contents()).session === childProfile
+    const hostProfileShared = (await hostScript.contents()).session === source
+    writeFileSync(resolve('.cache/native-profile-result.json'), JSON.stringify({ cookies: cookies.map(c=>[c.name,c.value]), storage, idb, unchanged, parentCookies: parentCookies.length, scriptProfileShared, hostProfileShared }))
     if (cookies[0]?.value !== "logged-in" || storage.inherited !== "parent" || idb !== "parent" || unchanged !== "parent" || parentCookies.length) throw new Error("Profile isolation failed")
+    if (!scriptProfileShared || !hostProfileShared) throw new Error("Scripts and sites use different browser profiles")
+    await script.close(); await hostScript.close()
     child.destroy(); parent.destroy(); app.exit(0)
 }).catch(error => { writeFileSync(resolve('.cache/native-profile-result.json'), stage + ': ' + String(error.stack || error)); app.exit(1) })

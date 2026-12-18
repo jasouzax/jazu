@@ -27,6 +27,7 @@ import { Site_Registry } from "./sites.ts"
 import { Web } from "./web.ts"
 import { Window_Registry } from "./windows.ts"
 import { protocol_version } from "../../../shared/protocol/wire.ts"
+import { local_host } from "../link/local_host.ts"
 import { fileURLToPath } from "node:url"
 
 Web.keep_alive = true
@@ -35,11 +36,12 @@ export async function start_browser(root = process.cwd()): Promise<void> {
     await app.whenReady()
     process.send?.({ type: "browser-startup", phase: "initializing channels" })
     const config = parse_config(process.env, root)
+    const local = local_host(process.env)
     const log = (line: string) => console.log(`[server] ${line}`)
     const assets = fileURLToPath(new URL("../assets/", import.meta.url))
     const windows = new Window_Registry(fileURLToPath(new URL("../", import.meta.url)))
     const apis = new Api_Registry()
-    const runner = new Script_Runner({ read_source: script_path => read_text(config.fs_root, script_path), web_class: Web, apis, root, autostart: new Auto_Start(path.join(process.env.JAZU_BROWSER_STATE ?? path.join(root, ".server", "browser"), "autostart.json")) })
+    const runner = new Script_Runner({ read_source: script_path => { const native = local ? local.host.native(script_path) : script_path; return read_text(local ? path.parse(native).root : config.fs_root, native) }, native_path: local ? path => local.host.native(path) : undefined, web_class: Web, apis, root, autostart: new Auto_Start(path.join(process.env.JAZU_BROWSER_STATE ?? path.join(root, ".server", "browser"), "autostart.json")) })
     runner.on("web", (script_path: string, web: Web) => windows.track(script_path, web))
     const sites = new Site_Registry({ make_web: (url, computer, parent_computer) => new Web(url, { computer, parent_computer }), windows })
     const link = new Hub_Link({
@@ -51,7 +53,7 @@ export async function start_browser(root = process.cwd()): Promise<void> {
         log,
     })
     const pty = new Pty_Channel({ shim: path.join(assets, "pty_shim.py"), helper: process.env.JAZU_PTY_HELPER, send: (message, to) => link.send(message, to), buffered: () => link.buffered })
-    const agent = new Agent({ mounts: () => node_mounts(root, process.env), link, runner, windows, sites, apis, pty, fs_root: config.fs_root, snapshot: () => take_snapshot(config.fastfetch_structure) })
+    const agent = new Agent({ host_fs: local?.host, host_info: local?.info, mounts: () => node_mounts(root, process.env), link, runner, windows, sites, apis, pty, fs_root: config.fs_root, snapshot: () => take_snapshot(config.fastfetch_structure) })
     link.on_message = message => agent.handle(message)
     let connected!: () => void, connected_once = false
     const ready = new Promise<void>((resolve, reject) => { connected = resolve; link.on_refused = message => { if (connected_once) { log(message); app.exit(1) }; reject(new Error(message)) } })

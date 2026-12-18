@@ -127,7 +127,11 @@ export function pick_agent(item: { path: string }, deps: Agent_Deps): Agent_Cont
     const path = item.path.trim()
     const compute = compute_of(item, deps.selected)
     const host = path.startsWith("host:window:") || (!path.startsWith("server:window:") && is_host_compute(deps.ancestor?.(compute) ?? compute))
-    if (host) return link ? { link, windows: host_windows, host: true } : null
+    if (host) {
+        if (link) return { link, windows: host_windows, host: true }
+        const owner = deps.owner()
+        return owner ? { ...owner, host: true } : null
+    }
     const owner = deps.owner()
     return owner ? { ...owner, host: false } : null
 }

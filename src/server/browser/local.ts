@@ -46,6 +46,7 @@ class Local_Link implements Link_Port {
 export async function create_host_automation(options: Host_Automation_Options): Promise<Host_Automation> {
     Web.keep_alive = true
     Web.default_user_data = options.user_data
+    Web.computer_session = options.browser_session
     const link = new Local_Link()
     const windows = new Window_Registry(options.directory)
     const apis = new Api_Registry()

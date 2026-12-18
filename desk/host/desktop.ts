@@ -106,7 +106,7 @@ function leave_desktop(): void {
     stop_audio_controls?.(); stop_audio_controls = null
     stop_native_windows?.(); stop_native_windows = null
     panel?.remove(); panel = null
-    stop_host_agent(); forget_host_computer(); set_views_ready(false)
+    stop_host_agent(); if (info) forget_host_computer(); set_views_ready(false)
 }
 
 function sync_desktop(): Promise<void> {

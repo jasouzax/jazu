@@ -51,6 +51,7 @@ export const views_ready = (): boolean => ready
 // The browser profile of a computer: the Host Computer keeps the desktop's own profile, every other computer has a profile of its own
 export function profile_of(compute: string): string | undefined {
     if (compute === "host-computer" || compute.startsWith("host-computer:")) return undefined
+    if (compute === "personal-server" || compute.startsWith("server-")) return undefined
     const name = (compute === "vfs" ? "shared" : compute).toLowerCase().replace(/[^a-z0-9_-]/g, "_").replace(/^[^a-z0-9]+/, "").slice(0, 64)
     return name || "computer"
 }

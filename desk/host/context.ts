@@ -5,9 +5,8 @@
  *   agent_for        the Host Computer's automation or the personal server's (the rule is in ./agent.ts)
  *   native_profile   whether a site opens as a native browser view in the desktop, and in which browser profile
  * Responsibilities
- *   Inside the Electron desktop every computer can browse: the Host Computer in the desktop's own profile, every other computer in a profile of its own,
- *   so signing in on one computer never signs in on another. A virtual computer whose router has no internet cannot.
- *   The personal server's computers keep the browser of the personal server.
+ *   Host computers use native Chromium views inside Electron and streamed windows through the hosting service.
+ *   Their scripts and sites share the same compute profile. Virtual computers use browser iframes.
  */
 import { owner_link, owner_windows } from "../server/owner.ts"
 import { compute_is_real, selected_compute, computer_ancestor, compute_parent } from "../menu/computes.ts"

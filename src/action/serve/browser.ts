@@ -39,6 +39,7 @@ async function browser_entry(root: string): Promise<string> {
 export async function local_browser(root: string, origin: URL, secret: string): Promise<{ close(): Promise<void> }> {
     const executable = process.versions.electron ? process.execPath : createRequire(import.meta.url)("electron") as string
     const env: NodeJS.ProcessEnv = { ...process.env, JAZU_NODE_PROCESS: "1", JAZU_NODE_ROOT: root, JAZU_BROWSER_STATE: join(root, ".server/serve/browser"), SERVER_ROOT: parse(root).root, JAZU_ORIGIN: origin.origin, SERVER_AGENT_SECRET: secret, ...(process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY ? { JAZU_VIRTUAL_DISPLAY: "1" } : {}) }
+    env.JAZU_LOCAL_HOST = "1"
     delete env.ELECTRON_RUN_AS_NODE; delete env.JAZU_PROCESS_WORKER; delete env.JAZU_GUI_PROCESS
     env.JAZU_PTY_HELPER = await terminal_helper(root)
     const command = electron_command(executable, [await browser_entry(root)], env)

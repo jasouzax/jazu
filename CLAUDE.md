@@ -106,6 +106,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- Compute creation is contextual: `picked` (which can be cleared) determines whether New Compute forks or creates an independent root. Browser automation uses `shared/host/browser_context.ts` session keys to retain source/profile identity through logs, restarts and additional windows. Electron injects its browser-session resolver through `host/ipc.ts`, keeping the testable agent free of Electron runtime imports. Hosting-service agents opt into the Host Computer adapter with `JAZU_LOCAL_HOST=1`; only an owner status response advertises `local_host` and host metadata travels on the authenticated owner socket.
+
 - VSCodium reserves its status bar only through `--site-footer-inset`: keep `--site-taskbar-inset: 0px` on the theme root for both map and window modes, and do not add a bottom body margin. Paint the root canvas as well as the body because the map's title/tab offsets expose document margins. Breadcrumb stacking contexts must sit above the fixed page tabs within `#head`.
 
 - Research print must work without JavaScript: `data-print-default` is emitted in HTML and SPA JSON. WeasyPrint ignores external CSS when styling embedded SVG internals, so diagrams carry presentation attributes and static equations include MathJax SVG. Avoid floated first-letter drop caps in multi-column print (WeasyPrint assertion). Browser profiles are copied before opening the child session; Windows locks Chromium's cookie DB, so transfer cookies through Electron's session API while copying other web storage (`shared/host/profile_snapshot.ts`).

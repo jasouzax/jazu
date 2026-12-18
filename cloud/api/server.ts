@@ -18,6 +18,7 @@ import { registration, node_id } from "../../shared/protocol/nodes.ts"
 import { agent_client_id, api_body_limit, api_name_pattern, reserved_api_names } from "../../shared/protocol/wire.ts"
 import type { Public_Status } from "../../shared/protocol/wire.ts"
 import { read_session, auth_hash, session_token } from "./auth.ts"
+import { host_user } from "./auth/host.ts"
 import { api_error, verify_origin } from "../security/headers.ts"
 import type { Work_Env } from "./work.ts"
 
@@ -81,7 +82,7 @@ async function status_route(request: Request, env: Server_Env, hub: { fetch(requ
     let status: Omit<Public_Status, "owner">
     try { status = await (await hub.fetch(internal("/status", "worker"))).json() } catch { return api_error("origin_unavailable", "The server desk is unavailable", 503) }
     // `owner` is only ever true for the owner's own (never cached) answer
-    const response = Response.json({ ...status, owner }, { headers: { "cache-control": owner ? "no-store" : "public, max-age=60", vary: "Cookie" } })
+    const response = Response.json({ ...status, owner, ...(owner && host_user(env) ? { local_host: true } : {}) }, { headers: { "cache-control": owner ? "no-store" : "public, max-age=60", vary: "Cookie" } })
     if (!owner && cache) await cache.put(key, response.clone())
     return response
 }

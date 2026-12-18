@@ -21,6 +21,8 @@ import { Server_Link, default_socket_url } from "./link.ts"
 import { remote_directory } from "./fs.ts"
 import { Window_Store } from "./windows.ts"
 import { mount_sessions } from "./sessions.ts"
+import { sync_host_computer, forget_host_computer } from "../host/computer.ts"
+import type { Desktop_Info, Desktop_Request, Host_Drive } from "../../shared/host/desktop.ts"
 
 // The Chromium windows of the Pi (scripts' windows and standalone sites), filled while the owner's link is up
 export const owner_windows = new Window_Store()
@@ -35,6 +37,8 @@ let release_sessions: (() => void) | null = null
 const listeners = new Set<(link: Server_Link | null) => void>()
 
 export function owner_link(): Server_Link | null { return link }
+export function hosted_computer(): boolean { return server.status?.local_host === true && !/\bElectron\//.test(navigator.userAgent) }
+let hosted = false
 
 export function on_owner_link(listener: (link: Server_Link | null) => void): () => void {
     listeners.add(listener)
@@ -46,7 +50,7 @@ function announce(): void { for (const listener of [...listeners]) listener(link
 async function on_link_state(current: Server_Link): Promise<void> {
     if (current !== link || !current.connected || !current.online) return
     if (!restore) {
-        server_computes?.legacy(network?.root(remote_directory(current, "/") as dir_handle) ?? remote_directory(current, "/") as dir_handle)
+        if (!hosted_computer()) server_computes?.legacy(network?.root(remote_directory(current, "/") as dir_handle) ?? remote_directory(current, "/") as dir_handle)
         const registered = server_computes
         restore = () => registered?.close()
         if (current !== link) { await restore?.(); restore = null; return }
@@ -72,6 +76,20 @@ async function start_owner(): Promise<void> {
         server_computes = new Server_Computes((id, name, handle, sessions) => register_compute(id, name, handle, "server", sessions), id => active_network.root(remote_directory({ fs: async (request, timeout) => (await active_network.connect(id)).fs(request, timeout) }, "/") as dir_handle))
         const current = new Server_Link({ url: url.href })
         link = current
+        current.on("host_info", message => {
+            if (current !== link || !hosted_computer()) return
+            const info = message.info as Desktop_Info
+            if (!info || typeof info.home !== "string" || !["directory", "computer"].includes(info.layout || "")) return
+            hosted = true
+            void sync_host_computer({ ...info, views: false }, async <T>(request: Desktop_Request): Promise<T> => {
+                if (request.op === "fs") return await current.fs(request.request) as T
+                if (request.op === "drives") {
+                    const result = await current.fs({ op: "list", path: "/" })
+                    return (result.op === "list" ? result.entries.filter(entry => /^[A-Z]:$/.test(entry.name)).map(entry => ({ name: entry.name, path: entry.name + "\\" } satisfies Host_Drive)) : []) as T
+                }
+                throw new Error("This host operation requires the native desktop")
+            }).catch(console.error)
+        })
         release_sessions = mount_sessions(current, owner_windows)
         server.live_refresh = () => { current.send({ t: "fastfetch" }) }
         let server_revision = 0
@@ -80,7 +98,7 @@ async function start_owner(): Promise<void> {
             const revision = ++server_revision, nodes = current.servers.map(node => ({ ...node }))
             void active?.update(nodes).catch(() => {}).then(async () => {
                 if (active !== network || current !== link || revision !== server_revision) return
-                server_computes?.update(nodes)
+                server_computes?.update(hosted_computer() ? nodes.filter(node => node.id !== "personal") : nodes)
                 const root = fs_root(); if (root && remote_root_active()) { await load_children(root); redraw() }
             }).catch(() => {})
         })
@@ -93,6 +111,7 @@ async function start_owner(): Promise<void> {
 }
 
 export async function stop_owner(): Promise<void> {
+    if (hosted) { forget_host_computer(); hosted = false }
     release_sessions?.(); release_sessions = null
     const current = link
     link = null

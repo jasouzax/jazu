@@ -18,19 +18,29 @@ test("local automation opens and closes an offline browser window without a depl
         const login = await server.miniflare.dispatchFetch("https://localhost/api/_/auth/host", { method: "POST", headers: { origin: "https://localhost", "content-type": "application/json", "x-jazu-work": "1" }, body: JSON.stringify({ username: "local", password: "synthetic" }) })
         assert.equal(login.status, 200)
         const cookie = login.headers.get("set-cookie")!.split(";")[0]
+        const status = await server.miniflare.dispatchFetch("https://localhost/api/_/server", { headers: { cookie } })
+        assert.equal((await status.json() as any).local_host, true)
         const response = await server.miniflare.dispatchFetch("https://localhost/api/_/server/ws", { headers: { cookie, origin: "https://localhost", upgrade: "websocket" } })
         assert.equal(response.status, 101)
         socket = response.webSocket!; socket.accept()
         const messages: any[] = []
-        socket.addEventListener("message", (event: MessageEvent) => { if (typeof event.data === "string") messages.push(JSON.parse(event.data)) })
+        let video = false
+        socket.addEventListener("message", (event: MessageEvent) => { if (typeof event.data === "string") messages.push(JSON.parse(event.data)); else video = true })
         const wait = async (predicate: (message: any) => boolean) => {
             const deadline = Date.now() + 15000
             while (!messages.some(predicate)) { assert(Date.now() < deadline, JSON.stringify(messages)); await new Promise(resolve => setTimeout(resolve, 20)) }
             return messages.find(predicate)
         }
+        socket.send(JSON.stringify({ t: "auto_state" }))
+        const host = await wait(message => message.t === "host_info")
+        assert.equal(host.info.views, false)
+        assert.equal(host.info.platform, process.platform)
         socket.send(JSON.stringify({ t: "site_open", key: "offline", url: server.url.origin }))
         const added = await wait(message => message.t === "window_added")
         assert.equal(added.window.script, "site:offline")
+        socket.send(JSON.stringify({ t: "feed_watch", id: added.window.id, max_width: 320, audio: false }))
+        const frameDeadline = Date.now() + 15000
+        while (!video) { assert(Date.now() < frameDeadline, "The hosted browser produced no video frame"); await new Promise(resolve => setTimeout(resolve, 20)) }
         socket.send(JSON.stringify({ t: "window_close", id: added.window.id }))
         await wait(message => message.t === "window_removed")
         socket.send(JSON.stringify({ t: "pty_open", id: 77, cols: 80, rows: 24, cwd: root }))

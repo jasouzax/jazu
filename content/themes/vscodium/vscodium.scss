@@ -56,6 +56,7 @@
     a { color: var(--vc-link); }
     ::selection { color: inherit; background: color-mix(in srgb, var(--vc-accent) 40%, transparent); }
     :focus-visible { outline: 1px solid var(--vc-accent); outline-offset: -1px; }
+    #main-content:focus { outline: none !important; }
     code, pre, kbd, samp, .terminal, .xterm { font-family: var(--vc-mono); }
     ::-webkit-scrollbar { width: 14px; height: 14px; }
     ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--vc-fg-dim) 35%, transparent); border: 3px solid transparent; background-clip: content-box; }

@@ -8,7 +8,7 @@ import { agent_client_id } from "../../../shared/protocol/wire.ts"
 
 const token = "A".repeat(43)
 const cookie = `__Host-jazu_session=${token}`
-const db = (email: string) => ({ prepare: () => ({ bind: () => ({ first: async () => ({ subject: email === "jason@jasouza.com" ? "s1" : "stranger", email, name: "N", picture: null, last_seen: Date.now(), owner_subject: "s1", passkey_count: 2, stepup_verified: Date.now() }), run: async () => ({}), all: async () => ({ results: [] }) }) }) }) as any
+const db = (email: string, subject = email === "jason@jasouza.com" ? "s1" : "stranger") => ({ prepare: () => ({ bind: () => ({ first: async () => ({ subject, email, name: "N", picture: null, last_seen: Date.now(), owner_subject: "s1", passkey_count: 2, stepup_verified: Date.now() }), run: async () => ({}), all: async () => ({ results: [] }) }) }) }) as any
 type Seen = { path: string, role: string | null, body: string, headers: Headers }
 function hub_env(extra: Partial<Server_Env> = {}, reply: (path: string) => Response = path => path === "/status" ? Response.json({ online: true, snapshot: { text: "OS", taken_at: 1 }, stale: false }) : new Response("ok", { status: 200 })) {
     const seen: Seen[] = []
@@ -44,6 +44,14 @@ test("public status is cached for a minute and is never owner-flavoured; the own
     assert.equal(seen.filter(item => item.path === "/status").length, 2)
     const stranger = hub_env({ DB: db("someone@else.com") })
     assert.equal((await (await server_route(new Request(`${site}/api/_/server`, { headers: { cookie } }), stranger.env, memory_cache().cache)).json() as any).owner, false)
+})
+
+test("only authenticated owners discover the hosting machine capability", async () => {
+    const { env } = hub_env({ DB: db("test@localhost", "host:test"), HOST_IDENTITY: JSON.stringify({ subject: "host:test", username: "test", email: "test@localhost", name: "Test" }), HOST_AUTH: { fetch: async () => new Response() } })
+    const owner = await server_route(new Request(`${site}/api/_/server`, { headers: { cookie } }), env)
+    assert.equal((await owner.json() as any).local_host, true)
+    const guest = await server_route(new Request(`${site}/api/_/server`), env)
+    assert.equal((await guest.json() as any).local_host, undefined)
 })
 
 test("the owner socket needs an upgrade, the site's own origin and a passkey-verified owner subject", async () => {

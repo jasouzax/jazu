@@ -27,7 +27,7 @@ export async function fetch_public_status(fetcher: typeof fetch = fetch, origin 
     const response = await fetcher(`${origin}/api/_/server`, { headers: { accept: "application/json" }, credentials: "same-origin" })
     if (!response.ok) throw new Error(`Server status: ${response.status}`)
     const value = await response.json() as Partial<Public_Status>
-    return { online: Boolean(value.online), owner: Boolean(value.owner), snapshot: value.snapshot ?? null, stale: Boolean(value.stale) }
+    return { online: Boolean(value.online), owner: Boolean(value.owner), snapshot: value.snapshot ?? null, stale: Boolean(value.stale), ...(value.local_host === true ? { local_host: true } : {}) }
 }
 
 export type Socket_Like = {
@@ -208,6 +208,6 @@ export class Server_Link {
 }
 
 const hub_and_agent_types: ReadonlySet<string> = new Set([
-    "welcome", "status", "servers", "fs_ok", "fs_err", "pty_out", "pty_exit", "pty_err", "auto_state", "auto_logs", "auto_log", "auto_status", "auto_deleted", "auto_logs_cleared", "auto_error",
+    "welcome", "status", "servers", "host_info", "fs_ok", "fs_err", "pty_out", "pty_exit", "pty_err", "auto_state", "auto_logs", "auto_log", "auto_status", "auto_deleted", "auto_logs_cleared", "auto_error",
     "fastfetch", "windows", "window_added", "window_updated", "window_removed", "window_hover", "clipboard",
 ])

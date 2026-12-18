@@ -1,4 +1,8 @@
 import { session_description } from "../server/sessions_model.ts"
+import { script_key } from "../../shared/host/browser_context.ts"
+import { compute_of } from "../host/agent.ts"
+import { selected_compute, compute_parent } from "../menu/computes.ts"
+import { profile_of } from "../host/views.ts"
 /*
  * The "view" of an application/auto-javascript file: the script's log, and Start / Stop under it (Browsite's script view, as a desk window body).
  *
@@ -30,8 +34,10 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string,
 export function auto_script_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
     // Runs on the Host Computer or on the personal server, by the compute the file was opened from
     const agent = agent_for(item)
-    const path = local_file_path(item.path)
-    if (!agent || path === null) return fallback()
+    const source = local_file_path(item.path)
+    if (!agent || source === null) return fallback()
+    const compute = compute_of(item, selected_compute), parent = compute_parent(compute)
+    const path = script_key(source, { computer: profile_of(compute), parent_computer: parent ? profile_of(parent) ?? "host-computer" : undefined })
     const { link, windows: agent_windows, host } = agent
     const store = new Log_Store()
     let running = false
