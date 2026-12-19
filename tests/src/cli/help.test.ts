@@ -3,7 +3,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { stripVTControlCharacters } from "node:util"
 import { help_text, version } from "../../../src/cli/run.ts"
-import { actions } from "../../../src/cli/registry.ts"
+import { actions, completion_words } from "../../../src/cli/registry.ts"
 import { parse_cli } from "../../../src/cli/parse.ts"
 
 test("help shows every action and modifier in an aligned, connected tree", () => {
@@ -16,19 +16,25 @@ test("help shows every action and modifier in an aligned, connected tree", () =>
         assert(text.includes("\u251c " + action.word.padEnd(10) + "-" + action.letter + "  --" + action.word))
         const topic = help_text(action.word, false)
         const width = Math.max(10, ...action.modifiers.map(child => child.word.length))
-        for (const [index, child] of action.modifiers.entries()) {
-            const row = "\u2502 " + (index === action.modifiers.length - 1 ? "\u2514" : "\u251c") + " " + child.word.padEnd(width) + "  " + child.letter + "   -" + child.word
+        const groups = [...new Set(action.modifiers.map(child => child.group))]
+        for (const child of action.modifiers) {
+            const siblings = action.modifiers.filter(item => item.group === child.group)
+            const last = child === siblings.at(-1)
+            const parent = child.group === undefined ? "│ " : child.group === groups.at(-1) ? "│   " : "│ │ "
+            const row = parent + (last ? "└" : "├") + " " + child.word.padEnd(width) + "  " + child.letter + "   -" + child.word
             assert(child.help.trim().length > 0)
-            if (action.word !== "help") assert(child.help.length <= 82)
-            const prefix = index === action.modifiers.length - 1 ? "\u2502     " : "\u2502 \u2502   "
+            if (action.word !== "help") assert(child.help.length <= 80)
+            const prefix = parent + (last ? "    " : "│   ")
             const suffix = child.value ? " <value>" : child.word === "completion" ? " <bash|zsh|fish>" : ""
             if (action.word === "help" && child.word !== "completion") assert(topic.includes(row + suffix + "\n"), row)
             else assert(topic.includes(row + suffix + "\n" + prefix + child.help), row)
+            assert.equal(topic.split("\n").filter(line => line === row + suffix).length, 1)
             const operands = child.value ? ["value"] : action.word === "node" && ["new", "go"].includes(child.word) ? ["home"] : []
             const short = parse_cli(["-" + action.letter + child.letter, ...operands])
             const long = parse_cli(["--" + action.word + "-" + child.word, ...operands])
             assert.deepEqual(short, long)
         }
+        assert(topic.split("\n").every(line => line.length <= 88), action.word)
     }
     assert(text.split("\n").every(line => line.length <= 88))
 })
@@ -36,6 +42,7 @@ test("help shows every action and modifier in an aligned, connected tree", () =>
 test("terminal styling preserves plain layout and distinguishes guides, actions, modifiers, options and values", () => {
     const plain = help_text(undefined, false), colored = help_text(undefined, true)
     assert.equal(stripVTControlCharacters(colored), plain)
+    for (const action of actions) assert.equal(stripVTControlCharacters(help_text(action.word, true)), help_text(action.word, false))
     for (const code of ["2", "1;36", "32", "33", "35"]) assert(colored.includes("\x1b[" + code + "m"))
     const topic = help_text("serve", false)
     assert(topic.includes("-tor <value>"))
@@ -75,4 +82,50 @@ test("help follows development phases and omits repeated help-topic descriptions
     assert(!topic.includes("[PRE-CODE]"))
     assert.equal(actions.find(action => action.word === "version")!.modifiers.length, 0)
     assert.deepEqual(actions.find(action => action.word === "help")!.modifiers.map(child => child.word), [...actions.map(action => action.word), "completion"])
+})
+
+test("workflow groups preserve nested guides and remain separate from command syntax", () => {
+    const topic = help_text("test", false)
+    assert(topic.includes([
+        "│ ├ architecture review",
+        "│ │ ├ components  p   -components",
+        "│ │ │   Audit component states and specification history",
+        "│ │ └ graph       g   -graph",
+        "│ │     Generate the source dependency graph",
+        "│ │",
+        "│ ├ requirements review",
+    ].join("\n")))
+    assert(topic.includes([
+        "│ └ infrastructure validation",
+        "│   └ terraform   f   -terraform",
+        "│       Initialize and validate the Terraform configuration",
+    ].join("\n")))
+    for (const action of actions) {
+        const groups = action.modifiers.map(child => child.group).filter((group, index, all) => index === 0 || group !== all[index - 1])
+        assert.equal(new Set(groups).size, groups.length, action.word + " repeats a group")
+        if (action.modifiers.length > 1 && action.word !== "help") assert(action.modifiers.every(child => child.group))
+    }
+    assert.throws(() => parse_cli(["test", "architecture review"]), /Unexpected/)
+    assert(!completion_words().some(word => word.includes("review")))
+    assert(!help_text("help", false).includes("architecture review"))
+    assert(!help_text("make", false).includes("│ │ └ watch"))
+})
+
+test("node help orders recent operations and groups its policy options without losing flags", () => {
+    const node = actions.find(action => action.word === "node")!
+    assert.deepEqual(node.modifiers.map(child => child.word), [
+        "new", "list", "go", "services", "repo", "api", "pipeline", "browser", "editor", "people",
+        "access", "users", "listener", "start", "status", "logs", "admin", "custom", "restart", "update", "stop", "disable",
+    ])
+    const topic = help_text("node", false)
+    assert(topic.indexOf("services and roles") < topic.indexOf("planned roles"))
+    assert(topic.includes("│ │ ├ --set-member <account:rights>\n│ │ │   Add a member or replace that member's rwx rights"))
+    assert(topic.includes("│ └ legacy access\n│   ├ --owner <boolean>"))
+    for (const flag of [
+        "--json", "--inspect", "--role", "--lines", "--passkeys", "--users", "--owner", "--guest", "--guest-root",
+        "--owners", "--members", "--member-root", "--add-owner", "--remove-owner", "--set-member", "--remove-member", "--project",
+    ]) {
+        const labels = topic.split("\n").filter(line => new RegExp("[├└] " + flag + "(?: |$)").test(line))
+        assert.equal(labels.length, 1, flag)
+    }
 })

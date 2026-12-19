@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { packaged, require_source, version_details } from "./source.ts"
 import { operator_arguments, run_helper, run_program } from "../action/operator.ts"
 import { resolve } from "node:path"
-import { actions, action_def } from "./registry.ts"
+import { actions, action_def, type Modifier_Def } from "./registry.ts"
 import { parse_cli, type Action_Request, type Invocation } from "./parse.ts"
 import { load_cli_config, type Loaded_Config, type flags } from "./config.ts"
 import { process_graph, run_graph } from "./schedule.ts"
@@ -41,11 +41,25 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
         lines.push(guide("├ ") + action_name(action.word.padEnd(10)) + option("-" + action.letter) + "  " + option("--" + action.word) + operand)
         describe(children.length ? "│ │ " : "│   ", action.help)
         const width = Math.max(10, ...children.map(child => child.word.length))
-        for (const [index, child] of children.entries()) {
-            const last = index === children.length - 1
-            const suffix = child.value ? " " + value("<value>") : child.word === "completion" ? " " + value("<bash|zsh|fish>") : ""
-            lines.push(guide("│ " + (last ? "└" : "├") + " ") + sub_word(child.word.padEnd(width)) + "  " + option(child.letter) + "   " + option("-" + child.word) + suffix)
-            if (action.word !== "help" || child.word === "completion") describe(last ? "│     " : "│ │   ", child.help)
+        const render_children = (items: Modifier_Def[], prefix: string) => {
+            for (const [index, child] of items.entries()) {
+                const last = index === items.length - 1
+                const suffix = child.value ? " " + value("<value>") : child.word === "completion" ? " " + value("<bash|zsh|fish>") : ""
+                lines.push(guide(prefix + (last ? "└" : "├") + " ") + sub_word(child.word.padEnd(width)) + "  " + option(child.letter) + "   " + option("-" + child.word) + suffix)
+                if (action.word !== "help" || child.word === "completion") describe(prefix + (last ? "    " : "│   "), child.help)
+            }
+        }
+        const groups = new Map<string | undefined, Modifier_Def[]>()
+        for (const child of children) {
+            const items = groups.get(child.group) ?? []
+            items.push(child)
+            groups.set(child.group, items)
+        }
+        for (const [index, [name, items]] of [...groups].entries()) {
+            if (name === undefined) { render_children(items, "│ "); continue }
+            const last = index === groups.size - 1
+            lines.push(guide("│ │"), guide("│ " + (last ? "└" : "├") + " ") + paint("1", name))
+            render_children(items, last ? "│   " : "│ │ ")
         }
         lines.push(guide("│"))
     }
@@ -58,30 +72,57 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
         ["--detach", "", "Keep ready services running in the background"],
         ["--yes", "", "Confirm unattended operations"],
     ]
-    if(topic==="node")options.push(
-        ["--json","","Print structured inventory, status or logs"],
-        ["--inspect","","Query remote service controllers in node list"],
-        ["--role <name>","","Filter node list by configured service"],
-        ["--lines <count>","","Read 1–1000 log lines (default 80)"],
-        ["--passkeys <0|1|2>","","Set node access proof requirement (default 2)"],
-        ["--users <subjects>","","Set allowed Google subjects, comma-separated or none"],
-        ["--owner <boolean>","","Allow the configured site owner's compute access"],
-        ["--guest <boolean>","","Allow guest file browsing and downloads"],
-        ["--guest-root <dir>","","Choose the node directory shared with guests"],
-        ["--owners <accounts>","","Replace resource owners, comma-separated or none"],
-        ["--members <account:rights>","","Replace members with independent rwx grants"],
-        ["--member-root <dir>","","Confine partial node file grants to this directory"],
-        ["--add-owner <account>","","Add an owner without replacing other owners"],
-        ["--remove-owner <account>","","Remove an owner"],
-        ["--set-member <account:rights>","","Add a member or replace that member's rwx rights"],
-        ["--remove-member <account>","","Remove a member"],
-        ["--project <id>","","Manage the selected node's project membership"],
-    )
-    const option_width=Math.max(18,...options.map(([flag])=>flag.length))
-    for (const [index, [flag, short, description]] of options.entries()) {
-        const [name, operand] = flag.split(" ")
-        const label = option(name) + (operand ? " " + value(operand) : "")
-        lines.push(guide("│ " + (index === options.length - 1 ? "└" : "├") + " ") + label + " ".repeat(option_width - flag.length) + option(short.padEnd(5)) + description)
+    const render_options = (items: string[][], prefix: string, stacked = false) => {
+        const width = Math.max(18, ...items.map(([flag]) => flag.length + 2))
+        for (const [index, [flag, short, description]] of items.entries()) {
+            const last = index === items.length - 1
+            const [name, operand] = flag.split(" ")
+            const label = option(name) + (operand ? " " + value(operand) : "")
+            const head = guide(prefix + (last ? "└" : "├") + " ") + label
+            if (stacked) {
+                lines.push(head + (short ? "  " + option(short) : ""))
+                describe(prefix + (last ? "    " : "│   "), description)
+            } else lines.push(head + " ".repeat(width - flag.length) + option(short.padEnd(5)) + description)
+        }
+    }
+    if (topic === "node") {
+        const groups: [string, string[][]][] = [
+            ["global options", options],
+            ["inventory and logs", [
+                ["--json", "", "Print structured inventory, status or logs"],
+                ["--inspect", "", "Query remote service controllers in node list"],
+                ["--role <name>", "", "Filter node list by configured service"],
+                ["--lines <count>", "", "Read 1–1000 log lines (default 80)"],
+            ]],
+            ["resource access", [
+                ["--passkeys <0|1|2>", "", "Set node access proof requirement (default 2)"],
+                ["--owners <accounts>", "", "Replace resource owners, comma-separated or none"],
+                ["--members <account:rights>", "", "Replace members with independent rwx grants"],
+                ["--member-root <dir>", "", "Confine partial node file grants to this directory"],
+                ["--guest <boolean>", "", "Allow guest file browsing and downloads"],
+                ["--guest-root <dir>", "", "Choose the node directory shared with guests"],
+            ]],
+            ["individual grants", [
+                ["--add-owner <account>", "", "Add an owner without replacing other owners"],
+                ["--remove-owner <account>", "", "Remove an owner"],
+                ["--set-member <account:rights>", "", "Add a member or replace that member's rwx rights"],
+                ["--remove-member <account>", "", "Remove a member"],
+            ]],
+            ["project selection", [
+                ["--project <id>", "", "Manage the selected node's project membership"],
+            ]],
+            ["legacy access", [
+                ["--owner <boolean>", "", "Allow the configured site owner's compute access"],
+                ["--users <subjects>", "", "Set allowed Google subjects, comma-separated or none"],
+            ]],
+        ]
+        for (const [index, [name, items]] of groups.entries()) {
+            const last = index === groups.length - 1
+            lines.push(guide("│ │"), guide("│ " + (last ? "└" : "├") + " ") + paint("1", name))
+            render_options(items, last ? "│   " : "│ │ ", true)
+        }
+    } else {
+        render_options(options, "│ ")
     }
     lines.push(guide("│"))
     describe("│ ", "Source only: test/build. make generates the website; build produces artifacts.")

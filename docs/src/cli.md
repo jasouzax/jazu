@@ -90,7 +90,19 @@ Terraform runs in the site’s `.cache/cloud/source/`, copied from installed pub
 
 ## Developer and operator commands
 
-`test` and `build` reject packaged applications even inside a source checkout. Every npm shortcut calls `src/main.ts`. `npm run make` generates the site; `npm run build` packages the executable; `npm run extension` builds the extension. Version output identifies source runs or includes package build metadata. Help renders a connected tree with dim box-drawing guides, cyan actions, green sub-words, yellow options and magenta values. Child columns show the word, short modifier letter and long suffix: `watch w -watch` under `make` means `make watch`, `-mw` or `--make-watch`. The overview follows PRE-CODE (version, help), CODING (test, make, build), USING (gui, serve), then SETTING UP (cloud, node, all). Subactions follow preparation, operation and maintenance order; these are menu groups, not execution dependencies. Every subaction has a description in the registry. Help topics omit repeated descriptions beneath "Show help, optionally for an action like:"; other subactions render one line below their command row. Action descriptions wrap separately from command rows. Redirected output and `NO_COLOR` omit escape codes.
+`test` and `build` reject packaged applications even inside a source checkout. Every npm shortcut calls `src/main.ts`. `npm run make` generates the site; `npm run build` packages the executable; `npm run extension` builds the extension. Version output identifies source runs or includes package build metadata. Help renders a connected tree with dim box-drawing guides, cyan actions, green sub-words, yellow options and magenta values. Child columns show the word, short modifier letter and long suffix: `watch w -watch` under `make` means `make watch`, `-mw` or `--make-watch`. The overview follows PRE-CODE (version, help), CODING (test, make, build), USING (gui, serve), then SETTING UP (cloud, node, all). Subactions follow preparation, operation and maintenance order. Multi-stage actions have nested workflow headings and spacing between groups; these headings are neither command words nor execution dependencies. For example, run `test ts`, not `test requirements review ts`. Node-specific options are grouped by purpose and show descriptions below their flags so long membership options remain readable. Every subaction has a description in the registry. Help topics omit repeated descriptions beneath "Show help, optionally for an action like:"; other subactions render one line below their command row. Action descriptions wrap separately from command rows. Redirected output and `NO_COLOR` omit escape codes.
+
+The help groups follow this order:
+
+| Action | Workflow groups |
+|---|---|
+| `test` | Architecture review; requirements review; code tests; content validation; interface checks; infrastructure validation |
+| `build` | Asset preparation; application outputs; browser integration; container publishing; source archive; cleanup |
+| `serve` | Static serving; HTTPS; Tor access |
+| `cloud` | Credentials and recovery; local preparation; access and planning; infrastructure setup; publishing and automation |
+| `node` | Setup and selection; services and roles; planned roles; access and membership; run and inspect; administration; maintenance |
+
+Help topics stay in the main action order, with completion last. The single `make watch` and `gui debug` subactions stay directly beneath their actions. Node setup lists creation and inventory before selection; its unimplemented People role follows the usable roles, and restart/update/stop/disable come after operation and administration.
 
 | Command | Purpose |
 |---|---|
