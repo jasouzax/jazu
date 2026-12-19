@@ -21,8 +21,9 @@ export async function node_command(root: string, flags: flags, requested: string
         return
     }
     const config = await load_config(root, { file: flags.config_file ? String(flags.config_file) : undefined, overrides: flags.config_overrides ? JSON.parse(String(flags.config_overrides)) : undefined })
-    if(["passkeys","users","owner","guest","guest_root"].some(key=>flags[key]!==undefined)&&!requested.some(word=>word==="access"||word==="new"))throw Error("Use node access NAME to change compute access settings")
-    if (requested.some(word => ["list", "status", "start", "stop", "restart", "logs", "access"].includes(word))) return (await import("./node/observe.ts")).observe_command(root, flags, config, requested)
+    const {policy_options}=await import("./node/policy.ts")
+    if(policy_options.some(key=>flags[key]!==undefined)&&!requested.some(word=>["access","users","new"].includes(word)))throw Error("Use node access NAME or node users NAME to change compute access settings")
+    if (requested.some(word => ["list", "status", "start", "stop", "restart", "logs", "access", "users"].includes(word))) return (await import("./node/observe.ts")).observe_command(root, flags, config, requested)
     if (requested.includes("new")) return (await import("./node/new.ts")).new_command(root,flags,config)
     if (requested.includes("disable")) return (await import("./node/disable.ts")).disable_command(root, flags, config.servers, requested)
     if (flags.node_selected || requested.some(name => ["go", "update"].includes(name))) {
@@ -50,18 +51,21 @@ export async function node_command(root: string, flags: flags, requested: string
     try {
         const http_roles = selected.filter(name => ["repo", "api", "pipeline", "editor"].includes(name))
         if (http_roles.length||process.env.JAZU_HTTP_PORT) {
+            console.log(`Node ${id}: starting ${http_roles.join(", ")} listener`)
             const port = Number(process.env.JAZU_HTTP_PORT??8788 + Math.min(...http_roles.map(name => roles.findIndex(role => role.name === name))))
             server = (await import("../server/main.ts")).start_listener(root, { ...flags, port: flags.port ?? String(port), ...(descriptor?.deployment || process.env.JAZU_ENGINE_BRANCH ? { engine_branch: descriptor?.deployment?.branch ?? process.env.JAZU_ENGINE_BRANCH! } : {}) }, http_roles, health, environment)
             await Promise.race([Promise.all([server.listening ? Promise.resolve() : once(server, "listening"), server.api_ready]), lifetime.stopped])
             if (lifetime.stopping) return
         }
         if (descriptor?.serve || selected.includes("editor")) {
+            console.log(`Node ${id}: preparing LAN website`)
             const { serve_command } = await import("./serve.ts")
             lan = await serve_command(root, { ...flags, ...config.serve, ...descriptor?.serve, ...(selected.includes("editor") ? { static: true, editor: false } : {}), ...(descriptor?.serve?.onion ? {tor:descriptor.serve.onion} : {}), port: String(descriptor?.serve?.port ?? config.serve.port) })
             if (lifetime.stopping) return
             console.log(`Node ${id} LAN site: ${lan.url.origin}; cloud data remains separate`)
         }
         if (selected.includes("browser")) {
+            console.log(`Node ${id}: starting Browser service`)
             const executable = process.versions.electron ? process.execPath : createRequire(import.meta.url)("electron") as string
             const env: NodeJS.ProcessEnv = { ...environment, JAZU_NODE_PROCESS: "1", JAZU_NODE_ROOT: root }
             delete env.ELECTRON_RUN_AS_NODE; delete env.JAZU_PROCESS_WORKER

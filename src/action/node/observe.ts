@@ -101,7 +101,7 @@ export async function observe_command(root: string, flags: flags, config: site_c
     const id = flags.node_selected ? String(flags.node_target) : process.env.JAZU_NODE_ID ?? config.servers.find(node => local_node(node, root))?.id ?? hostname().toLowerCase()
     const node = config.servers.find(node => node.id === id)
     if (!node) throw Error("Node is not configured; use node list to see available names")
-    if(operation==="access")return (await import("./policy.ts")).policy_command(node,flags)
+    if(operation==="access"||operation==="users")return (await import("./policy.ts")).policy_command(node,flags,operation==="users")
     if (operation === "status") {
         const report = await inspect_node(root, config, node, true, deps)
         console.log(flags.json ? JSON.stringify(report,null,2) : plain_text(node_table([report]) + "\nOrigin: " + report.origin + "\nController: " + (report.controller ?? "unconfigured") + "\nProcess: " + (report.process_active === null ? "unknown" : report.process_active ? "active" : "stopped") + "\nInstalled version: " + (report.installed_version ?? "unknown") + "\nRunning commit: " + (report.commit ?? "unverified") + (report.detail ? "\n" + report.detail : ""))); return

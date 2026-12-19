@@ -4,6 +4,8 @@ JAZU accounts are independent of Google sign-in. An address such as `eva@jasouza
 
 ## Set up a node
 
+`node src/main.ts node users windows-pc` lists local owners and rights. Use `--add-owner ACCOUNT`, `--remove-owner ACCOUNT`, `--set-member ACCOUNT:rw` or `--remove-member ACCOUNT` to edit individual grants; add `--project ID` for a project. These commands edit local policy only. Deploy explicitly with `cloud force`; the live website list and membership editor are under **Account → Resource access**. See [node management](action/node.md#website-computes-access) for legacy-policy conversion and partial file roots.
+
 Use the existing Google subject as a bootstrap resource owner, invite the new account, and then transfer ownership. These commands edit local configuration; cloud deployment remains explicit.
 
 ```powershell

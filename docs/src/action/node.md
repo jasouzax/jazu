@@ -36,6 +36,23 @@ Named forms also work as `node go NAME restart`, `--node-status NAME`, `--node-l
 
 ## Website Computes access
 
+List local ownership and rights, or edit individual grants without replacing other users:
+
+```powershell
+node src/main.ts node users windows-pc
+node src/main.ts node users windows-pc --json
+node src/main.ts node users windows-pc --add-owner GOOGLE_SUBJECT
+node src/main.ts node users windows-pc --add-owner eva@jasouza.com
+node src/main.ts node users windows-pc --set-member john@ppl.jasouza.com:rw --member-root "D:/shared"
+node src/main.ts node users windows-pc --remove-member john@ppl.jasouza.com
+node src/main.ts node users windows-pc --remove-owner GOOGLE_SUBJECT
+node src/main.ts node users windows-pc --project calculator
+```
+
+`node users` (`-nq`, `--node-users`) reports owners, members, `rwx` grants, passkeys and guest access. It labels the local configuration: website membership overrides may differ; the deployed list is under **Account → Resource access**. `--project ID` selects only that existing project share. `--add-owner` and `--remove-owner` accept comma-separated principals. `--set-member` adds or replaces only the named member's rights; `--remove-member` accepts comma-separated accounts. Owners always have all rights: remove ownership before reducing an account to a partial member. Read-only commands never save or deploy anything.
+
+For a legacy policy, `--add-owner` establishes explicit ownership and preserves old `users` as full-rights members. It replaces implicit website-owner access: name that immutable Google subject explicitly to retain its access. Other incremental edits require explicit ownership first. Removing the last owner is allowed; local administration remains recovery. Edits atomically preserve unrelated configuration and stamp a local policy revision. Run `cloud force` explicitly afterward: it replaces live membership overrides with the saved local policy. Individual edit flags also work with `node access` and `node new`.
+
 Each node has an optional `access` policy. Its default grants the configured site owner control after two distinct passkeys are registered and a passkey is verified in the current browser session. Explicit `owners` and `members` replace that implicit grant with per-resource ownership and independent read, write and execute rights. See [JAZU accounts and project sharing](../resource-access.md) for enrollment, ownership transfer, approved actions and recovery. Website administration and custom API authorization retain their independent rules; shared-project research editing follows project membership.
 
 ```powershell
@@ -173,6 +190,10 @@ Owner terminals pin their own node connection. At a shell prompt, `switchnet` li
 The owner filesystem exposes `/net/{id}` and merges declared repo working trees under `/srv/projects/{project}`. Single-owner writes return to that server. Overlapping files and destructive changes to overlapping directories require an explicit `/net/{id}` path. These mounts are owner-only, survive Hub hibernation, and retain offline node identities instead of silently selecting another server.
 
 ## Local Windows node
+
+The Browser service enters its TypeScript runtime through the synchronous `tsx/cjs/api` loader before waiting for Electron readiness. Asynchronous loader registration in Electron's main entry can delay that event on Windows. Native source-relative asset paths remain anchored to their original modules. Static LAN serving loads certificate tooling only when TLS is requested.
+
+Windows stop/restart first asks the authenticated supervisor to stop its children, then stops a remaining task launcher only after checking its installation description. A missing control pipe alone does not mean Task Scheduler has finished. Startup allows up to ten minutes for an initial LAN build and Electron preparation and prints periodic progress with the log path. A supervisor exit fails early. Disabled tasks and foreign task registrations are reported without changing their startup settings.
 
 From the authored site's checkout in a Windows desktop session:
 

@@ -68,11 +68,20 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
         ["--owner <boolean>","","Allow the configured site owner's compute access"],
         ["--guest <boolean>","","Allow guest file browsing and downloads"],
         ["--guest-root <dir>","","Choose the node directory shared with guests"],
+        ["--owners <accounts>","","Replace resource owners, comma-separated or none"],
+        ["--members <account:rights>","","Replace members with independent rwx grants"],
+        ["--member-root <dir>","","Confine partial node file grants to this directory"],
+        ["--add-owner <account>","","Add an owner without replacing other owners"],
+        ["--remove-owner <account>","","Remove an owner"],
+        ["--set-member <account:rights>","","Add a member or replace that member's rwx rights"],
+        ["--remove-member <account>","","Remove a member"],
+        ["--project <id>","","Manage the selected node's project membership"],
     )
+    const option_width=Math.max(18,...options.map(([flag])=>flag.length))
     for (const [index, [flag, short, description]] of options.entries()) {
         const [name, operand] = flag.split(" ")
         const label = option(name) + (operand ? " " + value(operand) : "")
-        lines.push(guide("│ " + (index === options.length - 1 ? "└" : "├") + " ") + label + " ".repeat(18 - flag.length) + option(short.padEnd(5)) + description)
+        lines.push(guide("│ " + (index === options.length - 1 ? "└" : "├") + " ") + label + " ".repeat(option_width - flag.length) + option(short.padEnd(5)) + description)
     }
     lines.push(guide("│"))
     describe("│ ", "Source only: test/build. make generates the website; build produces artifacts.")
@@ -89,7 +98,8 @@ export function request_flags(request: Action_Request, invocation: Invocation, l
     if (Object.keys(invocation.config).length) flags.config_overrides = JSON.stringify(invocation.config)
     if (loaded && request.action === "serve") Object.assign(flags, (loaded.settings as unknown as { serve?: object }).serve ?? {})
     Object.assign(flags, request.values)
-    for (const modifier of request.modifiers) flags[modifier] = request.values[modifier] ?? true
+    // `node users` is a view operation; --users remains the legacy subject-list value.
+    for (const modifier of request.modifiers) if (!(request.action === "node" && modifier === "users")) flags[modifier] = request.values[modifier] ?? true
     if (request.action === "serve" && request.operands[0]) {
         const match = /^(\[[a-fA-F\d:]+\]|[^:]*):(\d+)$/.exec(request.operands[0])
         if (!match) throw new Error("Serve address must be host:port or :port")

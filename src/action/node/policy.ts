@@ -4,7 +4,27 @@ import type { Node_Config } from "../../../shared/nodes.ts"
 import type { flags } from "../../cli/config.ts"
 import { mutate_node_catalog } from "./catalog.ts"
 import { randomUUID } from "node:crypto"
-export const policy_options=["passkeys","users","owner","guest","guest_root","member_root","owners","members","share_root","actions"]
+import { explicit_access, validate_resource_access, type Resource_Access } from "../../../shared/resource_access.ts"
+export const membership_options=["add_owner","remove_owner","set_member","remove_member"]
+export const policy_options=["passkeys","users","owner","guest","guest_root","member_root","owners","members","share_root","actions",...membership_options]
+function edit_membership(policy: Resource_Access, flags: flags, legacy?: Node_Access): void {
+    if (!membership_options.some(key => flags[key] !== undefined)) return
+    if (!explicit_access(policy)) {
+        if (flags.add_owner === undefined) throw Error("Set explicit ownership first with --add-owner ACCOUNT or node access --owners; legacy website-owner access has no account address")
+        policy.owners = []
+        policy.members = Object.fromEntries((legacy?.users ?? []).map(subject => [subject, "rwx"]))
+    }
+    const add = flags.add_owner === undefined ? [] : String(flags.add_owner).split(",").map(value => value.trim())
+    const remove = flags.remove_owner === undefined ? [] : String(flags.remove_owner).split(",").map(value => value.trim())
+    if(add.some(id=>remove.includes(id)))throw Error("Cannot add and remove the same owner together")
+    const removed = flags.remove_member === undefined ? [] : String(flags.remove_member).split(",").map(value => value.trim())
+    const set = flags.set_member === undefined ? {} : member_flags(String(flags.set_member))
+    if(Object.keys(set).some(id=>removed.includes(id)))throw Error("Cannot set and remove the same member together")
+    policy.owners = [...new Set([...(policy.owners ?? []), ...add])].filter(id => !remove.includes(id))
+    policy.members = Object.fromEntries(Object.entries({...policy.members,...set}).filter(([id]) => !removed.includes(id)))
+    // Validate removals too, including when the principal is not currently present.
+    validate_resource_access({owners:[...new Set(remove)],members:Object.fromEntries(removed.map(id=>[id,""]))})
+}
 function member_flags(value:string):Record<string,string>{
     if(value==="none")return {}
     if(value.trim().startsWith("{"))return JSON.parse(value)
@@ -24,6 +44,7 @@ export function policy_from_flags(base:Node_Access|undefined,flags:flags):Node_A
             else {if(!/^[012]$/.test(String(flags.passkeys)))throw Error("--passkeys requires 0, 1 or 2");share.passkeys=Number(flags.passkeys)}
         }
         if(flags.actions!==undefined)share.actions=JSON.parse(String(flags.actions))
+        edit_membership(share,flags)
         if(["users","owner","guest","guest_root","member_root"].some(key=>flags[key]!==undefined))throw Error("Project access uses --owners, --members, --passkeys, --share-root and --actions")
         policy.projects={...policy.projects,[id]:share};validate_node_access(policy);return policy
     }
@@ -38,10 +59,22 @@ export function policy_from_flags(base:Node_Access|undefined,flags:flags):Node_A
     if(flags.users!==undefined)policy.users=String(flags.users)==="none"?[]:String(flags.users).split(",").map(value=>value.trim())
     if(flags.guest_root!==undefined)policy.guest_root=String(flags.guest_root)
     if(flags.member_root!==undefined)policy.member_root=String(flags.member_root)
+    edit_membership(policy,flags,policy)
     validate_node_access(policy)
     return policy
 }
-export async function policy_command(node:Node_Config,flags:flags):Promise<void>{
+export function membership_view(node: Node_Config, policy: Node_Access, project?: string) {
+    const resolved=node_access(policy),share=project===undefined?resolved:resolved.projects?.[project]
+    if(!share)throw Error("Project share is not configured on this node")
+    const explicit=explicit_access(share)
+    const users=[...(share.owners??[]).map(principal=>({principal,owner:true,rights:"rwx",source:"explicit"})),...Object.entries(share.members??{}).map(([principal,rights])=>({principal,owner:false,rights,source:"explicit"}))]
+    if(!explicit){
+        if(resolved.owner)users.push({principal:"(website owner)",owner:false,rights:"rwx",source:"legacy"})
+        for(const principal of resolved.users)users.push({principal,owner:false,rights:"rwx",source:"legacy"})
+    }
+    return {id:node.id,...(project?{project}:{}),source:"local",mode:explicit?"explicit":"legacy",passkeys:share.passkeys??resolved.passkeys,guest:project?false:resolved.guest,users}
+}
+export async function policy_command(node:Node_Config,flags:flags,users_view=false):Promise<void>{
     const changed=policy_options.some(key=>flags[key]!==undefined)
     let policy=policy_from_flags(node.access,flags)
     if(changed){
@@ -56,6 +89,18 @@ export async function policy_command(node:Node_Config,flags:flags):Promise<void>
                 return {...current,access:policy}
             })
         })
+    }
+    if(users_view){
+        const view=membership_view(node,policy,flags.project===undefined?undefined:String(flags.project))
+        if(flags.json)console.log(JSON.stringify({...view,changed},null,2))
+        else{
+            console.log(`${node.id}${view.project?" / "+view.project:""} users (local ${view.mode} policy; passkeys: ${view.passkeys}; guest: ${view.guest})`)
+            const rows=[["ACCOUNT / SUBJECT","ROLE","RIGHTS"],...view.users.map(user=>[user.principal,user.source==="legacy"?"legacy control":user.owner?"owner":"member",user.rights||"none"])]
+            const widths=rows[0].map((_,index)=>Math.max(...rows.map(row=>row[index].length)))
+            console.log(view.users.length?rows.map(row=>row.map((value,index)=>value.padEnd(widths[index])).join("  ").trimEnd()).join("\n"):"No users have explicit access.")
+            console.log(changed?"Saved locally. Run node src/main.ts cloud force to replace deployed membership with this policy.":"Local configuration only; live website membership may differ. Manage deployed grants through Account > Resource access.")
+        }
+        return
     }
     console.log(flags.json?JSON.stringify({id:node.id,access:node_access(policy),changed},null,2):node.id+" access: "+JSON.stringify(node_access(policy))+(changed?"\nSaved locally. Run node src/main.ts cloud force to apply website access settings.":""))
 }
