@@ -58,6 +58,12 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
         ["--detach", "", "Keep ready services running in the background"],
         ["--yes", "", "Confirm unattended operations"],
     ]
+    if(topic==="node")options.push(
+        ["--json","","Print structured inventory, status or logs"],
+        ["--inspect","","Query remote service controllers in node list"],
+        ["--role <name>","","Filter node list by configured service"],
+        ["--lines <count>","","Read 1–1000 log lines (default 80)"],
+    )
     for (const [index, [flag, short, description]] of options.entries()) {
         const [name, operand] = flag.split(" ")
         const label = option(name) + (operand ? " " + value(operand) : "")

@@ -1,4 +1,40 @@
-# Managed node updates
+# Node management
+
+Inventory and service controls use the configured `servers` catalog:
+
+```powershell
+node src/main.ts node list
+node src/main.ts node list --role browser
+node src/main.ts node list --inspect --json
+node src/main.ts node status windows-pc
+node src/main.ts node logs windows-pc --lines 100
+node src/main.ts node stop windows-pc
+node src/main.ts node start windows-pc
+node src/main.ts node restart windows-pc
+```
+
+`list` shows every configured node, its service states, installation method and available local/SSH control. `--role NAME` filters by configured service. The normal list checks signed health with a three-second deadline and queries local service controllers. `--inspect` also queries remote controllers over verified SSH; those requests have a ten-second deadline. Inventory checks at most four nodes concurrently and retains entries whose checks fail. `status NAME` includes the origin, controller, installed version, running commit and diagnostic reason. `--json` emits an array for `list` and an object for `status` or a control command.
+
+| State | Meaning |
+|---|---|
+| `ready` | The signed origin confirms this node's identity, readiness and configured services. |
+| `starting` | The origin responds with readiness false. |
+| `degraded` | The origin is ready but reports different services from the catalog. |
+| `running` | The controller confirms an active process; HTTP readiness is unverified. |
+| `stopped` | The controller confirms the process is stopped. |
+| `unreachable` | The health request failed or timed out, and process state is unknown. |
+| `unverified` | Signing credentials, access or a valid identity response are unavailable. |
+| `unconfigured` | No managed installation is configured. |
+
+Service entries distinguish configured roles from roles reported by the node. Unverified services remain `unknown`; a failed HTTP request alone never means the process is stopped. Controller failures also retain an unknown process state. The signed origin reports aggregate readiness rather than independent per-service diagnostics.
+
+`start`, `stop` and `restart` operate the existing Windows interactive task, Linux init service or container. Starting an already active process is idempotent. These commands preserve role assignments, source, private configuration and startup settings. Stopping a node interrupts all its services; use `node disable ROLE` for a persistent role removal, or full `node disable` to remove its registration and disable startup. Service controls do not run an update or cloud deployment.
+
+`logs NAME --lines N` reads the node's Windows log, systemd journal or container output, including container stderr. The default is 80 lines; the allowed range is 1–1000, with at most 1 MiB retained. OpenRC/runit installations need their host's logger because no log destination is configured here. Known credentials from the controller and the node's own private environment are redacted. `--json` returns `{id, log}`. Remote log reads execute on the managed host; private environment files are never transferred.
+
+Named forms also work as `node go NAME restart`, `--node-status NAME`, `--node-list` and `--node-logs NAME --lines 100`. Without a name, controls use the selected node, `JAZU_NODE_ID`, a locally registered site or the hostname. Windows management runs from that node's registered site checkout; Linux management uses local service authority or the saved SSH connection. Remote Windows management over SSH is not provided.
+
+## Updates and role assignments
 
 `node go NAME` reports a configured node's branch, checkout commit, version, roles, service state and free space. `node update NAME` updates it over SSH. `node update` updates this host using `JAZU_NODE_ID` (or its hostname). The equivalent selection forms are `node go NAME update` and `-ng NAME -nu`.
 
@@ -18,8 +54,8 @@ The same arguments work with the compiled `jazu.exe` or `jazu`. Each controlling
 
 Public `servers[].deployment` describes an existing installation:
 
-- `method`: `script` or `container`.
-- `directory`: the absolute root of its own Linux Git checkout. Installations cannot share or nest directories.
+- `method`: `script`, `exe` or `container` (`script` for local Windows).
+- `directory`: the absolute application source root (a bare source repository for `exe`). Windows registers an existing checkout; Linux installations cannot share or nest application directories.
 - `branch`: the branch fetched from `origin`, merged only by fast-forward.
 - Script: `service`, with optional `service_scope: "user"`; system services use noninteractive sudo.
 - Container: `container`, optional local `image` repository and `ports` mappings. No bind-mount configuration is accepted.

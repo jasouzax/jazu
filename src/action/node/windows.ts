@@ -11,6 +11,7 @@ import { available_node_port } from "./port.ts"
 import { command, type Command, type Managed_Status } from "./update.ts"
 import { node_secrets } from "./secrets.ts"
 import { mutate_node_catalog } from "./catalog.ts"
+import { read_log, log_lines, redact_log, node_log_environment } from "./control.ts"
 import { node_health } from "./health.ts"
 import { enroll_node_cloud } from "./enroll.ts"
 
@@ -100,12 +101,17 @@ export async function activate_windows_nodes(root: string, config: site_config, 
         await start_windows_node(node, run)
     }
 }
-export async function manage_windows_node(node: Node_Config, operation: "status" | "update" | "disable", roles_changed: boolean, run: Command = command): Promise<Managed_Status> {
+export async function manage_windows_node(node: Node_Config, operation: "status" | "update" | "disable" | "start" | "stop" | "restart" | "logs", roles_changed: boolean, run: Command = command, lines = 80): Promise<Managed_Status> {
     if (process.platform !== "win32") throw Error("Manage Windows nodes on their own Windows host")
     const d = node.deployment!, state = directory(node)
     const config = JSON.parse(readFileSync(join(state, "config.json"), "utf8")) as site_config
     if (realpathSync(d.site_directory!) !== realpathSync(process.cwd())) throw Error("Run Windows node management from its registered site checkout")
-    if (operation === "disable") {
+    if (operation === "stop") {
+        await stop_windows_node(node, run)
+    } else if (operation === "start" || operation === "restart") {
+        const active = JSON.parse(await run(process.execPath, [join(state, "runner.cjs"), "status"], d.site_directory!)).active
+        if (!active || operation === "restart") await start_windows_node(node, run)
+    } else if (operation === "disable") {
         await powershell(`$ErrorActionPreference='Stop';Disable-ScheduledTask -TaskName ${quote(d.service!)} | Out-Null`, d.site_directory!, run)
         await run(process.execPath, [join(state, "runner.cjs"), "stop"], d.site_directory!)
     } else if (operation === "update") {
@@ -115,6 +121,18 @@ export async function manage_windows_node(node: Node_Config, operation: "status"
         await start_windows_node(node, run)
     }
     const status = JSON.parse(await run(process.execPath, [join(state, "runner.cjs"), "status"], d.site_directory!)) as { active: boolean }
+    let active_known=true
+    if(!status.active&&["status","start","stop","restart","logs"].includes(operation)){
+        const task=(await powershell(`$ErrorActionPreference='Stop';(Get-ScheduledTask -TaskName ${quote(d.service!)}).State.ToString()`,d.site_directory!,run)).trim()
+        active_known=["Running","Ready","Disabled"].includes(task)
+        status.active=task==="Running"
+    }
     const disk = statfsSync(d.site_directory!), manifest = JSON.parse(readFileSync(join(d.directory, "package.json"), "utf8"))
-    return { id: node.id, method: "script", branch: (await run("git", ["branch", "--show-current"], d.directory)).trim(), commit: (await run("git", ["rev-parse", "HEAD"], d.directory)).trim(), version: manifest.version, roles: node.roles, active: status.active, available_mib: Math.floor(disk.bavail * disk.bsize / 1048576), ...(operation === "disable" ? { disabled: true } : operation === "update" ? { updated: true } : {}) }
+    return { id: node.id, method: "script", branch: (await run("git", ["branch", "--show-current"], d.directory)).trim(), commit: (await run("git", ["rev-parse", "HEAD"], d.directory)).trim(), version: manifest.version, roles: node.roles, active: status.active, active_known, available_mib: Math.floor(disk.bavail * disk.bsize / 1048576), ...(operation === "logs" ? {logs: redact_log(read_log(join(state,"node.log"),log_lines(lines)),node_log_environment(node))} : {}), ...(operation === "disable" ? { disabled: true } : operation === "update" ? { updated: true } : {}) }
+}
+
+export async function stop_windows_node(node: Node_Config, run: Command = command): Promise<void> {
+    const d = node.deployment!
+    await run(process.execPath, [join(directory(node), "runner.cjs"), "stop"], d.site_directory!)
+    await powershell(`$ErrorActionPreference='Stop';for($attempt=0;$attempt -lt 100;$attempt++){if((Get-ScheduledTask -TaskName ${quote(d.service!)}).State -ne 'Running'){return};Start-Sleep -Milliseconds 100};throw 'Node task did not stop'`, d.site_directory!, run)
 }

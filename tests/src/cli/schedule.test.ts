@@ -86,3 +86,13 @@ test("new-node role flags become installation inputs before enrollment",()=>{
     assert.deepEqual(graph[0].request.modifiers,['new'])
     assert.deepEqual(JSON.parse(graph[0].request.values.node_new_roles),['api','browser','editor'])
 })
+
+test("node list is a task and named management commands preserve target ordering",()=>{
+    const listing=process_graph(parse_cli(['node','list']));assert.equal(listing.length,1);assert.equal(listing[0].kind,'task');assert.equal(listing[0].target,undefined)
+    for(const word of ['status','start','stop','restart','logs']){
+        const graph=process_graph(parse_cli(['node',word,'windows-pc']))
+        assert.equal(graph.length,1);assert.equal(graph[0].kind,'task');assert.equal(graph[0].target,'windows-pc');assert.equal(graph[0].selected,true)
+    }
+    const graph=process_graph(parse_cli(['-ng','home','--node-stop','--node-start']))
+    assert.equal(graph.length,3);assert.deepEqual(graph[2].needs,[{id:graph[1].id,when:'done'}])
+})

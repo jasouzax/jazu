@@ -21,6 +21,7 @@ export async function node_command(root: string, flags: flags, requested: string
         return
     }
     const config = await load_config(root, { file: flags.config_file ? String(flags.config_file) : undefined, overrides: flags.config_overrides ? JSON.parse(String(flags.config_overrides)) : undefined })
+    if (requested.some(word => ["list", "status", "start", "stop", "restart", "logs"].includes(word))) return (await import("./node/observe.ts")).observe_command(root, flags, config, requested)
     if (requested.includes("new")) return (await import("./node/new.ts")).new_command(root,flags,config)
     if (requested.includes("disable")) return (await import("./node/disable.ts")).disable_command(root, flags, config.servers, requested)
     if (flags.node_selected || requested.some(name => ["go", "update"].includes(name))) {

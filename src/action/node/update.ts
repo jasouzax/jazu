@@ -20,14 +20,15 @@ import { add_onion_artifact } from "./artifacts.ts"
 const execute = promisify(execFile)
 export type Command = (file: string, args: string[], cwd: string, environment?: NodeJS.ProcessEnv) => Promise<string>
 export const command: Command = async (file, args, cwd, environment) => {
+    if (file === "docker" && args[0] === "logs") return (await import("./control.ts")).capture_log_process(file,args,cwd,{...process.env,...environment})
     const timeout = file === "docker" && args[0] === "build" ? 60 * 60_000 : 20 * 60_000
     const env = { ...process.env, ...environment, GIT_TERMINAL_PROMPT: "0" }
     if (file === "docker" && args[0] === "build") return stream_command(file, args, cwd, env, timeout)
     try { return (await execute(file, args, { cwd, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout, env })).stdout.trim() }
-    catch (error) { throw command_failure(file, error as NodeJS.ErrnoException & { stderr?: string, killed?: boolean }) }
+    catch (error) { throw Object.assign(command_failure(file, error as NodeJS.ErrnoException & { stderr?: string, killed?: boolean }), {exit_code:typeof (error as {code?:unknown}).code==="number"?(error as {code:number}).code:undefined}) }
 }
-export type Managed_Request = { operation: "status" | "update" | "disable", node: Node_Config, secrets?: string }
-export type Managed_Status = { id: string, method: string, branch: string, commit: string, roles: string[], version: string, active: boolean, updated?: boolean, disabled?: boolean, available_mib: number }
+export type Managed_Request = { operation: "status" | "update" | "disable" | "start" | "stop" | "restart" | "logs", node: Node_Config, secrets?: string, lines?: number }
+export type Managed_Status = { id: string, method: string, branch: string, commit: string, roles: string[], version: string, active: boolean, active_known?: boolean, updated?: boolean, disabled?: boolean, available_mib: number, logs?: string }
 const capture = async (run: Command, file: string, args: string[], cwd: string) => { try { return await run(file, args, cwd) } catch { return "" } }
 
 export function site_volume(node: Node_Config, image: string): string { return `${node.deployment!.container}-site-${image.split(":").at(-1)}` }
@@ -93,9 +94,25 @@ export async function manage_node(request: Managed_Request, run: Command = comma
     validate_nodes([request.node])
     const node = request.node, d = node.deployment
     if (!d) throw new Error("Configure servers[].deployment before managing this node")
+    if(run===command&&["status","start","stop","restart","logs"].includes(request.operation))run=(await import("./control.ts")).management_command(request.operation==="status"||request.operation==="logs"?10000:60000)
     if(request.operation === "disable") return (await import("./disable_host.ts")).disable_node(node, run, options.directory)
+    if (["start", "stop", "restart", "logs"].includes(request.operation)) {
+        const status = await manage_node({ ...request, operation: "status" }, run, options)
+        const { control_host, host_logs, log_lines } = await import("./control.ts")
+        const cwd = options.directory ?? d.directory
+        if (request.operation === "logs") return { ...status, logs: await host_logs(node, log_lines(request.lines), run, cwd) }
+        await control_host(node, request.operation as "start" | "stop" | "restart", run, cwd)
+        return manage_node({ ...request, operation: "status" }, run, options)
+    }
     if (!["status", "update"].includes(request.operation)) throw new Error("Unknown node operation")
-    if(d.method==="exe")return(await import("./executable.ts")).manage_executable(request,run,options)
+    const observed = async (status:Managed_Status,cwd:string):Promise<Managed_Status> => {
+        const active=await (await import("./control.ts")).controller_state(node,run,cwd)
+        return {...status,active:active??false,active_known:active!==null}
+    }
+    if(d.method==="exe"){
+        const status=await(await import("./executable.ts")).manage_executable(request,run,options)
+        return request.operation==="status"?observed(status,options.directory??d.directory):status
+    }
     const root = realpathSync(options.directory ?? d.directory)
     if(d.method==="script"&&d.site_directory&&process.getuid?.()===0&&!options.directory){
         const execute=run,quote=(value:string)=>"'"+value.replace(/'/g,"'\\''")+"'"
@@ -110,7 +127,7 @@ export async function manage_node(request: Managed_Request, run: Command = comma
     const system = (action: "stop"|"restart") => service_operation(d,action,run,root)
     const active = async () => d.method === "container" ? (await capture(run,"docker",["inspect","--format","{{.State.Running}}",d.container!],root)) === "true" : service_active(d,run,root)
     const status = async (updated = false): Promise<Managed_Status> => ({ id: node.id, method: d.method, branch: await git("branch", "--show-current"), commit: await git("rev-parse", "HEAD"), roles: node.roles, version: JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version ?? "unknown", active: await active(), available_mib, updated })
-    if (request.operation === "status") return status()
+    if (request.operation === "status") return observed(await status(),root)
     // Git worktrees have a .git file; resolve Git's own directory without assuming its layout.
     const lock_path = resolve(root, await git("rev-parse", "--git-path", "jazu-update.lock"))
     let fd: number

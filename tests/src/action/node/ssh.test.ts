@@ -64,3 +64,12 @@ test("a real SSH session verifies its host, authenticates and carries program in
         await assert.rejects(ssh_execute(target, "unused", fingerprint(Buffer.from("wrong"))), /host key/)
     } finally { await new Promise<void>(resolve => server.close(() => resolve())) }
 })
+
+test("SSH observation deadlines close an unresponsive remote session",async()=>{
+    const keys=utils.generateKeyPairSync('ed25519'),parsed=utils.parseKey(keys.private)
+    if(parsed instanceof Error||Array.isArray(parsed))throw Error('fixture key failed')
+    const peers=new Set<ssh2.Connection>()
+    const server=new Server({hostKeys:[keys.private]},client=>{peers.add(client);client.on('error',()=>{});client.on('close',()=>peers.delete(client));client.on('authentication',context=>context.accept());client.on('ready',()=>client.on('session',accept=>accept().on('exec',accept=>{const stream=accept();stream.resume()})))})
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve))
+    try{await assert.rejects(ssh_execute({username:'test',host:'127.0.0.1',port:(server.address() as {port:number}).port},'status',fingerprint(parsed.getPublicSSH()),150),/timed out/)}finally{for(const peer of peers)peer.end();await new Promise<void>(resolve=>server.close(()=>resolve()))}
+})

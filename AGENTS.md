@@ -146,6 +146,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- Node inventory separates signed HTTP readiness from service-controller process state. A failed controller query is unknown, not stopped; use `controller_state` for management rather than the updater's permissive readiness helper. Management controls act on the existing service/task/container without invoking update or cloud enrollment. Log collection must retain stderr from containers, bound capture and redact the node's host-local private environment before returning over SSH.
+
 - CLI help is rendered by `help_text()` in `src/cli/run.ts` from the command registry. Every modifier requires a concise `help` description in the registry; help topics omit it when rendering. Action order follows development phases, so look up help with `action_def("help")`, never an array index. Child letters and long suffixes append to the parent action flag; calculate padding before adding ANSI escapes and keep colored/plain output identical after stripping styles.
 
 - On Windows PowerShell, use `npm.cmd` when execution policy blocks `npm.ps1`; no policy change is needed. Component history validation recognizes the historical `docs(components):` prefix, but new component vision commits use `docs(component):`.

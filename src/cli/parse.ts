@@ -1,5 +1,5 @@
 /* Parse every argument before execution; syntax errors contain suggestions, never operand or secret values. */
-import { actions, action_def, completion_words, type Modifier_Def, value_options, boolean_options } from "./registry.ts"
+import { actions, action_def, completion_words, type Modifier_Def, value_options, boolean_options, node_operations, node_observation } from "./registry.ts"
 
 export class Syntax_Error extends Error { readonly code = 2 }
 export type Action_Request = { action: string, modifiers: string[], operands: string[], values: Record<string, string>, args?: string[] }
@@ -83,7 +83,7 @@ export function parse_cli(args: string[]): Invocation {
                 })
             }
             const last = result.actions.at(-1)
-            const management = ["new", "go", "disable", "update"]
+            const management = node_operations
             const combine = last?.action === action && (["serve", "cloud"].includes(action) || action === "node" && ![...last.modifiers, ...modifiers].some(word => management.includes(word)))
             current = combine ? last! : request(action)
             if (!combine) result.actions.push(current)
@@ -96,15 +96,15 @@ export function parse_cli(args: string[]): Invocation {
             if (flag_form) unexpected(arg, actions.map(def => `--${def.word}`))
             if (!actions.some(def => def.word === arg)) unexpected(arg, actions.map(def => def.word))
             current = request(arg); result.actions.push(current)
-        } else if (!flag_form && current.action === "node" && current.operands.length && current.modifiers.includes("go") && arg === "update") {
-            current = request("node"); current.modifiers.push("update"); result.actions.push(current)
+        } else if (!flag_form && current.action === "node" && current.operands.length && current.modifiers.includes("go") && ["update", ...node_observation.filter(word => word !== "list")].includes(arg)) {
+            current = request("node"); current.modifiers.push(arg); result.actions.push(current)
         } else if (!flag_form && arg === "node" && current.action === "node" && (current.modifiers.includes("go") || current.modifiers.includes("new"))) {
             current = request("node"); result.actions.push(current)
         } else {
             const def = action_def(current.action)
             const tail = current.modifiers.some(word => ["browser", "compare", "pack", "icons", "artifacts", "staging", "registry", "admin", "custom", "layers", "release", "extinstall", "extremove", "completion", "format"].includes(word) && (word !== "browser" || current!.action === "test"))
             const is_operand = tail || current.action === "serve" && /[:.]/.test(arg) || current.action === "test" && current.modifiers.includes("components")
-            if (!flag_form && !is_operand && def.modifiers.length && current.operands.length === 0 && !current.modifiers.some(word => ["go", "new", "update"].includes(word))) pending = add_modifier(word_match(current.action === "test" && arg === "icons" ? "icon" : arg, def.modifiers.map(modifier => modifier.word)))
+            if (!flag_form && !is_operand && def.modifiers.length && current.operands.length === 0 && !current.modifiers.some(word => ["go", "new", "update", ...node_observation].includes(word))) pending = add_modifier(word_match(current.action === "test" && arg === "icons" ? "icon" : arg, def.modifiers.map(modifier => modifier.word)))
             else current.operands.push(arg)
         }
         if (current?.action === "gui") {
@@ -122,7 +122,8 @@ export function parse_cli(args: string[]): Invocation {
             if (item.modifiers.length) item.operands.push(...item.modifiers.splice(0))
             for (const operand of item.operands) if (!actions.some(action => action.word === operand)) unexpected(operand, actions.map(action => action.word))
         }
-        if (item.action === "node") { minimum = item.modifiers.includes("new") || item.modifiers.includes("go") ? 1 : 0; maximum = item.modifiers.includes("new") ? 3 : item.modifiers.includes("go") || item.modifiers.includes("update") ? 1 : 0 }
+        if (item.action === "node") { minimum = item.modifiers.includes("new") || item.modifiers.includes("go") ? 1 : 0; maximum = item.modifiers.includes("new") ? 3 : item.modifiers.includes("go") || item.modifiers.includes("update") || item.modifiers.some(word => node_observation.includes(word) && word !== "list") ? 1 : 0 }
+        if (item.action === "node" && item.modifiers.some(word => node_observation.includes(word)) && item.modifiers.length !== 1) throw new Syntax_Error("Choose one node management operation; select a node with node go before editing roles")
         if (item.action === "test") { maximum = item.modifiers.includes("components") ? 1 : 0; if (item.modifiers.length > 1) throw new Syntax_Error("Choose one test category per action") }
         if (item.modifiers.some(word => ["browser", "compare", "pack", "icons", "artifacts", "staging", "registry", "admin", "custom", "layers", "release", "extinstall", "extremove", "completion", "format"].includes(word) && (word !== "browser" || item.action === "test"))) maximum = 20
         if (item.action === "build" && item.modifiers.length > 1) throw new Syntax_Error("Choose one build target per action")
