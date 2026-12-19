@@ -109,8 +109,8 @@ function publish_computes(): void {
     }
 }
 // `parent` lists a filesystem under a computer (the drives of the Host Computer); `home` is the directory opened when it is selected
-export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server", sessions = true, options: { parent?: string, home?: string, real?: boolean, detail?: string } = {}): () => void {
-    const compute: Compute = { id, name, kind, root: filesystem_node(handle), removable: kind !== "server" && !options.parent, sessions, parent: options.parent, home: options.home, real: options.real, detail: options.detail }
+export function register_compute(id: string, name: string, handle: dir_handle, kind: "server" | "filesystem" = "server", sessions = true, options: { parent?: string, home?: string, real?: boolean, detail?: string, writable?:boolean } = {}): () => void {
+    const compute: Compute = { id, name, kind, root: filesystem_node(handle,options.writable??true), removable: kind !== "server" && !options.parent, sessions, parent: options.parent, home: options.home, real: options.real, detail: options.detail }
     computes.set(id, compute); network(); publish_computes(); changed()
     return () => {
         computes.delete(id); network(); publish_computes()

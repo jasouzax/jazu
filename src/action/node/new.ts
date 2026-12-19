@@ -45,6 +45,8 @@ export async function new_command(root:string,flags:flags,config:site_config):Pr
     if(!["script","exe","container"].includes(method))throw Error("Choose the exe, script or container installation method")
     if(!flags.config_file)throw Error("Node creation requires an authored config.json file")
     let authored=config.servers.find(node=>node.id===id)
+    const {policy_options,policy_from_flags}=await import("./policy.ts")
+    if(policy_options.some(key=>flags[key]!==undefined))authored={...authored,id,roles:authored?.roles??[],access:policy_from_flags(authored?.access,flags)}
     if(flags.node_new_roles){const selected=JSON.parse(String(flags.node_new_roles)) as string[];authored={...authored,id,roles:[...new Set([...(authored?.roles??[]),...selected])]};validate_nodes([{id,roles:authored.roles}])}
     if(process.platform === "win32" && flags.node_new_remote !== "true") return (await import("./windows.ts")).new_windows_node(root,flags,config,authored)
     const serve=authored?.serve?{...config.serve,...authored.serve}:undefined

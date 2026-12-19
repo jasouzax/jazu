@@ -63,6 +63,11 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
         ["--inspect","","Query remote service controllers in node list"],
         ["--role <name>","","Filter node list by configured service"],
         ["--lines <count>","","Read 1–1000 log lines (default 80)"],
+        ["--passkeys <0|1|2>","","Set node access proof requirement (default 2)"],
+        ["--users <subjects>","","Set allowed Google subjects, comma-separated or none"],
+        ["--owner <boolean>","","Allow the configured site owner's compute access"],
+        ["--guest <boolean>","","Allow guest file browsing and downloads"],
+        ["--guest-root <dir>","","Choose the node directory shared with guests"],
     )
     for (const [index, [flag, short, description]] of options.entries()) {
         const [name, operand] = flag.split(" ")

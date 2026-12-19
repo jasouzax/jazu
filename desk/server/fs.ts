@@ -16,7 +16,7 @@ import type { Fs_Code, Fs_Request, Fs_Result, Fs_Stat } from "../../shared/proto
 import { from_base64, to_base64 } from "../../shared/protocol/codec.ts"
 import type { dir_handle, file_handle } from "../fs/opfs.ts"
 
-export type Fs_Client = { fs(request: Fs_Request, timeout_ms?: number): Promise<Fs_Result> }
+export type Fs_Client = { read_only?:boolean, fs(request: Fs_Request, timeout_ms?: number): Promise<Fs_Result> }
 export const max_read_bytes = 32 * 1024 * 1024
 const write_timeout_ms = 60_000
 
@@ -32,6 +32,7 @@ export function dom_error(error: unknown): DOMException {
 }
 
 async function call<T extends Fs_Result["op"]>(client: Fs_Client, request: Fs_Request, op: T, timeout_ms?: number): Promise<Extract<Fs_Result, { op: T }>> {
+    if(client.read_only&&!["stat","list","read"].includes(request.op))throw new DOMException("This compute is read-only","NotAllowedError")
     try {
         const result = await client.fs(request, timeout_ms)
         if (result.op !== op) throw new DOMException("Unexpected answer", "UnknownError")

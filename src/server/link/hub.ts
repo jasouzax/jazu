@@ -147,7 +147,7 @@ export class Hub_Link {
         this.#last_seen = this.#opened_at = Date.now();
         this.#timers.beat = setInterval(() => this.#beat(socket), this.#options.heartbeat_ms);
         this.#options.log('connected to the Worker');
-        this.#write({ t: 'agent_hello', version: protocol_version, app: this.#options.app, platform: this.#options.platform });
+        this.#write({ t: 'agent_hello', version: protocol_version, app: this.#options.app, platform: this.#options.platform, compute_access_version:1 });
         this.on_open();
     }
 

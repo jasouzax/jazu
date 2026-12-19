@@ -123,7 +123,7 @@ export type Client_Message =
     | { t: "clipboard_paste", id: number, data: Clipboard_Data }
 
 // What the hub adds when it relays a page's message
-export type Relayed<Message> = Message & { peer: string }
+export type Relayed<Message> = Message & { peer: string, fs_scope?: { root:string, read_only:true } }
 
 // ---- agent -> page ----------------------------------------------------------------------------------------------------------------------
 
@@ -165,7 +165,7 @@ export type Hub_To_Agent =
     | { t: "fastfetch_req", id: number }
 
 export type Agent_To_Hub =
-    | { t: "agent_hello", version: number, app: string, platform: string }
+    | { t: "agent_hello", version: number, app: string, platform: string, compute_access_version?:1 }
     | { t: "api_set", apis: Api_Info[] }
     | { t: "node_mounts", mounts: Record<string, string> }
     | ({ t: "api_res" } & Api_Answer)
@@ -176,7 +176,7 @@ export type Hub_To_Client =
     | { t: "status", online: boolean }
 
 // What GET /api/_/server answers to everybody (the snapshot is never older than a minute unless the agent is offline)
-export type Public_Status = { online: boolean, owner: boolean, snapshot: { text: string, taken_at: number } | null, stale: boolean, local_host?: boolean }
+export type Public_Status = { online: boolean, owner: boolean, compute_access?: boolean, snapshot: { text: string, taken_at: number } | null, stale: boolean, local_host?: boolean }
 
 // ---- accepted `t` values ------------------------------------------------------------------------------------------------------------------
 

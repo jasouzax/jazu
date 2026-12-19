@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url"
 import type { Deployment_Decision } from "./revision.ts"
 import { persist_cloud_outputs } from "./outputs.ts"
 import { roles } from "../../server/role.ts"
+import { access_catalog, node_access } from "../../../shared/node_access.ts"
 import type { Cloud_Inventory } from "./discover.ts"
 import { reconciliation_imports, assert_safe_enrollment } from "./reconcile.ts"
 import { connect_state, type Remote_State } from "./state.ts"
@@ -39,6 +40,7 @@ export async function prepare_deploy(root: string, out: string, result: build_re
         worker_bundle,
         migration_runner: [process.execPath],
         work_owner_email: result.model.config.owner.email,
+        node_access: access_catalog(result.model.config.servers),
         nodes: Object.fromEntries(result.model.config.servers.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port:node_listener_port(node) }])),
         manage_access_service_token: process.env.TF_VAR_manage_access_service_token !== undefined ? process.env.TF_VAR_manage_access_service_token === "true" : process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id),
         large_assets: uploads.map(upload => ({ key: upload.key, file: upload.file, content_type: upload.content_type })),
@@ -152,7 +154,7 @@ export async function deploy_node_enrollment(root: string, config: site_config, 
     const stage = join(root, ".cache/cloud/enrollment"); mkdirSync(stage, { recursive: true })
     const worker_bundle = join(stage, "worker.js"), var_file = join(stage, "enrollment.tfvars.json"), plan = join(stage, "enrollment.tfplan")
     await esbuild_build({ entryPoints: [fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", target: "es2022", logLevel: "silent" })
-    writeFileSync(var_file, JSON.stringify({ ...inventory.variables, worker_bundle, infra_revision: String(revision), personal_origin: role_origin(config, "repo") ?? null, inherited_secret_names: JSON.parse(process.env.TF_VAR_inherited_secret_names ?? "[]"), object_migrations: JSON.parse(process.env.TF_VAR_object_migrations ?? "null"), manage_access_service_token: process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id), migration_runner: [process.execPath] }, null, 2))
+    writeFileSync(var_file, JSON.stringify({ ...inventory.variables, node_access:enrollment_access(config,inventory,process.env.JAZU_NODE_ENROLL_ID), worker_bundle, infra_revision: String(revision), personal_origin: role_origin(config, "repo") ?? null, inherited_secret_names: JSON.parse(process.env.TF_VAR_inherited_secret_names ?? "[]"), object_migrations: JSON.parse(process.env.TF_VAR_object_migrations ?? "null"), manage_access_service_token: process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id), migration_runner: [process.execPath] }, null, 2))
     const env = await connect_state(state, (args, extra, capture, directory) => terraform(root, args, undefined, capture, extra, directory))
     const existing = state.mode === "new" ? {} : JSON.parse(String(terraform(root, ["state", "pull"], undefined, true, env)))
     writeFileSync(join(root, ".cache/cloud/source/cloud/infra/jazu_reconcile.tf"), reconciliation_imports(inventory, existing))
@@ -171,4 +173,10 @@ export function enrollment_targets(config: Pick<site_config, "servers">, id?: st
     const shared = ["cloudflare_workers_script.router", "cloudflare_zero_trust_access_policy.node", "cloudflare_zero_trust_access_service_token.node"]
     const resources = ["cloudflare_zero_trust_tunnel_cloudflared.node", "cloudflare_zero_trust_tunnel_cloudflared_config.node", "cloudflare_zero_trust_access_application.node", "cloudflare_workers_route.node", "cloudflare_dns_record.node", "data.cloudflare_zero_trust_tunnel_cloudflared_token.node"]
     return [...shared, ...selected.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).flatMap(node => resources.map(resource => resource + "[" + JSON.stringify(node.id) + "]"))]
+}
+export function enrollment_access(config:Pick<site_config,"servers">,inventory:Cloud_Inventory,id?:string){
+    if(!id)return access_catalog(config.servers)
+    const node=config.servers.find(node=>node.id===id)
+    if(!node)throw Error("The enrollment node is not in the public catalog")
+    return {...inventory.deployed_access,[id]:node_access(node.access)}
 }

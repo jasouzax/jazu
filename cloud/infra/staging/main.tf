@@ -91,6 +91,7 @@ resource "cloudflare_workers_script" "router" {
     { name = "PROJECT_CLONE_ORIGINS", type = "plain_text", text = var.project_clone_origins },
     { name = "PERSONAL_ORIGIN", type = "plain_text", text = var.personal_origin },
     { name = "NODE_ORIGINS", type = "plain_text", text = jsonencode({ staging = var.personal_origin }) },
+    { name = "NODE_ACCESS", type = "plain_text", text = jsonencode(var.node_access) },
     { name = "ASSETS", type = "r2_bucket", bucket_name = cloudflare_r2_bucket.assets.name },
     { name = "REPOSITORIES", type = "kv_namespace", namespace_id = cloudflare_workers_kv_namespace.repositories.id },
     { name = "DB", type = "d1", id = cloudflare_d1_database.work.id },

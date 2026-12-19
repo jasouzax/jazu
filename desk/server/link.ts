@@ -27,7 +27,7 @@ export async function fetch_public_status(fetcher: typeof fetch = fetch, origin 
     const response = await fetcher(`${origin}/api/_/server`, { headers: { accept: "application/json" }, credentials: "same-origin" })
     if (!response.ok) throw new Error(`Server status: ${response.status}`)
     const value = await response.json() as Partial<Public_Status>
-    return { online: Boolean(value.online), owner: Boolean(value.owner), snapshot: value.snapshot ?? null, stale: Boolean(value.stale), ...(value.local_host === true ? { local_host: true } : {}) }
+    return { online: Boolean(value.online), owner: Boolean(value.owner), snapshot: value.snapshot ?? null, stale: Boolean(value.stale), ...(value.compute_access===true?{compute_access:true}:{}), ...(value.local_host === true ? { local_host: true } : {}) }
 }
 
 export type Socket_Like = {
@@ -55,7 +55,7 @@ export function default_socket_url(location_like: { protocol: string, host: stri
 
 export class Server_Link {
     node = ""
-    servers: { id: string, roles: string[], online: boolean }[] = []
+    servers: { id: string, roles: string[], online: boolean, access?: "read"|"control" }[] = []
     peer = ""
     // whether the Pi's agent is connected to the hub (not whether this socket is open)
     online = false

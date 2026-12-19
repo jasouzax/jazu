@@ -6,6 +6,7 @@ import { encode_key, decode_key } from "../../../shared/work/crypto.ts"
 import { api_error } from "../../security/headers.ts"
 import { access_cookie } from "./jwt.ts"
 import { cookie } from "./cookies.ts"
+import { revoke_server_session } from "../../hub/revoke.ts"
 
 type Passkey = { id: string, subject: string, public_key: string, counter: number, transports: string, name: string, created_at: number }
 const recent_ms = 5 * 60 * 1000
@@ -104,6 +105,7 @@ export async function passkey_route(request: Request, env: Work_Env): Promise<Re
             // Count in the write itself: concurrent removals cannot reduce the owner's backup keys below two.
             const removed = await db.prepare("DELETE FROM auth_passkeys WHERE id = ? AND subject = ? AND (SELECT count(*) FROM auth_passkeys WHERE subject = ?) > ? RETURNING id").bind(body.id, session.subject, session.subject, session.owner_setup ? 2 : 0).first<{ id: string }>()
             if (!removed) return api_error("backup_required", "The owner must keep at least two passkeys", 409)
+            await revoke_server_session(env,session.subject)
             return reply({ removed: true })
         }
         return api_error("not_found", "Unknown passkey route", 404)

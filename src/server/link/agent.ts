@@ -11,7 +11,7 @@
  *   Free-tier budget: nothing that is not an answer is sent while no page is connected; a page that connects asks for `auto_state`
  *   (scripts and windows) and is told what exists. Pictures and sound are sent only for the window a page watches.
  *   One page's request is answered to that page only (`to`); changes of shared state go to every page.
- *   The hub already checked that the sender is the owner: nothing here re-authorises, but every field is still validated.
+ *   The hub checks compute access; read-only file scopes are confined again here before native filesystem operations.
  * Limits
  *   Does not own the Electron windows or the shell processes: those are the injected collaborators.
  */
@@ -19,6 +19,7 @@ import type { EventEmitter } from "events"
 import type { Agent_Message, Agent_To_Hub, Clipboard_Data, Client_Message, Fs_Request, Hub_To_Agent, Input_Event, Relayed, Routed, Selector_Candidate, Window_Info } from "../../../shared/protocol/wire.ts"
 import { pack_audio, pack_video } from "../../../shared/protocol/codec.ts"
 import { Fs_Error, handle_fs } from "../terminal/fs_channel.ts"
+import { guest_files } from "./guest_files.ts"
 import type { Pty_Channel } from "../terminal/pty_channel.ts"
 import type { Script_Runner } from "../browser/runner.ts"
 import type { Api_Registry } from "../api/prototype.ts"
@@ -145,12 +146,12 @@ export class Agent {
         const { id, peer } = message
         if (!is_id(id)) return
         try {
-            const { t: _t, id: _id, peer: _peer, ...request } = message
-            const result = this.#o.host_fs ? await this.#o.host_fs.fs(request as Fs_Request) : await handle_fs(this.#o.fs_root, request as Fs_Request)
+            const { t: _t, id: _id, peer: _peer, fs_scope, ...request } = message
+            const result = fs_scope ? await guest_files(this.#o.fs_root,fs_scope,request as Fs_Request,this.#o.host_fs) : this.#o.host_fs ? await this.#o.host_fs.fs(request as Fs_Request) : await handle_fs(this.#o.fs_root, request as Fs_Request)
             this.#o.link.send({ t: "fs_ok", id, result }, peer)
         } catch (error) {
             const known = error instanceof Fs_Error
-            this.#o.link.send({ t: "fs_err", id, code: known ? error.code : "EIO", message: known ? error.message : "Input/output error" }, peer)
+            this.#o.link.send({ t: "fs_err", id, code: known ? error.code : "EIO", message: known&&!message.fs_scope ? error.message : "Input/output error" }, peer)
         }
     }
 

@@ -34,6 +34,52 @@ Service entries distinguish configured roles from roles reported by the node. Un
 
 Named forms also work as `node go NAME restart`, `--node-status NAME`, `--node-list` and `--node-logs NAME --lines 100`. Without a name, controls use the selected node, `JAZU_NODE_ID`, a locally registered site or the hostname. Windows management runs from that node's registered site checkout; Linux management uses local service authority or the saved SSH connection. Remote Windows management over SSH is not provided.
 
+## Website Computes access
+
+Each node has an optional `access` policy. Its default grants the configured site owner control after two distinct passkeys are registered and a passkey is verified in the current browser session. This policy controls filesystem, terminal and automation-browser access through Computes. Website administration, the content editor and custom API authorization retain their existing independent rules.
+
+```powershell
+node src/main.ts node access windows-pc
+node src/main.ts node access windows-pc --passkeys 1
+node src/main.ts node access windows-pc --passkeys 0
+node src/main.ts node access windows-pc --owner false --users GOOGLE_SUBJECT --passkeys 1
+node src/main.ts node access windows-pc --guest true --guest-root "D:/project/shared"
+node src/main.ts node access windows-pc --guest false
+```
+
+These commands inspect or change the local `config.json`; `--json` returns the node ID, normalized policy and whether this command changed it. They never deploy or restart services. The same policy options can accompany `node new NAME` when registering a node. Use `--users SUBJECT1,SUBJECT2` to replace the allowed-user list or `--users none` to clear it. Subjects are immutable Google account IDs, not email addresses. `--owner false` removes the implicit owner grant; an explicitly listed subject can still qualify independently.
+
+| Setting | Effect |
+|---|---|
+| `passkeys: 0` | Allowed signed-in users need no passkey proof. Google/host login is still required. |
+| `passkeys: 1` | At least one registered credential and verified session proof. |
+| `passkeys: 2` | At least two registered credentials and verified session proof; the default. |
+| `guest: true` | Anyone may browse and download files from the explicit `guest_root`. No terminal, writes, browser sessions or private API discovery. |
+
+One synced credential on two devices counts as one passkey. The policy counts registered credentials; it does not require sequential verification of every credential. Guest file access is an independent read-only grant, including for signed-in users who do not meet the control requirement. Native host login retains its OS account verification.
+
+`guest_root` must name an existing absolute native directory on the node, inside its exposed filesystem root. It is required when enabling guest access; guest paths appear relative to that directory, and symlinks cannot escape it. On Windows a value such as `D:/project/shared` works. On Linux use a path such as `/srv/jazu/shared`. Guest access requires an updated node agent; agents without scoped-file support remain unavailable to guests.
+
+For example, the authored node descriptor may include:
+
+```json
+"access": {
+  "owner": true,
+  "users": ["117000000000000000000"],
+  "passkeys": 1,
+  "guest": false
+}
+```
+
+Apply changes to the website with an explicit cloud deployment, and restart updated node software to advertise guest-file support:
+
+```powershell
+node src/main.ts cloud force
+node src/main.ts node restart windows-pc
+```
+
+The deployed Worker receives the policies in `NODE_ACCESS`. The website only discovers permitted live nodes, and marks guest Computes read-only. Every socket command and agent response is checked against the current deployed policy; session proof is refreshed at most every five seconds during activity, with immediate socket revocation on sign-out, account deletion and passkey removal. Existing connections close when their policy changes, including a change of shared directory. A selected-node enrollment preserves other nodes' deployed grants; pending local edits for those nodes wait for a full cloud deployment. Permission checks stay on the backend even if the browser sends forged commands or scope fields. Invalid policies fail closed.
+
 ## Updates and role assignments
 
 `node go NAME` reports a configured node's branch, checkout commit, version, roles, service state and free space. `node update NAME` updates it over SSH. `node update` updates this host using `JAZU_NODE_ID` (or its hostname). The equivalent selection forms are `node go NAME update` and `-ng NAME -nu`.

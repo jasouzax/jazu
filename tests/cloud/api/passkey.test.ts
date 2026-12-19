@@ -32,6 +32,16 @@ async function fixture() {
     const add_key = (id = "key", subject = "one") => db.prepare("INSERT INTO auth_passkeys VALUES (?, ?, 'not-a-public-key', 0, '[]', 'Test', ?)").run(id, subject, Date.now())
     return { db, env, hash, request, add_key }
 }
+
+test("removing a delegated user's passkey revokes its existing compute sockets",async()=>{
+    const f=await fixture(),revoked:unknown[]=[]
+    try{
+        f.env.GOOGLE_ADMIN_SUB="two";f.add_key();f.db.prepare("INSERT INTO auth_stepups VALUES (?, ?)").run(f.hash,Date.now())
+        f.env.SERVER_HUB={idFromName:()=>"main",get:()=>({fetch:async request=>{revoked.push(await request.json());return Response.json({revoked:true})}})}
+        const response=await auth_route(f.request("passkeys/remove",{id:"key"}),f.env)
+        assert.equal(response.status,200);assert.deepEqual(revoked,[{subject:"one"}]);assert.equal(f.db.prepare("SELECT count(*) AS n FROM auth_passkeys").get()!.n,0)
+    }finally{f.db.close()}
+})
 test("passkeys require session/CSRF, restrict owner authority and use recent proof per device", async () => {
     const f = await fixture()
     try {

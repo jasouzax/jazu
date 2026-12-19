@@ -13,7 +13,7 @@ import { roles as role_definitions } from "../../shared/protocol/role.ts"
  *   a page's text frame gets `peer` added; the endpoint map and snapshot are written only when they change.
  *   Pages learn nothing about endpoints: an unknown name and a private name asked by a stranger answer the same 404.
  * Limits
- *   At most 32 registered nodes, rejecting duplicate identities and exclusive-role conflicts and at most `max_owners` pages. Imports no `cloudflare:workers` code, so Node tests can load it.
+ *   At most 32 registered nodes, rejecting duplicate identities and exclusive-role conflicts. Signed-in tabs and guest tabs have separate bounded allowances. Imports no `cloudflare:workers` code, so Node tests can load it.
  */
 import { agent_direct_types, agent_message_types, api_body_limit, api_name_pattern, client_message_types, parse_message, reserved_api_names } from "../../shared/protocol/wire.ts"
 import type { Api_Answer, Api_Info, Public_Status } from "../../shared/protocol/wire.ts"
@@ -23,8 +23,12 @@ import { Public_Renderer, type Render_Env } from "../render/status.ts"
 import { erase_client_homes } from "../api/work/files.ts"
 import type { Work_Env } from "../api/work.ts"
 import { Api_Registry } from "./api_registry.ts"
+import { socket_actor, permitted_node, any_compute, compute_policies } from "../api/node_access.ts"
+import type { Compute_Actor, Compute_Access } from "../../shared/node_access.ts"
+import { node_access } from "../../shared/node_access.ts"
+import { auth_hash } from "../api/auth.ts"
 
-type Attachment = { platform?: string, tab?: string, peer?: string, watching?: boolean, subject?: string, session?: string, node?: string, roles?: string[], registration?: string, connected_at?: number, mounts_revision?: string, apis?: Api_Info[] }
+type Attachment = { platform?: string, tab?: string, peer?: string, watching?: boolean, subject?: string, session?: string, node?: string, roles?: string[], registration?: string, connected_at?: number, mounts_revision?: string, apis?: Api_Info[], access?:Compute_Access, guest_files?:boolean, policy_revision?:string }
 type Socket = WebSocket & { serializeAttachment(value: unknown): void, deserializeAttachment(): Attachment | null }
 type State = {
     waitUntil?(promise: Promise<unknown>): void
@@ -63,6 +67,10 @@ export class Server_Hub {
     readonly #limit = new Rate_Limit({ per_key: 30, total: 300 })
     readonly #renderer: Public_Renderer
     readonly #custom_apis: Api_Registry
+    readonly #actors=new Map<Socket,{actor:Compute_Actor|null,expires:number}>()
+    readonly #actor_reads=new Map<Socket,Promise<void>>()
+    readonly #policy_revisions=new Map<string,{text:string,hash:Promise<string>}>()
+    #authorization_revision=0
 
     constructor(private ctx: State, private env: Render_Env & Work_Env & { NODE_ORIGINS?: string }, private deps: Hub_Deps = {}) {
         this.#renderer = new Public_Renderer(ctx.storage, env, fetch, deps.now)
@@ -75,6 +83,7 @@ export class Server_Hub {
 
     async fetch(request: Request): Promise<Response> {
         await this.#expire_agents()
+        await this.#refresh_owners()
         await this.#hydrate()
         const path = new URL(request.url).pathname
         const role = request.headers.get("x-jazu-role")
@@ -93,6 +102,7 @@ export class Server_Hub {
             return Response.json({ id, mounts: registration ? await this.ctx.storage.get(`node-mounts:${registration}`) ?? {} : {} }, { headers: { "cache-control": "no-store" } })
         }
         if (path === "/connect-agent" && role === "agent") return this.#connect_agent(request)
+        if (path === "/connect-compute" && role === "compute") return this.env.NODE_ACCESS===undefined?api_error("server_unconfigured","Compute policies are not configured",503):this.#connect_owner(request)
         if (path === "/connect-owner" && role === "owner") return this.#connect_owner(request)
         if (path === "/revoke-owner" && role === "worker" && request.method === "POST") return this.#revoke_owner(request)
         if (path === "/status" && request.method === "GET") return Response.json(await this.#status(), { headers: { "cache-control": "no-store" } })
@@ -125,12 +135,54 @@ export class Server_Hub {
     }
     #identity(ws: Socket): string { return ws.deserializeAttachment()?.node ?? "personal" }
     #agent(id?: string): Socket | undefined { return this.#agents().find(ws => !id || this.#identity(ws) === id) }
-    #selected(ws: Socket): string | undefined { return ws.deserializeAttachment()?.node ?? this.#agents().map(ws => this.#identity(ws))[0] }
-    #registry(): object[] { return this.#agents().map(ws => ({ id: this.#identity(ws), roles: ws.deserializeAttachment()?.roles ?? [], platform: ws.deserializeAttachment()?.platform, mounts_revision: ws.deserializeAttachment()?.mounts_revision, apis: this.#apis_for(ws), online: true })) }
+    #permission(ws:Socket,id:string):Compute_Access|null{
+        if(this.env.NODE_ACCESS===undefined)return "control"
+        const cached=this.#actors.get(ws)
+        if(!cached)return null
+        try{
+            const permission=permitted_node(this.env,id,cached.actor),agent=this.#agent(id)
+            return permission==="read"&&agent&&!agent.deserializeAttachment()?.guest_files?null:permission
+        }catch{return null}
+    }
+    async #refresh_owners():Promise<void>{
+        if(this.env.NODE_ACCESS===undefined)return
+        await Promise.all(this.#owners().map(async ws=>{
+            const metadata=ws.deserializeAttachment()!
+            try{
+                if((this.#actors.get(ws)?.expires??0)<=this.#now()){
+                    let pending=this.#actor_reads.get(ws)
+                    if(!pending){
+                        pending=socket_actor(metadata.session,metadata.subject,this.env).then(actor=>{if(ws.readyState===1)this.#actors.set(ws,{actor,expires:this.#now()+5000})}).finally(()=>this.#actor_reads.delete(ws))
+                        this.#actor_reads.set(ws,pending)
+                    }
+                    await pending
+                    if(ws.readyState!==1)return
+                }
+                const selected=this.#selected(ws),permission=selected?this.#permission(ws,selected):null
+                if(selected&&!permission||metadata.access&&permission!==metadata.access||!selected&&!any_compute(this.env,this.#actors.get(ws)!.actor))throw Error("Compute permission changed")
+                const revision=selected?await this.#policy_revision(selected):undefined
+                if(metadata.policy_revision&&metadata.policy_revision!==revision||selected&&metadata.access===undefined&&metadata.session)throw Error("Compute policy changed")
+                if(permission&&(metadata.access!==permission||metadata.policy_revision!==revision))ws.serializeAttachment({...metadata,access:permission,policy_revision:revision})
+            }catch{ws.close(1008,"Compute authorization changed");await this.webSocketClose(ws)}
+        }))
+    }
+    #policy_revision(id:string):Promise<string>{
+        const policies=compute_policies(this.env),text=JSON.stringify(Object.hasOwn(policies,id)?policies[id]:node_access())
+        let cached=this.#policy_revisions.get(id)
+        if(cached?.text!==text){cached={text,hash:auth_hash(text)};this.#policy_revisions.set(id,cached)}
+        return cached.hash
+    }
+    #selected(ws: Socket): string | undefined { return ws.deserializeAttachment()?.node ?? this.#agents().map(ws => this.#identity(ws)).find(id=>this.#permission(ws,id)) }
+    #registry(owner:Socket): object[] { return this.#agents().filter(ws=>this.#permission(owner,this.#identity(ws))).map(ws => {
+        const access=this.#permission(owner,this.#identity(ws))!
+        return { id: this.#identity(ws), roles: access==="read"?[]:ws.deserializeAttachment()?.roles ?? [], ...(access==="control"?{platform: ws.deserializeAttachment()?.platform, mounts_revision: ws.deserializeAttachment()?.mounts_revision, apis: this.#apis_for(ws)}:{}), online: true,...(this.env.NODE_ACCESS!==undefined?{access}:{}) }
+    }) }
     #registry_changed(): void {
-        const first = this.#agents()[0]
-        if (first) for (const owner of this.#owners()) if (!owner.deserializeAttachment()?.node) owner.serializeAttachment({ ...owner.deserializeAttachment(), node: this.#identity(first) })
-        for (const owner of this.#owners()) send(owner, JSON.stringify({ t: "servers", servers: this.#registry(), selected: this.#selected(owner) }))
+        for (const owner of this.#owners()) if (!owner.deserializeAttachment()?.node) {
+            const id=this.#selected(owner)
+            if(id)owner.serializeAttachment({...owner.deserializeAttachment(),node:id,access:this.#permission(owner,id)??undefined})
+        }
+        for (const owner of this.#owners()) send(owner, JSON.stringify({ t: "servers", servers: this.#registry(owner), selected: this.#selected(owner) }))
     }
 
     #owners(): Socket[] { return this.ctx.getWebSockets("owner").filter(ws => ws.readyState === 1) }
@@ -157,19 +209,33 @@ export class Server_Hub {
         return this.#respond(client)
     }
 
-    #connect_owner(request: Request): Response {
+    async #connect_owner(request: Request): Promise<Response> {
+        const authorization_revision=this.#authorization_revision
         const tab = request.headers.get("x-jazu-tab") || undefined
         if (tab && !/^[a-f0-9]{32}$/.test(tab)) return api_error("invalid_tab", "Invalid page identity", 400)
-        const tabs = new Set(this.#owners().map(ws => { const data = ws.deserializeAttachment(); return data?.tab || data?.peer }))
-        if (this.#owners().length >= 256 || (!tab || !tabs.has(tab)) && tabs.size >= max_owners) return api_error("too_many", "Too many open pages", 429)
-        const node = request.headers.get("x-jazu-node") || (this.#agent() ? this.#identity(this.#agent()!) : undefined)
+        const guest=this.env.NODE_ACCESS!==undefined&&!request.headers.get("x-jazu-session")
+        const peers=this.#owners().filter(ws=>this.env.NODE_ACCESS===undefined||Boolean(ws.deserializeAttachment()?.session)!==guest)
+        const tabs = new Set(peers.map(ws => { const data = ws.deserializeAttachment(); return data?.tab || data?.peer }))
+        if (this.#owners().length >= 256 || guest&&peers.length>=64 || (!tab || !tabs.has(tab)) && tabs.size >= (guest?8:max_owners)) return api_error("too_many", "Too many open pages", 429)
+        let node = request.headers.get("x-jazu-node") || undefined
         if (node && !node_id(node)) return api_error("invalid_node", "Invalid node selection", 400)
         const { client, server } = this.#upgrade()
+        const subject=request.headers.get("x-jazu-subject")??undefined,session=request.headers.get("x-jazu-session")??undefined
+        if(this.env.NODE_ACCESS!==undefined){
+            try{
+                const actor=await socket_actor(session,subject,this.env)
+                if(node?!permitted_node(this.env,node,actor):!any_compute(this.env,actor))return api_error("forbidden","Compute access denied",403)
+                this.#actors.set(server as Socket,{actor,expires:this.#now()+5000})
+                if(node&&!this.#permission(server as Socket,node)){this.#actors.delete(server as Socket);return api_error("forbidden","Node does not support this compute access",403)}
+                node??=this.#agents().map(ws=>this.#identity(ws)).find(id=>this.#permission(server as Socket,id))
+            }catch{this.#actors.delete(server as Socket);return api_error("forbidden","Compute access denied",403)}
+        }else node??=this.#agent()?this.#identity(this.#agent()!):undefined
         const peer = crypto.randomUUID().replaceAll("-", "").slice(0, 12)
-        ;(server as Socket).serializeAttachment({ peer, ...(tab ? { tab } : {}), watching: false, ...(node ? { node } : {}), subject: request.headers.get("x-jazu-subject") ?? undefined, session: request.headers.get("x-jazu-session") ?? undefined })
+        ;(server as Socket).serializeAttachment({ peer, ...(tab ? { tab } : {}), watching: false, ...(node ? { node,access:this.#permission(server as Socket,node)??undefined,...(this.env.NODE_ACCESS!==undefined?{policy_revision:await this.#policy_revision(node)}:{}) } : {}), subject, session })
+        if(this.env.NODE_ACCESS!==undefined&&authorization_revision!==this.#authorization_revision){this.#actors.delete(server as Socket);return api_error("forbidden","Compute authorization changed; reconnect",403)}
         this.ctx.acceptWebSocket(server, ["owner"])
         send(server, JSON.stringify({ t: "welcome", peer, node, online: Boolean(this.#agent(node)) }))
-        send(server, JSON.stringify({ t: "servers", servers: this.#registry(), selected: node }))
+        send(server, JSON.stringify({ t: "servers", servers: this.#registry(server as Socket), selected: node }))
         this.#viewers()
         return this.#respond(client)
     }
@@ -177,6 +243,7 @@ export class Server_Hub {
     async #revoke_owner(request: Request): Promise<Response> {
         const data = await request.json() as { session?: string, subject?: string }
         if (data.session ? !/^[a-f0-9]{64}$/.test(data.session) : typeof data.subject !== "string" || !data.subject || data.subject.length > 255) return api_error("invalid_request", "Invalid owner session", 400)
+        this.#authorization_revision++
         for (const socket of this.#owners()) {
             const owner = socket.deserializeAttachment()
             if (data.session ? owner?.session === data.session : owner?.subject === data.subject) socket.close(1008, "Session revoked")
@@ -185,17 +252,18 @@ export class Server_Hub {
     }
 
     #broadcast(frame: string | Uint8Array, only_watching = false, agent?: Socket): void {
-        for (const ws of this.#owners()) if ((!agent || this.#selected(ws) === this.#identity(agent)) && (!only_watching || ws.deserializeAttachment()?.watching)) send(ws, frame)
+        for (const ws of this.#owners()) if ((!agent || this.#selected(ws) === this.#identity(agent)) && (!agent||this.#permission(ws,this.#identity(agent))==="control") && (!only_watching || ws.deserializeAttachment()?.watching)) send(ws, frame)
     }
 
     #viewers(exclude?: WebSocket): void {
-        for (const agent of this.#agents()) send(agent, JSON.stringify({ t: "viewers", count: this.#owners().filter(ws => ws !== exclude && this.#selected(ws) === this.#identity(agent)).length }))
+        for (const agent of this.#agents()) send(agent, JSON.stringify({ t: "viewers", count: this.#owners().filter(ws => ws !== exclude && this.#selected(ws) === this.#identity(agent)&&this.#permission(ws,this.#identity(agent))==="control").length }))
     }
 
     // ---- sockets ----------------------------------------------------------------------------------------------------------------------
 
     async webSocketMessage(ws: Socket, message: string | ArrayBuffer): Promise<void> {
         await this.#hydrate()
+        await this.#refresh_owners()
         if (ws.readyState !== 1) return
         const is_agent = this.ctx.getWebSockets("agent").includes(ws)
         if (typeof message !== "string") {
@@ -212,7 +280,7 @@ export class Server_Hub {
         if (!message) return
         switch (message.t) {
             case "agent_hello":
-                if (typeof message.platform === "string" && /^[a-z0-9-]{1,40}$/.test(message.platform)) { ws.serializeAttachment({ ...ws.deserializeAttachment(), platform: message.platform }); this.#registry_changed() }
+                if (typeof message.platform === "string" && /^[a-z0-9-]{1,40}$/.test(message.platform)) { ws.serializeAttachment({ ...ws.deserializeAttachment(), platform: message.platform,guest_files:message.compute_access_version===1 }); this.#registry_changed() }
                 return
             case "node_mounts": return this.#set_mounts(ws, message.mounts)
             case "api_set": return this.#set_apis(ws, message.apis)
@@ -222,23 +290,37 @@ export class Server_Hub {
         const to = typeof message.to === "string" ? message.to : undefined
         if (to === undefined) return this.#broadcast(frame, false, ws)
         const target = this.#owners().find(ws => ws.deserializeAttachment()?.peer === to)
-        if (target && this.#selected(target) === this.#identity(ws)) send(target, frame)
+        if (target && this.#selected(target) === this.#identity(ws)) {
+            if(this.#permission(target,this.#identity(ws))==="control")send(target,frame)
+            else if(this.#permission(target,this.#identity(ws))==="read"&&["fs_ok","fs_err"].includes(message.t)){
+                const result=message.result as {op?:string,stat?:object}|undefined
+                send(target,message.t==="fs_ok"&&result?.op==="stat"?JSON.stringify({...message,result:{...result,stat:{...result.stat,writable:false}}}):frame)
+            }
+        }
     }
 
     #from_owner(ws: Socket, frame: string): void {
         const attachment = ws.deserializeAttachment()
         const message = parse_message(frame, client_message_types)
         if (!attachment || !message) return
+        const selected=this.#selected(ws),permission=selected?this.#permission(ws,selected):null
+        if(permission!=="control"&&!(permission==="read"&&message.t==="fs"&&["stat","list","read"].includes(String(message.op)))){
+            send(ws,JSON.stringify(message.t==="fs"?{t:"fs_err",id:Number(message.id),code:"EACCES",message:"This compute is read-only"}:{t:message.t.startsWith("pty_")?"pty_err":"auto_error",id:Number(message.id),path:"",message:"This compute is read-only"}));return
+        }
         if (message.t === "feed_watch") ws.serializeAttachment({ ...attachment, watching: message.id !== null })
         const agent = this.#agent(this.#selected(ws))
         // `peer` comes last so a page cannot name another page
-        if (agent) { send(agent, JSON.stringify({ ...message, peer: attachment.peer })); return }
+        if (agent) {
+            const fs_scope=permission==="read"?{root:compute_policies(this.env)[selected!].guest_root,read_only:true}:undefined
+            send(agent, JSON.stringify({ ...message, peer: attachment.peer,fs_scope })); return
+        }
         const id = Number(message.id)
         if (message.t === "fs") send(ws, JSON.stringify({ t: "fs_err", id, code: "EIO", message: "EIO: the server is offline" }))
         else if (message.t === "pty_open") send(ws, JSON.stringify({ t: "pty_err", id, message: "The server is offline" }))
     }
 
     async webSocketClose(ws: Socket): Promise<void> {
+        this.#actors.delete(ws)
         await this.#hydrate()
         const attachment = ws.deserializeAttachment()
         if (attachment?.peer) {

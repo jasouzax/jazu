@@ -21,6 +21,7 @@ export type Work_Statement = {
 export type Work_Env = {
     PERSONAL_ORIGIN?: string
     NODE_ORIGINS?: string
+    NODE_ACCESS?: string
     ORIGIN_HMAC_SECRET?: string
     ACCESS_CLIENT_ID?: string
     ACCESS_CLIENT_SECRET?: string

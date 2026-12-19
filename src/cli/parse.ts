@@ -53,8 +53,9 @@ export function parse_cli(args: string[]): Invocation {
                 if (!key || key.split(".").some(part => !/^[a-zA-Z0-9_]+$/.test(part) || ["__proto__", "prototype", "constructor"].includes(part))) throw new Syntax_Error("Invalid configuration override path")
                 const [value, next] = take_value(inline, index); result.config[key] = value; index = next; continue
             }
-            if (current && (value_options.has(term.slice(2)) || boolean_options.has(term.slice(2)))) {
-                const name = term.slice(2)
+            const shared_name=term.slice(2).replace(/-/g,"_")
+            if (current && (value_options.has(shared_name) || boolean_options.has(shared_name))) {
+                const name = shared_name
                 if (value_options.has(name)) { const [value, next] = take_value(inline, index); current.values[name] = value; index = next }
                 else { if (inline !== undefined) throw new Syntax_Error(`${term} takes no value`); current.values[name] = "true" }
                 continue

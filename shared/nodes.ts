@@ -1,5 +1,6 @@
 /* Public node settings and deterministic tunnel origins; no credentials or process ownership live here. */
 import { roles } from "./protocol/role.ts"
+import { validate_node_access, type Node_Access } from "./node_access.ts"
 export type Serve_Config = { host: string, port: number, static: boolean, onion?: string, cert?: string, key?: string }
 export type Deployment_Config = {
     platform?: "win32"
@@ -21,7 +22,7 @@ export type Deployment_Config = {
     origin?: string
     health_url?: string
 }
-export type Node_Config = { id: string, roles: string[], serve?: Partial<Serve_Config>, deployment?: Deployment_Config, [key: string]: unknown }
+export type Node_Config = { id: string, roles: string[], access?: Node_Access, serve?: Partial<Serve_Config>, deployment?: Deployment_Config, [key: string]: unknown }
 export function validate_deployment(value: unknown): asserts value is Deployment_Config {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("deployment must be an object")
     const d = value as Deployment_Config
@@ -70,6 +71,7 @@ export function validate_nodes(value: unknown): asserts value is Node_Config[] {
         if (!node || typeof node !== "object" || typeof node.id !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,54}[a-z0-9])?$/.test(node.id)) throw new Error("Node ids must be lowercase DNS labels of at most 56 characters for their -server hostname")
         if (ids.has(node.id)) throw new Error(`Duplicate node id ${node.id}`)
         ids.add(node.id)
+        if(node.access!==undefined)validate_node_access(node.access)
         if (!Array.isArray(node.roles) || node.roles.some((role: unknown) => typeof role !== "string" || !/^[a-z][a-z0-9-]*$/.test(role)) || new Set(node.roles).size !== node.roles.length) throw new Error(`Node ${node.id} requires a list of distinct role names`)
         for (const name of node.roles) if (!roles.some(role => role.name === name)) throw new Error(`Unknown node role ${name} on ${node.id}`)
         if (node.serve !== undefined) validate_serve(node.serve)

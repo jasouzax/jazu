@@ -2,15 +2,16 @@
 import type { site_config } from "../../../shared/config.ts"
 import { cloud_api } from "./api.ts"
 import { node_listener_port } from "../../../shared/nodes.ts"
+import { access_catalog, parse_access_catalog, type Node_Access } from "../../../shared/node_access.ts"
 
 export type Cloud_Import = { address: string, id: string, state_id?: string }
-export type Cloud_Inventory = { imports: Cloud_Import[], variables: Record<string, unknown>, inherited: string[], existing_worker: boolean }
+export type Cloud_Inventory = { imports: Cloud_Import[], variables: Record<string, unknown>, inherited: string[], existing_worker: boolean, deployed_access?:Record<string,Node_Access> }
 type Item = { id?: string, uuid?: string, name?: string, title?: string, pattern?: string, script?: string, domain?: string, client_id?: string, config_src?: string, type?: string, hostname?: string, service?: string, content?: string, proxied?: boolean, ttl?: number, policies?: { id: string, precedence?: number }[], meta?: { managed_by_apps?: boolean, managed_by_argo_tunnel?: boolean } }
 type Binding = { name: string, type: string, namespace_id?: string, bucket_name?: string, id?: string, text?: string }
 
 export async function discover_cloud(config: site_config, account: string, zone: string, env: NodeJS.ProcessEnv, request: typeof fetch = fetch): Promise<Cloud_Inventory> {
     const api = cloud_api(env.CLOUDFLARE_API_TOKEN!, request), base = `/accounts/${account}`, worker = config.deploy.worker_name, domain = new URL(config.base_url).hostname
-    const imports: Cloud_Import[] = [], variables: Record<string, unknown> = { worker_name: worker, pages_project: config.deploy.pages_project, domain, work_owner_email: config.owner.email, nodes: Object.fromEntries((config.servers ?? []).filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port: node_listener_port(node) }])) }
+    const imports: Cloud_Import[] = [], variables: Record<string, unknown> = { worker_name: worker, pages_project: config.deploy.pages_project, domain, work_owner_email: config.owner.email, node_access: access_catalog(config.servers??[]), nodes: Object.fromEntries((config.servers ?? []).filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port: node_listener_port(node) }])) }
     const add = (address: string, id: string, state_id?: string) => {
         if (!id || /[\r\n\0]/.test(id) || imports.some(item => item.address === address)) throw new Error(`Invalid or repeated import for ${address}`)
         imports.push({ address, id, ...(state_id ? { state_id } : {}) })
@@ -125,5 +126,5 @@ export async function discover_cloud(config: site_config, account: string, zone:
             add_route(`${name}/*`, `cloudflare_workers_route.node${index}`)
         }
     }
-    return { imports, variables, inherited: bindings.filter(item => item.type === "secret_text").map(item => item.name), existing_worker: Boolean(settings) }
+    return { imports, variables, inherited: bindings.filter(item => item.type === "secret_text").map(item => item.name), existing_worker: Boolean(settings),deployed_access:parse_access_catalog(bound("NODE_ACCESS")?.text??"{}") }
 }

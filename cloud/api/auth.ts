@@ -24,7 +24,7 @@ const flow_cookie = "__Host-jazu_oauth"
 const callback_path = "/api/_/auth/google/callback"
 const google_keys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"))
 type Identity = { subject: string, email: string, name: string, picture?: string }
-export type Auth_Session = Identity & { role: "owner" | "client", csrf: string, step_up?: boolean, passkey_pending?: boolean, owner_setup?: boolean }
+export type Auth_Session = Identity & { role: "owner" | "client", csrf: string, step_up?: boolean, passkey_pending?: boolean, owner_setup?: boolean, passkey_count?: number, passkey_verified?: boolean }
 export type Auth_Dependencies = { fetch?: typeof fetch, keys?: JWTVerifyGetKey }
 const random = () => encode_key(crypto.getRandomValues(new Uint8Array(32)))
 const reply = (data: unknown) => Response.json(data, { headers: { "cache-control": "no-store", "referrer-policy": "no-referrer", vary: "Cookie" } })
@@ -56,7 +56,7 @@ export async function read_session_hash(hash: string, env: Work_Env, csrf: strin
     if (row.last_seen < Date.now() - 300000) await env.DB.prepare("UPDATE auth_sessions SET last_seen = ? WHERE token_hash = ?").bind(Date.now(), hash).run()
     const owner = row.subject === await owner_subject(env)
     const pending = (row.passkey_count > 0 || owner) && !row.stepup_verified, locked = owner && (row.passkey_count < 2 || pending)
-    return { subject: row.subject, email: row.email, name: row.name, picture: google_picture(row.picture), role: owner && !locked ? "owner" : "client", csrf, ...(locked ? { step_up: true } : {}), ...(owner ? { owner_setup: true } : {}), ...(pending ? { passkey_pending: true } : {}) }
+    return { subject: row.subject, email: row.email, name: row.name, picture: google_picture(row.picture), role: owner && !locked ? "owner" : "client", csrf, passkey_count: row.passkey_count, passkey_verified: !!row.stepup_verified, ...(locked ? { step_up: true } : {}), ...(owner ? { owner_setup: true } : {}), ...(pending ? { passkey_pending: true } : {}) }
 }
 
 export function valid_csrf(request: Request, session: Auth_Session): boolean {

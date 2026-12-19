@@ -5,7 +5,7 @@ import { memory_directory } from "../fs/memory.ts"
 import { union_directory } from "../fs/union.ts"
 import type { dir_handle } from "../fs/opfs.ts"
 import { node_id } from "../../shared/protocol/nodes.ts"
-export type Network_Node = { id: string, roles: string[], online: boolean, platform?: string, mounts_revision?: string }
+export type Network_Node = { id: string, roles: string[], online: boolean, platform?: string, mounts_revision?: string, access?:"read"|"control" }
 
 export class Node_Network {
     readonly net = memory_directory("net")

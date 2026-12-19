@@ -9,7 +9,7 @@ import { Server_Computes } from "./owner/computes.ts"
  *   on_owner_link   subscribe to the link appearing and disappearing
  *   init_server_owner  starts and stops the owner mode as pages come and go
  * Scope
- *   Only when GET /api/_/server grants owner authority. Site navigation retains the same network;
+ *   Only when GET /api/_/server grants compute access or legacy owner authority. Site navigation retains the same network;
  *   sign-out closes it and removes private server roots. Files remain pinned to their selected node.
  * Limits
  *   One socket per tab. While the agent is away the root keeps the Pi's tree and operations fail with a readable error until it returns.
@@ -49,18 +49,18 @@ function announce(): void { for (const listener of [...listeners]) listener(link
 
 async function on_link_state(current: Server_Link): Promise<void> {
     if (current !== link || !current.connected || !current.online) return
+    const control=server.status?.compute_access!==true||current.servers.find(node=>node.id===current.node)?.access==="control"
     if (!restore) {
-        if (!hosted_computer()) server_computes?.legacy(network?.root(remote_directory(current, "/") as dir_handle) ?? remote_directory(current, "/") as dir_handle)
+        if (!hosted_computer()&&server.status?.compute_access!==true) server_computes?.legacy(network?.root(remote_directory(current, "/") as dir_handle) ?? remote_directory(current, "/") as dir_handle)
         const registered = server_computes
         restore = () => registered?.close()
         if (current !== link) { await restore?.(); restore = null; return }
-        current.send({ t: "fastfetch" })
-        current.send({ t: "auto_state" })
+        if(control){current.send({ t: "fastfetch" });current.send({ t: "auto_state" })}
         announce()
         return
     }
     // the agent came back: its windows again, then the root
-    current.send({ t: "auto_state" })
+    if(control)current.send({ t: "auto_state" })
     const root = fs_root()
     if (root && remote_root_active()) { await load_children(root); redraw() }
 }
@@ -73,7 +73,7 @@ async function start_owner(): Promise<void> {
         const url = new URL(default_socket_url()); url.searchParams.set("tab", page_tab)
         network = new Node_Network({ url: url.href })
         const active_network = network
-        server_computes = new Server_Computes((id, name, handle, sessions) => register_compute(id, name, handle, "server", sessions), id => active_network.root(remote_directory({ fs: async (request, timeout) => (await active_network.connect(id)).fs(request, timeout) }, "/") as dir_handle))
+        server_computes = new Server_Computes((id, name, handle, sessions, readonly) => register_compute(id, name, handle, "server", sessions,{writable:!readonly}), (id,readonly) => active_network.root(remote_directory({ read_only:readonly, fs: async (request, timeout) => (await active_network.connect(id)).fs(request, timeout) }, "/") as dir_handle))
         const current = new Server_Link({ url: url.href })
         link = current
         current.on("host_info", message => {
@@ -99,6 +99,7 @@ async function start_owner(): Promise<void> {
             void active?.update(nodes).catch(() => {}).then(async () => {
                 if (active !== network || current !== link || revision !== server_revision) return
                 server_computes?.update(hosted_computer() ? nodes.filter(node => node.id !== "personal") : nodes)
+                void on_link_state(current)
                 const root = fs_root(); if (root && remote_root_active()) { await load_children(root); redraw() }
             }).catch(() => {})
         })
@@ -131,7 +132,7 @@ async function sync_owner(force = false): Promise<void> {
     if (!document.querySelector(".desk[data-runtime]")) { await stop_owner(); return }
     await load_status(force)
     if (!document.querySelector(".desk[data-runtime]")) { await stop_owner(); return }
-    if (server.mode === "owner") await start_owner()
+    if (server.mode === "owner" || server.status?.compute_access===true) await start_owner()
     else await stop_owner()
 }
 
