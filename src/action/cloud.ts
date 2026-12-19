@@ -18,6 +18,12 @@ import { activate_windows_nodes } from "./node/windows.ts"
 import { discover_cloud, type Cloud_Inventory } from "./cloud/discover.ts"
 import { refresh_cloud_environment } from "./cloud/environment.ts"
 
+export async function build_cloud_site(root: string, flags: flags) {
+    // LAN startup, watch and editor output can change dist while deployment is copying it.
+    const out = output_directory(root, String(flags.out ?? "dist-cloud"))
+    return { out, result: await run_build(root, { ...flags, out, force: false }, false) }
+}
+
 export async function cloud_command(root: string, flags: flags): Promise<void> {
     if (flags.verify) {
         if (flags.plan || flags.force || flags.dry_run || flags.reset_owner) throw new Error("cloud verify is read-only; run it separately from plan, force, dry_run or owner reset")
@@ -70,9 +76,8 @@ async function run_cloud(root:string,flags:flags):Promise<void>{
     }
     const apply = !flags.dry_run && !flags.plan && (flags.force || revision! > stamps!.revision)
     const owner = apply ? owner_bootstrap(process.env,stamps!.revision>0) : {}
-    const result = await run_build(root, { ...flags, force: false }, false)
+    const { result, out } = await build_cloud_site(root, flags)
     show(result)
-    const out = output_directory(root, String(flags.out ?? "dist"))
     const decision = stamps && deployment_decision(revision!, stamps.revision, content_modified(out), stamps.published, Boolean(flags.force))
     await deploy(root, out, result, String(flags.target ?? "all"), Boolean(flags.dry_run), { plan: Boolean(flags.plan), decision, state, inventory })
     if(!flags.dry_run&&!flags.plan){await provision_tunnel_nodes(tunnel_nodes);await activate_windows_nodes(root,config,process.env)}

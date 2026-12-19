@@ -3,6 +3,7 @@ codebase*.zip
 .cache/
 .wasmer/
 dist/*
+/dist-cloud/
 server/dist/
 app/dist/
 server/user_data/
