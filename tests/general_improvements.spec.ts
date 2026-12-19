@@ -275,3 +275,18 @@ test("browser clients discover the authenticated Host Computer and receive strea
     await page.reload()
     await expect.poll(() => page.evaluate(() => (window as any).jazu_computes_snapshot?.list.some((compute: any) => compute.id === "host-computer"))).toBe(true)
 })
+
+test("signed-in Overview keeps its editable document after asynchronous loading and navigation", async ({ page }) => {
+    await page.route('**/api/_/session*', route => route.fulfill({ json: { user: { email: 'jason@localhost', name: 'jason', role: 'owner' }, csrf: 'test', host_login: true, google_enabled: false } }))
+    await page.route('**/api/_/editor*', route => route.fulfill({ json: { data: { editable: true, revision: 'test', name: 'Editable project', blocks: [{ tag: 'point', attrs: { name: 'Editable point' }, text: '', children: [{ tag: 'p', attrs: {}, text: 'Editable content', children: [] }] }] } } }))
+    await page.goto('/')
+    await page.evaluate(() => { const link = document.createElement('a'); link.href = '/projects/jazu'; document.body.append(link); link.click(); link.remove() })
+    await expect(page).toHaveURL(/\/projects\/jazu\/?$/, { timeout: 45000 })
+    await expect(page.locator('#main-content')).not.toHaveAttribute('inert', '')
+    if (await page.locator('#head_menu').getAttribute('open') === null) await page.locator('#head_menu > summary').click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:overview"] > summary').click()
+    const overview = page.locator('.desk_overview')
+    await expect(overview.getByText('Editable content', { exact: true })).toBeVisible()
+    await overview.getByText('Editable content', { exact: true }).click()
+    await expect(overview.locator('textarea')).toBeVisible()
+})

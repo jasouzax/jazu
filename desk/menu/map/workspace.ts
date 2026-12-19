@@ -880,6 +880,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
             save_now(); map = next_map; page = next_page; config = ""; selected = ""; desktop_scope = ""; file_path = ""
             kind = map?.dataset.mapKind || (page?.dataset.path === "desk:computes" ? "computes" : page?.dataset.path === "desk:windows" ? "windows" : page?.dataset.versionUrl ? "versions" : page?.dataset.path?.startsWith("file:") && map?.hasAttribute("data-map-auto") ? "files" : /people/i.test(page?.dataset.menuName || "") ? "people" : page?.dataset.path === "desk:options" ? "options" : "generic")
             readonly = !!map?.hasAttribute("data-map-readonly") || ["versions", "people"].includes(kind)
+            if (kind === "overview") {
+                desk.setAttribute("data-map-preferred", "")
+                desk.dataset.displayMode = "map"
+            }
             viewport.dataset.mapKind = kind; controls()
             if (map && kind !== "sites") void context()
         }

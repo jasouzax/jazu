@@ -131,6 +131,11 @@ export function init_overview(desk: HTMLElement): () => void {
         sync.refresh(); sync.reapply()
     }
     function show(map: HTMLElement | null): void {
+        if (map !== current) {
+            token++; loading = false; doc = undefined
+            if (view && home && host.contains(view)) home.append(view)
+            view = null; home = null
+        }
         visible = true; host.hidden = false; current = map
         const found = map?.querySelector<HTMLElement>(".research_view") ?? null
         if (found && found !== view) { view = found; home = found.parentElement }

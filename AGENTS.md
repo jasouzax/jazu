@@ -146,6 +146,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- Explicit GUI startup uses the local cloud backend with Editor enabled, including on Windows. Render host login choices in the Worker HTML response before session hydration; generated public sign-in markup otherwise briefly offers the wrong provider. Overview controllers survive SPA navigation, so reset the loaded research document when their source map changes. Selecting Overview must enter map mode even when navigation opened preset windows.
+
 - Electron main entries must finish loading before waiting for `app.whenReady()`: the Browser service uses synchronous `tsx/cjs/api` loading, while the GUI uses its compiled CJS entry. Asynchronous ESM loader registration ahead of those entries can delay Windows readiness. Keep source-relative assets intact when changing the Browser bootstrap.
 
 - Windows Task Scheduler can leave the supervisor alive after its launcher stops. PID recovery must check both the process executable and exact runner command after verifying task ownership; never terminate a process from a PID file alone. Signed post-start health must match the installed Git commit so an old surviving listener cannot turn a failed restart into success.

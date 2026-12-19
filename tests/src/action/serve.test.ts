@@ -245,3 +245,16 @@ test("configured local accounts issue distinct roles and deny client owner APIs"
         }
     } finally { await server.close(); f.close() }
 })
+
+test("local host renders username login before session hydration", { timeout: 60000 }, async () => {
+    const f = fixture(), config = resolve_config({ base_url: "https://example.com" })
+    writeFileSync(join(f.out, "index.html"), '<!doctype html><html><body><li data-auth="host" hidden><button>Login with username</button></li><li data-auth="guest"><button>Sign in with Jasouza</button></li></body></html>')
+    const server = await cloud_serve(f.root, f.out, config, "127.0.0.1", 0, { login_required: false })
+    try {
+        const response = await server.miniflare.dispatchFetch('https://localhost/')
+        const html = await response.text()
+        assert.match(html, /<li data-auth="host"><button>Login with username/)
+        assert.match(html, /<li data-auth="guest" hidden/)
+        assert.equal(response.headers.get('cache-control'), 'no-store')
+    } finally { await server.close(); f.close() }
+})
