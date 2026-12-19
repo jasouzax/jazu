@@ -26,7 +26,9 @@ test('Windows controls stop an orphan task launcher only after checking its inst
         assert(script.includes('Stop-ScheduledTask -InputObject $task'))
         assert(script.indexOf('Description -ne')<script.indexOf('Stop-ScheduledTask'))
         assert.equal(script.includes('Start-ScheduledTask'),start)
-        assert(!script.includes('Enable-ScheduledTask'));assert(!script.includes('taskkill'))
+        assert(!script.includes('Enable-ScheduledTask'))
+        assert(script.indexOf('ExecutablePath -ne')<script.indexOf('& taskkill.exe'))
+        assert(script.indexOf('CommandLine -notmatch')<script.indexOf('& taskkill.exe'))
         assert(!script.includes('-lt 100'));assert(script.includes('-lt 5'))
     }
 })
@@ -50,6 +52,38 @@ test('an unavailable supervisor pipe still permits scoped recovery and log viewi
     const status=await manage_windows_node(selected,'logs',false,run)
     assert.equal(status.active,true);assert.equal(status.active_known,true);assert.equal(status.logs,'startup marker')
     await start_windows_node(selected,run);assert(recovered)
+})
+
+test('PID recovery rejects another executable or runner command before terminating a tree',{skip:process.platform!=='win32'},async t=>{
+    const root=mkdtempSync(join(tmpdir(),'jazu-win-pid-')),state=join(root,'.server/nodes/pc')
+    t.after(()=>rmSync(root,{recursive:true,force:true}));mkdirSync(state,{recursive:true});writeFileSync(join(state,'runner.lock'),'12345')
+    const selected={...node,deployment:{...node.deployment!,directory:root,site_directory:root}},runner=join(state,'runner.cjs')
+    const script=windows_control_script(selected,true),description=/\$task.Description -ne ('[^']*')/.exec(script)![1]
+    const literal=(text:string)=>"'"+text.replace(/'/g,"''")+"'"
+    for(const kind of ['matching','wrong-executable','wrong-command']){
+        const program=`$calls=[System.Collections.Generic.List[string]]::new()
+function Get-ScheduledTask { [pscustomobject]@{Description=${description};State='Ready'} }
+function Stop-ScheduledTask { throw 'Unexpected stop of ready task' }
+function Start-ScheduledTask { $calls.Add('start') }
+function Get-CimInstance { [pscustomobject]@{ExecutablePath=${literal(kind==='wrong-executable'?'C:/foreign.exe':process.execPath)};CommandLine=${literal('"'+process.execPath+'" "'+(kind==='wrong-command'?join(root,'foreign.cjs'):runner)+'"')} } }
+function taskkill.exe { $calls.Add('kill');$global:LASTEXITCODE=0 }
+try { ${script}\n'accepted' } catch { 'rejected' }
+$calls -join ','`
+        const result=await execute('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand',Buffer.from(program,'utf16le').toString('base64')],{windowsHide:true,timeout:20000})
+        if(kind==='matching'){assert.match(result.stdout,/accepted/);assert.match(result.stdout,/kill,start/)}
+        else {assert.match(result.stdout,/rejected/);assert.doesNotMatch(result.stdout,/kill|start/)}
+    }
+})
+
+test('Windows readiness cannot be satisfied by the previous checkout commit',{skip:process.platform!=='win32'},async t=>{
+    const root=mkdtempSync(join(tmpdir(),'jazu-win-readiness-')),state=join(root,'.server/nodes/pc')
+    t.after(()=>rmSync(root,{recursive:true,force:true}));mkdirSync(state,{recursive:true})
+    writeFileSync(join(state,'node.env'),'ORIGIN_HMAC_SECRET='+'b'.repeat(32))
+    const expected='a'.repeat(40),selected={...node,roles:['api'],deployment:{...node.deployment!,directory:root,site_directory:root,health_url:'http://127.0.0.1:8790/health'}}
+    let probes=0
+    t.mock.method(globalThis,'fetch',async()=>Response.json({id:'pc',roles:['api'],ready:true,commit:++probes===1?'c'.repeat(40):expected}))
+    const run=async(file:string)=>file==='git'?expected:'{}'
+    await start_windows_node(selected,run);assert.equal(probes,2)
 })
 test('Windows runtime scopes credentials, reuses its files, and refuses outside runner edits',{skip:process.platform!=='win32'},async t=>{
     const root=mkdtempSync(join(tmpdir(),'jazu-win-runtime-'));t.after(()=>rmSync(root,{recursive:true,force:true}))

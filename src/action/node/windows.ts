@@ -37,8 +37,28 @@ async function protect_directory(path: string, run: Command): Promise<void> {
 }
 export function windows_control_script(node: Node_Config, start: boolean): string {
     const task = quote(node.deployment!.service!), runner = join(directory(node), "runner.cjs")
-    // A stopped supervisor can leave its PowerShell task launcher alive. Address only our registered task.
-    return `$ErrorActionPreference='Stop';$task=Get-ScheduledTask -TaskName ${task};if($task.Description -ne ${quote("JAZU " + node.id + " " + digest(runner))}){throw 'Scheduled task belongs to another installation'};${start ? "if($task.State -eq 'Disabled'){throw 'Node task is disabled; use node update to restore its registration'};" : ""}if($task.State -eq 'Running'){Stop-ScheduledTask -InputObject $task};for($attempt=0;$attempt -lt 5;$attempt++){if((Get-ScheduledTask -TaskName ${task}).State -ne 'Running'){break};Start-Sleep -Milliseconds 250};if((Get-ScheduledTask -TaskName ${task}).State -eq 'Running'){throw 'Previous node task has not stopped'};${start ? `Start-ScheduledTask -TaskName ${task}` : ""}`
+    // A task launcher and its supervisor can survive independently. Never trust a PID alone.
+    return [
+        "$ErrorActionPreference='Stop'",
+        `$task=Get-ScheduledTask -TaskName ${task}`,
+        `if($task.Description -ne ${quote("JAZU " + node.id + " " + digest(runner))}){throw 'Scheduled task belongs to another installation'}`,
+        ...(start ? ["if($task.State -eq 'Disabled'){throw 'Node task is disabled; use node update to restore its registration'}"] : []),
+        "if($task.State -eq 'Running'){Stop-ScheduledTask -InputObject $task}",
+        `$lock=${quote(join(directory(node),"runner.lock"))}`,
+        "if(Test-Path -LiteralPath $lock){",
+        "  $runnerProcessId=0; if(-not [int]::TryParse((Get-Content -LiteralPath $lock -Raw).Trim(),[ref]$runnerProcessId) -or $runnerProcessId -le 0){throw 'Invalid node supervisor lock'}",
+        "  $managedProcess=Get-CimInstance Win32_Process -Filter ('ProcessId='+$runnerProcessId)",
+        "  if($managedProcess){",
+        `    $expectedCommand='^"?'+[regex]::Escape(${quote(process.execPath)})+'"?\\s+"?'+[regex]::Escape(${quote(runner)})+'"?\\s*$'`,
+        `    if($managedProcess.ExecutablePath -ne ${quote(process.execPath)} -or $managedProcess.CommandLine -notmatch $expectedCommand){throw 'Node supervisor lock refers to another process'}`,
+        "    & taskkill.exe /PID $runnerProcessId /T /F | Out-Null",
+        "    if($LASTEXITCODE -ne 0 -and (Get-Process -Id $runnerProcessId -ErrorAction SilentlyContinue)){throw 'Node supervisor could not be stopped'}",
+        "  }",
+        "}",
+        `for($attempt=0;$attempt -lt 5;$attempt++){if((Get-ScheduledTask -TaskName ${task}).State -ne 'Running'){break};Start-Sleep -Milliseconds 250}`,
+        `if((Get-ScheduledTask -TaskName ${task}).State -eq 'Running'){throw 'Previous node task has not stopped'}`,
+        ...(start ? [`Start-ScheduledTask -TaskName ${task}`] : [])
+    ].join("\n")
 }
 async function supervisor_active(node: Node_Config, run: Command): Promise<boolean|null> {
     try {
@@ -92,11 +112,14 @@ export async function start_windows_node(node: Node_Config, run: Command = comma
     try { await powershell(windows_control_script(node, true), d.site_directory!, run) }
     catch { throw Error(`Cannot start scheduled task ${d.service}; check that it is enabled and belongs to this node installation`) }
     const environment = parseEnv(readFileSync(join(directory(node), "node.env"), "utf8"))
+    const http = node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))
+    const commit = http ? (await run("git",["rev-parse","HEAD"],d.directory)).trim() : undefined
+    if(http&&!/^[a-f0-9]{40,64}$/.test(commit!))throw Error("Cannot determine the installed Windows node commit")
     // A first LAN build and Electron preparation can exceed two minutes on Windows.
     const deadline = Date.now() + 600_000
     for (let attempt = 0; Date.now() < deadline; attempt++) {
-        if (node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))) {
-            if (await node_health(node, d.health_url!, environment.ORIGIN_HMAC_SECRET!)) return
+        if (http) {
+            if (await node_health(node, d.health_url!, environment.ORIGIN_HMAC_SECRET!,{commit})) return
         } else if (await supervisor_active(node,run)) return
         if(attempt&&attempt%30===0)console.log(`Waiting for node ${node.id} readiness; startup log: ${join(directory(node), "node.log")}`)
         if(attempt>=30&&attempt%10===0&&await supervisor_active(node,run)===false)throw Error(`Windows node supervisor exited during startup; inspect ${join(directory(node), "node.log")}`)
