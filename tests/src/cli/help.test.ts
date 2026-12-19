@@ -9,7 +9,7 @@ import { parse_cli } from "../../../src/cli/parse.ts"
 test("help shows every action and modifier in an aligned, connected tree", () => {
     const text = help_text(undefined, false)
     assert(text.startsWith("JAZU " + version + "\n\u2502 usage:"))
-    assert(text.endsWith("\u2514 Copyright \u00a9 JAZU contributors"))
+    assert(text.endsWith("\u2514 License: AGPL-3.0-only (see LICENSE)"))
     assert(!text.includes("\x1b"))
     assert(text.split("\n").slice(1).every(line => /^[\u2502\u251c\u2514]/.test(line)))
     for (const action of actions) {
@@ -48,6 +48,19 @@ test("terminal styling preserves plain layout and distinguishes guides, actions,
     assert(topic.includes("-tor <value>"))
     assert(!topic.includes("\u251c make"))
     assert.throws(() => help_text("unknown", false), /Unknown action/)
+})
+
+test("group and option headings use dim styling without bold", () => {
+    const overview = help_text(undefined, true), test_help = help_text("test", true), node_help = help_text("node", true)
+    assert(overview.includes("\x1b[2m[PRE-CODE]\x1b[0m"))
+    for (const [text, heading] of [
+        [test_help, "architecture review"], [test_help, "requirements review"],
+        [node_help, "services and roles"], [node_help, "inventory and logs"], [node_help, "options"],
+    ]) {
+        assert(text.includes("\x1b[2m" + heading + "\x1b[0m"), heading)
+        assert(!text.includes("\x1b[1m" + heading), heading)
+    }
+    assert(!overview.includes("\x1b[1;2m"))
 })
 
 test("NO_COLOR suppresses escapes even on an interactive terminal", () => {

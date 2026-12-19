@@ -33,7 +33,7 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
     let phase: string | undefined
     for (const action of selected) {
         if (!topic && phase !== action.phase) {
-            lines.push(guide("│ ") + paint("1;2", "[" + action.phase + "]"))
+            lines.push(guide("│ ") + guide("[" + action.phase + "]"))
             phase = action.phase
         }
         const children = action.modifiers
@@ -58,12 +58,12 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
         for (const [index, [name, items]] of [...groups].entries()) {
             if (name === undefined) { render_children(items, "│ "); continue }
             const last = index === groups.size - 1
-            lines.push(guide("│ │"), guide("│ " + (last ? "└" : "├") + " ") + paint("1", name))
+            lines.push(guide("│ │"), guide("│ " + (last ? "└" : "├") + " ") + guide(name))
             render_children(items, last ? "│   " : "│ │ ")
         }
         lines.push(guide("│"))
     }
-    lines.push(guide("├ ") + paint("1", "options"))
+    lines.push(guide("├ ") + guide("options"))
     const options = [
         ["--plan", "-p", "Preview the action plan"],
         ["--config <file>", "-fc", "Select public configuration"],
@@ -118,7 +118,7 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
         ]
         for (const [index, [name, items]] of groups.entries()) {
             const last = index === groups.length - 1
-            lines.push(guide("│ │"), guide("│ " + (last ? "└" : "├") + " ") + paint("1", name))
+            lines.push(guide("│ │"), guide("│ " + (last ? "└" : "├") + " ") + guide(name))
             render_options(items, last ? "│   " : "│ │ ", true)
         }
     } else {
@@ -128,7 +128,7 @@ export function help_text(topic?: string, color = Boolean(process.stdout.isTTY &
     describe("│ ", "Source only: test/build. make generates the website; build produces artifacts.")
     lines.push(guide("│ ") + "Tool-specific options follow " + option("--") + ": " + sub_word("test browser desk") + " " + option("-- --headed"),
         guide("│ ") + "Completion: " + sub_word("help completion") + " " + value("bash|zsh|fish"),
-        guide("└ ") + paint("2", "Copyright © JAZU contributors"))
+        guide("└ ") + guide("License: AGPL-3.0-only (see LICENSE)"))
     return lines.join("\n")
 }
 

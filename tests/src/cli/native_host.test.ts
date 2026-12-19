@@ -34,6 +34,8 @@ test("native-host installation targets only an explicit test profile and the pub
     try {
         await native_host_command(["install", "--origin", "http://localhost:8181", "--user-data-dir", profile], root)
         const extension = join(root, ".cache/extension"), launcher = readFileSync(join(extension, "host/jazu-host"), "utf8")
+        assert.equal(readFileSync(join(extension, "LICENSE"), "utf8"), readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8"))
+        assert.equal(readFileSync(join(extension, "LICENSING.md"), "utf8"), readFileSync(new URL("../../../LICENSING.md", import.meta.url), "utf8"))
         assert(launcher.includes("ELECTRON_RUN_AS_NODE=1")); assert(launcher.includes("'native-host'"))
         assert.deepEqual(JSON.parse(readFileSync(join(extension, "allowed_origins.json"), "utf8")), ["http://localhost:8181"])
         const manifest = JSON.parse(readFileSync(join(profile, "NativeMessagingHosts/jazu.desk.host.json"), "utf8"))

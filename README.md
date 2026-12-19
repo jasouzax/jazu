@@ -8,6 +8,11 @@
 
 This repository is generation 12. Nothing in it is specific to one person: owner values (name, domain, email) live in `config.json` and `content/`.
 
+Original JAZU software and accompanying technical documentation use the
+[GNU Affero General Public License version 3 only](LICENSE) (`AGPL-3.0-only`).
+See [licensing scope](LICENSING.md) for independent site content, private data,
+branding and third-party components.
+
 ## What is in the box
 
 | Part | What it is | Where |
