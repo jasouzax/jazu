@@ -7,7 +7,6 @@ import { load_config } from "../../shared/config.ts"
 import { serve } from "./serve/http.ts"
 import type { flags } from "../cli/config.ts"
 import { randomBytes } from "node:crypto"
-import { serve_tls } from "./serve/tls.ts"
 import { tls_proxy, api_proxy } from "./serve/proxy.ts"
 import { host_login_required } from "../../shared/host/login.ts"
 import { local_accounts } from "./serve/accounts.ts"
@@ -23,7 +22,7 @@ export async function serve_command(root: string, flags: flags, options: { nativ
     if (!existsSync(join(out, ".jazu_output.json"))) { const {run_build,show}=await import("./make.ts");show(await run_build(root,flags,false)) }
     const certificate = flags.cert ?? config.serve.cert, key = flags.key ?? config.serve.key
     const onion = typeof flags.tor === "string" ? flags.tor : config.serve.onion
-    const tls = !static_only || certificate || key || flags.https ? await serve_tls(root, host, certificate ? String(certificate) : undefined, key ? String(key) : undefined, onion) : undefined
+    const tls = !static_only || certificate || key || flags.https ? await (await import("./serve/tls.ts")).serve_tls(root, host, certificate ? String(certificate) : undefined, key ? String(key) : undefined, onion) : undefined
     const proxy_token = tls ? randomBytes(32).toString("hex") : undefined
     const backend_host = tls ? "127.0.0.1" : host, backend_port = tls ? 0 : port
     let backend: Serve_Handle

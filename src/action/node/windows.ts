@@ -35,6 +35,17 @@ export function windows_runtime_arguments(node: Node_Config, entry = fileURLToPa
 async function protect_directory(path: string, run: Command): Promise<void> {
     await powershell(`$ErrorActionPreference='Stop';$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value;& icacls.exe ${quote(path)} '/inheritance:r' '/grant:r' ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null;if($LASTEXITCODE -ne 0){throw 'Cannot protect node state'}`, path, run)
 }
+export function windows_control_script(node: Node_Config, start: boolean): string {
+    const task = quote(node.deployment!.service!), runner = join(directory(node), "runner.cjs")
+    // A stopped supervisor can leave its PowerShell task launcher alive. Address only our registered task.
+    return `$ErrorActionPreference='Stop';$task=Get-ScheduledTask -TaskName ${task};if($task.Description -ne ${quote("JAZU " + node.id + " " + digest(runner))}){throw 'Scheduled task belongs to another installation'};${start ? "if($task.State -eq 'Disabled'){throw 'Node task is disabled; use node update to restore its registration'};" : ""}if($task.State -eq 'Running'){Stop-ScheduledTask -InputObject $task};for($attempt=0;$attempt -lt 5;$attempt++){if((Get-ScheduledTask -TaskName ${task}).State -ne 'Running'){break};Start-Sleep -Milliseconds 250};if((Get-ScheduledTask -TaskName ${task}).State -eq 'Running'){throw 'Previous node task has not stopped'};${start ? `Start-ScheduledTask -TaskName ${task}` : ""}`
+}
+async function supervisor_active(node: Node_Config, run: Command): Promise<boolean|null> {
+    try {
+        const value=JSON.parse(await run(process.execPath,[join(directory(node),"runner.cjs"),"status"],node.deployment!.site_directory!))
+        return typeof value.active==="boolean"?value.active:null
+    } catch { return null }
+}
 export async function write_windows_runtime(node: Node_Config, config: site_config, environment: NodeJS.ProcessEnv, run: Command = command): Promise<void> {
     const d = node.deployment!, state = directory(node)
     mkdirSync(state, { recursive: true })
@@ -76,13 +87,19 @@ export async function new_windows_node(root: string, flags: flags, config: site_
 export async function start_windows_node(node: Node_Config, run: Command = command): Promise<void> {
     const d = node.deployment!, runner = join(directory(node), "runner.cjs")
     if (process.platform !== "win32") throw Error("Windows nodes must be managed on their Windows host")
-    await run(process.execPath, [runner, "stop"], d.site_directory!)
-    await powershell(`$ErrorActionPreference='Stop';for($attempt=0;$attempt -lt 100;$attempt++){if((Get-ScheduledTask -TaskName ${quote(d.service!)}).State -ne 'Running'){break};Start-Sleep -Milliseconds 100};if((Get-ScheduledTask -TaskName ${quote(d.service!)}).State -eq 'Running'){throw 'Previous node task has not stopped'};Start-ScheduledTask -TaskName ${quote(d.service!)}`, d.site_directory!, run)
+    // An unavailable pipe must not prevent recovery through our verified scheduled task.
+    try { await run(process.execPath, [runner, "stop"], d.site_directory!) } catch {}
+    try { await powershell(windows_control_script(node, true), d.site_directory!, run) }
+    catch { throw Error(`Cannot start scheduled task ${d.service}; check that it is enabled and belongs to this node installation`) }
     const environment = parseEnv(readFileSync(join(directory(node), "node.env"), "utf8"))
-    for (let attempt = 0; attempt < 120; attempt++) {
+    // A first LAN build and Electron preparation can exceed two minutes on Windows.
+    const deadline = Date.now() + 600_000
+    for (let attempt = 0; Date.now() < deadline; attempt++) {
         if (node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))) {
             if (await node_health(node, d.health_url!, environment.ORIGIN_HMAC_SECRET!)) return
-        } else if (JSON.parse(await run(process.execPath, [runner, "status"], d.site_directory!)).active) return
+        } else if (await supervisor_active(node,run)) return
+        if(attempt&&attempt%30===0)console.log(`Waiting for node ${node.id} readiness; startup log: ${join(directory(node), "node.log")}`)
+        if(attempt>=30&&attempt%10===0&&await supervisor_active(node,run)===false)throw Error(`Windows node supervisor exited during startup; inspect ${join(directory(node), "node.log")}`)
         await new Promise(resolve => setTimeout(resolve, 1000))
     }
     throw Error("Windows node did not become ready; inspect " + join(directory(node), "node.log"))
@@ -109,7 +126,7 @@ export async function manage_windows_node(node: Node_Config, operation: "status"
     if (operation === "stop") {
         await stop_windows_node(node, run)
     } else if (operation === "start" || operation === "restart") {
-        const active = JSON.parse(await run(process.execPath, [join(state, "runner.cjs"), "status"], d.site_directory!)).active
+        const active = await supervisor_active(node,run)
         if (!active || operation === "restart") await start_windows_node(node, run)
     } else if (operation === "disable") {
         await powershell(`$ErrorActionPreference='Stop';Disable-ScheduledTask -TaskName ${quote(d.service!)} | Out-Null`, d.site_directory!, run)
@@ -120,8 +137,8 @@ export async function manage_windows_node(node: Node_Config, operation: "status"
         await write_windows_runtime(node, config, { ...parseEnv(readFileSync(join(state, "node.env"), "utf8")), ...process.env }, run)
         await start_windows_node(node, run)
     }
-    const status = JSON.parse(await run(process.execPath, [join(state, "runner.cjs"), "status"], d.site_directory!)) as { active: boolean }
-    let active_known=true
+    const reported = await supervisor_active(node,run),status={active:reported??false}
+    let active_known=reported!==null
     if(!status.active&&["status","start","stop","restart","logs"].includes(operation)){
         const task=(await powershell(`$ErrorActionPreference='Stop';(Get-ScheduledTask -TaskName ${quote(d.service!)}).State.ToString()`,d.site_directory!,run)).trim()
         active_known=["Running","Ready","Disabled"].includes(task)
@@ -133,6 +150,7 @@ export async function manage_windows_node(node: Node_Config, operation: "status"
 
 export async function stop_windows_node(node: Node_Config, run: Command = command): Promise<void> {
     const d = node.deployment!
-    await run(process.execPath, [join(directory(node), "runner.cjs"), "stop"], d.site_directory!)
-    await powershell(`$ErrorActionPreference='Stop';for($attempt=0;$attempt -lt 100;$attempt++){if((Get-ScheduledTask -TaskName ${quote(d.service!)}).State -ne 'Running'){return};Start-Sleep -Milliseconds 100};throw 'Node task did not stop'`, d.site_directory!, run)
+    try { await run(process.execPath, [join(directory(node), "runner.cjs"), "stop"], d.site_directory!) } catch {}
+    try { await powershell(windows_control_script(node, false), d.site_directory!, run) }
+    catch { throw Error(`Cannot stop scheduled task ${d.service}; check its state and installation ownership`) }
 }

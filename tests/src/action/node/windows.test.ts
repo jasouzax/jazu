@@ -5,7 +5,7 @@ import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {spawn,execFile} from "node:child_process"
 import {promisify,parseEnv} from "node:util"
-import {windows_task_script,windows_runtime_arguments,write_windows_runtime} from "../../../../src/action/node/windows.ts"
+import {windows_task_script,windows_runtime_arguments,write_windows_runtime,windows_control_script,manage_windows_node,start_windows_node} from "../../../../src/action/node/windows.ts"
 import {validate_nodes,type Node_Config} from "../../../../shared/nodes.ts"
 import {resolve_config} from "../../../../shared/config.ts"
 const execute=promisify(execFile)
@@ -18,6 +18,38 @@ test('Windows deployment validation and task arguments preserve paths and intera
     assert(!script.includes('Password'));assert(windows_runtime_arguments(node).includes('--env'))
     assert.throws(()=>validate_nodes([{...node,deployment:{...node.deployment!,directory:'D:/../escape'}}]),/Windows/)
     assert.throws(()=>validate_nodes([{...node,deployment:{...node.deployment!,method:'container'}}]),/Windows/)
+})
+
+test('Windows controls stop an orphan task launcher only after checking its installation',()=>{
+    for(const start of [true,false]){
+        const script=windows_control_script(node,start)
+        assert(script.includes('Stop-ScheduledTask -InputObject $task'))
+        assert(script.indexOf('Description -ne')<script.indexOf('Stop-ScheduledTask'))
+        assert.equal(script.includes('Start-ScheduledTask'),start)
+        assert(!script.includes('Enable-ScheduledTask'));assert(!script.includes('taskkill'))
+        assert(!script.includes('-lt 100'));assert(script.includes('-lt 5'))
+    }
+})
+
+test('an unavailable supervisor pipe still permits scoped recovery and log viewing',{skip:process.platform!=='win32'},async t=>{
+    const root=mkdtempSync(join(tmpdir(),'jazu-win-control-')),state=join(root,'.server/nodes/pc')
+    t.after(()=>rmSync(root,{recursive:true,force:true}));t.mock.method(process,'cwd',()=>root)
+    const selected={...node,roles:[],deployment:{...node.deployment!,directory:root,site_directory:root}}
+    mkdirSync(state,{recursive:true});writeFileSync(join(state,'config.json'),'{}');writeFileSync(join(state,'node.env'),'');writeFileSync(join(state,'node.log'),'startup marker\n');writeFileSync(join(root,'package.json'),'{"version":"0.12.0"}')
+    let recovered=false
+    const run=async(file:string,args:string[])=>{
+        if(file===process.execPath){if(args.at(-1)==='stop')throw Error('unavailable');return recovered?'{"active":true}':Promise.reject(Error('unavailable'))}
+        if(file==='powershell.exe'){
+            const script=Buffer.from(args.at(-1)!,'base64').toString('utf16le')
+            if(script.includes('Start-ScheduledTask')){assert(script.includes('Description -ne'));recovered=true;return ''}
+            return 'Running'
+        }
+        if(file==='git')return args[0]==='branch'?'staging':'a'.repeat(40)
+        throw Error('Unexpected command')
+    }
+    const status=await manage_windows_node(selected,'logs',false,run)
+    assert.equal(status.active,true);assert.equal(status.active_known,true);assert.equal(status.logs,'startup marker')
+    await start_windows_node(selected,run);assert(recovered)
 })
 test('Windows runtime scopes credentials, reuses its files, and refuses outside runner edits',{skip:process.platform!=='win32'},async t=>{
     const root=mkdtempSync(join(tmpdir(),'jazu-win-runtime-'));t.after(()=>rmSync(root,{recursive:true,force:true}))
