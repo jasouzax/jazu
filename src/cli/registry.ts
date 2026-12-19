@@ -33,5 +33,5 @@ export function action_def(word: string): Action_Def { const found = actions.fin
 export function completion_words(): string[] { return [...actions.flatMap(action => [`--${action.word}`, ...action.modifiers.map(modifier => `--${action.word}-${modifier.word}`)]), ...global_options.map(word => `--${word}`)] }
 
 /* Options shared by source checks, generators and operator actions. Unknown options remain errors. */
-export const value_options = new Set("root out date out_file target overlay state_file commit message role project branch base_url pages_project assets_bucket repositories_worker report port host lines passkeys users owner guest guest_root".split(" "))
+export const value_options = new Set("root out date out_file target overlay state_file commit message role project branch base_url pages_project assets_bucket repositories_worker report port host lines passkeys users owner guest guest_root member_root owners members share_root actions".split(" "))
 export const boolean_options = new Set("strict dry_run skip_build force init check_only rotate_jwt json inspect".split(" "))

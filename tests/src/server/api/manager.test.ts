@@ -62,7 +62,7 @@ test("Worker gateway and real Node listener use signed envelopes, strip cookies 
         assert.equal(response.status, 200); assert.equal((await response.json() as any).data.label, "original")
         assert.equal(response.headers.get("set-cookie"), null); assert.match(response.headers.get("content-security-policy")!, /sandbox/)
         assert(seen.every(request => !request.headers.has("cookie") && !request.headers.has("authorization")))
-        const bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, platform: "browser", format: "esm" })
+        const bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, platform: "browser", external:["node:crypto"], format: "esm" })
         const runtime = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundle.outputFiles[0].text, compatibilityDate: "2026-11-04", bindings: env, outboundService: async edge_request => fetch(new Request(new URL(new URL(edge_request.url).pathname, origin), { method: edge_request.method, headers: Object.fromEntries(edge_request.headers.entries()), body: await edge_request.text() })) }))
         try {
             const edge = await runtime.dispatchFetch("https://api.example.com/api/sample/v1/")

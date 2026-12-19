@@ -46,15 +46,18 @@ export class Editor {
     }
     git(args: string[]): string { return execFileSync("git", ["-C", this.root, ...args], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"], timeout: 30000 }).trimEnd() }
     submit(input: Editor_Command): unknown {
-        for (const [id, job] of this.jobs) if (this.jobs.size >= 64 && ["done", "failed"].includes(job.state)) this.jobs.delete(id)
+        for (const [id, job] of this.jobs) if (this.jobs.size >= 64 && ["done", "failed"].includes(job.state)) {this.jobs.delete(id);this.resource_jobs.delete(id)}
         if (this.jobs.size >= 64) throw new Error("Editor queue is full")
         const job = { job: randomUUID(), state: "queued" } as { job: string, state: string, result?: unknown, error?: string }
         this.jobs.set(job.job, job)
+        if(input.resource)this.resource_jobs.set(job.job,`${input.resource.project}:${input.resource.subject}`)
         void this.command(input).then(result => { job.state = "done"; job.result = result }, error => { job.state = "failed"; job.error = error instanceof Error ? error.message : "Content operation failed" })
         return { job: job.job, state: job.state }
     }
-    status(operation: string | undefined): unknown {
+    private readonly resource_jobs=new Map<string,string>()
+    status(operation: string | undefined,resource?:string): unknown {
         const job = operation ? this.jobs.get(operation) : undefined
+        if(operation&&this.resource_jobs.get(operation)!==resource)throw new Error("Editor operation is unavailable")
         if (!job) throw new Error("Editor operation is unavailable; reload the page before retrying")
         return job
     }
@@ -170,12 +173,12 @@ export class Editor {
         }
         const refuse = (reason: string) => { if (input.action === "edit") throw new Error(reason); return { editable: false, reason } }
         if (!target) return refuse("This project is not available for editing")
-        const allowed = input.actor === undefined || (target.project.attrs.collaborators ?? "").split(",").some(email => email.trim().toLowerCase() === input.actor!.toLowerCase())
+        const allowed = input.resource ? input.resource.project===input.project&&(input.action==="read"?input.resource.read:input.resource.write) : input.actor === undefined || (target.project.attrs.collaborators ?? "").split(",").some(email => email.trim().toLowerCase() === input.actor!.toLowerCase())
         if (!allowed) return refuse("Only the owner and listed collaborators can edit this project")
         const research = target.project.children.find(node => node.tag === "research")
         if (!research) return refuse("This project has no research section")
         const current = () => research.children.map(node => serialize_content(portable(node)))
-        if (input.action === "read") return { editable: true, revision: revision(target.source), name: target.project.attrs.name, blocks: research.children.map(portable) }
+        if (input.action === "read") return { editable: input.resource?.write??true, revision: revision(target.source), name: target.project.attrs.name, blocks: research.children.map(portable) }
         if (input.action !== "edit" || !Array.isArray(input.blocks) || input.blocks.length > 512) throw new Error("Invalid research command")
         if (this.git(["status", "--porcelain", "--", relative(this.root, model.content_dir), "config.json"])) throw new Error("Commit or restore local content/config changes before website editing")
         if (input.revision !== revision(target.source)) throw new Error("This project changed; reload it before saving")

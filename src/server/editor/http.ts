@@ -3,9 +3,9 @@ import type { Editor, Editor_Command } from "./index.ts"
 import { verify_origin } from "../../../shared/sign.ts"
 import { api_error } from "../../../shared/http.ts"
 
-export async function editor_transport(incoming: IncomingMessage, editor: Editor, secret: string, seen: Map<string, number>): Promise<Response> {
+export async function editor_transport(incoming: IncomingMessage, editor: Editor, secret: string, seen: Map<string, number>,projects:Record<string,unknown>={}): Promise<Response> {
     const purpose = incoming.headers["x-jazu-client"]
-    if (incoming.method !== "POST" || (purpose !== "editor-owner" && purpose !== "editor-collaborator")) return api_error("unauthorized", "Signed owner or collaborator command required", 401)
+    if (incoming.method !== "POST" || !["editor-owner","editor-collaborator","editor-resource"].includes(String(purpose))) return api_error("unauthorized", "Signed owner or collaborator command required", 401)
     const chunks: Buffer[] = []; let size = 0
     incoming.setTimeout(15000, () => incoming.destroy())
     for await (const part of incoming) { size += part.length; if (size > 512 * 1024) return api_error("body_too_large", "Page content exceeds 512 KiB", 413); chunks.push(part) }
@@ -16,10 +16,17 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
     if (!await verify_origin(request, secret, seen)) return api_error("unauthorized", "Invalid editor signature", 401)
     try {
         const input = await request.json() as Editor_Command
+        if(input.target==="research"&&Object.hasOwn(projects,input.project??"")&&purpose!=="editor-resource")return api_error("forbidden","Explicit project membership required",403)
         // The Worker alone names the collaborator, inside the signed body; owners are never narrowed by it.
-        if (purpose === "editor-owner") delete input.actor
+        if(purpose!=="editor-resource")delete input.resource
+        if(purpose==="editor-resource"){
+            if(input?.target!=="research"||!input.resource||input.resource.project!==input.project||typeof input.resource.subject!=="string"||typeof input.resource.read!=="boolean"||typeof input.resource.write!=="boolean"||!["read","edit","status"].includes(input.action))return api_error("forbidden","Invalid project grant",403)
+            if(input.action==="read"?!input.resource.read:input.action==="edit"?!input.resource.write:!input.resource.read&&!input.resource.write)return api_error("forbidden","Project operation not granted",403)
+            delete input.actor
+        }
+        else if (purpose === "editor-owner") delete input.actor
         else if (input?.action !== "status" && (input?.target !== "research" || typeof input.actor !== "string")) return api_error("forbidden", "Collaborators may only read and edit project research", 403)
-        const data = input?.action === "read" ? await editor.command(input) : input?.action === "status" ? editor.status(input.operation) : editor.submit(input)
+        const data = input?.action === "read" ? await editor.command(input) : input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined) : editor.submit(input)
         return Response.json({ data }, { headers: { "cache-control": "no-store" } })
     }
     catch (error) { return api_error("editor_failed", error instanceof Error ? error.message : "Content operation failed", 409) }

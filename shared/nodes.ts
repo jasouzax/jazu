@@ -67,11 +67,13 @@ export function validate_nodes(value: unknown): asserts value is Node_Config[] {
     if (!Array.isArray(value)) throw new Error("servers must be a list of nodes")
     const ids = new Set<string>()
     const installations = new Set<string>()
+    const project_ids=new Set<string>()
     for (const node of value) {
         if (!node || typeof node !== "object" || typeof node.id !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,54}[a-z0-9])?$/.test(node.id)) throw new Error("Node ids must be lowercase DNS labels of at most 56 characters for their -server hostname")
         if (ids.has(node.id)) throw new Error(`Duplicate node id ${node.id}`)
         ids.add(node.id)
         if(node.access!==undefined)validate_node_access(node.access)
+        for(const id of Object.keys(node.access?.projects??{})){if(project_ids.has(id))throw Error("Project shares must have unique ids across nodes");project_ids.add(id)}
         if (!Array.isArray(node.roles) || node.roles.some((role: unknown) => typeof role !== "string" || !/^[a-z][a-z0-9-]*$/.test(role)) || new Set(node.roles).size !== node.roles.length) throw new Error(`Node ${node.id} requires a list of distinct role names`)
         for (const name of node.roles) if (!roles.some(role => role.name === name)) throw new Error(`Unknown node role ${name} on ${node.id}`)
         if (node.serve !== undefined) validate_serve(node.serve)

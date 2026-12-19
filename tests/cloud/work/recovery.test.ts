@@ -13,7 +13,7 @@ test("edge fallback survives a new session and is removed only after verified pr
     const client = { room, key: raw, key_id: await auth_hash(JSON.stringify(pair.public_jwk)), owner_wrap: await wrap_room_key(raw, pair.public_jwk, room) }
     const source = `import {work_route} from "./cloud/api/work.ts"; import {save_google_grant} from "./cloud/api/auth/google.ts";
         export default {async fetch(request,env){if(new URL(request.url).pathname==="/seed-grant"){await save_google_grant(env,${JSON.stringify(token)},{access_token:"synthetic-access",expires_in:3600,scope:"https://www.googleapis.com/auth/drive.appdata"});return Response.json({});}return work_route(request,env)}}`
-    const bundle = await build({ stdin: { contents: source, resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "browser", target: "es2022" })
+    const bundle = await build({ stdin: { contents: source, resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022" })
     let uploaded = false
     const runtime = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundle.outputFiles[0].text, compatibilityDate: "2026-11-04", bindings: { GOOGLE_CLIENT_ID: "test.apps.googleusercontent.com", WORK_FALLBACK_KEY: secret }, d1Databases: ["DB"], outboundService: async request => {
         assert.equal(request.url, "https://www.googleapis.com/drive/v3/files/private-file-id?alt=media")
@@ -22,7 +22,7 @@ test("edge fallback survives a new session and is removed only after verified pr
     } }))
     try {
         const db = await runtime.getD1Database("DB")
-        for (const name of ["0002_work_chat.sql", "0003_google_auth.sql", "0004_guest_messaging.sql", "0005_profile_images.sql", "0006_unstored_keys.sql", "0007_realtime.sql", "0008_push.sql", "0009_passkeys.sql", "0010_owner_subject.sql", "0011_client_homes.sql", "0013_local_credentials.sql"]) await db.exec(readFileSync(`cloud/db/migrations/${name}`, "utf8").replace(/--[^\n]*/g, "").split(";").map(sql => sql.trim().replace(/\s+/g, " ")).filter(Boolean).join(";\n"))
+        for (const name of ["0002_work_chat.sql", "0003_google_auth.sql", "0004_guest_messaging.sql", "0005_profile_images.sql", "0006_unstored_keys.sql", "0007_realtime.sql", "0008_push.sql", "0009_passkeys.sql", "0010_owner_subject.sql", "0011_client_homes.sql", "0013_local_credentials.sql", "0014_resource_accounts.sql"]) await db.exec(readFileSync(`cloud/db/migrations/${name}`, "utf8").replace(/--[^\n]*/g, "").split(";").map(sql => sql.trim().replace(/\s+/g, " ")).filter(Boolean).join(";\n"))
         const now = Date.now(), hash = await auth_hash(token), csrf = await auth_hash(`csrf\n${token}`)
         await db.prepare("INSERT INTO auth_users VALUES ('client-subject','client@example.com','Client',?)").bind(now).run()
         await db.prepare("INSERT INTO auth_sessions (token_hash, subject, created_at, last_seen) VALUES (?,'client-subject',?,?)").bind(hash, now, now).run()

@@ -18,7 +18,7 @@ test("hooks verify exact bytes before replay, outbound delivery retries/deduplic
     const origin = personal_server({ secret, repositories: {}, port: 0, apis: manager })
     await once(origin, "listening")
     const origin_url = `http://127.0.0.1:${(origin.address() as any).port}`
-    const bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, format: "esm", platform: "browser" })
+    const bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, format: "esm", platform: "browser", external:["node:crypto"] })
     const runtime = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundle.outputFiles[0].text, compatibilityDate: "2026-11-04", bindings: { DOMAIN: "example.com", PAGES_ORIGIN: "https://pages.example.com", PERSONAL_ORIGIN: origin_url, ORIGIN_HMAC_SECRET: secret }, outboundService: async request => fetch(new Request(new URL(new URL(request.url).pathname, origin_url), { method: request.method, headers: Object.fromEntries(request.headers), body: await request.text() })) }))
     let retry_calls = 0, leaked = 0
     const bridge = createServer(async (incoming, outgoing) => {

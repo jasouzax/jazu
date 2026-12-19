@@ -14,7 +14,7 @@ test("workerd serves fresh and cached public HTML through the real Durable Objec
         export default { fetch(request,env) {
             if(new URL(request.url).pathname==="/__test_tick") { offset+=61000; return new Response("advanced"); }
             return router.fetch(request,env);
-        } };`, resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "browser", target: "es2022" })
+        } };`, resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022" })
     const secret = "synthetic-public-render-secret-32-characters"
     let offline = false, templates = 0, snapshots = 0
     const runtime = new Miniflare(convertV4MiniflareOptions({

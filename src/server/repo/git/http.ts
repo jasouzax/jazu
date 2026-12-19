@@ -22,6 +22,7 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import { basename, dirname, join } from "node:path"
 import { can, is_active, is_public, repository_path, verify_token } from "../../config/repositories.ts"
 import type { Action, Role, Server_Config } from "../../config/repositories.ts"
+import { explicit_access, resource_rights, is_resource_owner } from "../../../../shared/resource_access.ts"
 
 export const git_route = /^\/git-http\/([a-z0-9_-]+)\.git\/(info\/refs|git-upload-pack|git-receive-pack)$/
 const max_body = 512 * 1024 * 1024
@@ -58,7 +59,7 @@ export function authorize(config: Server_Config, throttle: Throttle, id: string,
     const action: Action = service === "git-receive-pack" ? "write" : "read"
     const entry = config.projects[id], known = Boolean(entry) || id === config.site.project
     const exists = () => known && existsSync(join(repository_path(config, id), "HEAD"))
-    if (action === "read" && known && is_public(config, id)) return exists() ? { status: 200, user: "anonymous", role: "anonymous" } : { status: 404, message: "Unknown repository" }
+    if (action === "read" && known && is_public(config, id)&&!entry?.access) return exists() ? { status: 200, user: "anonymous", role: "anonymous" } : { status: 404, message: "Unknown repository" }
     // Unknown and private repositories issue the same challenge; only valid credentials may check existence.
     const credentials = parse_basic(authorization)
     if (!credentials) return { status: 401, message: "Credentials required" }
@@ -77,16 +78,23 @@ export function authorize(config: Server_Config, throttle: Throttle, id: string,
 export function authorize_identity(config: Server_Config, id: string, action: Action, actor: { user: string, role: Role | "anonymous" }): Decision {
     const entry = config.projects[id], known = Boolean(entry) || id === config.site.project
     const exists = () => known && existsSync(join(repository_path(config, id), "HEAD"))
-    if (actor.role === "anonymous") return action === "read" && known && is_public(config, id)
+    if (actor.role === "anonymous") return action === "read" && known && is_public(config, id)&&!entry?.access
         ? exists() ? { status: 200, ...actor } : { status: 404, message: "Unknown repository" }
         : { status: 401, message: "Credentials required" }
     if (!exists()) return { status: 404, message: "Unknown repository" }
+    if(entry?.managed_access)return {status:403,message:"Use a current project-scoped grant"}
+    let effective_role=actor.role
+    if(entry?.access&&explicit_access(entry.access)){
+        const identity={subject:actor.user,account:config.collaborators[actor.user]?.email},rights=resource_rights(entry.access,identity)
+        if(!rights[action])return {status:404,message:"Unknown repository"}
+        if(actor.role==="owner"&&!is_resource_owner(entry.access,identity))effective_role=rights.write?"write":"read"
+    }
     const allowed = entry?.collaborators
     const restricted = entry?.visibility === "private" || entry?.confidential
-    if (actor.role !== "owner" && allowed && (restricted || allowed.length) && !allowed.includes(config.collaborators[actor.user]?.email ?? "")) return restricted && !entry?.confidential ? { status: 404, message: "Unknown repository" } : { status: 403, message: "This token is not a collaborator of this project" }
+    if (!entry?.access&&actor.role !== "owner" && allowed && (restricted || allowed.length) && !allowed.includes(config.collaborators[actor.user]?.email ?? "")) return restricted && !entry?.confidential ? { status: 404, message: "Unknown repository" } : { status: 403, message: "This token is not a collaborator of this project" }
     if (!can(actor.role, action)) return { status: 403, message: "This token cannot write" }
     if (action === "write" && !is_active(config, id)) return { status: 403, message: `${id} is archived and no longer accepts pushes` }
-    return { status: 200, ...actor }
+    return { status: 200, ...actor,role:effective_role }
 }
 
 // CGI output is `Header: value` lines, a blank line, then the body; `Status:` carries the HTTP status.
@@ -134,7 +142,7 @@ function cgi_environment(config: Server_Config, id: string, operation: string, i
     }
 }
 
-export function handle_git_http(incoming: IncomingMessage, outgoing: ServerResponse, url: URL, config: Server_Config, throttle: Throttle): void {
+export function handle_git_http(incoming: IncomingMessage, outgoing: ServerResponse, url: URL, config: Server_Config, throttle: Throttle, grant?:{user:string,role:Role}): void {
     const match = git_route.exec(url.pathname)
     if (!match) return reply(outgoing, 404, "Unknown route")
     const [, id, operation] = match
@@ -142,7 +150,7 @@ export function handle_git_http(incoming: IncomingMessage, outgoing: ServerRespo
     const expected = operation === "info/refs" ? "GET" : "POST"
     if (!service) return reply(outgoing, 400, "Only the smart protocol is served here")
     if (incoming.method !== expected) return reply(outgoing, 405, `Use ${expected}`, { allow: expected })
-    const decision = authorize(config, throttle, id, service, incoming.headers.authorization)
+    const decision:Decision = grant ? !existsSync(join(repository_path(config,id),"HEAD"))?{status:404,message:"Unknown repository"}:service==="git-receive-pack"&&(!can(grant.role,"write")||!is_active(config,id))?{status:403,message:"Project does not permit this push"}:{status:200,...grant} : authorize(config, throttle, id, service, incoming.headers.authorization)
     if (decision.status !== 200) return reply(outgoing, decision.status, decision.message, decision.status === 401 ? challenge : decision.status === 429 ? { "retry-after": "60" } : {})
     const child = spawn("git", ["http-backend"], { env: cgi_environment(config, id, operation, incoming, url, decision), stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
     const timer = setTimeout(() => child.kill("SIGKILL"), cgi_timeout_ms)

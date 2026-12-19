@@ -26,7 +26,7 @@ export async function prepare_deploy(root: string, out: string, result: build_re
     // Terraform uploads a single ES module, so bundle the Worker (and its local imports) here.
     const worker_bundle = join(stage, "worker.js")
     const worker_entry = fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))
-    await esbuild_build({ entryPoints: [worker_entry], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", target: "es2022", minify: false, logLevel: "silent" })
+    await esbuild_build({ entryPoints: [worker_entry], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022", minify: false, logLevel: "silent" })
     const projects = [...new Set(result.model.objects.filter(node => node.tag === "project").map(node => node.attrs.id))]
     const var_file = join(stage, "deploy.auto.tfvars.json")
     writeFileSync(var_file, JSON.stringify({
@@ -153,7 +153,7 @@ export async function deploy_node_enrollment(root: string, config: site_config, 
     load_env(root)
     const stage = join(root, ".cache/cloud/enrollment"); mkdirSync(stage, { recursive: true })
     const worker_bundle = join(stage, "worker.js"), var_file = join(stage, "enrollment.tfvars.json"), plan = join(stage, "enrollment.tfplan")
-    await esbuild_build({ entryPoints: [fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", target: "es2022", logLevel: "silent" })
+    await esbuild_build({ entryPoints: [fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022", logLevel: "silent" })
     writeFileSync(var_file, JSON.stringify({ ...inventory.variables, node_access:enrollment_access(config,inventory,process.env.JAZU_NODE_ENROLL_ID), worker_bundle, infra_revision: String(revision), personal_origin: role_origin(config, "repo") ?? null, inherited_secret_names: JSON.parse(process.env.TF_VAR_inherited_secret_names ?? "[]"), object_migrations: JSON.parse(process.env.TF_VAR_object_migrations ?? "null"), manage_access_service_token: process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id), migration_runner: [process.execPath] }, null, 2))
     const env = await connect_state(state, (args, extra, capture, directory) => terraform(root, args, undefined, capture, extra, directory))
     const existing = state.mode === "new" ? {} : JSON.parse(String(terraform(root, ["state", "pull"], undefined, true, env)))

@@ -9,7 +9,7 @@ import { encode_key } from "../../shared/work/crypto.ts"
 import { api_authority } from "../../cloud/gateway/auth.ts"
 
 test("API delegation requires owner CSRF, ignores website cookies and revokes with the main session", { timeout: 30000 }, async () => {
-    const bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, format: "esm", platform: "browser" })
+    const bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, format: "esm", platform: "browser", external: ["node:crypto"] })
     const ticket = encode_key(crypto.getRandomValues(new Uint8Array(32))), calls: any[] = []
     const runtime = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundle.outputFiles[0].text, compatibilityDate: "2026-11-04", bindings: { DOMAIN: "example.com", API_ORIGIN: "https://api.example.com", PAGES_ORIGIN: "https://pages.example.net", PERSONAL_ORIGIN: "https://origin.example.com", ORIGIN_HMAC_SECRET: "k".repeat(40), GOOGLE_ADMIN_SUB: "owner" }, d1Databases: ["DB"], outboundService: async request => {
         const body = await request.json() as any

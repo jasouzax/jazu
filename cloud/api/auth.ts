@@ -20,11 +20,12 @@ import { passkey_route, recent_auth } from "./auth/passkey.ts"
 import { owner_subject, owner_claim } from "./auth/owner.ts"
 import { host_user, host_login, host_accounts } from "./auth/host.ts"
 import { revoke_server_session } from "../hub/revoke.ts"
+import { accounts_route } from "./auth/accounts.ts"
 const flow_cookie = "__Host-jazu_oauth"
 const callback_path = "/api/_/auth/google/callback"
 const google_keys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"))
 type Identity = { subject: string, email: string, name: string, picture?: string }
-export type Auth_Session = Identity & { role: "owner" | "client", csrf: string, step_up?: boolean, passkey_pending?: boolean, owner_setup?: boolean, passkey_count?: number, passkey_verified?: boolean }
+export type Auth_Session = Identity & { role: "owner" | "client", csrf: string, account?:boolean, step_up?: boolean, passkey_pending?: boolean, owner_setup?: boolean, passkey_count?: number, passkey_verified?: boolean }
 export type Auth_Dependencies = { fetch?: typeof fetch, keys?: JWTVerifyGetKey }
 const random = () => encode_key(crypto.getRandomValues(new Uint8Array(32)))
 const reply = (data: unknown) => Response.json(data, { headers: { "cache-control": "no-store", "referrer-policy": "no-referrer", vary: "Cookie" } })
@@ -46,6 +47,10 @@ export async function read_session_hash(hash: string, env: Work_Env, csrf: strin
     if (!env.DB) return null
     const row = await env.DB.prepare("SELECT u.subject, u.email, u.name, p.picture, s.last_seen, s.local_credential, o.subject AS owner_subject, (SELECT count(*) FROM auth_passkeys k WHERE k.subject = u.subject) AS passkey_count, (SELECT verified_at FROM auth_stepups a WHERE a.session_hash = s.token_hash) AS stepup_verified FROM auth_sessions s JOIN auth_users u ON u.subject = s.subject LEFT JOIN auth_profiles p ON p.subject = u.subject LEFT JOIN auth_owner o ON o.subject = u.subject WHERE s.token_hash = ? AND s.last_seen > ?").bind(hash, Date.now() - month).first<Identity & { last_seen: number, local_credential?: string | null, owner_subject: string | null, passkey_count: number, stepup_verified: number | null }>()
     if (!row) return null
+    if(row.subject.startsWith("jazu:")){
+        const account=await env.DB.prepare("SELECT version FROM auth_accounts WHERE subject = ? AND disabled = 0 AND password_hash IS NOT NULL").bind(row.subject).first<{version:string}>()
+        if(!account||account.version!==row.local_credential)return null
+    }
     const host = host_user(env)
     if (host) {
         const account = host_accounts(env).find(value => value.subject === row.subject)
@@ -56,7 +61,7 @@ export async function read_session_hash(hash: string, env: Work_Env, csrf: strin
     if (row.last_seen < Date.now() - 300000) await env.DB.prepare("UPDATE auth_sessions SET last_seen = ? WHERE token_hash = ?").bind(Date.now(), hash).run()
     const owner = row.subject === await owner_subject(env)
     const pending = (row.passkey_count > 0 || owner) && !row.stepup_verified, locked = owner && (row.passkey_count < 2 || pending)
-    return { subject: row.subject, email: row.email, name: row.name, picture: google_picture(row.picture), role: owner && !locked ? "owner" : "client", csrf, passkey_count: row.passkey_count, passkey_verified: !!row.stepup_verified, ...(locked ? { step_up: true } : {}), ...(owner ? { owner_setup: true } : {}), ...(pending ? { passkey_pending: true } : {}) }
+    return { subject: row.subject, email: row.email, name: row.name, picture: google_picture(row.picture), role: owner && !locked ? "owner" : "client", csrf, ...(row.subject.startsWith("jazu:")?{account:true}:{}), passkey_count: row.passkey_count, passkey_verified: !!row.stepup_verified, ...(locked ? { step_up: true } : {}), ...(owner ? { owner_setup: true } : {}), ...(pending ? { passkey_pending: true } : {}) }
 }
 
 export function valid_csrf(request: Request, session: Auth_Session): boolean {
@@ -83,6 +88,7 @@ export async function auth_route(request: Request, env: Work_Env, dependencies: 
     if (!env.DB) return api_error("auth_unconfigured", "Sign-in is not configured", 503)
     if (url.pathname === "/api/_/auth/host") return host_login(request, env)
     if (host_user(env) && url.pathname !== "/api/_/auth/logout" && url.pathname !== "/api/_/session") return api_error("not_found", "Use the host account login", 404)
+    if(url.pathname.startsWith("/api/_/auth/accounts/"))return accounts_route(request,env)
     if (url.pathname === "/api/_/auth/owner/claim") return owner_claim(request, env)
     if (url.pathname === "/api/_/auth/passkeys" || url.pathname.startsWith("/api/_/auth/passkeys/")) return passkey_route(request, env)
     if (url.pathname === "/api/_/session") return session_route(request, env)
@@ -109,6 +115,9 @@ export async function auth_route(request: Request, env: Work_Env, dependencies: 
         const linked_rooms = env.REALTIME ? (await env.DB.prepare("SELECT id FROM work_rooms WHERE google_subject = ? AND owner_wrap IS NOT NULL").bind(session.subject).all<{ id: string }>()).results : []
         // Revoke every device and linked conversation while preserving the other participant's encrypted history.
         await env.DB.batch([
+            env.DB.prepare("DELETE FROM resource_tokens WHERE subject = ?").bind(session.subject),
+            env.DB.prepare("UPDATE auth_accounts SET disabled = 1, password_hash = NULL WHERE subject = ?").bind(session.subject),
+            env.DB.prepare("DELETE FROM auth_account_invites WHERE subject = ?").bind(session.subject),
             env.DB.prepare("INSERT OR IGNORE INTO work_home_erasures (home_key, username, node_id) SELECT home_key, username, node_id FROM work_homes WHERE subject_hash = ?").bind(await auth_hash(session.subject)),
             env.DB.prepare("DELETE FROM work_homes WHERE subject_hash = ?").bind(await auth_hash(session.subject)),
             env.DB.prepare("DELETE FROM auth_passkey_challenges WHERE session_hash IN (SELECT token_hash FROM auth_sessions WHERE subject = ?)").bind(session.subject),
@@ -128,7 +137,7 @@ export async function auth_route(request: Request, env: Work_Env, dependencies: 
             env.DB.prepare("DELETE FROM auth_profiles WHERE subject = ?").bind(session.subject),
             env.DB.prepare("DELETE FROM auth_sessions WHERE subject = ?").bind(session.subject),
             env.DB.prepare("DELETE FROM auth_owner WHERE subject = ?").bind(session.subject),
-            env.DB.prepare("DELETE FROM auth_users WHERE subject = ?").bind(session.subject),
+            env.DB.prepare("DELETE FROM auth_users WHERE subject = ? AND NOT EXISTS (SELECT 1 FROM auth_accounts WHERE subject = ?)").bind(session.subject,session.subject),
         ])
         await realtime_revoke(env, session.subject)
         try { await erase_client_homes(env, dependencies.fetch) } catch { /* Durable erasures retry on the next server connection. */ }

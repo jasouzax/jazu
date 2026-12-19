@@ -20,7 +20,7 @@ export async function verify_passkey(): Promise<void> {
 export async function sensitive_auth(): Promise<void> {
     const status = await call("") as Key_Status
     if (status.recent) return
-    if (!status.keys.length) { open_passkeys(true); throw new Error("Sign in with Google again before deleting your account. Your account has not been deleted.") }
+    if (!status.keys.length) { open_passkeys(true); throw new Error("Sign in again before deleting your account. Your account has not been deleted.") }
     await verify_passkey()
 }
 export function open_passkeys(force_open = false): void {
@@ -90,6 +90,7 @@ export function open_passkeys(force_open = false): void {
         }
         verify.parentElement!.hidden = !value.keys.length
         sign_in.parentElement!.hidden = value.recent || !!value.keys.length
+        if(auth.user?.account){sign_in.lastElementChild!.textContent=(await import("./accounts.ts")).account_text("jazu_login");sign_in.firstElementChild!.textContent=panel.dataset.keyIcon??""}
     }
     const add = button(text("passkey_add"), async () => {
         const value = await call("") as Key_Status
@@ -105,7 +106,7 @@ export function open_passkeys(force_open = false): void {
         if (active()) status.textContent = text("passkey_verified")
         if (value.owner_locked) location.reload()
     })
-    const sign_in = button(text("passkey_google"), async () => { google_sign_in() })
+    const sign_in = button(text("passkey_google"), async () => { if((await get_auth()).user?.account)(await import("./accounts.ts")).open_account();else google_sign_in() })
     add.disabled = verify.disabled = !supported
     list.append(status)
     if (!supported) status.textContent = text("passkey_unsupported")

@@ -132,7 +132,7 @@ async function sync_owner(force = false): Promise<void> {
     if (!document.querySelector(".desk[data-runtime]")) { await stop_owner(); return }
     await load_status(force)
     if (!document.querySelector(".desk[data-runtime]")) { await stop_owner(); return }
-    if (server.mode === "owner" || server.status?.compute_access===true) await start_owner()
+    if (server.status?.compute_access ?? server.mode === "owner") await start_owner()
     else await stop_owner()
 }
 

@@ -247,6 +247,15 @@ export function render_head(ctx: render_ctx, tabs: tab[], has_desk: boolean): ch
             <button type="button" data-sign="host">{glyph(ctx, "[account]", "list_drop_icon")}<span class="sign_text">{t(ctx, "host_login")}</span></button>
         </li>
         <li class="list_drop_li" data-auth="guest" data-account-group="specific">
+            <button type="button" data-sign="jazu" data-jazu-labels={JSON.stringify(Object.fromEntries(["jazu_login","jazu_enroll","jazu_address","jazu_password","jazu_previous","jazu_new_password","jazu_repeat","jazu_password_mismatch","jazu_resources","jazu_no_resources","jazu_invite","jazu_enrollment_link","jazu_invite_expiry","jazu_owners","jazu_member","jazu_read","jazu_write","jazu_execute","jazu_add_member","jazu_save","jazu_saved","jazu_failed","jazu_run","jazu_exit","jazu_git_token","jazu_git_token_expiry","jazu_duplicate_member","host_close","host_submit","host_password"].map(key=>[key,t(ctx,key)])))}>{glyph(ctx,"[account]","list_drop_icon")}<span class="sign_text">{t(ctx,"jazu_login")}</span></button>
+        </li>
+        <li class="list_drop_li" data-auth="user" hidden="true">
+            <button type="button" data-sign="resources">{glyph(ctx,"[security]","list_drop_icon")}<span class="sign_text">{t(ctx,"jazu_resources")}</span></button>
+        </li>
+        <li class="list_drop_li" data-auth="user" hidden="true">
+            <button type="button" data-sign="password">{glyph(ctx,"[security]","list_drop_icon")}<span class="sign_text">{t(ctx,"jazu_password")}</span></button>
+        </li>
+        <li class="list_drop_li" data-auth="guest" data-account-group="specific">
             <button type="button" data-sign="google">
                 {glyph(ctx, "[google]", "list_drop_icon")}
                 <span class="sign_text">{t(ctx, "sign_google")}</span>

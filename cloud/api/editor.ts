@@ -3,6 +3,10 @@ import { read_session, valid_csrf } from "./auth.ts"
 import { api_error, sign_origin } from "../security/headers.ts"
 import { node_origin } from "./node_origin.ts"
 import { add_access_headers } from "../repo/front.ts"
+import { resource_catalog } from "./resource_policy.ts"
+import { compute_actor } from "./node_access.ts"
+import { passkey_access } from "../../shared/node_access.ts"
+import { resource_rights } from "../../shared/resource_access.ts"
 
 export async function editor_route(request: Request, env: worker_env, upstream: typeof fetch = fetch): Promise<Response> {
     const session = await read_session(request, env)
@@ -21,16 +25,29 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
         const command = JSON.parse(body) as Record<string, unknown> | null
         if (!command || typeof command !== "object" || Array.isArray(command)) return api_error("invalid_request", "Command required", 400)
+        delete command.resource
+        let purpose=owner?"editor-owner":"editor-collaborator",project_node:string|undefined
+        if(command.target==="research"&&typeof command.project==="string"){
+            const catalog=await resource_catalog(env),resources=catalog.resources.filter(resource=>resource.project===command.project)
+            if(resources.length){
+                if(resources.length!==1)return api_error("not_found","Project unavailable",404)
+                const resource=resources[0],actor=compute_actor(session,env),rights=resource_rights(resource.policy,actor)
+                if(!passkey_access(resource.passkeys,actor)||(command.action==="read"?!rights.read:command.action==="edit"?!rights.write:command.action==="status"?!rights.read&&!rights.write:true))return api_error("not_found","Project unavailable",404)
+                command.resource={project:command.project,subject:session.subject,read:rights.read,write:rights.write};project_node=resource.node;purpose="editor-resource"
+            }
+        }
         if (!owner && command.action !== "status" && command.target !== "research") return api_error("not_found", "Not found", 404)
+        // A JAZU address is not proof of ownership of a legacy Google collaborator email.
+        if(!owner&&session.account&&purpose!=="editor-resource")return api_error("not_found","Project unavailable",404)
         // The caller never names the collaborator: the verified session does, inside the signed body.
-        if (owner) delete command.actor; else command.actor = session.email.toLowerCase()
+        if (owner||purpose==="editor-resource") delete command.actor; else command.actor = session.email.toLowerCase()
         const signed_body = JSON.stringify(command)
-        const origin = node_origin(env, new URL(request.url).searchParams.get("node"))
+        const origin = node_origin(env, project_node??new URL(request.url).searchParams.get("node"))
         if (!origin || !env.ORIGIN_HMAC_SECRET) return api_error("editor_offline", "Editor node is unavailable", 503)
         const configured = new URL(origin)
         if (configured.origin !== origin || configured.username || configured.password || configured.protocol !== "https:" && !(configured.protocol === "http:" && ["127.0.0.1", "localhost"].includes(configured.hostname))) return api_error("editor_offline", "Editor origin must be HTTPS or loopback", 503)
         const target = new URL("/editor", origin)
-        const headers = await sign_origin(new Request(target, { method: "POST", body: signed_body }), env.ORIGIN_HMAC_SECRET, owner ? "editor-owner" : "editor-collaborator")
+        const headers = await sign_origin(new Request(target, { method: "POST", body: signed_body }), env.ORIGIN_HMAC_SECRET, purpose)
         headers.set("content-type", "application/json"); add_access_headers(headers, env)
         const response = await upstream(new Request(target, { method: "POST", headers, body: signed_body, redirect: "manual", signal: AbortSignal.timeout(20000) }))
         if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)

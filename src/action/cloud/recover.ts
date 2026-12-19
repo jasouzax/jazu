@@ -45,7 +45,7 @@ export async function recover_cloud(root: string, config: site_config, env: Node
     const local = join(directory, "terraform.tfstate")
     if (existsSync(local)) writeFileSync(join(directory, `terraform.tfstate.before-recovery-${Date.now()}`), readFileSync(local), { mode: 0o600, flag: "wx" })
     const bundle = join(root, ".cache/cloud/recovery-worker.js")
-    await build({ entryPoints: [fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))], outfile: bundle, bundle: true, format: "esm", platform: "browser", target: "es2022", logLevel: "error" })
+    await build({ entryPoints: [fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))], outfile: bundle, bundle: true, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022", logLevel: "error" })
     const var_file = join(directory, "recovery.tfvars.json")
     writeFileSync(var_file, JSON.stringify({ ...variables, worker_bundle: bundle }, null, 2))
     const run = (args: string[], capture = false, extra: NodeJS.ProcessEnv = {}, directory?: string) => terraform(root, args, options.execute, capture, { ...env, ...extra }, directory)

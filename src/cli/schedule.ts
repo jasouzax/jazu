@@ -52,7 +52,7 @@ export function process_graph(invocation: Invocation): Process_Node[] {
         if (!operation && roles.length && creating?.request.modifiers.includes("new")) {
             const initial = JSON.parse(creating.request.values.node_new_roles ?? "[]") as string[]
             creating.request.values.node_new_roles = JSON.stringify([...new Set([...initial, ...roles])])
-            for(const name of ["passkeys","users","owner","guest","guest_root"])if(request.values[name]!==undefined)creating.request.values[name]=request.values[name]
+            for(const name of ["passkeys","users","owner","guest","guest_root","member_root","owners","members","share_root","actions","project"])if(request.values[name]!==undefined)creating.request.values[name]=request.values[name]
             continue
         }
         if (operation) add({ ...request, modifiers: [operation] }, `${target}:${operation}`, "task", target)

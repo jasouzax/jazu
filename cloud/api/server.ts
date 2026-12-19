@@ -22,6 +22,7 @@ import { host_user } from "./auth/host.ts"
 import { api_error, verify_origin } from "../security/headers.ts"
 import type { Work_Env } from "./work.ts"
 import { compute_actor, request_actor, compute_policies, permitted_node, any_compute } from "./node_access.ts"
+import { actor_policies } from "./resource_policy.ts"
 
 export type Hub_Namespace = { idFromName(name: string): unknown, get(id: unknown): { fetch(request: Request): Promise<Response> } }
 export type Server_Env = Work_Env & { SERVER_HUB?: Hub_Namespace, SERVER_AGENT_SECRET?: string }
@@ -68,7 +69,7 @@ export async function server_route(request: Request, env: Server_Env, cache: Edg
         if(env.NODE_ACCESS!==undefined){
             const permission=permitted_node(env,id,await request_actor(request,env))
             if(!permission)return api_error("not_found","Not found",404)
-            if(permission==="read")return Response.json({id,mounts:{}},{headers:{"cache-control":"no-store"}})
+            if(permission!=="control")return Response.json({id,mounts:{}},{headers:{"cache-control":"no-store"}})
         }else if (!await is_owner(request, env)) return api_error("not_found", "Not found", 404)
         return hub.fetch(internal(`/nodes/${id}`, "owner"))
     }
@@ -103,7 +104,7 @@ async function owner_socket(request: Request, env: Server_Env, hub: { fetch(requ
     if (tab && !/^[a-f0-9]{32}$/.test(tab)) return api_error("invalid_tab", "Invalid page identity", 400)
     if (node && !node_id(node)) return api_error("invalid_node", "Invalid node selection", 400)
     if(env.NODE_ACCESS!==undefined){
-        const actor=compute_actor(session,env)
+        const actor=await actor_policies(compute_actor(session,env),env)
         if(!(node?permitted_node(env,node,actor):any_compute(env,actor)))return api_error("forbidden","No compute access is configured for this session",403)
     }else if(session?.role!=="owner"||session.passkey_pending)return api_error("forbidden","Only the owner can open the server",403)
     const policies=env.NODE_ACCESS!==undefined

@@ -3,10 +3,15 @@
  * Short-lived Drive access lives in memory; guest keys remain local until Google sign-in saves them to Drive or encrypted client recovery storage.
  */
 import { dialog_close_button } from "../site/dialog.ts"
-export type Auth_State = { user: { email: string, name: string, picture?: string, role: "owner" | "client", step_up?: boolean } | null, csrf: string, google_enabled: boolean, host_login?: boolean, host_login_required?: boolean, owner_claim?: boolean }
+export type Auth_State = { user: { email: string, name: string, picture?: string, role: "owner" | "client", account?:boolean, step_up?: boolean } | null, csrf: string, google_enabled: boolean, jazu_enabled?:boolean, host_login?: boolean, host_login_required?: boolean, owner_claim?: boolean }
 let current: Auth_State | null = null
 let pending: Promise<Auth_State> | null = null
 let revision = 0
+let painted_identity=""
+export function account_key(auth:Auth_State|null):string{
+    const email=auth?.user?.email.toLowerCase()??""
+    return email?(auth?.user?.account?"jazu:":"")+email:""
+}
 function broadcast_identity(): void {
     try { const channel = new BroadcastChannel("jazu:identity"); channel.postMessage("refresh"); channel.close() } catch {}
 }
@@ -24,12 +29,19 @@ export function get_auth(refresh = false): Promise<Auth_State> {
 }
 
 function paint(): void {
+    const identity=account_key(current)
+    if(identity!==painted_identity){document.querySelectorAll<HTMLDialogElement>("[data-jazu-dialog]").forEach(dialog=>dialog.close());painted_identity=identity}
     const signed_in = Boolean(current?.user)
     for (const item of document.querySelectorAll<HTMLElement>("[data-auth]")) item.hidden = item.dataset.auth === "host" ? !current?.host_login || signed_in : (item.dataset.auth === "user") !== signed_in
     for (const action of ["google", "drive", "delete", "passkeys"]) {
         const button = document.querySelector<HTMLElement>(`[data-sign="${action}"]`)
         if (button?.parentElement && (current?.host_login || action === "google" && !current?.google_enabled)) button.parentElement.hidden = true
     }
+    for(const action of ["jazu","resources","password"]){
+        const button=document.querySelector<HTMLElement>(`[data-sign="${action}"]`)
+        if(button?.parentElement)button.parentElement.hidden=!current?.jazu_enabled||(action==="jazu"?signed_in:!signed_in)||(action==="password"&&!current?.user?.account)
+    }
+    if(current?.user?.account)document.querySelector('[data-sign="drive"]')?.parentElement?.setAttribute("hidden","")
     const root = document.documentElement
     const gated = root.hasAttribute("data-host-login-gate") || Boolean(!signed_in && current?.host_login && current.host_login_required && document.querySelector(".desk"))
     if (gated) {
@@ -61,7 +73,7 @@ function paint(): void {
 
 function clear_identity(google_enabled: boolean): void {
     revision++
-    current = { user: null, csrf: "", google_enabled, ...(current?.host_login ? { host_login: true, host_login_required: current.host_login_required } : {}) }
+    current = { user: null, csrf: "", google_enabled, jazu_enabled:current?.jazu_enabled, ...(current?.host_login ? { host_login: true, host_login_required: current.host_login_required } : {}) }
     pending = Promise.resolve(current)
     try { for (const key of Object.keys(sessionStorage)) if (key.startsWith("jazu_work_")) sessionStorage.removeItem(key) } catch {}
     paint()
@@ -106,7 +118,7 @@ export function google_sign_in(drive = false, filesystem = false): void {
         }
     }, 500)
 }
-async function refresh_identity(): Promise<void> {
+export async function refresh_identity(): Promise<void> {
     await get_auth(true); paint(); document.dispatchEvent(new Event("jazu:auth"))
 }
 
@@ -151,6 +163,8 @@ function open_host_login(): void {
 }
 
 export function init_sign(): void {
+    void import("../server/resources.ts").then(module=>module.init_resources())
+    void import("./accounts.ts").then(module=>module.account_invitation())
     if (document.documentElement.hasAttribute("data-host-login-gate")) open_host_login()
     const completed = (data: { type?: string, error?: string }) => {
         if (data?.type !== "jazu:oauth") return
@@ -181,6 +195,12 @@ export function init_sign(): void {
         const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-sign]")
         if (!button) return
         event.preventDefault()
+        if(button.dataset.sign==="jazu"||button.dataset.sign==="password"){
+            document.getElementById("head_account")?.removeAttribute("open");void import("./accounts.ts").then(module=>module.open_account(button.dataset.sign==="password"?"password":"login"));return
+        }
+        if(button.dataset.sign==="resources"){
+            document.getElementById("head_account")?.removeAttribute("open");void import("../server/resources.ts").then(module=>module.open_resources());return
+        }
         if (button.dataset.sign === "host") { document.getElementById("head_account")?.removeAttribute("open"); open_host_login(); return }
         if (button.dataset.sign === "google" || button.dataset.sign === "drive") {
             try { google_sign_in(button.dataset.sign === "drive") }

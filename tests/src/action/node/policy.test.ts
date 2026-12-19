@@ -25,4 +25,20 @@ test("named access commands are tasks and never schedule deployment",()=>{
     assert.equal(parse_cli(["node","new","pc","--guest-root","D:/shared","--guest","true"]).actions[0].values.guest_root,"D:/shared")
     const setup=process_graph(parse_cli(["-nn","pc","-nabo","--passkeys","1"]))
     assert.equal(setup.length,1);assert.equal(setup[0].request.values.passkeys,"1");assert.deepEqual(JSON.parse(setup[0].request.values.node_new_roles),["api","browser","editor"])
+    const ownership=process_graph(parse_cli(["-nn","pc","-nabo","--owners","eva@example.com","--members","john@ppl.example.com:rw","--member-root","D:/shared"]))
+    assert.equal(ownership.length,1);assert.equal(ownership[0].request.values.owners,"eva@example.com");assert.equal(ownership[0].request.values.members,"john@ppl.example.com:rw");assert.equal(ownership[0].request.values.member_root,"D:/shared")
+})
+
+test("resource membership flags support project-only roots, independent grants and local recovery revisions",async t=>{
+    const root=mkdtempSync(join(tmpdir(),"jazu-resource-policy-")),file=join(root,"config.json"),node={id:"pc",roles:["api"],access:{owners:["site-owner"],passkeys:0 as const}}
+    t.after(()=>rmSync(root,{recursive:true,force:true}));t.mock.method(console,"log",()=>{})
+    writeFileSync(file,JSON.stringify({servers:[node]}))
+    const options={config_file:file,project:"calc",share_root:"D:/projects/calc",owners:"eva@example.com",members:"john@ppl.example.com:rw,site-owner:r",passkeys:"1"}
+    await policy_command(node,options)
+    const saved=JSON.parse(readFileSync(file,"utf8")).servers[0].access
+    assert.deepEqual(saved.owners,["site-owner"]);assert.deepEqual(saved.projects.calc.members,{"john@ppl.example.com":"rw","site-owner":"r"});assert(saved.projects.calc.revision)
+    await policy_command(node,options);const next=JSON.parse(readFileSync(file,"utf8")).servers[0].access;assert.notEqual(next.projects.calc.revision,saved.projects.calc.revision)
+    assert.throws(()=>policy_from_flags(undefined,{members:"eva@example.com:rw,eva@example.com:r"}),/Duplicate/)
+    assert.throws(()=>policy_from_flags(undefined,{project:"calc",share_root:"relative",owners:"none"}))
+    assert.deepEqual(policy_from_flags(undefined,{owners:"none",members:"none"}),{owners:[],members:{}})
 })

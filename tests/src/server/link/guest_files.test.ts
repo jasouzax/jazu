@@ -15,4 +15,8 @@ test("guest file reads stay within the explicit share and reject writes, travers
     await assert.rejects(guest_files(root,scope,{op:"write",path:"/new.txt",offset:0,data:"a"}))
     symlinkSync(private_dir,join(shared,"escape"),process.platform==="win32"?"junction":"dir")
     await assert.rejects(guest_files(root,scope,{op:"read",path:"/escape/secret.txt",offset:0,length:100}),/Outside/)
+    const member={root:shared,permissions:{read:false,write:true}}
+    assert.equal((await guest_files(root,member,{op:"write",path:"/new.txt",offset:0,data:Buffer.from("member").toString("base64"),truncate:true})).op,"write")
+    await assert.rejects(guest_files(root,member,{op:"read",path:"/public.txt",offset:0,length:100}),{code:"EACCES"})
+    await assert.rejects(guest_files(root,member,{op:"rename",path:"/new.txt",to:"/../private/secret.txt"}),{code:"EACCES"})
 })

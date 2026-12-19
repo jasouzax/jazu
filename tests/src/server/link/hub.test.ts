@@ -40,7 +40,7 @@ test('says hello on open, signs every attempt freshly and gates traffic on viewe
         assert.equal(headers.length, 1);
         assert.equal(link.send({ t: 'auto_state', scripts: [] }), false);
         sockets[0].emit('open');
-        assert.deepEqual(sockets[0].texts()[0], { t: 'agent_hello', version: 1, app: 'test', platform: 'linux', compute_access_version:1 });
+        assert.deepEqual(sockets[0].texts()[0], { t: 'agent_hello', version: 1, app: 'test', platform: 'linux', compute_access_version:2 });
         assert.equal(link.has_viewers(), false);
         sockets[0].emit('message', JSON.stringify({ t: 'viewers', count: 2 }), false);
         assert.equal(link.has_viewers(), true);

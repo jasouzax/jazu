@@ -20,6 +20,7 @@ import type { Agent_Message, Agent_To_Hub, Clipboard_Data, Client_Message, Fs_Re
 import { pack_audio, pack_video } from "../../../shared/protocol/codec.ts"
 import { Fs_Error, handle_fs } from "../terminal/fs_channel.ts"
 import { guest_files } from "./guest_files.ts"
+import { filesystem_allowed } from "../../../shared/resource_access.ts"
 import type { Pty_Channel } from "../terminal/pty_channel.ts"
 import type { Script_Runner } from "../browser/runner.ts"
 import type { Api_Registry } from "../api/prototype.ts"
@@ -147,7 +148,9 @@ export class Agent {
         if (!is_id(id)) return
         try {
             const { t: _t, id: _id, peer: _peer, fs_scope, ...request } = message
-            const result = fs_scope ? await guest_files(this.#o.fs_root,fs_scope,request as Fs_Request,this.#o.host_fs) : this.#o.host_fs ? await this.#o.host_fs.fs(request as Fs_Request) : await handle_fs(this.#o.fs_root, request as Fs_Request)
+            if(fs_scope&&"permissions"in fs_scope&&!filesystem_allowed(fs_scope.permissions,request.op))throw new Fs_Error("EACCES","Operation not granted")
+            let result = fs_scope ? await guest_files(this.#o.fs_root,fs_scope,request as Fs_Request,this.#o.host_fs) : this.#o.host_fs ? await this.#o.host_fs.fs(request as Fs_Request) : await handle_fs(this.#o.fs_root, request as Fs_Request)
+            if(result.op==="stat"&&fs_scope&&"permissions"in fs_scope&&!fs_scope.permissions.write)result={...result,stat:{...result.stat,writable:false}}
             this.#o.link.send({ t: "fs_ok", id, result }, peer)
         } catch (error) {
             const known = error instanceof Fs_Error

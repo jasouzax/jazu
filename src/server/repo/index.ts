@@ -19,10 +19,12 @@ import { pipeline_dispatch } from "../pipeline/dispatch.ts"
 import { registry_response } from "./docker/index.ts"
 import type { Editor } from "../editor/index.ts"
 import { editor_transport } from "../editor/http.ts"
+import { Project_Transport } from "../resources.ts"
+import type { Project_Share } from "../../../shared/node_access.ts"
 
 // `config` (server.json) enables smart-HTTP push and CI status; without it the node stays the read-only adapter it was.
 export type Management_Health = { id: string, commit: string, roles: string[], ready: boolean }
-export type personal_options = { secret: string, repositories: Record<string, string>, port: number, host?: string, config?: Server_Config, apis?: Api_Manager, editor?: Editor, roles?: string[], management?: Management_Health, local_owner?: boolean, client_homes?: string, engine_branch?: string }
+export type personal_options = { secret: string, repositories: Record<string, string>, port: number, host?: string, config?: Server_Config, apis?: Api_Manager, editor?: Editor, roles?: string[], management?: Management_Health, local_owner?: boolean, client_homes?: string, engine_branch?: string, projects?:Record<string,Project_Share> }
 
 export function git_read(repository: string, action: string, url: URL): Response {
     const ref = url.searchParams.get("ref") ?? "HEAD"
@@ -77,6 +79,8 @@ async function read_response(request: Request, options: personal_options): Promi
     const url = new URL(request.url)
     const match = /^\/git\/([a-z0-9_-]+)\/(refs|tree|blob|log)$/.exec(url.pathname)
     const runs = /^\/ci\/([a-z0-9_-]+)\/runs$/.exec(url.pathname)
+    const project=match?.[1]??runs?.[1]
+    if(project&&Object.hasOwn(options.projects??{},project))return request.headers.get("x-jazu-client")==="resource-read"&&options.config?(match?git_read(repository_path(options.config,project),match[2],url):Response.json({runs:list_runs(options.config.state_dir,project,20,url.searchParams.get("branch")??undefined)})):api_error("not_found","Unknown repository or route",404)
     if (url.pathname === "/health") return Response.json({ status: "ok", generation: 12, ...(request.headers.get("x-jazu-client") === "node-management" && options.management ? options.management : {}) })
     const rendered = await public_status_route(request)
     if (rendered) return rendered
@@ -90,12 +94,17 @@ export function personal_server(options: personal_options) {
     if (options.secret.length < 32) throw new Error("Set ORIGIN_HMAC_SECRET to at least 32 random characters")
     const seen = new Map<string, number>()
     const throttle = make_throttle()
+    const resources=new Project_Transport(options.projects??{})
     return createServer(async (incoming, outgoing) => {
         try {
             const request = signed_view(incoming)
             const url = new URL(request.url)
+            if(url.pathname==="/resource"){
+                const response=await resources.handle(incoming,options.secret,seen)
+                outgoing.writeHead(response.status,Object.fromEntries(response.headers));outgoing.end(new Uint8Array(await response.arrayBuffer()));return
+            }
             if (url.pathname === "/editor") {
-                const response = options.editor ? await editor_transport(incoming, options.editor, options.secret, seen) : api_error("editor_offline", "Editor role is disabled", 503)
+                const response = options.editor ? await editor_transport(incoming, options.editor, options.secret, seen,options.projects) : api_error("editor_offline", "Editor role is disabled", 503)
                 outgoing.writeHead(response.status, Object.fromEntries(response.headers)); outgoing.end(new Uint8Array(await response.arrayBuffer())); return
             }
             if (/^\/v2(?:\/|$)/.test(url.pathname)) {
@@ -140,7 +149,11 @@ export function personal_server(options: personal_options) {
                     outgoing.end(await denied.text())
                     return
                 }
-                handle_git_http(incoming, outgoing, url, options.config, throttle)
+                const id=git_route.exec(url.pathname)![1],managed=Object.hasOwn(options.projects??{},id),purpose=request.headers.get("x-jazu-client")
+                if(managed&&purpose!=="resource-git"||purpose==="resource-git"&&(!managed||!/^[A-Za-z0-9:_-]{1,255}$/.test(url.searchParams.get("jazu_subject")??"")||!["read","write","owner"].includes(url.searchParams.get("jazu_role")??""))){outgoing.writeHead(403,{"cache-control":"no-store"});outgoing.end();return}
+                const grant=purpose==="resource-git"?{user:url.searchParams.get("jazu_subject")!,role:url.searchParams.get("jazu_role")! as import("../config/repositories.ts").Role}:undefined
+                url.searchParams.delete("jazu_subject");url.searchParams.delete("jazu_role")
+                handle_git_http(incoming, outgoing, url, options.config, throttle,grant)
                 return
             }
             const hook = request.method === "POST" && url.pathname.startsWith("/projects/") && options.config && request.headers.get("x-jazu-client") === "pipeline"

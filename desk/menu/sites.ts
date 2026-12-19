@@ -31,7 +31,7 @@ export async function command(input: Editor_Command, polling = false, pinned_end
     if (!polling && result.data?.job) {
         for (let count = 0; count < 900; count++) {
             await new Promise(done => setTimeout(done, 1000))
-            const job = await command({ action: "status", path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint)
+            const job = await command({ action: "status", target:input.target,project:input.project,path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint)
             if (job.state === "failed") throw new Error(job.error || t("operation_failed"))
             if (job.state === "done") return job.result
         }

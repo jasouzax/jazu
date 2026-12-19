@@ -62,7 +62,7 @@ export async function passkey_route(request: Request, env: Work_Env): Promise<Re
             return reply(options)
         }
         if (path === "/verify/options") {
-            if (!keys.length) return api_error("no_passkey", "No passkey is registered; sign in with Google again", 409)
+            if (!keys.length) return api_error("no_passkey", "No passkey is registered; sign in again", 409)
             const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: keys.map(key => ({ id: key.id, transports: JSON.parse(key.transports) })) })
             await db.prepare("DELETE FROM auth_passkey_challenges WHERE expires_at < ?").bind(Date.now()).run()
             await db.prepare("INSERT OR REPLACE INTO auth_passkey_challenges (session_hash, purpose, challenge, expires_at) VALUES (?, 'verify', ?, ?)").bind(hash, options.challenge, Date.now() + recent_ms).run()

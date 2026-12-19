@@ -55,7 +55,7 @@ export function default_socket_url(location_like: { protocol: string, host: stri
 
 export class Server_Link {
     node = ""
-    servers: { id: string, roles: string[], online: boolean, access?: "read"|"control" }[] = []
+    servers: { id: string, roles: string[], online: boolean, access?: "read"|"write"|"control" }[] = []
     peer = ""
     // whether the Pi's agent is connected to the hub (not whether this socket is open)
     online = false

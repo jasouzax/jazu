@@ -182,13 +182,8 @@ variable "large_assets" {
 }
 
 variable "node_access" {
-  type = map(object({
-    owner      = bool
-    users      = list(string)
-    passkeys   = number
-    guest      = bool
-    guest_root = string
-  }))
+  # Nested policies are validated by shared/node_access.ts before deployment.
+  type    = any
   default = {}
   validation {
     condition     = alltrue([for policy in values(var.node_access) : contains([0, 1, 2], policy.passkeys)])

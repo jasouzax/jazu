@@ -36,7 +36,7 @@ Named forms also work as `node go NAME restart`, `--node-status NAME`, `--node-l
 
 ## Website Computes access
 
-Each node has an optional `access` policy. Its default grants the configured site owner control after two distinct passkeys are registered and a passkey is verified in the current browser session. This policy controls filesystem, terminal and automation-browser access through Computes. Website administration, the content editor and custom API authorization retain their existing independent rules.
+Each node has an optional `access` policy. Its default grants the configured site owner control after two distinct passkeys are registered and a passkey is verified in the current browser session. Explicit `owners` and `members` replace that implicit grant with per-resource ownership and independent read, write and execute rights. See [JAZU accounts and project sharing](../resource-access.md) for enrollment, ownership transfer, approved actions and recovery. Website administration and custom API authorization retain their independent rules; shared-project research editing follows project membership.
 
 ```powershell
 node src/main.ts node access windows-pc
@@ -51,7 +51,7 @@ These commands inspect or change the local `config.json`; `--json` returns the n
 
 | Setting | Effect |
 |---|---|
-| `passkeys: 0` | Allowed signed-in users need no passkey proof. Google/host login is still required. |
+| `passkeys: 0` | Allowed signed-in users need no passkey proof. Account login is still required. |
 | `passkeys: 1` | At least one registered credential and verified session proof. |
 | `passkeys: 2` | At least two registered credentials and verified session proof; the default. |
 | `guest: true` | Anyone may browse and download files from the explicit `guest_root`. No terminal, writes, browser sessions or private API discovery. |

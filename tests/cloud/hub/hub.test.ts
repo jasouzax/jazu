@@ -5,6 +5,8 @@ import { route } from "../../../cloud/router/index.ts"
 import { test, mock } from "node:test"
 import assert from "node:assert/strict"
 import { Server_Hub, snapshot_max_age, agent_lease_ms } from "../../../cloud/hub/hub.ts"
+import {resource_fixture} from "../../helpers/resources.ts"
+import {auth_hash} from "../../../cloud/api/auth.ts"
 
 class Fake {
     readyState = 1
@@ -37,6 +39,27 @@ function setup(env:any={}) {
     return { hub, connect, store, tags, ctx, advance: (ms: number) => { clock += ms } }
 }
 const flush = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve)) }
+
+test("partial node rights require a capable agent and never authorize a terminal, browser, or another file right",async()=>{
+    const f=await resource_fixture();try{
+        const policy=JSON.parse(f.env.NODE_ACCESS!);policy.pc.members={"john@ppl.example.com":"w"};f.env.NODE_ACCESS=JSON.stringify(policy)
+        const h=setup(f.env),agent=await h.connect("agent",{"x-jazu-node":"pc"})
+        await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"agent_hello",platform:"win32",version:1,app:"test",compute_access_version:1}))
+        const headers={"x-jazu-node":"pc","x-jazu-subject":"jazu:john","x-jazu-session":await auth_hash(f.tokens.john)}
+        assert.equal((await h.connect("owner",headers)).response.status,403,"older read-only agents cannot accept partial authenticated grants")
+        await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"agent_hello",platform:"win32",version:1,app:"test",compute_access_version:2}))
+        const user=await h.connect("owner",headers);assert.equal(user.response.status,200)
+        const before=agent.socket.sent.length
+        await h.hub.webSocketMessage(user.socket as any,JSON.stringify({t:"fs",id:1,op:"write",path:"/a",offset:0,data:"",fs_scope:{permissions:{read:true,write:true}}}))
+        const forwarded=agent.socket.json().at(-1);assert.deepEqual(forwarded.fs_scope,{root:"/shared/members",permissions:{read:false,write:true}})
+        for(const message of [{t:"fs",id:2,op:"read",path:"/a",offset:0,length:1},{t:"pty_open",id:3,cols:80,rows:24},{t:"auto_start",path:"/evil.js"},{t:"site_open",key:"site",url:"https://example.com"}])await h.hub.webSocketMessage(user.socket as any,JSON.stringify(message))
+        assert.equal(agent.socket.sent.length,before+1)
+        const count=user.socket.sent.length
+        await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"windows",windows:[{title:"private"}]}));assert.equal(user.socket.sent.length,count)
+        f.db.prepare("UPDATE auth_accounts SET disabled = 1 WHERE subject = 'jazu:john'").run();h.advance(5001)
+        await h.hub.webSocketMessage(user.socket as any,JSON.stringify({t:"fs",id:4,op:"write",path:"/a",offset:0,data:""}));assert.equal(user.socket.readyState,3)
+    }finally{f.db.close()}
+})
 
 test("revocation racing an upgrade cannot accept stale in-flight session proof",async()=>{
     let release=()=>{};const pending=new Promise<void>(resolve=>{release=resolve})

@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { account_username, account_directory } from "../../../desk/fs/account.ts"
 import { memory_directory } from "../../../desk/fs/memory.ts"
+import {account_key} from "../../../desk/work/sign.ts"
 
 test("account usernames are shell safe, deterministic and separated across email domains", async () => {
     const name = await account_username("Jason+work@Example.com")
@@ -9,6 +10,13 @@ test("account usernames are shell safe, deterministic and separated across email
     assert.equal(name, await account_username("jason+work@example.com"))
     assert.notEqual(await account_username("jason@a.com"), await account_username("jason@b.com"))
     assert.notEqual(await account_username("root@example.com"), "root")
+})
+
+test("JAZU and Google sessions with the same address have distinct account and home scopes",async()=>{
+    const google={user:{email:"eva@example.com",name:"Eva",role:"client"as const},csrf:"",google_enabled:true}
+    const jazu={...google,user:{...google.user,account:true}}
+    assert.notEqual(account_key(google),account_key(jazu));assert.notEqual(await account_username(account_key(google)),await account_username(account_key(jazu)))
+    assert.equal(account_key(google),"eva@example.com");assert.equal(account_key(null),"")
 })
 
 test("account changes revoke retained children, listings and open writers even for root callers", async () => {

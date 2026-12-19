@@ -22,7 +22,7 @@ export async function cloud_serve(root: string, out: string, config: site_config
     const close_assets = () => new Promise<void>(resolve => { assets.close(() => resolve()); assets.closeIdleConnections() })
     try {
         if (!assets.listening) await once(assets, "listening")
-        const bundled = await build({ entryPoints: [join(source, "cloud/router/index.ts")], bundle: true, write: false, format: "esm", platform: "browser", target: "es2022", logLevel: "error" })
+        const bundled = await build({ entryPoints: [join(source, "cloud/router/index.ts")], bundle: true, write: false, format: "esm", platform: "browser", external:["node:crypto"], target: "es2022", logLevel: "error" })
         const bindings: Record<string, string> = { DOMAIN: "localhost", LOCAL_HOSTS: JSON.stringify(local_hosts(host, options.onion)), PAGES_ORIGIN: `http://127.0.0.1:${(assets.address() as { port: number }).port}`, PUBLIC_PROJECTS: "[]", ...(options.proxy_token ? { LOCAL_PROXY_TOKEN: options.proxy_token } : {}) }
         for (const name of ["AUTH_JWT_SECRET", "WORK_FALLBACK_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]) if (process.env[name]) bindings[name] = process.env[name]!
         bindings.ORIGIN_HMAC_SECRET = randomBytes(32).toString("hex"); bindings.SERVER_AGENT_SECRET = randomBytes(32).toString("hex")

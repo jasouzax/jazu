@@ -2,6 +2,7 @@
 import { join } from "node:path"
 import type { Server_Config } from "../config/repositories.ts"
 import { load_project_declarations } from "../../../shared/content/catalog.ts"
+import { configured_projects } from "../config/access.ts"
 export { load_project_declarations } from "../../../shared/content/catalog.ts"
 
 export function apply_project_catalog(config: Server_Config, catalog_dir = config.catalog_dir??config.site.dir): void {
@@ -23,5 +24,8 @@ export function apply_project_catalog(config: Server_Config, catalog_dir = confi
             config.pipelines = declaration.pipelines
             if (upstream) config.upstream = upstream
         }
+    }
+    for(const [id,share]of Object.entries(configured_projects(catalog_dir)))if(config.projects[id]){
+        config.projects[id].access={owners:share.owners??[],members:share.members??{}};config.projects[id].managed_access=true
     }
 }
