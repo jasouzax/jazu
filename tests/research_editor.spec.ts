@@ -1,9 +1,11 @@
 import { test, expect, type Page } from './desk_fixture.ts'
 import { xml_blocks, block_xml } from '../shared/research/blocks.ts'
 
-async function setup(page: Page) {
+async function setup(page: Page, padding = 0) {
     let blocks = xml_blocks('<point name="Editors"><fig id="diagram" name="Architecture"><map><node id="a" name="Start" x="0" y="0"/><node id="b" name="End" x="240" y="120"/><edge from="a" to="b"/></map></fig><equ id="equation" name="Ratio">x^2</equ><table id="results" name="Results"><tr><th><b>Metric</b></th><th>Value</th></tr><tr><td>Old cell</td><td>10</td></tr></table></point>')
     blocks[0].children[0].children[0].attrs.drawing = JSON.stringify({ version: 1, positions: { a: { x: 0, y: 0, width: 160, height: 80 }, b: { x: 240, y: 120, width: 160, height: 80 } }, routes: {}, decorations: [{ id: 'negative', kind: 'rectangle', x: -200, y: 0, width: 80, height: 80, text: '', color: 'primary' }] })
+    blocks[0].children.unshift(...xml_blocks('<p>Paragraph before the figure, for checking the paper position when returning from its canvas.</p>'.repeat(padding)))
+    blocks[0].parts = undefined
     const edits: typeof blocks[] = []
     await page.route('**/api/_/session*', route => route.fulfill({ json: { user: { email: 'owner@localhost', name: 'Owner', role: 'owner' }, csrf: 'fixture', host_login: true, google_enabled: false } }))
     await page.route('**/api/_/editor*', async route => { const command = route.request().postDataJSON(); if (command.action === 'edit') { blocks = command.blocks; edits.push(structuredClone(blocks)) }; await route.fulfill({ json: { data: command.action === 'read' ? { editable: true, revision: 'fixture', name: 'Research editors', blocks } : {} } }) })
@@ -19,6 +21,13 @@ test('figure editing uses the shared map tools, clips the negative quadrant and 
     const { overview, edits } = await setup(page)
     await overview.locator('.desk_overview_row[data-tag="fig"] > [data-block]').click()
     const canvas = overview.locator('.desk_figure_canvas'), surface = canvas.locator('.desk_map_surface')
+    await expect(overview).toHaveAttribute('data-figure-editing', 'true')
+    await expect(overview.locator(':scope > .research_view')).toBeHidden()
+    await expect(overview.getByRole('button', { name: '← Back to paper', exact: true })).toBeVisible()
+    await expect.poll(async () => (await canvas.boundingBox())!.width / (await overview.boundingBox())!.width).toBeGreaterThan(.9)
+    const hostBounds = (await overview.boundingBox())!, canvasBounds = (await canvas.boundingBox())!
+    expect(canvasBounds.width).toBeGreaterThan(hostBounds.width * .9)
+    expect(canvasBounds.height).toBeGreaterThan(hostBounds.height * .4)
     await expect(canvas.locator('[data-map-id]')).toHaveCount(2)
     expect(await canvas.locator('.desk_map_canvas').evaluate(node => getComputedStyle(node).clipPath)).toContain('polygon')
     await canvas.locator('[data-map-action="rectangle"]').click()
@@ -42,6 +51,7 @@ test('figure editing uses the shared map tools, clips the negative quadrant and 
     await expect(canvas.locator('[data-map-edge]')).toHaveCount(2)
     await page.screenshot({ path: '.cache/research-figure-editor.png' })
     await overview.getByRole('button', { name: 'Apply', exact: true }).click()
+    await expect(overview.locator('.desk_overview_figure_view')).toHaveCount(0)
     await expect(overview.locator('.research_paper_diagram')).toHaveAttribute('viewBox', /^0 0 /)
     await expect(overview.getByText('Diagram note', { exact: true })).toBeVisible()
     await overview.getByRole('button', { name: 'Save', exact: true }).click()
@@ -55,6 +65,37 @@ test('figure editing uses the shared map tools, clips the negative quadrant and 
     await overview.locator('.desk_overview_row[data-tag="fig"] > [data-block]').click()
     await expect(overview.locator('.desk_figure_canvas .desk_map_text')).toHaveText('Diagram note')
     await expect(page.locator('#desk_map_view')).toHaveCount(1)
+})
+
+test('figure navigation returns to the paper position and cancel discards only the figure draft', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
+    const { overview, edits } = await setup(page, 12)
+    const figure = overview.locator('.desk_overview_row[data-tag="fig"] > [data-block]')
+    await figure.scrollIntoViewIfNeeded()
+    const position = await overview.evaluate(node => node.scrollTop)
+    expect(position).toBeGreaterThan(100)
+    await figure.click()
+    await overview.getByRole('textbox', { name: 'Caption', exact: true }).fill('Updated diagram')
+    await overview.getByRole('button', { name: '← Back to paper', exact: true }).click()
+    await expect(overview.locator('.desk_overview_figure_view')).toHaveCount(0)
+    await expect.poll(async () => Math.abs(await overview.evaluate(node => node.scrollTop) - position)).toBeLessThanOrEqual(1)
+    await expect(overview.getByText('Fig. 1. Updated diagram', { exact: false })).toBeVisible()
+    await overview.locator('.desk_overview_row[data-tag="fig"] > [data-block]').click()
+    await overview.getByRole('textbox', { name: 'Caption', exact: true }).fill('Discarded diagram')
+    await overview.locator('.desk_overview_form_actions').getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(overview.getByText('Discarded diagram', { exact: false })).toHaveCount(0)
+    await overview.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(() => edits.length).toBe(1)
+    expect(edits[0][0].children.find(block => block.tag === 'fig')!.attrs.name).toBe('Updated diagram')
+    await page.setViewportSize({ width: 585, height: 867 })
+    if (await page.locator('#head_menu').getAttribute('open') !== null) await page.locator('#head_menu > summary').click()
+    await overview.locator('.desk_overview_row[data-tag="fig"] > [data-block]').click()
+    await expect(overview.locator('.desk_figure_canvas .desk_map_tools')).toBeVisible()
+    expect(await overview.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+    expect((await overview.locator('.desk_figure_canvas').boundingBox())!.height).toBeGreaterThan(150)
+    await page.screenshot({ path: '.cache/figure-focus-mobile.png' })
+    expect(errors).toEqual([])
 })
 
 test('equations preview LaTeX and tables edit rows/columns without losing existing inline markup', async ({ page }) => {

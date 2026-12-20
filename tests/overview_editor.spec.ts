@@ -68,3 +68,19 @@ test('Overview edit controls fit a narrow viewport and remain keyboard accessibl
     await page.keyboard.press('Escape')
     await expect(overview.locator('.desk_overview_form')).toHaveCount(0)
 })
+
+test('front matter insertion and sticky headers do not overlap while scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 })
+    const { overview } = await editor(page)
+    await expect(overview.locator('.desk_overview_row[data-tag="header"] > .desk_overview_add')).toHaveCount(0)
+    await expect(overview.locator('.desk_overview_row[data-tag="abstract"] .desk_overview_add')).toHaveCount(0)
+    await expect(overview.locator('.desk_overview_row[data-tag="keywords"] > .desk_overview_add')).toHaveCount(1)
+    await overview.evaluate(node => { node.scrollTop = 650 })
+    await expect.poll(async () => {
+        const header = (await overview.locator('.desk_overview_row[data-tag="header"]').boundingBox())!
+        const point = (await overview.locator('.desk_overview_row[data-tag="point"]').first().boundingBox())!
+        return point.y - (header.y + header.height)
+    }).toBeGreaterThanOrEqual(-1)
+    expect(await overview.evaluate(node => getComputedStyle(node).isolation)).toBe('isolate')
+    await page.screenshot({ path: '.cache/outline-sticky-headers.png' })
+})

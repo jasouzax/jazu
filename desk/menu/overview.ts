@@ -28,8 +28,9 @@ export function init_overview(desk: HTMLElement): () => void {
     let preview = false, apply_edit: (() => boolean) | undefined
     let saved = ""
     let pending_edit = false, saving = false
+    let paper_position: number | undefined
     let dispose_field = () => {}
-    const clear_field = () => { const dispose = dispose_field; dispose_field = () => {}; dispose() }
+    const clear_field = () => { const dispose = dispose_field; dispose_field = () => {}; dispose(); host.querySelector(".desk_overview_figure_view")?.remove(); delete host.dataset.figureEditing; const paper = host.querySelector<HTMLElement>(":scope > .research_view"); if (paper) paper.hidden = false }
     const undo: Content_Block[][] = [], redo: Content_Block[][] = []
     const toolbar_size = new ResizeObserver(entries => { const bar = entries[0]?.target; if (bar) host.style.setProperty("--rv-offset", `${bar.getBoundingClientRect().height + 10}px`) })
     register_navigation_guard(async () => !saving && (!(doc?.dirty || pending_edit) || window.confirm(text("site_discard"))), signal)
@@ -140,7 +141,19 @@ export function init_overview(desk: HTMLElement): () => void {
             const range = selection.getRangeAt(0); if (!field.contains(range.commonAncestorContainer)) return
             range.deleteContents(); const node = document.createTextNode((event as ClipboardEvent).clipboardData?.getData("text/plain") ?? ""); range.insertNode(node); range.setStartAfter(node); range.collapse(true); selection.removeAllRanges(); selection.addRange(range); field.dispatchEvent(new Event("input", { bubbles: true }))
         })
-        row.classList.add("is_editing"); content.hidden = true; row.append(form); field.focus()
+        if (where.node.tag === "fig" && !source) {
+            const origin = content.getBoundingClientRect(), pane = el("section", "desk_overview_figure_view"), navigation = el("nav", "desk_overview_figure_nav")
+            navigation.setAttribute("aria-label", t("fig"))
+            navigation.append(button(`← ${t("paper")}`, "desk_overview_figure_back", () => { if (apply_edit?.()) host.querySelector<HTMLElement>(`[data-path="${path}"] > [data-block]`)?.focus({ preventScroll: true }) }), el("span", "", where.node.attrs.name || t("fig")))
+            pane.append(navigation, form); paper_position = host.scrollTop; host.dataset.figureEditing = "true"
+            host.querySelector<HTMLElement>(":scope > .research_view")!.hidden = true; host.append(pane); host.scrollTop = 0
+            if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                const bounds = pane.getBoundingClientRect()
+                pane.animate([{ transform: `translate(${origin.x - bounds.x}px, ${origin.y - bounds.y}px) scale(${Math.min(1, origin.width / Math.max(1, bounds.width))})`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "ease-out" })
+            }
+            navigation.querySelector("button")!.focus({ preventScroll: true })
+        } else { row.classList.add("is_editing"); content.hidden = true; row.append(form) }
+        field.focus()
     }
     function decorate(paper: HTMLElement): void {
         for (const content of [...paper.querySelectorAll<HTMLElement>("[data-block]")]) {
@@ -151,20 +164,26 @@ export function init_overview(desk: HTMLElement): () => void {
             const remove_button = button("", "desk_overview_delete", () => remove(path), t("delete"))
             const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg"), shape = document.createElementNS(icon.namespaceURI, "path")
             icon.setAttribute("viewBox", "0 0 24 24"); icon.setAttribute("aria-hidden", "true"); shape.setAttribute("d", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7"); icon.append(shape); remove_button.append(icon)
-            row.append(remove_button, content, add)
+            row.append(remove_button, content)
+            if (where_allows_insert(path)) row.append(add)
             content.addEventListener("click", event => { if (!(event.target as Element).closest("a")) edit(path, row, content) })
             content.tabIndex = 0; content.setAttribute("aria-label", `${t("edit")}: ${content.textContent?.slice(0, 60) ?? ""}`)
             content.addEventListener("keydown", event => { if (event.key === "Enter" && event.target === content) { event.preventDefault(); edit(path, row, content) } })
         }
     }
+    function where_allows_insert(path: string): boolean {
+        const where = locate(path)
+        return !["header", "abstract"].includes(where.node.tag) && where.parent?.tag !== "abstract"
+    }
     const env = (): paper_env => ({ lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true })
     function render(): void {
         if (!doc) return
+        const keep = paper_position ?? host.scrollTop; paper_position = undefined
         clear_field()
         apply_edit = undefined
         pending_edit = false
         host.dataset.preview = String(preview)
-        const keep = host.scrollTop, bar = el("div", "desk_overview_bar")
+        const bar = el("div", "desk_overview_bar")
         status = el("p", "desk_overview_status"); status.setAttribute("role", "status")
         const save = button(text("site_save"), "desk_overview_save", () => void persist()), discard = button(text("site_cancel"), "desk_overview_discard", () => { if (!(doc!.dirty || pending_edit) || window.confirm(text("site_discard"))) void load() })
         save.disabled = discard.disabled = !doc.dirty
@@ -214,6 +233,7 @@ export function init_overview(desk: HTMLElement): () => void {
     function show(map: HTMLElement | null): void {
         if (map !== current) {
             clear_field()
+            paper_position = undefined
             token++; loading = false; doc = undefined
             preview = false; undo.length = redo.length = 0; apply_edit = undefined
             if (view && home && host.contains(view)) home.append(view)
