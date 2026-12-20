@@ -10,6 +10,7 @@ import { serve } from "../../../../src/action/serve/http.ts"
 import { sign_origin } from "../../../../shared/sign.ts"
 import { once } from "node:events"
 import type { Editor_Page, Editor_Research } from "../../../../shared/content/editor.ts"
+import { build_site } from "../../../../engine/build/build.ts"
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), "jazu-editor-")), content = join(root, "content")
@@ -20,6 +21,35 @@ function fixture() {
     git(["add", "."]); git(["commit", "-m", "fixture"])
     return { root, git, cleanup: () => rmSync(root, { recursive: true, force: true }) }
 }
+
+test("default page and Overview saves use file builds and retain the previous served bytes until publication", { timeout: 180000 }, async () => {
+    const f = fixture()
+    try {
+        writeFileSync(join(f.root, ".gitignore"), ".cache/\ndist/\ndist-editor/\ndist-editor-previous/\n")
+        writeFileSync(join(f.root, "config.json"), JSON.stringify({ languages: { en: {}, ja: {} }, default_language: "en", themes: ["basic"], default_theme: "basic" }))
+        writeFileSync(join(f.root, "content/theme.xml"), '<theme name="basic"><style>body{color:black}</style></theme>')
+        writeFileSync(join(f.root, "content/project.xml"), '<project id="alpha" name="Alpha" date="2026"><research><point name="Introduction"><p>Before</p></point></research></project>')
+        f.git(["add", "."]); f.git(["commit", "-m", "build fixture"])
+        await build_site({ root: f.root, out: join(f.root, "dist"), mode: "production", force: false, build_date: new Date(), only_check: false })
+        const editor = new Editor(f.root), build = editor.build, scoped: boolean[] = [], targets: string[] = []
+        editor.build = async file => {
+            targets.push(file)
+            const before = readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), result = await build(file)
+            assert.equal(readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), before, "staging cannot change the served page")
+            assert(result); scoped.push(result.targeted === true); assert.equal(result.targeted, true, result.fallback ?? "")
+            return result
+        }
+        const page = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
+        await editor.command({ action: "edit", path: "/privacy", lang: "en", revision: page.revision, name: page.name!, info: page.info!, blocks: [{ tag: "hero", attrs: { name: "Updated body" }, text: "", children: [] }] })
+        assert.match(readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), /Updated body/)
+        assert(!readFileSync(join(f.root, "dist-editor-previous/privacy/index.html"), "utf8").includes("Updated body"))
+        const research = await editor.command({ action: "read", target: "research", project: "alpha", path: "/", lang: "en" }) as Editor_Research
+        const blocks = research.blocks!; blocks[0].children[0].text = "Updated research"; blocks[0].children[0].parts = undefined
+        await editor.command({ action: "edit", target: "research", project: "alpha", path: "/", lang: "en", revision: research.revision, blocks })
+        assert.deepEqual(scoped, [true, true]); assert.deepEqual(targets, [join(f.root, "content/pages.xml"), join(f.root, "content/project.xml")])
+        assert.equal(f.git(["status", "--porcelain"]), "")
+    } finally { f.cleanup() }
+})
 test("editor commits only content on its starting branch, preserves translations and rejects stale edits", async () => {
     const f = fixture()
     try {

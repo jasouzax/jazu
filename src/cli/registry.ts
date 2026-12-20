@@ -33,7 +33,7 @@ export const actions: Action_Def[] = [
         modifier("executable", "x", "Run desktop, browser and native-host smoke tests", false, "interface checks"),
         modifier("terraform", "f", "Initialize and validate the Terraform configuration", false, "infrastructure validation"),
     ], operands: [0, 1], needs: [], env: [] },
-    { word: "make", letter: "m", help: "Generate content/ and config.json into dist/", phase: "CODING", kind: "task", modifiers: [modifier("watch", "w", "Rebuild the website when source or content changes")], operands: [0, 0], needs: ["test"], env: [] },
+    { word: "make", letter: "m", help: "Generate content/ and config.json into dist/", phase: "CODING", kind: "task", modifiers: [modifier("watch", "w", "Rebuild the website when source or content changes"), modifier("on", "o", "Rebuild one content XML file and its dependent output", true)], operands: [0, 0], needs: ["test"], env: [] },
     { word: "build", letter: "b", help: "Source only: executable, GUI helpers, extension, container, pack and maintenance", phase: "CODING", kind: "task", modifiers: [
         modifier("artifacts", "a", "Restore or pack the pinned program artifact archive", false, "asset preparation"),
         modifier("icons", "i", "List or register icon names and glyphs", false, "asset preparation"),

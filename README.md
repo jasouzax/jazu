@@ -55,7 +55,9 @@ npm run make                         # generate dist/
 npm run serve -- --port 8080          # serve dist; build automatically only if dist is absent
 ```
 
-Open <http://127.0.0.1:8080>. `serve` builds only when output is absent; run `make` first after source changes, or use `node src/main.ts make serve --port 8080`. The same commands work in PowerShell, cmd or a POSIX shell.
+Open <http://127.0.0.1:8080>. `serve` builds only when output is absent; run `make` first after source changes, or use `node src/main.ts -m -s :8080`. The same commands work in PowerShell, cmd or a POSIX shell.
+
+After a complete build, use `node src/main.ts make on content/projects.xml` (short form: `node src/main.ts -mo content/projects.xml`) to update one content XML file and its dependent output. Shared assets are reused when compatible; the first run or changes to other inputs require a complete build. Page and project Overview saves use this same path automatically.
 
 Handy variants:
 

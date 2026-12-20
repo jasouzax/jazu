@@ -1,5 +1,6 @@
 /* Write changed output bytes and retain their hashes for cache validation. */
-import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync } from "node:fs"
+import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, renameSync, rmSync } from "node:fs"
+import { randomUUID } from "node:crypto"
 import { dirname } from "node:path"
 import type { output_files } from "../style/theme.ts"
 import { sha256 } from "../../shared/util.ts"
@@ -33,7 +34,10 @@ export function write_files(out: string, files: output_files, known?: Record<str
         }
         const dir = dirname(target)
         if (!dirs.has(dir)) { mkdirSync(dir, { recursive: true }); dirs.add(dir) }
-        writeFileSync(target, content)
+        // Replacing a directory snapshot's hard link must never modify the served inode.
+        const temporary = `${target}.${randomUUID()}.tmp`
+        try { writeFileSync(temporary, content); renameSync(temporary, target) }
+        finally { rmSync(temporary, { force: true }) }
         written.push(name)
     }
     return { written, hashes }

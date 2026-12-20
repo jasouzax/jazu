@@ -409,12 +409,14 @@ export function cover_of(model: site_model, page: page, theme_colors: [string, s
 export async function cover_files(
     model: site_model,
     theme_colors: [string, string],
-    files: output_files
+    files: output_files,
+    selected?: Set<page>
 ): Promise<void> {
     const dir = join(model.root, ".cache", "og")
     mkdirSync(dir, { recursive: true })
     const used = new Set<string>()
     for (const page of model.pages) {
+        if (selected && !selected.has(page)) continue
         if (page.node.attrs.cover) continue
         const art = cover_art(model, page, theme_colors)
         const name = `${short_hash(art.svg)}.png`
@@ -428,5 +430,5 @@ export async function cover_files(
         }
         files.set(`og/${cover_slug(model, page)}.png`, png)
     }
-    for (const name of readdirSync(dir)) if (!used.has(name)) rmSync(join(dir, name), { force: true })
+    if (!selected) for (const name of readdirSync(dir)) if (!used.has(name)) rmSync(join(dir, name), { force: true })
 }

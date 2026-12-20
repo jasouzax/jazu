@@ -12,7 +12,8 @@ async function bundle_worker(settings: object): Promise<string> {
     return bundled.outputFiles[0].text
 }
 
-export async function pwa_files(root: string, files: output_files, skipped: Map<string, string | Uint8Array>, config: site_config, expertise_media: Set<string>): Promise<void> {
+export type Retained_Asset = { revision: string, bytes: number }
+export async function pwa_files(root: string, files: output_files, skipped: Map<string, string | Uint8Array>, config: site_config, expertise_media: Set<string>, retained: Record<string, Retained_Asset> = {}): Promise<void> {
     if (!config.pwa.enabled) {
         // No offline site, but the worker still lets any static host give a page the headers WASM terminals need.
         files.set("service-worker.js", await bundle_worker({ version: "", entries: [], notifications: false, online_prefixes: [], isolation_only: true }))
@@ -20,15 +21,16 @@ export async function pwa_files(root: string, files: output_files, skipped: Map<
     }
     files.set("offline.html", offline_html())
     const online_prefixes = ["", ...Object.keys(config.languages).map(lang => `/${lang}`)].flatMap(lang => ["desk", "server", "work"].map(name => `${lang}/${name}`))
-    const contents = new Map([...skipped, ...files])
+    const contents = new Map<string, string | Uint8Array | Retained_Asset>([...Object.entries(retained), ...skipped, ...files])
+    const reference = (data: string | Uint8Array | Retained_Asset): data is Retained_Asset => typeof data === "object" && "revision" in data
     const entries = [...contents].filter(([name]) => {
         const path = `/${name}`
         return !name.startsWith("_") && !name.startsWith(".") && !["service-worker.js", "offline.json"].includes(name) && !/^(api\/|.*\.git\/)/.test(name) && !online_route(path, online_prefixes) &&
             !config.pwa.exclude_prefixes.some(prefix => path.startsWith(prefix)) &&
             !(config.pwa.exclude_expertise_media && expertise_media.has(path))
-    }).map(([name, data]) => ({ url: `/${name}`, revision: sha256(data) })).sort((a, b) => a.url.localeCompare(b.url))
+    }).map(([name, data]) => ({ url: `/${name}`, revision: reference(data) ? data.revision : sha256(data) })).sort((a, b) => a.url.localeCompare(b.url))
     const version = sha256(JSON.stringify(entries))
     const settings = { version, entries, notifications: config.pwa.notifications, online_prefixes }
     files.set("service-worker.js", await bundle_worker(settings))
-    files.set("offline.json", JSON.stringify({ version, files: entries.map(entry => entry.url), bytes: [...contents].filter(([name]) => entries.some(entry => entry.url === `/${name}`)).reduce((sum, [, data]) => sum + (typeof data === "string" ? Buffer.byteLength(data) : data.byteLength), 0) }))
+    files.set("offline.json", JSON.stringify({ version, files: entries.map(entry => entry.url), bytes: [...contents].filter(([name]) => entries.some(entry => entry.url === `/${name}`)).reduce((sum, [, data]) => sum + (reference(data) ? data.bytes : typeof data === "string" ? Buffer.byteLength(data) : data.byteLength), 0) }))
 }

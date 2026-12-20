@@ -8,6 +8,9 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 test("make retains output options and a local editor attaches only after the local cloud is ready", () => {
     const build = process_graph(parse_cli(["make", "--out", "dist-review"]))
     assert.equal(build[0].request.values.out, "dist-review")
+    const selected = process_graph(parse_cli(["-mo", "content/projects.xml", "--out", "dist-review"]))
+    assert.equal(selected[0].request.values.on, "content/projects.xml")
+    assert.equal(selected[0].request.values.out, "dist-review")
     const graph = process_graph(parse_cli(["-s", ":8080", "-no"]))
     const serve = graph.find(node => node.request.action === "serve")!, editor = graph.find(node => node.request.action === "node")!
     assert.equal(serve.request.values.editor, "true")

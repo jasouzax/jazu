@@ -11,6 +11,12 @@ test("registry action and modifier words and letters are unique in their scopes"
     }
     assert.equal(new Set(completion_words()).size, completion_words().length)
 })
+
+test("make on has equivalent word, short and long forms and requires exactly one file", () => {
+    const expected = parse_cli(["make", "on", "content/projects.xml"]).actions
+    for (const args of [["-mo", "content/projects.xml"], ["--make-on=content/projects.xml"], ["--make-on", "content/projects.xml"]]) assert.deepEqual(parse_cli(args).actions, expected)
+    for (const args of [["make", "on"], ["-mo"], ["make", "on", "a.xml", "b.xml"], ["-mwo", "content/projects.xml"], ["-mw", "--make-on", "content/projects.xml"]]) assert.throws(() => parse_cli(args), Syntax_Error)
+})
 test("three grammar forms normalize to the same requests", () => {
     const verify = parse_cli(["cloud", "verify"])
     assert.deepEqual(parse_cli(["-cv"]).actions, verify.actions)

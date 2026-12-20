@@ -14,6 +14,7 @@ import type { Repository_Snapshots } from "../load/repository_snapshot.ts"
 import { output_directory, output_file } from "../../shared/paths.ts"
 import { localize_css } from "../../shared/site_url.ts"
 import { synthesize, prepare_route_assets, page_route_names, render_page_routes, render_metadata_routes, render_resource_routes, render_pwa_routes } from "../routes/registry.ts"
+import { target_file, target_build, save_build_state } from "./target.ts"
 
 export type build_options = {
     root: string
@@ -24,6 +25,8 @@ export type build_options = {
     only_check: boolean
     base_url?: string
     config_source?: Config_Source
+    on?: string
+    baseline_out?: string
     repository_snapshots?: (model: site_model) => Repository_Snapshots | Promise<Repository_Snapshots>
 }
 
@@ -34,10 +37,14 @@ export type build_result = {
     skipped: number
     pages: number
     report_files?: ReadonlyMap<string, string | Uint8Array>
+    targeted?: boolean
+    fallback?: string
 }
 
 export async function build_site(options: build_options): Promise<build_result> {
     options.out = output_directory(options.root, options.out)
+    if (options.baseline_out) options.baseline_out = output_directory(options.root, options.baseline_out)
+    const selected_file = target_file(options)
     if (!Number.isFinite(options.build_date.getTime())) throw new Error("Invalid build date")
     const config = await load_config(options.root, options.config_source)
     if (options.base_url) {
@@ -49,13 +56,21 @@ export async function build_site(options: build_options): Promise<build_result> 
     const model = load_site(options.root, config, diag, options.build_date, options.mode, options.force)
     model.sources?.capture_repositories(await options.repository_snapshots?.(model) ?? {})
     synthesize(model)
+    let fallback: string | undefined
+    if (selected_file) {
+        const result = await target_build(options, model, selected_file)
+        if (typeof result !== "string") return result
+        fallback = result
+    }
     const files: output_files = new Map()
-    const { assets, expertise_by_lang, inline_css, runtime, themes } = await prepare_route_assets(model, files, options.mode)
+    const prepared = await prepare_route_assets(model, files, options.mode)
+    const { assets, expertise_by_lang, inline_css, runtime, themes } = prepared
     const cache = load_cache(options.root)
     const next_cache: Record<string, string> = {}
     const skipped_outputs = new Map<string, string | Uint8Array>()
     const choices = theme_choices({ model, page: model.pages[0], lang: config.default_language, expertise: null })
-    const shared = shared_hash(model, inline_css + JSON.stringify(themes[config.default_theme]) + JSON.stringify(choices) + JSON.stringify(runtime) + options.build_date.toISOString().slice(0, 10), await render_source_hash(model))
+    const renderer = await render_source_hash(model)
+    const shared = shared_hash(model, inline_css + JSON.stringify(themes[config.default_theme]) + JSON.stringify(choices) + JSON.stringify(runtime) + options.build_date.toISOString().slice(0, 10), renderer)
     const need_pwa = options.mode === "production" && config.pwa.enabled && !options.only_check
     let skipped = 0
     for (const page of model.pages) {
@@ -117,5 +132,6 @@ export async function build_site(options: build_options): Promise<build_result> 
     writeFileSync(manifest_file, JSON.stringify(current))
     for (const [name, hash] of Object.entries(cache)) if (!(name in next_cache) && name.startsWith("page:") === false && name.startsWith("out:") === false) next_cache[name] = hash
     save_cache(options.root, next_cache)
-    return { model, diag, written, skipped, pages: model.pages.length }
+    save_build_state(options, model, prepared, next_cache, renderer)
+    return { model, diag, written, skipped, pages: model.pages.length, ...(fallback ? { fallback } : {}) }
 }
