@@ -2,11 +2,13 @@
  * kept by xml_node.parts, so the same tree is authored in XML and edited block by block in the desk. */
 import type { Tag_Rule } from "./rule.ts"
 import type { xml_node } from "./xml.ts"
+import { map_rule } from "./tags/map.ts"
 
 export const research_inline = ["b", "i", "u", "sc", "tt", "sub", "sup", "br", "a", "cite", "equ", "note", "ref"]
 const inline_rule = (attrs: string[] = [], required: string[] = []): Tag_Rule => ({ attrs, required, children: research_inline })
 const catalog = ["id", "name", "prefix"]
 export const research_vocabulary: Record<string, Tag_Rule> = {
+    map: { ...map_rule, attrs: [...map_rule.attrs, "drawing"] },
     header: inline_rule(),
     abstract: { attrs: [], required: [], children: ["p"] },
     keywords: { attrs: [], required: [], children: [] },

@@ -10,6 +10,8 @@ import { block_kinds, block_xml, blocks_source, templates, xml_blocks, type bloc
 import type { Content_Block, Editor_Research } from "../../shared/content/editor.ts"
 import { inline_field, inline_block, visual_block } from "./overview_inline.ts"
 import { register_navigation_guard } from "../site/navigation.ts"
+import { structured_field, structured_block } from "./overview_fields.ts"
+import { figure_drawing } from "../../shared/research/drawing.ts"
 
 type live = { project: string, lang: string, name: string, revision: string, blocks: Content_Block[], dirty: boolean }
 const t = (key: string) => text(`site_overview_${key}`)
@@ -26,6 +28,8 @@ export function init_overview(desk: HTMLElement): () => void {
     let preview = false, apply_edit: (() => boolean) | undefined
     let saved = ""
     let pending_edit = false, saving = false
+    let dispose_field = () => {}
+    const clear_field = () => { const dispose = dispose_field; dispose_field = () => {}; dispose() }
     const undo: Content_Block[][] = [], redo: Content_Block[][] = []
     const toolbar_size = new ResizeObserver(entries => { const bar = entries[0]?.target; if (bar) host.style.setProperty("--rv-offset", `${bar.getBoundingClientRect().height + 10}px`) })
     register_navigation_guard(async () => !saving && (!(doc?.dirty || pending_edit) || window.confirm(text("site_discard"))), signal)
@@ -86,7 +90,10 @@ export function init_overview(desk: HTMLElement): () => void {
         }
         const where = locate(path), form = el("form", "desk_overview_form"), error = el("p", "desk_overview_error"); error.setAttribute("role", "alert")
         const visual = visual_block(where.node) && !source
-        const field = where.node.tag === "point" ? el("input") : visual ? inline_field(where.node, document) : el("textarea"), apply = el("button", "", t("apply")), cancel = button(text("site_cancel"), "", () => render())
+        const dirty = () => { pending_edit = true; say(text("unsaved")); for (const control of host.querySelectorAll<HTMLButtonElement>(".desk_overview_save, .desk_overview_discard, .desk_overview_undo")) control.disabled = false }
+        const custom = !source && structured_block(where.node) ? structured_field(where.node, dirty) : null
+        if (custom) dispose_field = custom.dispose
+        const field = custom?.element ?? (where.node.tag === "point" ? el("input") : visual ? inline_field(where.node, document) : el("textarea")), apply = el("button", "", t("apply")), cancel = button(text("site_cancel"), "", () => render())
         apply.type = "submit"
         if (field instanceof HTMLInputElement) { field.value = where.node.attrs.name ?? ""; field.required = true; field.maxLength = 300 }
         else if (field instanceof HTMLTextAreaElement) { field.value = block_xml(where.node); field.rows = Math.min(18, field.value.split("\n").length + 2); field.spellcheck = false }
@@ -102,7 +109,7 @@ export function init_overview(desk: HTMLElement): () => void {
             }, text(label))
             control.addEventListener("pointerdown", event => event.preventDefault()); tools.append(control)
         }
-        if (visual_block(where.node)) tools.append(button(source ? text("mode_edit") : "XML", "desk_overview_source", () => {
+        if (visual_block(where.node) || structured_block(where.node)) tools.append(button(source ? text("mode_edit") : "XML", "desk_overview_source", () => {
             if (!apply_edit?.()) return
             const next = host.querySelector<HTMLElement>(`[data-path="${path}"]`), block = next?.querySelector<HTMLElement>(":scope > [data-block]")
             if (next && block) edit(path, next, block, !source)
@@ -112,16 +119,18 @@ export function init_overview(desk: HTMLElement): () => void {
         apply_edit = () => {
             try {
                 let replacement: Content_Block
-                if (field instanceof HTMLInputElement) { const name = field.value.trim(); if (!name) throw new Error(t("name_required")); replacement = { ...where.node, attrs: { ...where.node.attrs, name } } }
+                if (custom) replacement = custom.read()
+                else if (field instanceof HTMLInputElement) { const name = field.value.trim(); if (!name) throw new Error(t("name_required")); replacement = { ...where.node, attrs: { ...where.node.attrs, name } } }
                 else if (field instanceof HTMLTextAreaElement) { const parsed = xml_blocks(field.value); if (parsed.length !== 1 || (parsed[0].tag !== where.node.tag && !(where.parent === undefined ? false : block_kinds.includes(parsed[0].tag as block_kind)))) throw new Error(t("one_block")); replacement = parsed[0] }
                 else replacement = inline_block(field, where.node)
+                if (replacement.tag === "fig") figure_drawing(replacement.children.find(node => node.tag === "map")?.attrs.drawing)
                 if (block_xml(replacement) === block_xml(where.node)) render()
                 else change(() => { where.list[where.index] = replacement })
                 return true
             } catch (problem) { error.textContent = problem instanceof Error ? problem.message : String(problem); return false }
         }
         form.addEventListener("submit", event => { event.preventDefault(); apply_edit?.() })
-        field.addEventListener("input", () => { pending_edit = true; say(text("unsaved")); for (const control of host.querySelectorAll<HTMLButtonElement>(".desk_overview_save, .desk_overview_discard, .desk_overview_undo")) control.disabled = false })
+        field.addEventListener("input", dirty)
         field.addEventListener("keydown", event => {
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); render() }
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); apply_edit?.() }
@@ -151,6 +160,7 @@ export function init_overview(desk: HTMLElement): () => void {
     const env = (): paper_env => ({ lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true })
     function render(): void {
         if (!doc) return
+        clear_field()
         apply_edit = undefined
         pending_edit = false
         host.dataset.preview = String(preview)
@@ -203,6 +213,7 @@ export function init_overview(desk: HTMLElement): () => void {
     }
     function show(map: HTMLElement | null): void {
         if (map !== current) {
+            clear_field()
             token++; loading = false; doc = undefined
             preview = false; undo.length = redo.length = 0; apply_edit = undefined
             if (view && home && host.contains(view)) home.append(view)
@@ -232,5 +243,5 @@ export function init_overview(desk: HTMLElement): () => void {
     }, { signal })
     window.addEventListener("afterprint", () => { delete document.documentElement.dataset.printMenu; printing?.remove(); printing = undefined }, { signal })
     window.addEventListener("beforeunload", event => { if (doc?.dirty || pending_edit) { event.preventDefault(); event.returnValue = "" } }, { signal })
-    return () => { hide(); toolbar_size.disconnect(); abort.abort(); host.remove() }
+    return () => { hide(); clear_field(); toolbar_size.disconnect(); abort.abort(); host.remove() }
 }

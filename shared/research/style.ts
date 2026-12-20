@@ -147,5 +147,25 @@ export const research_screen_css = `
 .desk_overview[data-preview="true"] .desk_overview_tool { display: none; }
 @media (hover: none) { .desk_overview_delete { opacity: 1; } }
 @media (max-width: 640px) { .desk_overview { padding-inline: .55rem; } .desk_overview_mode { font-size: .75em; padding-inline-end: .3rem; } .desk_overview_status { flex-basis: 100%; order: 2; } .desk_overview_bar { gap: .2rem; } .desk_overview_bar .desk_overview_discard { margin-inline-start: auto; } }
+
+.desk_overview_structured { display: grid; gap: .7rem; min-width: 0; }
+.desk_overview_metadata { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; }
+.desk_overview_metadata label { display: grid; gap: .2rem; font-size: .8em; min-width: 0; }
+.desk_overview_metadata input { min-width: 0; }
+.desk_overview_equ_preview { min-height: 4rem; padding: 1rem; border: 1px solid var(--rv-line); border-radius: .35rem; overflow: auto; }
+.desk_overview_figure_nodes, .desk_overview_table_tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .4rem; }
+.desk_overview_figure_nodes select, .desk_overview_figure_nodes input { min-width: 0; width: 10rem; max-width: 100%; font: inherit; color: inherit; background: var(--rv-sticky-bg); border: 1px solid var(--rv-line); border-radius: .3rem; padding: .3rem; }
+.desk_figure_canvas { position: relative; width: 100%; height: 28rem; min-height: 20rem; max-height: 70vh; overflow: hidden; border: 1px solid var(--rv-line); border-radius: .4rem; }
+.desk_figure_canvas > .desk_map_view { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; grid-area: auto; }
+.desk_figure_canvas .desk_map_surface { min-height: 0; width: 100%; }
+.desk_figure_canvas .desk_map_tools { max-width: calc(100% - 1rem); flex-wrap: wrap; }
+.desk_figure_canvas .desk_map_tool_group { flex-wrap: wrap; }
+.desk_overview_table_tools input[type="number"] { width: 4.5rem; }
+.desk_overview_table_tools label { display: flex; gap: .3rem; align-items: center; font-size: .85em; }
+.desk_overview_table_tools input[type="checkbox"] { width: auto; }
+.desk_overview_table_grid { max-width: 100%; overflow: auto; }
+.desk_overview_table_grid table { border-collapse: collapse; width: max-content; min-width: 100%; }
+.desk_overview_table_grid td, .desk_overview_table_grid th { min-width: 8rem; padding: .2rem; border: 1px solid var(--rv-line); }
+.desk_overview_table_grid .desk_overview_inline { min-height: 2.2rem; border: 0; border-radius: 0; }
 @media print { .desk_overview_bar, .desk_overview_delete, .desk_overview_add, .desk_overview_choose, .desk_overview_form { display: none !important; } }
 `

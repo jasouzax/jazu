@@ -1,5 +1,6 @@
 /* Discover and publish authored resources while enforcing content and privacy boundaries. */
 import { existsSync, statSync, readFileSync, realpathSync } from "node:fs"
+import { figure_drawing } from "../../../shared/research/drawing.ts"
 import { dirname, resolve, relative, basename, sep, extname } from "node:path"
 import type { xml_node } from "../../../shared/content/xml.ts"
 import { where_of } from "../../../shared/content/xml.ts"
@@ -46,6 +47,14 @@ export function collect_resources(model: site_model): void {
             for (const child of node.children) if (child.tag !== "blog") owned_nodes(child, visit)
         }
         owned_nodes(page.node, node => {
+            if (node.tag === "fig" && node.attrs.src) node.attrs.src = publish(node, node.attrs.src, owner, false)
+            if (node.tag === "map" && node.attrs.drawing) {
+                try {
+                    const drawing = figure_drawing(node.attrs.drawing)
+                    for (const item of drawing.decorations) if (item.kind === "image" && item.image) item.image = publish(node, item.image, owner, false)
+                    node.attrs.drawing = JSON.stringify(drawing)
+                } catch (error) { report_error(model.diag, where_of(node), error instanceof Error ? error.message : "Invalid figure drawing") }
+            }
             for (const key of ["media", "poster", "image", "profile", "cover", "photo", "audio"]) {
                 if (node.attrs[key]) node.attrs[key] = publish(node, node.attrs[key], owner, false)
             }
