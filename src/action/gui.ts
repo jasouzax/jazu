@@ -5,20 +5,19 @@ import { once } from "node:events"
 import { fileURLToPath } from "node:url"
 import { dirname } from "node:path"
 import { build_gui } from "../gui/build.ts"
-import { static_serve_command } from "./serve/static.ts"
 import type { flags } from "../cli/config.ts"
 import { electron_command } from "../cli/electron.ts"
-import { host_login_required } from "../../shared/host/login.ts"
+import { local_accounts } from "./serve/accounts.ts"
 import { serve_command } from "./serve.ts"
 
 export async function gui_command(root: string, flags: flags, args: string[], ready: () => void = () => {}): Promise<void> {
     console.log("Preparing local desktop runtime")
     const directory = await build_gui(root)
-    const secure_server = !flags.serve_url && host_login_required(true, process.geteuid?.()) ? await serve_command(root, { ...flags, static: false, host: "127.0.0.1", port: "0" }, { native: true }) : undefined
-    const server = flags.serve_url || secure_server ? undefined : await static_serve_command(root, { ...flags, host: "127.0.0.1", port: "0" })
-    if (server && !server.listening) await once(server, "listening")
-    const origin = flags.serve_url ? String(flags.serve_url) : secure_server?.url.origin ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`
+    const secure_server = !flags.serve_url ? await serve_command(root, { ...flags, static: false, editor: true, host: "127.0.0.1", port: "0" }, { native: true }) : undefined
+    const origin = flags.serve_url ? String(flags.serve_url) : secure_server!.url.origin
     const env: NodeJS.ProcessEnv = { ...process.env, JAZU_GUI_PROCESS: "1", JAZU_GUI_RUNTIME: directory, JAZU_APP_URL: `${origin}/` }
+    if (local_accounts().length) env.JAZU_GUI_ACCOUNT_LOGIN = "1"
+    else delete env.JAZU_GUI_ACCOUNT_LOGIN
     // gui debug / -gb: developer tools for the desktop window
     delete env.JAZU_GUI_DEBUG
     if (flags.debug) env.JAZU_GUI_DEBUG = "1"
@@ -40,5 +39,5 @@ export async function gui_command(root: string, flags: flags, args: string[], re
         const [code] = await once(child, "exit")
         if(readiness_error)throw readiness_error
         if (code !== 0) throw new Error(`Desktop exited ${code}`)
-    } finally { server?.close(); server?.closeIdleConnections(); await secure_server?.close() }
+    } finally { await secure_server?.close() }
 }

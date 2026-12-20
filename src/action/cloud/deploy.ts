@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync, copyFileSync, readdirSync, readFi
 import { join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
 import { build as esbuild_build } from "esbuild"
+import type { site_config } from "../../../shared/config.ts"
 import type { build_result } from "../../../engine/build/build.ts"
 import { stage_pages, wrangler_pages_deploy } from "./publish.ts"
 import type { Asset_Upload } from "./publish.ts"
@@ -11,6 +12,9 @@ import { fileURLToPath } from "node:url"
 import type { Deployment_Decision } from "./revision.ts"
 import { persist_cloud_outputs } from "./outputs.ts"
 import { roles } from "../../server/role.ts"
+import { access_catalog, node_access } from "../../../shared/node_access.ts"
+import type { Cloud_Inventory } from "./discover.ts"
+import { reconciliation_imports, assert_safe_enrollment } from "./reconcile.ts"
 import { connect_state, type Remote_State } from "./state.ts"
 import { publish_repository_sources } from "./repositories.ts"
 
@@ -22,7 +26,7 @@ export async function prepare_deploy(root: string, out: string, result: build_re
     // Terraform uploads a single ES module, so bundle the Worker (and its local imports) here.
     const worker_bundle = join(stage, "worker.js")
     const worker_entry = fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))
-    await esbuild_build({ entryPoints: [worker_entry], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", target: "es2022", minify: false, logLevel: "silent" })
+    await esbuild_build({ entryPoints: [worker_entry], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022", minify: false, logLevel: "silent" })
     const projects = [...new Set(result.model.objects.filter(node => node.tag === "project").map(node => node.attrs.id))]
     const var_file = join(stage, "deploy.auto.tfvars.json")
     writeFileSync(var_file, JSON.stringify({
@@ -36,6 +40,7 @@ export async function prepare_deploy(root: string, out: string, result: build_re
         worker_bundle,
         migration_runner: [process.execPath],
         work_owner_email: result.model.config.owner.email,
+        node_access: access_catalog(result.model.config.servers),
         nodes: Object.fromEntries(result.model.config.servers.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port:node_listener_port(node) }])),
         manage_access_service_token: process.env.TF_VAR_manage_access_service_token !== undefined ? process.env.TF_VAR_manage_access_service_token === "true" : process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id),
         large_assets: uploads.map(upload => ({ key: upload.key, file: upload.file, content_type: upload.content_type })),
@@ -62,7 +67,7 @@ export function load_env(root: string): void {
 function run(root: string, command: string, args: string[], env: NodeJS.ProcessEnv = {}, capture = false): string | void {
     const environment = { ...process.env, ...env }
     if (environment.JAZU_DEPLOY_API_TOKEN) environment.CLOUDFLARE_API_TOKEN = environment.JAZU_DEPLOY_API_TOKEN
-    const result = spawnSync(command, args, { cwd: root, stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit", encoding: "utf8", env: environment, windowsHide: true })
+    const result = spawnSync(command, args, { cwd: root, stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit", encoding: "utf8", env: environment, windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
     if (result.error && (result.error as NodeJS.ErrnoException).code === "ENOENT") throw new Error("Terraform is required for cloud setup/recovery/deployment; install Terraform >=1.10 or set TERRAFORM_BIN to its executable")
     if (result.status !== 0) throw new Error(`${command} ${args[0] ?? ""} failed (${result.status ?? result.error?.message})`)
     if (capture) return result.stdout
@@ -100,7 +105,7 @@ const targets: Record<string, string[]> = {
     worker: ["cloudflare_workers_script.router", "cloudflare_workers_script_subdomain.router", "cloudflare_workers_route.router", "terraform_data.d1_migrations"],
 }
 
-export async function deploy(root: string, out: string, result: build_result, target: string, dry_run: boolean, options: { plan?: boolean, decision?: Deployment_Decision, execute?: typeof run, publish?: typeof wrangler_pages_deploy, repositories?: typeof publish_repository_sources, state?: Remote_State } = {}): Promise<void> {
+export async function deploy(root: string, out: string, result: build_result, target: string, dry_run: boolean, options: { plan?: boolean, decision?: Deployment_Decision, execute?: typeof run, publish?: typeof wrangler_pages_deploy, repositories?: typeof publish_repository_sources, state?: Remote_State, inventory?: Cloud_Inventory } = {}): Promise<void> {
     if (!["pages", "worker", "all"].includes(target)) throw new Error("target must be pages, worker or all")
     load_env(root)
     if (!options.plan && options.decision && !options.decision.apply && (!options.decision.publish || target === "worker")) {
@@ -109,6 +114,11 @@ export async function deploy(root: string, out: string, result: build_result, ta
         return
     }
     const stage = await prepare_deploy(root, out, result, undefined, undefined, options.decision?.revision)
+    if (options.inventory) {
+        const variables = JSON.parse(readFileSync(stage.var_file, "utf8"))
+        for (const name of ["site_dns_records", "site_custom_domains", "node_dns_records", "node_legacy_apps"]) variables[name] = options.inventory.variables[name] ?? {}
+        writeFileSync(stage.var_file, JSON.stringify(variables, null, 2))
+    }
     console.log(`Prepared Pages files, Worker bundle and Terraform variables; ${stage.uploads.length} large assets go to R2. See .cache/deploy/latest.json`)
     if (dry_run) {
         console.log(`Dry run: nothing applied. To preview the infrastructure changes run:\n  terraform -chdir=cloud/infra plan -var-file=${stage.var_file}`)
@@ -119,6 +129,11 @@ export async function deploy(root: string, out: string, result: build_result, ta
     if (options.plan || options.decision?.apply !== false) {
         const backend_env = options.state ? await connect_state(options.state, (args, env, capture, directory) => terraform(root, args, options.execute, capture, env, directory)) : undefined
         if (!options.state) terraform(root, ["init", "-input=false"], options.execute)
+        if (options.inventory) {
+            const state = options.state?.mode === "new" ? {} : JSON.parse(String(terraform(root, ["state", "pull"], options.execute, true, backend_env)))
+            const document = reconciliation_imports(options.inventory, state)
+            writeFileSync(join(root, ".cache/cloud/source/cloud/infra/jazu_reconcile.tf"), document)
+        }
         terraform(root, ["plan", "-input=false", `-var-file=${stage.var_file}`, ...flags], options.execute, false, backend_env)
         if (options.plan) return
         terraform(root, ["apply", "-auto-approve", "-input=false", `-var-file=${stage.var_file}`, ...flags], options.execute, false, backend_env)
@@ -131,4 +146,37 @@ export async function deploy(root: string, out: string, result: build_result, ta
         // Terraform has no resource for Pages direct-upload deployments, so this is the one remaining wrangler call.
         ;(options.publish ?? wrangler_pages_deploy)(root, stage.pages_dir, result.model.config.deploy.pages_project, ["--branch", "master"])
     }
+}
+
+/* Enrolling a node updates origins and the Worker without compiling or publishing the authored website. */
+export async function deploy_node_enrollment(root: string, config: site_config, inventory: Cloud_Inventory, state: Remote_State, revision: number, plan_only = false): Promise<void> {
+    load_env(root)
+    const stage = join(root, ".cache/cloud/enrollment"); mkdirSync(stage, { recursive: true })
+    const worker_bundle = join(stage, "worker.js"), var_file = join(stage, "enrollment.tfvars.json"), plan = join(stage, "enrollment.tfplan")
+    await esbuild_build({ entryPoints: [fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022", logLevel: "silent" })
+    writeFileSync(var_file, JSON.stringify({ ...inventory.variables, node_access:enrollment_access(config,inventory,process.env.JAZU_NODE_ENROLL_ID), worker_bundle, infra_revision: String(revision), personal_origin: role_origin(config, "repo") ?? null, inherited_secret_names: JSON.parse(process.env.TF_VAR_inherited_secret_names ?? "[]"), object_migrations: JSON.parse(process.env.TF_VAR_object_migrations ?? "null"), manage_access_service_token: process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id), migration_runner: [process.execPath] }, null, 2))
+    const env = await connect_state(state, (args, extra, capture, directory) => terraform(root, args, undefined, capture, extra, directory))
+    const existing = state.mode === "new" ? {} : JSON.parse(String(terraform(root, ["state", "pull"], undefined, true, env)))
+    writeFileSync(join(root, ".cache/cloud/source/cloud/infra/jazu_reconcile.tf"), reconciliation_imports(inventory, existing))
+    terraform(root, ["plan", "-input=false", `-var-file=${var_file}`, ...enrollment_targets(config, process.env.JAZU_NODE_ENROLL_ID).map(item => `-target=${item}`), `-out=${plan}`], undefined, true, env)
+    const planned = JSON.parse(String(terraform(root, ["show", "-json", plan], undefined, true, env))) as { resource_changes?: { address: string, change: { actions: string[] } }[] }
+    assert_safe_enrollment(planned, process.env.JAZU_NODE_ENROLL_ID)
+    for (const item of planned.resource_changes ?? []) if (!item.change.actions.every(action => action === "no-op" || action === "read")) console.log(`Node enrollment: ${item.change.actions.join("/")} ${item.address}`)
+    if (plan_only) return
+    terraform(root, ["apply", "-input=false", plan], undefined, false, env)
+    persist_cloud_outputs(root, JSON.parse(String(terraform(root, ["output", "-json"], undefined, true, env))))
+}
+
+export function enrollment_targets(config: Pick<site_config, "servers">, id?: string): string[] {
+    const selected = id ? config.servers.filter(node => node.id === id) : config.servers
+    if (id && !selected.length) throw Error("The enrollment node is not in the public catalog")
+    const shared = ["cloudflare_workers_script.router", "cloudflare_zero_trust_access_policy.node", "cloudflare_zero_trust_access_service_token.node"]
+    const resources = ["cloudflare_zero_trust_tunnel_cloudflared.node", "cloudflare_zero_trust_tunnel_cloudflared_config.node", "cloudflare_zero_trust_access_application.node", "cloudflare_workers_route.node", "cloudflare_dns_record.node", "data.cloudflare_zero_trust_tunnel_cloudflared_token.node"]
+    return [...shared, ...selected.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).flatMap(node => resources.map(resource => resource + "[" + JSON.stringify(node.id) + "]"))]
+}
+export function enrollment_access(config:Pick<site_config,"servers">,inventory:Cloud_Inventory,id?:string){
+    if(!id)return access_catalog(config.servers)
+    const node=config.servers.find(node=>node.id===id)
+    if(!node)throw Error("The enrollment node is not in the public catalog")
+    return {...inventory.deployed_access,[id]:node_access(node.access)}
 }

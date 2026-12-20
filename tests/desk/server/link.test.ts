@@ -24,6 +24,15 @@ function harness() {
     return { link, sockets, timers }
 }
 
+test("hosting metadata reaches the authenticated channel's subscribers", () => {
+    const { link, sockets } = harness(), received: unknown[] = []
+    link.on("host_info", message => received.push(message.info))
+    link.open(); sockets[0].open()
+    sockets[0].say({ t: "host_info", info: { platform: "test", home: "/" } })
+    assert.deepEqual(received, [{ platform: "test", home: "/" }])
+    link.close()
+})
+
 test("welcome makes the link connected and online, status follows the agent", () => {
     const { link, sockets } = harness()
     const seen: string[] = []

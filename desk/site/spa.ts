@@ -16,6 +16,7 @@ type page_payload = {
     main: serialized_node
     footer?: serialized_node
     body_class: string
+    print_default?: string
     styles?: { href: string, media: string }[]
     layout_style?: string
     theme_styles?: Record<string, string>
@@ -121,6 +122,7 @@ function swap_shared_styles(payload: page_payload): Promise<unknown[]> {
 }
 
 function swap_header(tree: serialized_node): void {
+    const menu_open = document.getElementById("head_menu")?.hasAttribute("open") ?? false
     const header = document.getElementById("head")!
     const signature = document.getElementById("head_signature")!
     const tray = document.getElementById("head_tray")!
@@ -139,6 +141,7 @@ function swap_header(tree: serialized_node): void {
         } else if (before_signature) header.insertBefore(child, signature)
         else header.append(child)
     }
+    document.getElementById("head_menu")?.toggleAttribute("open", menu_open && !matchMedia("(orientation: portrait)").matches)
 }
 
 const perf_on = (): boolean => { try { return location.search.includes("perf") || !!localStorage.getItem("jazu_perf") } catch { return false } }
@@ -156,6 +159,8 @@ function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
     if (payload.loading) document.documentElement.dataset.loading = payload.loading
     if (payload.lang) document.documentElement.lang = payload.lang
     if (payload.dir) document.documentElement.dir = payload.dir
+    if (payload.print_default) document.documentElement.dataset.printDefault = payload.print_default
+    else delete document.documentElement.dataset.printDefault
     // description, canonical, hreflang, Open Graph, Twitter and JSON-LD carry data-seo: swap exactly those so a shared or bookmarked URL stays accurate
     if (payload.head !== undefined) {
         for (const node of document.head.querySelectorAll("[data-seo]")) node.remove()

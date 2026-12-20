@@ -5,6 +5,8 @@ import { route } from "../../../cloud/router/index.ts"
 import { test, mock } from "node:test"
 import assert from "node:assert/strict"
 import { Server_Hub, snapshot_max_age, agent_lease_ms } from "../../../cloud/hub/hub.ts"
+import {resource_fixture} from "../../helpers/resources.ts"
+import {auth_hash} from "../../../cloud/api/auth.ts"
 
 class Fake {
     readyState = 1
@@ -17,7 +19,7 @@ class Fake {
     deserializeAttachment() { return this.attachment as any }
     json(): any[] { return this.sent.filter(item => typeof item === "string").map(item => JSON.parse(item as string)) }
 }
-function setup() {
+function setup(env:any={}) {
     const tags = new Map<Fake, string[]>()
     const store = new Map<string, unknown>()
     const pairs: Fake[] = []
@@ -28,14 +30,111 @@ function setup() {
         setWebSocketAutoResponse() {},
         storage: { get: async (key: string) => store.get(key) as any, put: async (key: string, value: unknown) => { store.set(key, value) }, delete: async (key: string) => store.delete(key) },
     }
-    const hub = new Server_Hub(ctx as any, {}, { make_pair: () => { const server = new Fake(); pairs.push(server); return [new Fake() as any, server as any] }, upgrade: () => new Response(null, { status: 200 }), now: () => clock })
+    const hub = new Server_Hub(ctx as any, env, { make_pair: () => { const server = new Fake(); pairs.push(server); return [new Fake() as any, server as any] }, upgrade: () => new Response(null, { status: 200 }), now: () => clock })
     const connect = async (role: "agent" | "owner", extra: Record<string, string> = {}) => {
-        const response = await hub.fetch(new Request(`https://hub.internal/connect-${role}`, { headers: { "x-jazu-role": role, ...extra } }))
+        const internal_role=role==="owner"&&env.NODE_ACCESS!==undefined?"compute":role
+        const response = await hub.fetch(new Request(`https://hub.internal/connect-${internal_role}`, { headers: { "x-jazu-role": internal_role, ...extra } }))
         return { response, socket: pairs.at(-1)! }
     }
     return { hub, connect, store, tags, ctx, advance: (ms: number) => { clock += ms } }
 }
 const flush = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve)) }
+
+test("partial node rights require a capable agent and never authorize a terminal, browser, or another file right",async()=>{
+    const f=await resource_fixture();try{
+        const policy=JSON.parse(f.env.NODE_ACCESS!);policy.pc.members={"john@ppl.example.com":"w"};f.env.NODE_ACCESS=JSON.stringify(policy)
+        const h=setup(f.env),agent=await h.connect("agent",{"x-jazu-node":"pc"})
+        await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"agent_hello",platform:"win32",version:1,app:"test",compute_access_version:1}))
+        const headers={"x-jazu-node":"pc","x-jazu-subject":"jazu:john","x-jazu-session":await auth_hash(f.tokens.john)}
+        assert.equal((await h.connect("owner",headers)).response.status,403,"older read-only agents cannot accept partial authenticated grants")
+        await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"agent_hello",platform:"win32",version:1,app:"test",compute_access_version:2}))
+        const user=await h.connect("owner",headers);assert.equal(user.response.status,200)
+        const before=agent.socket.sent.length
+        await h.hub.webSocketMessage(user.socket as any,JSON.stringify({t:"fs",id:1,op:"write",path:"/a",offset:0,data:"",fs_scope:{permissions:{read:true,write:true}}}))
+        const forwarded=agent.socket.json().at(-1);assert.deepEqual(forwarded.fs_scope,{root:"/shared/members",permissions:{read:false,write:true}})
+        for(const message of [{t:"fs",id:2,op:"read",path:"/a",offset:0,length:1},{t:"pty_open",id:3,cols:80,rows:24},{t:"auto_start",path:"/evil.js"},{t:"site_open",key:"site",url:"https://example.com"}])await h.hub.webSocketMessage(user.socket as any,JSON.stringify(message))
+        assert.equal(agent.socket.sent.length,before+1)
+        const count=user.socket.sent.length
+        await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"windows",windows:[{title:"private"}]}));assert.equal(user.socket.sent.length,count)
+        f.db.prepare("UPDATE auth_accounts SET disabled = 1 WHERE subject = 'jazu:john'").run();h.advance(5001)
+        await h.hub.webSocketMessage(user.socket as any,JSON.stringify({t:"fs",id:4,op:"write",path:"/a",offset:0,data:""}));assert.equal(user.socket.readyState,3)
+    }finally{f.db.close()}
+})
+
+test("revocation racing an upgrade cannot accept stale in-flight session proof",async()=>{
+    let release=()=>{};const pending=new Promise<void>(resolve=>{release=resolve})
+    const env={GOOGLE_ADMIN_SUB:"owner",NODE_ACCESS:JSON.stringify({office:{users:["member"],passkeys:0}}),DB:{prepare:()=>({bind:()=>({first:async()=>{await pending;return {subject:"member",email:"m@example.com",name:"M",last_seen:Date.now(),passkey_count:0,stepup_verified:null}},run:async()=>({})})})}}
+    const h=setup(env),connecting=h.connect("owner",{"x-jazu-node":"office","x-jazu-subject":"member","x-jazu-session":"a".repeat(64)})
+    await flush()
+    const revoked=await h.hub.fetch(new Request("https://hub.internal/revoke-owner",{method:"POST",headers:{"x-jazu-role":"worker"},body:JSON.stringify({session:"a".repeat(64)})}))
+    assert.equal(revoked.status,200);release();assert.equal((await connecting).response.status,403)
+    assert.equal(h.ctx.getWebSockets("owner").length,0)
+})
+
+test("concurrent compute traffic shares one bounded session proof refresh",async()=>{
+    let reads=0,release=()=>{},blocked:Promise<void>|undefined
+    const row={subject:"member",email:"m@example.com",name:"M",last_seen:Date.now(),passkey_count:1,stepup_verified:Date.now()}
+    const env={GOOGLE_ADMIN_SUB:"owner",NODE_ACCESS:JSON.stringify({office:{users:["member"],passkeys:1}}),DB:{prepare:()=>({bind:()=>({first:async()=>{reads++;await blocked;return row},run:async()=>({})})})}}
+    const h=setup(env);await h.connect("agent",{"x-jazu-node":"office"})
+    const user=await h.connect("owner",{"x-jazu-node":"office","x-jazu-subject":"member","x-jazu-session":"a".repeat(64)})
+    h.advance(5001);blocked=new Promise<void>(resolve=>{release=resolve})
+    const messages=[1,2].map(id=>h.hub.webSocketMessage(user.socket as any,JSON.stringify({t:"fs",id,op:"list",path:"/"})))
+    await flush();assert.equal(reads,2,"one upgrade check and one shared refresh");release();await Promise.all(messages)
+})
+
+test("guest tabs do not consume the signed-in compute tab allowance",async()=>{
+    const env={GOOGLE_ADMIN_SUB:"owner",NODE_ACCESS:JSON.stringify({public:{guest:true,guest_root:"/shared"},office:{users:["member"],passkeys:0}}),DB:{prepare:()=>({bind:()=>({first:async()=>({subject:"member",email:"m@example.com",name:"M",last_seen:Date.now(),passkey_count:0,stepup_verified:null}),run:async()=>({})})})}}
+    const h=setup(env),agent=await h.connect("agent",{"x-jazu-node":"public"})
+    await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"agent_hello",platform:"linux",compute_access_version:1}))
+    for(let index=0;index<8;index++)assert.equal((await h.connect("owner")).response.status,200)
+    assert.equal((await h.connect("owner")).response.status,429)
+    assert.equal((await h.connect("owner",{"x-jazu-node":"office","x-jazu-subject":"member","x-jazu-session":"a".repeat(64)})).response.status,200)
+})
+
+test("guest registry and file traffic are scoped; writes, browser data and forged scope are rejected",async()=>{
+    const env={NODE_ACCESS:JSON.stringify({public:{guest:true,guest_root:"/shared"}})},h=setup(env)
+    await h.connect("agent",{"x-jazu-node":"private"})
+    const agent=await h.connect("agent",{"x-jazu-node":"public"})
+    assert.equal((await h.connect("owner",{"x-jazu-node":"public"})).response.status,403,"old agents cannot expose guest files")
+    await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"agent_hello",platform:"linux",compute_access_version:1}))
+    const guest=await h.connect("owner",{"x-jazu-node":"public"})
+    assert.equal(guest.response.status,200)
+    const registry=guest.socket.json().find(item=>item.t==="servers").servers
+    assert.deepEqual(registry,[{id:"public",roles:[],online:true,access:"read"}])
+    agent.socket.sent=[]
+    await h.hub.webSocketMessage(guest.socket as any,JSON.stringify({t:"fs",id:1,op:"list",path:"/",peer:"forged",fs_scope:{root:"/private"}}))
+    const request=agent.socket.json().find(item=>item.t==="fs");assert.deepEqual(request.fs_scope,{root:"/shared",read_only:true});assert.notEqual(request.peer,"forged")
+    for(const message of [{t:"fs",id:2,op:"remove",path:"/file"},{t:"pty_open",id:3},{t:"site_open",key:"site",url:"https://example.com"},{t:"feed_watch",id:4,max_width:800}])await h.hub.webSocketMessage(guest.socket as any,JSON.stringify(message))
+    assert.equal(agent.socket.json().filter(item=>!["viewers"].includes(item.t)).length,1)
+    guest.socket.sent=[]
+    await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"windows",windows:[{id:1}]}))
+    await h.hub.webSocketMessage(agent.socket as any,new Uint8Array([1,2,3]).buffer)
+    assert.equal(guest.socket.sent.length,0)
+    await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"fs_ok",to:guest.socket.deserializeAttachment().peer,id:1,result:{op:"stat",stat:{writable:true}}}))
+    assert.equal(guest.socket.json().at(-1).result.stat.writable,false)
+    guest.socket.sent=[];env.NODE_ACCESS=JSON.stringify({public:{guest:true,guest_root:"/different-share"}})
+    await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"fs_ok",to:guest.socket.deserializeAttachment().peer,id:1,result:{op:"read",data:"old-root-data",eof:true,size:10}}))
+    assert.equal(guest.socket.closed,1008);assert.equal(guest.socket.sent.length,0,"pending data from the revoked directory cannot escape")
+    const replacement=await h.connect("owner",{"x-jazu-node":"public"})
+    env.NODE_ACCESS=JSON.stringify({public:{guest:false}})
+    await h.hub.webSocketMessage(replacement.socket as any,JSON.stringify({t:"fs",id:5,op:"list",path:"/"}))
+    assert.equal(replacement.socket.closed,1008);assert.equal(agent.socket.json().filter(item=>item.t==="fs").length,1)
+})
+
+test("named compute sessions recheck proof and never broaden into another node",async()=>{
+    let valid=true
+    const row={subject:"member",email:"member@example.com",name:"M",last_seen:Date.now(),passkey_count:1,stepup_verified:Date.now()}
+    const env={GOOGLE_ADMIN_SUB:"owner",NODE_ACCESS:JSON.stringify({office:{users:["member"],passkeys:1}}),DB:{prepare:()=>({bind:()=>({first:async()=>valid?row:null,run:async()=>({})})})}}
+    const h=setup(env),agent=await h.connect("agent",{"x-jazu-node":"office"})
+    const user=await h.connect("owner",{"x-jazu-node":"office","x-jazu-subject":"member","x-jazu-session":"a".repeat(64)})
+    assert.equal(user.response.status,200)
+    assert.equal((await h.connect("owner",{"x-jazu-node":"private","x-jazu-subject":"member","x-jazu-session":"a".repeat(64)})).response.status,403)
+    await h.hub.webSocketMessage(user.socket as any,JSON.stringify({t:"fs",id:1,op:"list",path:"/",fs_scope:{root:"forged",read_only:true}}))
+    assert.equal(agent.socket.json().findLast(item=>item.t==="fs").fs_scope,undefined)
+    valid=false;h.advance(5001)
+    await h.hub.webSocketMessage(agent.socket as any,JSON.stringify({t:"windows",windows:[]}))
+    assert.equal(user.socket.closed,1008)
+})
 const call = (overrides: object = {}) => ({ name: "sample", method: "GET", path: "x", query: {}, headers: {}, body: "", ip: "1.1.1.1", owner: false, ...overrides })
 async function answered(hub: Server_Hub, agent: { socket: Fake }, pending: Promise<Response>, status = 200): Promise<Response> {
     await flush()

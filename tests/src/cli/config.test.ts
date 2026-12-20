@@ -47,12 +47,13 @@ test("file precedence applies independently and explicit files do not relocate a
         await assert.rejects(load_cli_config(parse_cli(["make", "--config", "missing.json"]), f.root, f.home), /selected config.json/)
     } finally { f.close() }
 })
-test("GUI-only and help runs do not read private files and receive no provider or SSH credentials", async () => {
+test("GUI reads local backend configuration while filtering provider and SSH credentials; help needs no site", async () => {
     const f = fixture()
     try {
         f.put(join(f.root, ".env"), "CLOUDFLARE_API_TOKEN=synthetic-file-token\nSERVER_SSH_HOME=synthetic-ssh")
         const loaded = await load_cli_config(parse_cli(["gui"]), f.root, f.home)
-        assert.deepEqual(loaded.private_values, {}); assert.equal(loaded.env_file, undefined)
+        assert.equal(loaded.env_file, join(f.root, ".env"))
+        assert.equal(loaded.private_values.CLOUDFLARE_API_TOKEN, "synthetic-file-token")
         const env = action_environment("gui", loaded, { CLOUDFLARE_API_TOKEN: "synthetic-override" }, { PATH: "bin", LC_ALL: "C", CLOUDFLARE_API_TOKEN: "synthetic-shell", SERVER_SSH_HOME: "synthetic-ssh", NODE_OPTIONS: "--inspect" })
         assert.equal(env.PATH, "bin"); assert.equal(env.LC_ALL, "C")
         for (const key of ["CLOUDFLARE_API_TOKEN", "SERVER_SSH_HOME", "NODE_OPTIONS"]) assert.equal(env[key], undefined)

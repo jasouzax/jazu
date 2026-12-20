@@ -36,6 +36,7 @@ function manual_graph(map: HTMLElement): Map_Graph {
             info: node.querySelector(":scope > p")?.textContent ?? "", link: node.querySelector(":scope > .desk_map_label a")?.getAttribute("href") ?? undefined,
             icon: node.querySelector(":scope > .desk_map_label > .desk_map_icon")?.getAttribute("src") ?? node.querySelector(":scope > .desk_map_label > .desk_map_icon")?.textContent ?? undefined,
             parent: node.dataset.mapParent, x: numeric(node.dataset.mapX), y: numeric(node.dataset.mapY),
+            commit: node.dataset.commitTimestamp ? { hash: node.dataset.mapNode!, timestamp: Number(node.dataset.commitTimestamp), merge: node.dataset.commitMerge === "true" } : undefined,
         })),
         edges: [...map.querySelectorAll<HTMLElement>("[data-map-from]")].map(edge => ({ from: edge.dataset.mapFrom!, to: edge.dataset.mapTo!, text: edge.dataset.mapText })),
     }

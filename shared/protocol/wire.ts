@@ -108,7 +108,7 @@ export type Client_Message =
     | { t: "auto_logs", path: string }
     | { t: "auto_clear_logs", path: string }
     | { t: "fastfetch" }
-    | { t: "site_open", key: string, url: string }
+    | { t: "site_open", key: string, url: string, profile?: string, parent_profile?: string }
     | { t: "site_close", key: string }
     // Which window the page looks at: only that one is streamed, null stops it. `audio` asks for sound too
     | { t: "feed_watch", id: number | null, max_width: number, audio?: boolean }
@@ -123,11 +123,13 @@ export type Client_Message =
     | { t: "clipboard_paste", id: number, data: Clipboard_Data }
 
 // What the hub adds when it relays a page's message
-export type Relayed<Message> = Message & { peer: string }
+export type File_Scope = { root:string, read_only:true } | { root:string,permissions:{ read:boolean,write:boolean } }
+export type Relayed<Message> = Message & { peer: string, fs_scope?: File_Scope }
 
 // ---- agent -> page ----------------------------------------------------------------------------------------------------------------------
 
 export type Agent_Message =
+    | { t: "host_info", info: import("../host/desktop.ts").Desktop_Info }
     | { t: "fs_ok", id: number, result: Fs_Result }
     | { t: "fs_err", id: number, code: Fs_Code, message: string }
     | { t: "pty_out", id: number, data: string }
@@ -164,7 +166,7 @@ export type Hub_To_Agent =
     | { t: "fastfetch_req", id: number }
 
 export type Agent_To_Hub =
-    | { t: "agent_hello", version: number, app: string, platform: string }
+    | { t: "agent_hello", version: number, app: string, platform: string, compute_access_version?:1|2 }
     | { t: "api_set", apis: Api_Info[] }
     | { t: "node_mounts", mounts: Record<string, string> }
     | ({ t: "api_res" } & Api_Answer)
@@ -175,7 +177,7 @@ export type Hub_To_Client =
     | { t: "status", online: boolean }
 
 // What GET /api/_/server answers to everybody (the snapshot is never older than a minute unless the agent is offline)
-export type Public_Status = { online: boolean, owner: boolean, snapshot: { text: string, taken_at: number } | null, stale: boolean }
+export type Public_Status = { online: boolean, owner: boolean, compute_access?: boolean, snapshot: { text: string, taken_at: number } | null, stale: boolean, local_host?: boolean }
 
 // ---- accepted `t` values ------------------------------------------------------------------------------------------------------------------
 
@@ -186,7 +188,7 @@ export const client_message_types: ReadonlySet<string> = new Set([
 ])
 // What the hub forwards from the agent to pages
 export const agent_message_types: ReadonlySet<string> = new Set([
-    "fs_ok", "fs_err", "pty_out", "pty_exit", "pty_err", "auto_state", "auto_logs", "auto_log", "auto_status", "auto_deleted", "auto_logs_cleared", "auto_error",
+    "host_info", "fs_ok", "fs_err", "pty_out", "pty_exit", "pty_err", "auto_state", "auto_logs", "auto_log", "auto_status", "auto_deleted", "auto_logs_cleared", "auto_error",
     "fastfetch", "windows", "window_added", "window_updated", "window_removed", "window_hover", "clipboard",
 ])
 // What the hub consumes from the agent itself

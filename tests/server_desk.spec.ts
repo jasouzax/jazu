@@ -2,6 +2,45 @@ import type { WebSocketRoute } from "@playwright/test"
 import { test, expect, type Page } from "./desk_fixture.ts"
 import type { Window_Info } from "../shared/protocol/wire.ts"
 
+for(const access of ["read","control"] as const)test(`a non-owner session discovers its ${access} compute grant`,async({page})=>{
+    const messages:any[]=[]
+    await page.route("**/api/_/session*",route=>route.fulfill({json:{user:access==="control"?{email:"member@example.com",name:"Member",role:"client"}:null,csrf:"csrf",google_enabled:true}}))
+    await page.route("**/api/_/server",route=>route.fulfill({json:{online:true,owner:false,compute_access:true,stale:false,snapshot:null}}))
+    await page.route("**/api/_/apis*",route=>route.fulfill({status:403,json:{error:{code:"forbidden",message:"Owner required"}}}))
+    await page.routeWebSocket("**/api/_/server/ws*",socket=>{
+        socket.send(JSON.stringify({t:"welcome",peer:"test",node:"shared",online:true}))
+        socket.send(JSON.stringify({t:"servers",selected:"shared",servers:[{id:"shared",roles:access==="read"?[]:["browser"],online:true,access}]}))
+        socket.onMessage(raw=>{
+            if(raw==="ping")return socket.send("pong")
+            const message=JSON.parse(String(raw));messages.push(message)
+            const send=(value:object)=>socket.send(JSON.stringify(value))
+            if(message.t==="auto_state"){send({t:"auto_state",scripts:[]});send({t:"windows",windows:[]})}
+            if(message.t==="fs"){
+                if(message.op==="list")send({t:"fs_ok",id:message.id,result:{op:"list",entries:[{name:"readme.txt",kind:"file",size:12,mtime:0}]}})
+                else if(message.op==="stat"&&!["/","/readme.txt"].includes(message.path))send({t:"fs_err",id:message.id,code:"ENOENT",message:"Not found"})
+                else if(message.op==="stat")send({t:"fs_ok",id:message.id,result:{op:"stat",stat:{kind:message.path==="/"?"dir":"file",size:12,mtime:0,mode:0,writable:access==="control"}}})
+                else if(message.op==="read")send({t:"fs_ok",id:message.id,result:{op:"read",data:Buffer.from("Shared bytes").toString("base64"),size:12,eof:true}})
+                else send({t:"fs_err",id:message.id,code:"EACCES",message:"Read-only"})
+            }
+        })
+    })
+    await page.goto("/server")
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()
+    const compute=page.locator('[data-compute-id="server-shared"]')
+    await expect(compute).toHaveCount(1)
+    await compute.locator("summary").first().click()
+    await expect(page.locator(".desk")).toHaveAttribute("data-compute","server-shared")
+    await page.locator('.desk_side_tabs_drop[data-path="file:///"] > summary').click()
+    await expect(page.getByText("readme.txt",{exact:true}).first()).toBeVisible()
+    const sessions=page.locator('.desk_side_tabs_drop[data-path="server:sessions"]')
+    if(access==="read"){
+        await expect(sessions).toBeHidden()
+        expect(messages.some(message=>message.t==="auto_state"||message.t==="pty_open")).toBe(false)
+        expect(messages.filter(message=>message.t==="fs").every(message=>["stat","list","read"].includes(message.op))).toBe(true)
+    }else await expect(sessions).toBeVisible()
+})
+
 async function owner(page: Page, stale_plugins = false, multiple_nodes = false) {
     const messages: any[] = []
     const sockets: WebSocketRoute[] = []

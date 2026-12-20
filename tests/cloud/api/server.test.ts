@@ -1,14 +1,14 @@
 /* Worker side of /server: owner gate, edge-cached public status, agent signature, and the /api/{name} gateway's header and sandbox rules. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { gateway_route, gateway_target, server_route, type Edge_Cache, type Server_Env } from "../../../cloud/api/server.ts"
+import { gateway_route, gateway_target, server_route, is_owner, type Edge_Cache, type Server_Env } from "../../../cloud/api/server.ts"
 import { route, type worker_env } from "../../../cloud/router/index.ts"
 import { sign_origin } from "../../../cloud/security/headers.ts"
 import { agent_client_id } from "../../../shared/protocol/wire.ts"
 
 const token = "A".repeat(43)
 const cookie = `__Host-jazu_session=${token}`
-const db = (email: string) => ({ prepare: () => ({ bind: () => ({ first: async () => ({ subject: email === "jason@jasouza.com" ? "s1" : "stranger", email, name: "N", picture: null, last_seen: Date.now(), owner_subject: "s1", passkey_count: 2, stepup_verified: Date.now() }), run: async () => ({}), all: async () => ({ results: [] }) }) }) }) as any
+const db = (email: string, subject = email === "jason@jasouza.com" ? "s1" : "stranger") => ({ prepare: () => ({ bind: () => ({ first: async () => ({ subject, email, name: "N", picture: null, last_seen: Date.now(), owner_subject: "s1", passkey_count: 2, stepup_verified: Date.now() }), run: async () => ({}), all: async () => ({ results: [] }) }) }) }) as any
 type Seen = { path: string, role: string | null, body: string, headers: Headers }
 function hub_env(extra: Partial<Server_Env> = {}, reply: (path: string) => Response = path => path === "/status" ? Response.json({ online: true, snapshot: { text: "OS", taken_at: 1 }, stale: false }) : new Response("ok", { status: 200 })) {
     const seen: Seen[] = []
@@ -21,6 +21,35 @@ function hub_env(extra: Partial<Server_Env> = {}, reply: (path: string) => Respo
 }
 const memory_cache = () => { const map = new Map<string, Response>(); const cache: Edge_Cache = { match: async request => map.get(request.url)?.clone(), put: async (request, response) => { map.set(request.url, response) } }; return { cache, map } }
 const site = "https://jasouza.com"
+
+test("compute policy thresholds do not grant website owner authority",async()=>{
+    for(const required of [0,1,2])for(const count of [0,1,2])for(const verified of [false,true]){
+        const database={prepare:()=>({bind:()=>({first:async()=>({subject:"s1",email:"jason@jasouza.com",name:"N",last_seen:Date.now(),passkey_count:count,stepup_verified:verified?Date.now():null}),run:async()=>({})})})} as any
+        const {env}=hub_env({DB:database,NODE_ACCESS:JSON.stringify({pc:{passkeys:required}})})
+        const request=new Request(`${site}/api/_/server/ws?node=pc`,{headers:{cookie,upgrade:"websocket",origin:site}})
+        assert.equal((await server_route(request,env)).status,required===0||count>=required&&verified?200:403)
+        const status=await(await server_route(new Request(`${site}/api/_/server`,{headers:{cookie}}),env)).json() as any
+        assert.equal(status.compute_access,required===0||count>=required&&verified)
+        assert.equal(await is_owner(request,env),count>=2&&verified)
+    }
+})
+
+test("named users and read-only guests discover only explicit compute grants",async()=>{
+    const {env,seen}=hub_env({NODE_ACCESS:JSON.stringify({public:{owner:false,guest:true,guest_root:"/shared"},office:{owner:false,users:["stranger"],passkeys:0}}),DB:db("someone@else.com")})
+    const ws=(id:string,authenticated=false)=>server_route(new Request(`${site}/api/_/server/ws?node=${id}`,{headers:{upgrade:"websocket",origin:site,...(authenticated?{cookie}:{})}}),env)
+    assert.equal((await ws("public")).status,200);assert.equal(seen.at(-1)!.headers.get("x-jazu-session"),null);assert.equal(seen.at(-1)!.path,"/connect-compute");assert.equal(seen.at(-1)!.role,"compute")
+    assert.equal((await ws("office")).status,403);assert.equal((await ws("office",true)).status,200)
+    assert.equal((await ws("hidden",true)).status,403)
+    const mounts=await server_route(new Request(`${site}/api/_/server/nodes/public`),env);assert.deepEqual(await mounts.json(),{id:"public",mounts:{}})
+    const status=await server_route(new Request(`${site}/api/_/server`),env,memory_cache().cache);assert.equal(status.headers.get("cache-control"),"no-store");assert.equal((await status.json() as any).owner,false)
+    assert.equal((await server_route(new Request(`${site}/api/_/server`),{...env,NODE_ACCESS:'{"pc":{"guest":true}}'})).status,503)
+})
+
+test("policy sockets cannot fall back to an older owner-only hub protocol",async()=>{
+    const {env,seen}=hub_env({NODE_ACCESS:JSON.stringify({public:{guest:true,guest_root:"/shared"}})},path=>new Response(null,{status:path==="/connect-owner"?200:404}))
+    const response=await server_route(new Request(`${site}/api/_/server/ws?node=public`,{headers:{upgrade:"websocket",origin:site}}),env)
+    assert.equal(response.status,404);assert.deepEqual(seen.map(item=>item.path),["/connect-compute"])
+})
 
 test("without the binding every server route fails closed and unknown APIs keep their 501", async () => {
     assert.equal((await server_route(new Request(`${site}/api/_/server`), {})).status, 503)
@@ -44,6 +73,14 @@ test("public status is cached for a minute and is never owner-flavoured; the own
     assert.equal(seen.filter(item => item.path === "/status").length, 2)
     const stranger = hub_env({ DB: db("someone@else.com") })
     assert.equal((await (await server_route(new Request(`${site}/api/_/server`, { headers: { cookie } }), stranger.env, memory_cache().cache)).json() as any).owner, false)
+})
+
+test("only authenticated owners discover the hosting machine capability", async () => {
+    const { env } = hub_env({ DB: db("test@localhost", "host:test"), HOST_IDENTITY: JSON.stringify({ subject: "host:test", username: "test", email: "test@localhost", name: "Test" }), HOST_AUTH: { fetch: async () => new Response() } })
+    const owner = await server_route(new Request(`${site}/api/_/server`, { headers: { cookie } }), env)
+    assert.equal((await owner.json() as any).local_host, true)
+    const guest = await server_route(new Request(`${site}/api/_/server`), env)
+    assert.equal((await guest.json() as any).local_host, undefined)
 })
 
 test("the owner socket needs an upgrade, the site's own origin and a passkey-verified owner subject", async () => {

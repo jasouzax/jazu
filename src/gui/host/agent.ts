@@ -14,7 +14,7 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import type { BrowserWindow } from "electron"
-import { parse_agent_envelope, type Create_Host_Automation, type Host_Automation } from "../../../shared/host/agent.ts"
+import { parse_agent_envelope, type Create_Host_Automation, type Host_Automation, type Host_Automation_Options } from "../../../shared/host/agent.ts"
 import type { Host_Fs } from "../../../shared/host/computer.ts"
 
 export const automation_file = (directory: string) => join(directory, "automation.cjs")
@@ -25,7 +25,7 @@ export const navigation_detaches = (in_place: boolean, main_frame: boolean): boo
 
 export type Host_Agent = { receive(message: unknown): boolean, detach(): void, dispose(): Promise<void> }
 
-export function host_agent(window: BrowserWindow, directory: string, host: Host_Fs, load: Create_Host_Automation = defaults(directory)): Host_Agent {
+export function host_agent(window: BrowserWindow, directory: string, host: Host_Fs, load: Create_Host_Automation = defaults(directory), browser_session?: Host_Automation_Options["browser_session"]): Host_Agent {
     let automation: Promise<Host_Automation> | null = null
     let attached = false
     let queued = 0
@@ -38,6 +38,7 @@ export function host_agent(window: BrowserWindow, directory: string, host: Host_
     const get = () => automation ??= load({
         root: process.cwd(), directory, native_path: virtual => host.native(virtual),
         user_data: join(directory, "host-web"),
+        browser_session,
     })
     const detach = () => { if (!attached) return; attached = false; queued = 0; void automation?.then(item => item.detach(), () => {}) }
     return {

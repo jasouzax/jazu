@@ -35,7 +35,7 @@ class Fake_Windows extends EventEmitter {
     track() {}
 }
 
-function setup(options: { viewers?: boolean, buffered?: number, files?: Record<string, string> } = {}) {
+function setup(options: { viewers?: boolean, buffered?: number, files?: Record<string, string>, host?: boolean } = {}) {
     const root = mkdtempSync(join(tmpdir(), "agent-"))
     const sent: { message: any, to?: string }[] = []
     const hub: any[] = []
@@ -56,10 +56,22 @@ function setup(options: { viewers?: boolean, buffered?: number, files?: Record<s
     const shells: { events: Pty_Events, written: Buffer[] }[] = []
     const pty = new Pty_Channel({ shim: "/x", send: (message, to) => link.send(message, to), buffered: () => 0, backend: "python", shell: "/bin/sh", home: "/tmp", open: (_options, events) => { const record = { events, written: [] as Buffer[] }; shells.push(record); return { write: data => record.written.push(data), resize() {}, pause() {}, resume() {}, close: () => events.on_exit(0) } } })
     const snapshot_calls: number[] = []
-    const agent = new Agent({ link, runner, windows: windows as any, sites, apis, pty, fs_root: root, snapshot: async () => { snapshot_calls.push(1); return { text: "OS: test", taken_at: 5 } } })
+    const info = { platform: "test", home: "/", root, user: "tester", wm: null, audio: false, input: false, layout: "directory" as const }
+    const agent = new Agent({ ...(options.host ? { host_info: async () => info, host_fs: { fs: async () => ({ op: "list", entries: [{ name: "C:", kind: "dir", size: 0, mtime: 0 }] }) } as never } : {}), link, runner, windows: windows as any, sites, apis, pty, fs_root: root, snapshot: async () => { snapshot_calls.push(1); return { text: "OS: test", taken_at: 5 } } })
     return { agent, sent, hub, binary, state, windows, runner, apis, sites, root, shells, snapshot_calls }
 }
 const settle = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms))
+
+test("hosting channels publish host metadata and use the host filesystem adapter", async () => {
+    const { agent, sent } = setup({ host: true })
+    agent.handle({ t: "auto_state", peer: "owner" })
+    agent.handle({ t: "fs", peer: "owner", id: 20, op: "list", path: "/" })
+    await settle()
+    assert(sent.some(row => row.message.t === "host_info" && row.to === "owner"))
+    assert.equal(sent.find(row => row.message.id === 20)?.message.result.entries[0].name, "C:")
+    const ordinary = setup(); ordinary.agent.handle({ t: "auto_state", peer: "owner" }); await settle()
+    assert(!ordinary.sent.some(row => row.message.t === "host_info"))
+})
 async function wait_for(check: () => boolean): Promise<void> {
     const deadline = Date.now() + 5000
     while (!check()) {

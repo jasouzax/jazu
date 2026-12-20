@@ -1,6 +1,6 @@
 /* Expand the invocation into a dependency DAG and run tasks/services with independent failure propagation. */
 import { hostname } from "node:os"
-import { action_def } from "./registry.ts"
+import { action_def, node_operations, node_observation } from "./registry.ts"
 import { Syntax_Error, type Action_Request, type Invocation } from "./parse.ts"
 import { new_node_arguments } from "../action/node/request.ts"
 
@@ -11,7 +11,7 @@ export type Running_Process = { ready: Promise<Ready_Info>, done: Promise<number
 export type Process_State = "pending" | "running" | "ready" | "done" | "failed" | "cancelled"
 export type Schedule_Result = { code: number, states: Map<number, Process_State> }
 export type Launcher = (node: Process_Node, ready: Map<number, Ready_Info>) => Promise<Running_Process> | Running_Process
-const management = ["new", "go", "disable", "update", "admin", "custom"]
+const management = node_operations
 
 export function process_graph(invocation: Invocation): Process_Node[] {
     const graph: Process_Node[] = []
@@ -40,16 +40,25 @@ export function process_graph(invocation: Invocation): Process_Node[] {
         if (request.action !== "node") { add(request, request.action); continue }
         const operation = request.modifiers.find(word => management.includes(word))
         if (operation === "new") try { new_node_arguments(request.operands) } catch (error) { throw new Syntax_Error((error as Error).message) }
+        if (operation === "list") { add(request, "nodes:list", "task"); continue }
         const first = graph.length
-        if (operation === "new" || operation === "go" || operation === "update" && request.operands.length) {
+        if (operation === "new" || operation === "go" || (operation === "update" || node_observation.includes(operation ?? "")) && request.operands.length) {
             selected = request.operands[0]
             if (!/^[a-z0-9](?:[a-z0-9-]{0,54}[a-z0-9])?$/.test(selected)) throw new Syntax_Error("Node names must be lowercase DNS labels")
         }
         const target = selected ?? hostname().toLowerCase(), remote = selected !== undefined
         const roles = request.modifiers.filter(word => !management.includes(word))
+        const creating = last_node.get(target)
+        if (!operation && roles.length && creating?.request.modifiers.includes("new")) {
+            const initial = JSON.parse(creating.request.values.node_new_roles ?? "[]") as string[]
+            creating.request.values.node_new_roles = JSON.stringify([...new Set([...initial, ...roles])])
+            for(const name of ["passkeys","users","owner","guest","guest_root","member_root","owners","members","share_root","actions","project","add_owner","remove_owner","set_member","remove_member"])if(request.values[name]!==undefined)creating.request.values[name]=request.values[name]
+            continue
+        }
         if (operation) add({ ...request, modifiers: [operation] }, `${target}:${operation}`, "task", target)
         if (roles.length) {
-            if (operation === "disable") graph.at(-1)!.request.modifiers.push(...roles)
+            if (operation === "new") graph.at(-1)!.request.values.node_new_roles = JSON.stringify(roles)
+            else if (operation === "disable") graph.at(-1)!.request.modifiers.push(...roles)
             else add({ ...request, modifiers: roles, operands: [] }, remote ? `${target}:${roles.join("+")}` : roles.join("+"), remote ? "task" : "service", target)
         } else if (!operation) add(request, remote ? `${target}:node` : "node", remote ? "task" : "service", target)
         for (const node of graph.slice(first)) node.selected = remote

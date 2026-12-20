@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
 import { Script_Runner, max_logs_per_script } from "../../../../src/server/browser/runner.ts"
 import { Api_Registry } from "../../../../src/server/api/prototype.ts"
+import { script_key } from "../../../../shared/host/browser_context.ts"
 
 class Fake_Web extends EventEmitter {
     static keep_alive = false
@@ -11,7 +12,7 @@ class Fake_Web extends EventEmitter {
     static async close_all(): Promise<number> { return 0 }
     url: string
     closed = false
-    constructor(url = "about:blank") { super(); this.url = url; Fake_Web.opened.push(this) }
+    constructor(url = "about:blank", public options?: unknown) { super(); this.url = url; Fake_Web.opened.push(this) }
     async close(): Promise<boolean> { this.closed = true; this.emit("close"); return true }
 }
 
@@ -25,6 +26,20 @@ function setup(files: Record<string, string>) {
 }
 const settle = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms))
 const texts = (runner: Script_Runner, file: string) => runner.logs(file).map(entry => `${entry.level}:${entry.text}`)
+
+test("the same source runs independently with each computer's browser profile", async () => {
+    const { runner } = setup({ "/a.auto.js": "new Web('https://example.test', { computer: 'wrong' })" })
+    const a = script_key("/a.auto.js", { computer: "child-a", parent_computer: "host-computer" })
+    const b = script_key("/a.auto.js", { computer: "child-b", parent_computer: "host-computer" })
+    await runner.start(a); await runner.start(b); await settle()
+    assert.deepEqual(Fake_Web.opened.map(web => web.options), [
+        { computer: "child-a", parent_computer: "host-computer" }, { computer: "child-b", parent_computer: "host-computer" },
+    ])
+    runner.open_window(a)
+    assert.deepEqual(Fake_Web.opened.at(-1)?.options, { computer: "child-a", parent_computer: "host-computer" })
+    assert(runner.list().some(run => run.path === a) && runner.list().some(run => run.path === b))
+    await runner.shutdown()
+})
 
 test("a script that finishes logs Started, its output and Ended", async () => {
     const { runner, events } = setup({ "/a.auto.js": "console.log('hi', 1); console.warn('careful')" })

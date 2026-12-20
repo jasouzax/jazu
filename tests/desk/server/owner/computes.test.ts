@@ -3,6 +3,19 @@ import assert from "node:assert/strict"
 import { Server_Computes } from "../../../../desk/server/owner/computes.ts"
 import type { dir_handle } from "../../../../desk/fs/opfs.ts"
 
+test("read grants advertise no sessions and replace writable handles on downgrade",()=>{
+    const modes:{sessions?:boolean,readonly?:boolean}[]=[],released:string[]=[]
+    const entries=new Server_Computes((id,_name,_handle,sessions,readonly)=>{modes.push({sessions,readonly});return()=>{released.push(id)}},(_id,readonly)=>({kind:"directory",name:readonly?"shared":"root"}) as dir_handle)
+    entries.update([{id:"pc",roles:["browser"],access:"control"}]);entries.update([{id:"pc",roles:["browser"],access:"read"}])
+    assert.deepEqual(modes,[{sessions:true,readonly:false},{sessions:false,readonly:true}]);assert.deepEqual(released,["server-pc"])
+    entries.close()
+})
+
+test("write permission makes files writable without exposing sessions or terminals",()=>{
+    const modes:any[]=[],entries=new Server_Computes((_id,_name,_handle,sessions,readonly)=>{modes.push({sessions,readonly});return()=>{}},()=>({kind:"directory",name:"root"})as dir_handle)
+    entries.update([{id:"pc",roles:["api","browser"],access:"write"}]);assert.deepEqual(modes,[{sessions:false,readonly:false}]);entries.close()
+})
+
 test("declared servers replace the legacy entry, retain pinned roots and disappear on owner teardown", () => {
     const active = new Map<string, dir_handle>(), released: string[] = [], requested: string[] = []
     const handles = new Map(["personal", "office"].map(id => [id, { kind: "directory", name: id } as dir_handle]))

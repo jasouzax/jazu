@@ -12,7 +12,7 @@ The technical documentation of JAZU. If you only want to run or deploy it, start
 | **Site developer** (edit `src/`) | [src/README.md](src/README.md) → [engine](src/engine.md), [web](src/web.md) (TSX static generation), [client](src/client.md), [desk](src/desk.md), [node](arch/nodes.md) (Cloudflare Worker, personal server), [helper](src/helper.md) (fonts etc.), [tests](src/tests.md) | How the code works, how to extend it |
 | **Operator** (infrastructure) | [infra.md](arch/cloudflare.md) and the root README | Terraform, Cloudflare resources, secrets |
 | **Anyone picking the next task** | [feat/README.md](feat/README.md) | Every feature as a checklist: done / ongoing / todo |
-| **AI agents** | [../CLAUDE.md](../CLAUDE.md) first | Codebase map, conventions, pitfalls |
+| **AI agents** | [../AGENTS.md](../AGENTS.md) first | Codebase map, conventions, pitfalls |
 
 ## Features in development
 
@@ -28,7 +28,7 @@ These are the features being worked on **right now**. Click one for its status l
 
 ## Overall development model
 
-- Work on a feature branch (the migration was done on `migration/gen-11-to-gen12`); the owner reviews and merges to master manually. No deployment is part of feature work.
+- Agents stay on the current branch and follow [AGENTS.md](../AGENTS.md) for Git delivery. Branch creation, merges and pushes require an explicit user request. No deployment is part of feature work.
 - At each successful state: tick the checkboxes in the feature page **and** its mirror in [feat/README.md](feat/README.md), and commit with [Conventional Commits](https://www.conventionalcommits.org/) (`refactor(content): migrate object roots`).
 - Before committing changes that affect generation, run: `npm run types`, `npm test`, `npm run check`, `npm run make`.
 - Warnings are actionable content findings; do not suppress them to look finished.
@@ -36,7 +36,7 @@ These are the features being worked on **right now**. Click one for its status l
 
 ### Documentation rules
 
-1. `docs/feat/README.md` is the single source of "what is done / ongoing / todo". Every statement there is a checkbox.
+1. `COMPONENTS.md` is authoritative for component vision and human acceptance. `docs/feat/README.md` mirrors feature progress as checkboxes and links to technical guides; follow the component state rules before recording completion.
 2. A feature with sub-tasks has a page `docs/feat/{name}.md` with the full list and the technical contract. The index mirrors its top-level lines.
 3. This file lists only features currently in progress; finished ones leave this list.
 4. `docs/content/*` describes **what the validator accepts** (`shared/content/schema.ts` is the truth). `docs/src/*` describes **how the code works**.

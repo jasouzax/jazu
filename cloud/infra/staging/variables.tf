@@ -192,3 +192,12 @@ variable "owner_claim_hash" {
   sensitive = true
   default   = ""
 }
+variable "node_access" {
+  # Nested policies are validated by shared/node_access.ts before deployment.
+  type    = any
+  default = {}
+  validation {
+    condition     = alltrue([for policy in values(var.node_access) : contains([0, 1, 2], policy.passkeys)])
+    error_message = "Node passkeys must be 0, 1 or 2."
+  }
+}

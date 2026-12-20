@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 WORKDIR /code
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY tsconfig.json Dockerfile .dockerignore ./
+COPY tsconfig.json Dockerfile .dockerignore LICENSE LICENSING.md ./
 COPY src/ ./src/
 COPY engine/ ./engine/
 COPY desk/ ./desk/

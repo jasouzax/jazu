@@ -4,6 +4,7 @@ import { walk_nodes, where_of } from "./xml.ts"
 import type { diagnostics } from "../diag.ts"
 import { report_error } from "../diag.ts"
 import { block_equation, research_cite, research_id, research_link } from "./research_body.ts"
+import { figure_drawing } from "../research/drawing.ts"
 
 const structural = new Set(["research", "abstract", "point", "ol", "ul", "table", "tr", "code"])
 const catalogued = new Set(["ref", "note", "equ", "fig", "table", "code", "ol"])
@@ -13,6 +14,9 @@ export function check_research(root: xml_node, diag: diagnostics): void {
     const depth = (node: xml_node) => { let count = 0; for (let up = node.parent; up && up !== root; up = up.parent) if (up.tag === "point") count++; return count }
     walk_nodes(root, node => {
         const here = where_of(node)
+        if (node.tag === "map" && node.attrs.drawing) {
+            try { figure_drawing(node.attrs.drawing) } catch (error) { report_error(diag, here, error instanceof Error ? error.message : "Invalid figure drawing") }
+        }
         if (structural.has(node.tag) && node.text.trim()) report_error(diag, here, `<${node.tag}> holds blocks; put text inside <p>`)
         if (node.attrs.id !== undefined) {
             if (!research_id.test(node.attrs.id)) report_error(diag, here, `id "${node.attrs.id}" must start with a letter and use letters, digits, _ or -`)

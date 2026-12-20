@@ -14,8 +14,10 @@ import { apis_route } from "../api/apis.ts"
 import { local_repository } from "../repo/local.ts"
 import { pipeline_route, pipeline_status } from "../api/pipeline.ts"
 import { editor_route } from "../api/editor.ts"
+import { resources_route } from "../api/resources.ts"
 export async function api_route(request: Request, env: worker_env, context?: worker_context, upstream: (request: Request) => Promise<Response> = fetch): Promise<Response> {
     const url = new URL(request.url), path = url.pathname
+    if(path==="/api/_/resources"||path.startsWith("/api/_/resources/"))return resources_route(request,env,upstream as typeof fetch)
     if (path === "/api/_/editor") return editor_route(request, env, upstream as typeof fetch)
     if (path === "/api/_/pipeline/sync") return pipeline_route(request, env, upstream)
     if (path === "/api/_/pipeline/runs") return pipeline_status(request, env, upstream)

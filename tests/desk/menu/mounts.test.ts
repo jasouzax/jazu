@@ -3,6 +3,18 @@ import assert from "node:assert/strict"
 import { connected_directory, mount_overlay, mount_path, default_mount_point } from "../../../desk/menu/computes/mounts.ts"
 import { memory_directory } from "../../../desk/fs/memory.ts"
 
+test("reading nested mount scaffolding never creates directories in the parent", async () => {
+    const parent = memory_directory("parent"), mount = memory_directory("mounted")
+    const view = mount_overlay("root", async () => parent, new Map([["media/team", mount]]))
+    const media = await view.getDirectoryHandle("media")
+    const entries = []; for await (const child of media.values()) entries.push(child.name)
+    assert.deepEqual(entries, ["team"])
+    await assert.rejects(parent.getDirectoryHandle("media"), { name: "NotFoundError" })
+    const writer = await (await media.getFileHandle("new", { create: true })).createWritable!()
+    await writer.write("explicit write"); await writer.close()
+    assert.equal(await (await (await parent.getDirectoryHandle("media")).getFileHandle("new")).getFile().then(file => file.text()), "explicit write")
+})
+
 test("shared mounts revoke retained file handles when disconnected", async () => {
     const shared = memory_directory("shared"); let connected = true
     const view = connected_directory("shared", async () => { if (!connected) throw new DOMException("Disconnected", "NotAllowedError"); return shared })

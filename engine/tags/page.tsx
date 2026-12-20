@@ -81,7 +81,7 @@ function section_tabs(ctx: render_ctx): tab[] {
             : []
     })
 }
-function main_content(ctx: render_ctx): { body: child; tabs: tab[]; has_desk: boolean } {
+function main_content(ctx: render_ctx): { body: child; tabs: tab[]; has_desk: boolean; print_default?: string } {
     const tabs = section_tabs(ctx),
         parts: child[] = []
     const has_desk = true
@@ -96,10 +96,11 @@ function main_content(ctx: render_ctx): { body: child; tabs: tab[]; has_desk: bo
     }
     const content = parts.splice(0)
     parts.push(render_desk(ctx, site_desk(ctx, authored_desk), site_map(ctx, content)))
-    parts.push(render_research_paper(ctx))
+    const paper = render_research_paper(ctx)
+    parts.push(paper)
     parts.push(render_book(ctx))
     parts.push(render_quotation(ctx))
-    return { body: parts, tabs, has_desk }
+    return { body: parts, tabs, has_desk, print_default: paper ? "overview" : undefined }
 }
 function footer(ctx: render_ctx): child {
     return (
@@ -138,6 +139,7 @@ export function render_page(
             dir={text_direction(page.lang)}
             data-theme={model.config.default_theme}
             data-mode="auto"
+            data-print-default={main.print_default}
             data-loading={ui_text(model, page.lang, "loading")}
         >
             <head>
@@ -208,6 +210,7 @@ export function render_page(
             dir: text_direction(page.lang),
             body_class: body_class(page),
             has_desk: main.has_desk,
+            print_default: main.print_default,
             head: serialize(managed),
             header: serialize(head),
             main: serialize(main.body),

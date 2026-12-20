@@ -12,6 +12,8 @@ export async function run_build(root: string, flags: flags, only_check: boolean)
         root, out: output_directory(root, String(flags.out ?? "dist")), mode: flags.dev ? "development" : "production", force: Boolean(flags.force),
         build_date: flags.date ? new Date(String(flags.date)) : new Date(), only_check, base_url: flags.base_url ? String(flags.base_url) : undefined,
         config_source: { file: flags.config_file ? String(flags.config_file) : undefined, overrides: flags.config_overrides ? JSON.parse(String(flags.config_overrides)) : undefined },
+        on: typeof flags.on === "string" ? flags.on : undefined,
+        baseline_out: typeof flags.baseline_out === "string" ? flags.baseline_out : undefined,
         repository_snapshots: async model => (await import("./make/repositories.ts")).local_repository_snapshots(model),
     })
 }
@@ -19,6 +21,7 @@ export async function run_build(root: string, flags: flags, only_check: boolean)
 export async function make_command(root: string, flags: flags): Promise<void> {
     const result = await run_build(root, flags, false)
     show(result)
+    if (flags.on) console.log(result.targeted ? `targeted ${flags.on}: rebuilt ${result.pages - result.skipped} pages` : `full build: ${result.fallback || "no compatible build cache"}`)
     console.log(`built ${result.pages} pages, wrote ${result.written.length} files, skipped ${result.skipped} unchanged pages`)
     return
 }

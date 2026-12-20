@@ -1,6 +1,6 @@
 /* Terraform output is captured privately. Only allowlisted generated entries can reach the existing private env file. */
 import { persist_generated } from "./preflight.ts"
-import { valid_subdomain_id } from "../../../shared/content/ids.ts"
+import { validate_nodes } from "../../../shared/nodes.ts"
 
 export function persist_cloud_outputs(root: string, outputs: Record<string, { value?: unknown }>, env: NodeJS.ProcessEnv = process.env): string[] {
     const values: Record<string, string> = {}
@@ -15,8 +15,9 @@ export function persist_cloud_outputs(root: string, outputs: Record<string, { va
     const tokens = outputs.node_tunnel_tokens?.value
     if (tokens !== null && tokens !== undefined) {
         if (typeof tokens !== "object" || Array.isArray(tokens)) throw new Error("Invalid generated tunnel token map")
+        try { validate_nodes(Object.keys(tokens).map(id => ({ id, roles: [] }))) } catch { throw new Error("Invalid generated tunnel node id") }
         for (const [id, token] of Object.entries(tokens)) {
-            if (!valid_subdomain_id(id) || typeof token !== "string" || !token || /[\r\n\0]/.test(token)) throw new Error("Invalid generated tunnel token entry")
+            if (typeof token !== "string" || !token || /[\r\n\0]/.test(token)) throw new Error("Invalid generated tunnel token entry")
             values[`SERVER_TUNNEL_TOKEN_${id.toUpperCase().replace(/-/g, "_")}`] = token
         }
     }

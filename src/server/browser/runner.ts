@@ -24,6 +24,7 @@ import type { Log_Entry, Log_Level, Script_Info } from '../../../shared/protocol
 import type { Web, web_options } from './web.ts';
 import type { Auto_Start } from './autostart.ts';
 import { Api_Registry } from '../api/prototype.ts';
+import { script_context } from '../../../shared/host/browser_context.ts';
 import type { Api, Api_Options, Api_Owner } from '../api/prototype.ts';
 
 export const max_logs_per_script = 1000;
@@ -93,6 +94,7 @@ export class Script_Runner extends EventEmitter {
     }
 
     #native(script_path: string): string {
+        script_path = script_context(script_path).path;
         return this.#options.native_path ? this.#options.native_path(script_path) : script_path;
     }
 
@@ -130,6 +132,7 @@ export class Script_Runner extends EventEmitter {
 
     async start(script_path: string): Promise<void> {
         if (this.#shutting_down || !script_path.endsWith(script_suffix) || this.is_running(script_path) || this.#loading.has(script_path)) return;
+        script_context(script_path);
         this.#options.autostart?.set(script_path, true);
         this.#cancel_retry(script_path);
         this.#attempts.delete(script_path);
@@ -141,7 +144,7 @@ export class Script_Runner extends EventEmitter {
         const token = Symbol();
         this.#loading.set(script_path, token);
         let code: string;
-        try { code = await this.#options.read_source(script_path); }
+        try { code = await this.#options.read_source(script_context(script_path).path); }
         catch (error) {
             if (this.#loading.get(script_path) !== token) return;
             this.#loading.delete(script_path);
@@ -159,7 +162,7 @@ export class Script_Runner extends EventEmitter {
         this.#runs.set(script_path, run);
         this.#log(script_path, 'system', 'Started');
         this.#status(script_path);
-        void this.#execute(run, path.basename(script_path), code);
+        void this.#execute(run, path.basename(script_context(script_path).path), code);
     }
 
     #cancel_retry(script_path: string): void {
@@ -227,6 +230,8 @@ export class Script_Runner extends EventEmitter {
     // It joins the run the script has, or a bare one of its own: Stop and the next Start take it away again
     open_window(script_path: string): boolean {
         if (!script_path.endsWith(script_suffix)) return false;
+        let context;
+        try { context = script_context(script_path); } catch { return false; }
         let run = this.#runs.get(script_path);
         if (!run || run.is_stopped) {
             run = new Run(script_path);
@@ -235,7 +240,8 @@ export class Script_Runner extends EventEmitter {
             run.is_over = true;
             this.#runs.set(script_path, run);
         }
-        this.#adopt(run, new (this.#options.web_class)('about:blank'));
+        const { computer, parent_computer } = context;
+        this.#adopt(run, new (this.#options.web_class)('about:blank', { computer, parent_computer }));
         return true;
     }
 
@@ -280,7 +286,8 @@ export class Script_Runner extends EventEmitter {
         const Base = this.#options.web_class;
         const Scoped_Web = class extends Base {
             constructor(url?: string, options?: web_options) {
-                super(url, options);
+                const { computer, parent_computer } = script_context(run.script_path);
+                super(url, { ...options, ...(computer ? { computer, parent_computer } : {}) });
                 runner.#adopt(run, this);
             }
             static override async close_all(): Promise<number> {

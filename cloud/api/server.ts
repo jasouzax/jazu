@@ -8,7 +8,7 @@ import { registration, node_id } from "../../shared/protocol/nodes.ts"
  *   is_owner        the signed-in session has verified subject-based owner authority
  *
  * Responsibilities
- *   Owner = Jazu's own subject-based session after mandatory passkey proof. Decided here, never in the object.
+ *   Website owner authority uses the subject and mandatory passkey proof. Compute grants have separate per-node policies, rechecked by the hub.
  *   The agent proves itself with the HMAC of cloud/security/headers.ts (SERVER_AGENT_SECRET); replays are refused.
  *   The public status is cached at the edge for a minute, so visitors cost the Durable Object nothing beyond one refresh a minute.
  *   Gateway requests never carry the session cookie to a script and a script's reply can never set a cookie or run as the site (CSP sandbox).
@@ -18,8 +18,11 @@ import { registration, node_id } from "../../shared/protocol/nodes.ts"
 import { agent_client_id, api_body_limit, api_name_pattern, reserved_api_names } from "../../shared/protocol/wire.ts"
 import type { Public_Status } from "../../shared/protocol/wire.ts"
 import { read_session, auth_hash, session_token } from "./auth.ts"
+import { host_user } from "./auth/host.ts"
 import { api_error, verify_origin } from "../security/headers.ts"
 import type { Work_Env } from "./work.ts"
+import { compute_actor, request_actor, compute_policies, permitted_node, any_compute } from "./node_access.ts"
+import { actor_policies } from "./resource_policy.ts"
 
 export type Hub_Namespace = { idFromName(name: string): unknown, get(id: unknown): { fetch(request: Request): Promise<Response> } }
 export type Server_Env = Work_Env & { SERVER_HUB?: Hub_Namespace, SERVER_AGENT_SECRET?: string }
@@ -54,15 +57,20 @@ export function gateway_target(path: string): { name: string, rest: string } | n
 }
 
 export async function server_route(request: Request, env: Server_Env, cache: Edge_Cache | undefined = (globalThis as { caches?: { default?: Edge_Cache } }).caches?.default): Promise<Response> {
+    try{compute_policies(env)}catch{return api_error("server_unconfigured","Invalid node access configuration",503)}
     const url = new URL(request.url)
     const hub = hub_of(env)
     if (!hub) return api_error("server_unconfigured", "The server desk is not configured", 503)
     if (url.pathname === "/api/_/server") return status_route(request, env, hub, cache)
     if (url.pathname.startsWith("/api/_/server/nodes/")) {
         if (request.method !== "GET") return api_error("method_not_allowed", "Use GET", 405)
-        if (!await is_owner(request, env)) return api_error("not_found", "Not found", 404)
         const id = url.pathname.slice("/api/_/server/nodes/".length)
         if (!node_id(id)) return api_error("invalid_node", "Invalid node", 400)
+        if(env.NODE_ACCESS!==undefined){
+            const permission=permitted_node(env,id,await request_actor(request,env))
+            if(!permission)return api_error("not_found","Not found",404)
+            if(permission!=="control")return Response.json({id,mounts:{}},{headers:{"cache-control":"no-store"}})
+        }else if (!await is_owner(request, env)) return api_error("not_found", "Not found", 404)
         return hub.fetch(internal(`/nodes/${id}`, "owner"))
     }
     if (url.pathname === "/api/_/server/ws") return owner_socket(request, env, hub)
@@ -73,16 +81,18 @@ export async function server_route(request: Request, env: Server_Env, cache: Edg
 async function status_route(request: Request, env: Server_Env, hub: { fetch(request: Request): Promise<Response> }, cache: Edge_Cache | undefined): Promise<Response> {
     if (!["GET", "HEAD"].includes(request.method)) return api_error("method_not_allowed", "Use GET", 405)
     const owner = await is_owner(request, env)
+    const policies=env.NODE_ACCESS!==undefined
+    const computes=policies?any_compute(env,await request_actor(request,env)):owner
     const key = new Request(new URL("/api/_/server", request.url).href)
-    if (!owner) {
+    if (!owner && !policies) {
         const hit = await cache?.match(key)
         if (hit) return hit
     }
     let status: Omit<Public_Status, "owner">
     try { status = await (await hub.fetch(internal("/status", "worker"))).json() } catch { return api_error("origin_unavailable", "The server desk is unavailable", 503) }
     // `owner` is only ever true for the owner's own (never cached) answer
-    const response = Response.json({ ...status, owner }, { headers: { "cache-control": owner ? "no-store" : "public, max-age=60", vary: "Cookie" } })
-    if (!owner && cache) await cache.put(key, response.clone())
+    const response = Response.json({ ...status, owner, ...(policies?{compute_access:computes}:{}), ...(owner && host_user(env) ? { local_host: true } : {}) }, { headers: { "cache-control": owner||policies ? "no-store" : "public, max-age=60", vary: "Cookie" } })
+    if (!owner && !policies && cache) await cache.put(key, response.clone())
     return response
 }
 
@@ -90,11 +100,15 @@ async function owner_socket(request: Request, env: Server_Env, hub: { fetch(requ
     if (request.method !== "GET" || request.headers.get("upgrade")?.toLowerCase() !== "websocket") return api_error("upgrade_required", "Use a WebSocket", 426)
     if (request.headers.get("origin") !== new URL(request.url).origin) return api_error("forbidden", "Use this site's page", 403)
     const session = await read_session(request, env).catch(() => null)
-    if (session?.role !== "owner" || session.passkey_pending) return api_error("forbidden", "Only the owner can open the server", 403)
     const query = new URL(request.url).searchParams, node = query.get("node"), tab = query.get("tab")
     if (tab && !/^[a-f0-9]{32}$/.test(tab)) return api_error("invalid_tab", "Invalid page identity", 400)
     if (node && !node_id(node)) return api_error("invalid_node", "Invalid node selection", 400)
-    return hub.fetch(internal("/connect-owner", "owner", { ...(node ? { "x-jazu-node": node } : {}), ...(tab ? { "x-jazu-tab": tab } : {}), upgrade: "websocket", "x-jazu-subject": session.subject, "x-jazu-session": await auth_hash(session_token(request)) }))
+    if(env.NODE_ACCESS!==undefined){
+        const actor=await actor_policies(compute_actor(session,env),env)
+        if(!(node?permitted_node(env,node,actor):any_compute(env,actor)))return api_error("forbidden","No compute access is configured for this session",403)
+    }else if(session?.role!=="owner"||session.passkey_pending)return api_error("forbidden","Only the owner can open the server",403)
+    const policies=env.NODE_ACCESS!==undefined
+    return hub.fetch(internal(policies?"/connect-compute":"/connect-owner", policies?"compute":"owner", { ...(node ? { "x-jazu-node": node } : {}), ...(tab ? { "x-jazu-tab": tab } : {}), upgrade: "websocket", ...(session?{"x-jazu-subject":session.subject,"x-jazu-session":await auth_hash(session_token(request))}:{}) }))
 }
 
 async function agent_socket(request: Request, env: Server_Env, hub: { fetch(request: Request): Promise<Response> }): Promise<Response> {

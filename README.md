@@ -8,6 +8,11 @@
 
 This repository is generation 12. Nothing in it is specific to one person: owner values (name, domain, email) live in `config.json` and `content/`.
 
+Original JAZU software and accompanying technical documentation use the
+[GNU Affero General Public License version 3 only](LICENSE) (`AGPL-3.0-only`).
+See [licensing scope](LICENSING.md) for independent site content, private data,
+branding and third-party components.
+
 ## What is in the box
 
 | Part | What it is | Where |
@@ -31,7 +36,7 @@ What works today and what does not is tracked as checkboxes in **[docs/feat/READ
 | See what is done / ongoing / todo | [docs/feat/README.md](docs/feat/README.md) |
 | Understand the overall development process, placeholders to replace, known limits | [docs/README.md](docs/README.md) |
 | Understand system, cloud, local and desktop architecture | [docs/arch/README.md](docs/arch/README.md) |
-| Work as an AI agent in this repo | [CLAUDE.md](CLAUDE.md) |
+| Work as an AI agent in this repo | [AGENTS.md](AGENTS.md) |
 
 ---
 
@@ -50,7 +55,9 @@ npm run make                         # generate dist/
 npm run serve -- --port 8080          # serve dist; build automatically only if dist is absent
 ```
 
-Open <http://127.0.0.1:8080>. `serve` builds only when output is absent; run `make` first after source changes, or use `node src/main.ts make serve --port 8080`. The same commands work in PowerShell, cmd or a POSIX shell.
+Open <http://127.0.0.1:8080>. `serve` builds only when output is absent; run `make` first after source changes, or use `node src/main.ts -m -s :8080`. The same commands work in PowerShell, cmd or a POSIX shell.
+
+After a complete build, use `node src/main.ts make on content/projects.xml` (short form: `node src/main.ts -mo content/projects.xml`) to update one content XML file and its dependent output. Shared assets are reused when compatible; the first run or changes to other inputs require a complete build. Page and project Overview saves use this same path automatically.
 
 Handy variants:
 
@@ -204,13 +211,13 @@ node src/main.ts node admin status                       # queue and last runs; 
 
 ## Desk Use
 
-Every page uses the same desktop. **Sites** browses the website and shows the current page as its map; navigation minimizes existing windows and adds the destination's configured windows. **Rooms**, **Computes** and contextual menus work across routes. Owners can edit authored hero/expertise blocks and manage nested pages through a local editor node:
+Every page uses the same desktop. **Sites** browses the website and shows the current page as its map; navigation minimizes existing windows and adds the destination's configured windows. **Rooms**, **Computes** and contextual menus work across routes. Owners can edit authored hero/expertise blocks and manage nested pages through the automatically started local editor:
 
 ```sh
-node src/main.ts -s -no
+node src/main.ts -s 0.0.0.0:8000
 ```
 
-The editor uses the existing owner login, commits on its current branch, rebuilds and serves locally. It never pushes or deploys. See [website editing and menus](docs/src/editor.md).
+No editor-node setup is needed for local serving. Registering an editor node is for editing from another website or computer. The editor uses the existing owner login, commits on its current branch, rebuilds and serves locally. It never pushes or deploys. See [website editing and menus](docs/src/editor.md).
 
 For an installation-free browser workspace, visit `/desk`, choose **Open terminal**, and run `tools` to browse available commands. Lua, JavaScript (QuickJS), Scheme, Python, SQLite and image conversion tools work with the same files as the file manager. Save in `/home/user` to keep files across reloads. See the [Desk command guide](docs/src/desk-commands.md) for examples, supported features, limits and build recipes.
 
@@ -247,7 +254,7 @@ Use **Chromium** (or Chrome for Testing): branded Google Chrome removed `--load-
 
 ```
 config.json   content/   src/   extension/   docs/   cloud/db/migrations/   cloud/infra/   tests/
-.env.example  cloud/infra/wrangler/local.jsonc  CLAUDE.md
+.env.example  cloud/infra/wrangler/local.jsonc  AGENTS.md
 ```
 
 Generated, never commit: `dist/`, `.cache/`, `.wrangler/`, `.env`, Terraform state/tfvars. Details: [docs/src/README.md](docs/src/README.md).

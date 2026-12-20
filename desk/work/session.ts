@@ -1,5 +1,5 @@
 /* Guest/browser keys, immutable Drive recovery and client-only encrypted server fallback. */
-import { get_auth, type Auth_State } from "./sign.ts"
+import { get_auth, account_key,type Auth_State } from "./sign.ts"
 import { generate_owner_key, wrap_room_key, encode_key, decode_key } from "../../shared/work/crypto.ts"
 import { open_drive, clear_drive, type Client_Key, type Work_Vault } from "./drive.ts"
 import { open_local_vault } from "./local.ts"
@@ -24,7 +24,7 @@ export function reset_work(): void { cached = null; clear_drive() }
 if (typeof document !== "undefined") document.addEventListener("jazu:auth", reset_work)
 export async function work_context(retry = false): Promise<Work_Context> {
     const auth = await get_auth(retry)
-    const identity = `${auth.user?.role ?? "guest"}:${auth.user?.email ?? ""}`
+    const identity = `${auth.user?.role ?? "guest"}:${account_key(auth)}`
     if (retry || cached?.identity !== identity) {
         if (cached?.identity !== identity) clear_drive()
         cached = { identity, pending: navigator.locks ? navigator.locks.request("jazu-work-session-v2", () => initialize(auth)) : initialize(auth) }
@@ -53,7 +53,7 @@ async function initialize(auth: Auth_State): Promise<Work_Context> {
     try {
         const backup = auth.user.role === "client" ? await api("/api/_/work/unstored-key", { action: "load" }) : null
         let vault: Work_Vault
-        try { vault = context.vault = auth.host_login ? await open_local_vault(auth.user.email) : await open_drive(auth.user.email, api) }
+        try { vault = context.vault = auth.host_login || auth.user.account ? await open_local_vault((auth.user.account?"jazu:":"")+auth.user.email) : await open_drive(auth.user.email, api) }
         catch (error) {
             if (auth.user.role === "owner") throw error
             if (backup.client) { context.key = backup.client; await fallback() }
@@ -65,10 +65,10 @@ async function initialize(auth: Auth_State): Promise<Work_Context> {
             await connect_key(context)
             return context
         }
-        context.storage = auth.host_login ? "browser" : "drive"
+        context.storage = auth.host_login || auth.user.account ? "browser" : "drive"
         if (auth.user.role === "owner") {
             if (!vault.value) {
-                if (context.owner_key) throw new Error(auth.host_login ? "Your owner private key is missing from this browser. Use the browser and site address that created it. Existing keys were preserved." : "Your owner private key is missing from Google Drive. Existing keys were preserved; do not replace them.")
+                if (context.owner_key) throw new Error(auth.host_login || auth.user.account ? "Your owner private key is missing from this browser. Use the browser and site address that created it. Existing keys were preserved." : "Your owner private key is missing from Google Drive. Existing keys were preserved; do not replace them.")
                 await vault.create({ v: 2, owner: await generate_owner_key() })
             }
             if (!vault.value?.owner) throw new Error("This account does not contain the owner's private encryption key")

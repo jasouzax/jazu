@@ -13,3 +13,11 @@
 .host_login_dialog input:not([type="checkbox"]) { min-width: 0; flex: 1; }
 .host_login_dialog h2 { padding-inline-end: 3em; }
 .host_login_dialog button[type="button"] { position: absolute; top: .5em; right: .5em; }
+.jazu_account_dialog { box-sizing: border-box; }
+.jazu_account_dialog .desk_dialog_header { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
+.jazu_account_dialog label:not(.jazu_grant) { flex-direction: column; align-items: stretch; }
+.jazu_account_dialog input:not([type="checkbox"]) { min-width: 0; width: 100%; box-sizing: border-box; }
+.jazu_account_dialog fieldset { min-width: 0; display: flex; flex-direction: column; gap: .75em; margin-block: .75em; }
+.jazu_account_dialog [role="status"] { white-space: pre-wrap; }
+.jazu_resource_member { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5em; margin-block: .75em; }
+.jazu_resource_member > label:first-child { grid-column: 1 / -1; }

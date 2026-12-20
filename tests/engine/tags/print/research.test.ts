@@ -8,6 +8,7 @@ import { load_config } from "../../../../shared/config.ts"
 import { new_diagnostics } from "../../../../shared/diag.ts"
 import type { site_model, page } from "../../../../engine/load/model.ts"
 import { render_research_paper } from "../../../../engine/tags/print/research.tsx"
+import { site_map } from "../../../../engine/tags/sites.tsx"
 import { select_print } from "../../../../engine/tags/print/model.ts"
 import { research_print_css } from "../../../../engine/style/print/research.ts"
 
@@ -33,6 +34,9 @@ test("the Overview print renders headings, numbers and serializes into SPA paylo
     assert(html.includes("Equation (1)") && html.includes("Deep text") && html.includes("<math"))
     assert(!html.includes("secret-repo") && !html.includes("secret@example.com"))
     assert.equal(document.querySelector("script"), null)
+    assert(document.querySelector(".research_math_svg svg path"), "static equations carry vector glyphs for WeasyPrint")
+    assert.equal(document.querySelector(".research_math_svg use"), null, "formulas never depend on an external glyph cache")
+    assert(document.querySelector('style[media="print"]')?.textContent.includes("@top-left"))
     assert.equal(document.querySelector(".research_print")?.getAttribute("data-print-menu"), "overview")
 })
 test("a project page without its own print uses the declared Overview layout", () => {
@@ -73,15 +77,32 @@ test("paper size accepts supported formats without interpolating arbitrary CSS a
     const a4 = research_print_css("a4")
     assert.match(a4, /margin: 19mm 13mm 43mm 13mm/)
     assert.match(a4, /column-count: 2; column-gap: 5\.1mm/)
-    assert.match(a4, /html\[data-print-menu="overview"\] body > :not\(main\)/)
+    assert.match(a4, /\[data-print-menu="overview"\]/)
+    assert.match(a4, /\[data-print-default="overview"\]:not\(\[data-print-menu\]\)/)
+    assert.match(a4, /body > :not\(main\)/)
 })
 import { render_map } from "../../../../engine/tags/map.tsx"
-test("the Overview map carries the readable paper for any visitor and no private project's paper", () => {
+test("the project body carries the readable paper once and keeps print anchors separate", () => {
     const ctx = context(paper), map = { tag: "map", attrs: { kind: "overview" }, children: [], text: "" } as unknown as import("../../../../shared/content/xml.ts").xml_node
-    const html = to_html(render_map(ctx as never, map))
+    const html = to_html(site_map(ctx, null))
     assert(html.includes('class="research_view"') && html.includes('data-research-project="example"') && html.includes("research-view-"))
+    assert(!to_html(render_map(ctx, map)).includes("research_view"), "menu metadata must not duplicate the main paper")
     assert(!html.includes('id="research-title"'), "print and view anchors must not collide")
     const hidden = context(paper.replace('id="example"', 'id="example" private="true"'))
     assert(!to_html(render_map(hidden as never, map)).includes("research_view"))
     assert(!to_html(render_map(ctx as never, { ...map, attrs: { kind: "files" } } as never)).includes("research_view"))
+})
+
+
+test("project Sites bodies contain one indexable outline, including projects without research or print declarations", () => {
+    for (const xml of [paper, paper.replace(/<research>[\s\S]*<\/research>/, "")]) {
+        const ctx = context(xml, "en", "")
+        const tree = site_map(ctx, "Previous hero body"), html = to_html(tree)
+        const { document } = parseHTML(html)
+        assert(document.querySelector(".desk_site_map[data-site-outline] > .research_view h1"))
+        assert.equal(document.querySelectorAll(".research_view").length, 1)
+        assert(!html.includes("Previous hero body"))
+        assert.equal(to_html(deserialize(serialize(tree))), html)
+    }
+    assert(!to_html(site_map(context(paper.replace('id="example"', 'id="example" private="true"')), "Private summary")).includes("Opening"))
 })

@@ -11,6 +11,12 @@ test("registry action and modifier words and letters are unique in their scopes"
     }
     assert.equal(new Set(completion_words()).size, completion_words().length)
 })
+
+test("make on has equivalent word, short and long forms and requires exactly one file", () => {
+    const expected = parse_cli(["make", "on", "content/projects.xml"]).actions
+    for (const args of [["-mo", "content/projects.xml"], ["--make-on=content/projects.xml"], ["--make-on", "content/projects.xml"]]) assert.deepEqual(parse_cli(args).actions, expected)
+    for (const args of [["make", "on"], ["-mo"], ["make", "on", "a.xml", "b.xml"], ["-mwo", "content/projects.xml"], ["-mw", "--make-on", "content/projects.xml"]]) assert.throws(() => parse_cli(args), Syntax_Error)
+})
 test("three grammar forms normalize to the same requests", () => {
     const verify = parse_cli(["cloud", "verify"])
     assert.deepEqual(parse_cli(["-cv"]).actions, verify.actions)
@@ -79,4 +85,26 @@ test("retired syntax, misspellings, ambiguous prefixes and misplaced words fail 
     assert.throws(() => parse_cli(["--make-wtach"]), /--make-watch/)
     assert.throws(() => parse_cli(["test", "conntent"]), /content/)
     assert.deepEqual(parse_cli(["build"]).actions[0], { action: "build", modifiers: [], operands: [], values: {} })
+})
+
+test("browser is a node role and does not swallow subsequent roles as test-browser operands",()=>{
+    for(const words of [['api','browser','editor'],['browser','api','editor'],['browser','editor','api']]){
+        const invocation=parse_cli(['node',...words])
+        assert.deepEqual(invocation.actions[0].modifiers,words)
+        assert.deepEqual(invocation.actions[0].operands,[])
+    }
+    assert.deepEqual(parse_cli(['test','browser','desk']).actions[0].operands,['desk'])
+})
+
+test("node inventory and lifecycle commands parse in word and flag forms without running role services",()=>{
+    const cases=[['list','i'],['status','t'],['start','j'],['stop','k'],['restart','x'],['logs','f']]
+    for(const [word,letter]of cases){
+        const operands=word==='list'?[]:['windows-pc']
+        const first=parse_cli(['node',word,...operands]),second=parse_cli(['-n'+letter,...operands])
+        assert.deepEqual(first.actions,second.actions)
+    }
+    assert.equal(parse_cli(['node','logs','windows-pc','--lines','20','--json']).actions[0].values.lines,'20')
+    assert.throws(()=>parse_cli(['node','list','unexpected']))
+    assert.throws(()=>parse_cli(['--node-status-api']))
+    assert.deepEqual(parse_cli(['node','go','home','restart']).actions.map(item=>item.modifiers),[['go'],['restart']])
 })

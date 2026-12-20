@@ -11,7 +11,7 @@
  *   Free-tier budget: nothing that is not an answer is sent while no page is connected; a page that connects asks for `auto_state`
  *   (scripts and windows) and is told what exists. Pictures and sound are sent only for the window a page watches.
  *   One page's request is answered to that page only (`to`); changes of shared state go to every page.
- *   The hub already checked that the sender is the owner: nothing here re-authorises, but every field is still validated.
+ *   The hub checks compute access; read-only file scopes are confined again here before native filesystem operations.
  * Limits
  *   Does not own the Electron windows or the shell processes: those are the injected collaborators.
  */
@@ -19,6 +19,8 @@ import type { EventEmitter } from "events"
 import type { Agent_Message, Agent_To_Hub, Clipboard_Data, Client_Message, Fs_Request, Hub_To_Agent, Input_Event, Relayed, Routed, Selector_Candidate, Window_Info } from "../../../shared/protocol/wire.ts"
 import { pack_audio, pack_video } from "../../../shared/protocol/codec.ts"
 import { Fs_Error, handle_fs } from "../terminal/fs_channel.ts"
+import { guest_files } from "./guest_files.ts"
+import { filesystem_allowed } from "../../../shared/resource_access.ts"
 import type { Pty_Channel } from "../terminal/pty_channel.ts"
 import type { Script_Runner } from "../browser/runner.ts"
 import type { Api_Registry } from "../api/prototype.ts"
@@ -54,6 +56,8 @@ export interface Windows_Port extends EventEmitter {
 }
 
 export interface Agent_Options {
+    host_fs?: import("../../../shared/host/computer.ts").Host_Fs
+    host_info?: () => Promise<import("../../../shared/host/desktop.ts").Desktop_Info>
     mounts?: () => Record<string, string>
     browser?: boolean
     link: Link_Port
@@ -111,7 +115,7 @@ export class Agent {
 
     #from_page(message: Relayed<Client_Message>): void {
         const peer = message.peer
-        if (this.#o.browser === false && /^(auto_|site_|window_|feed_|clipboard_)/.test(message.t)) {
+        if (this.#o.browser === false && message.t !== "auto_state" && /^(auto_|site_|window_|feed_|clipboard_)/.test(message.t)) {
             this.#o.link.send({ t: "auto_error", path: "", message: "This node does not run the browser role" }, peer); return
         }
         switch (message.t) {
@@ -125,7 +129,7 @@ export class Agent {
             case "auto_logs": return void this.#o.link.send({ t: "auto_logs", path: String(message.path), entries: this.#o.runner.logs(String(message.path)) }, peer)
             case "auto_clear_logs": return this.#o.runner.clear_logs(String(message.path))
             case "fastfetch": return void this.#snapshot().then(snapshot => this.#o.link.send({ t: "fastfetch", text: snapshot.text, taken_at: snapshot.taken_at }, peer))
-            case "site_open": return void this.#o.sites.open(message.key, message.url)
+            case "site_open": return void this.#o.sites.open(message.key, message.url, message.profile, message.parent_profile)
             case "site_close": return void this.#o.sites.close(message.key)
             case "feed_watch": return this.#watch(peer, message)
             case "window_input": return void (is_id(message.id) && this.#o.windows.input(message.id, message.input))
@@ -143,16 +147,19 @@ export class Agent {
         const { id, peer } = message
         if (!is_id(id)) return
         try {
-            const { t: _t, id: _id, peer: _peer, ...request } = message
-            const result = await handle_fs(this.#o.fs_root, request as Fs_Request)
+            const { t: _t, id: _id, peer: _peer, fs_scope, ...request } = message
+            if(fs_scope&&"permissions"in fs_scope&&!filesystem_allowed(fs_scope.permissions,request.op))throw new Fs_Error("EACCES","Operation not granted")
+            let result = fs_scope ? await guest_files(this.#o.fs_root,fs_scope,request as Fs_Request,this.#o.host_fs) : this.#o.host_fs ? await this.#o.host_fs.fs(request as Fs_Request) : await handle_fs(this.#o.fs_root, request as Fs_Request)
+            if(result.op==="stat"&&fs_scope&&"permissions"in fs_scope&&!fs_scope.permissions.write)result={...result,stat:{...result.stat,writable:false}}
             this.#o.link.send({ t: "fs_ok", id, result }, peer)
         } catch (error) {
             const known = error instanceof Fs_Error
-            this.#o.link.send({ t: "fs_err", id, code: known ? error.code : "EIO", message: known ? error.message : "Input/output error" }, peer)
+            this.#o.link.send({ t: "fs_err", id, code: known ? error.code : "EIO", message: known&&!message.fs_scope ? error.message : "Input/output error" }, peer)
         }
     }
 
     #send_state(peer: string): void {
+        if (this.#o.host_info) void this.#o.host_info().then(info => this.#o.link.send({ t: "host_info", info }, peer), () => {})
         this.#o.link.send({ t: "auto_state", scripts: this.#o.runner.list() }, peer)
         this.#o.link.send({ t: "windows", windows: this.#o.windows.list() }, peer)
     }

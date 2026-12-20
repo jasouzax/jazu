@@ -13,7 +13,7 @@ test("alarms expire dead sockets, preserve another device, survive reconstructio
     const db = new DatabaseSync(":memory:"), now = Date.now()
     for (const name of readdirSync("cloud/db/migrations").filter(name => name.endsWith(".sql")).sort()) db.exec(readFileSync(`cloud/db/migrations/${name}`, "utf8"))
     db.prepare("INSERT INTO auth_users VALUES ('u','u@example.com','User',?)").run(now)
-    db.prepare("INSERT INTO auth_sessions VALUES ('credential','u',?,?)").run(now, now)
+    db.prepare("INSERT INTO auth_sessions (token_hash, subject, created_at, last_seen) VALUES ('credential','u',?,?)").run(now, now)
     db.prepare("INSERT INTO last_signed_in VALUES ('a:u',NULL)").run()
     const env: Work_Env = { DB: { prepare(sql) { let values: unknown[] = []; const statement: Work_Statement = { bind(...args) { values = args; return statement }, async first<T>() { return db.prepare(sql).get(...values as any[]) as T ?? null }, async all<T>() { return { results: db.prepare(sql).all(...values as any[]) as T[] } }, async run() { return db.prepare(sql).run(...values as any[]) } }; return statement } } }
     const fake = (auto: number) => ({ readyState: 1, auto, code: 0, attachment: { principal: "a:u", credential: "credential", connected: now - 120000, activity: now - 120000, watches: {} }, deserializeAttachment() { return this.attachment }, serializeAttachment(value: any) { this.attachment = value }, close(code: number) { this.code = code; this.readyState = 3 } })
@@ -35,7 +35,7 @@ test("alarms expire dead sockets, preserve another device, survive reconstructio
         const revoked = fake(Date.now()); sockets.push(revoked); db.prepare("DELETE FROM auth_sessions").run()
         await new Realtime_Hub(ctx, env).alarm(); assert.equal(revoked.code, 4003)
         // A delayed offline fanout must not overwrite a newer online state.
-        db.prepare("INSERT INTO auth_sessions VALUES ('credential','u',?,?)").run(now, now)
+        db.prepare("INSERT INTO auth_sessions (token_hash, subject, created_at, last_seen) VALUES ('credential','u',?,?)").run(now, now)
         const active = fake(Date.now()); sockets.push(active)
         const hub = new Realtime_Hub(ctx, env); await hub.alarm()
         const conversation = crypto.randomUUID(), frames: any[] = [], observer_memory = new Map<string, any>([["principal", "a:observer"]])

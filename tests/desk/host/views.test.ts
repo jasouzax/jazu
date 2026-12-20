@@ -39,6 +39,8 @@ test("a view that Electron lost is forgotten", () => {
 test("each computer has its own profile and the host keeps the desktop's", () => {
     assert.equal(profile_of("host-computer"), undefined)
     assert.equal(profile_of("host-computer:c"), undefined)
+    assert.equal(profile_of("server-personal"), undefined)
+    assert.equal(profile_of("personal-server"), undefined)
     assert.equal(profile_of("vfs"), "shared")
     assert.equal(profile_of("3F2504E0-4F89-11D3-9A0C-0305E82C3301"), "3f2504e0-4f89-11d3-9a0c-0305e82c3301")
     assert.notEqual(profile_of("a-computer"), profile_of("b-computer"))

@@ -22,7 +22,9 @@ import { owner_link } from "../server/owner.ts"
 import { agent_for, native_profile_for, native_profile_of } from "../host/context.ts"
 import { native_site } from "./native_site.ts"
 import { host_link, type Agent_Context } from "../host/agent.ts"
-import { selected_compute } from "../menu/computes.ts"
+import { selected_compute, computer_ancestor, compute_parent } from "../menu/computes.ts"
+import { profile_of } from "../host/views.ts"
+import { compute_of } from "../host/agent.ts"
 import { Touch_control } from "../server/touch.ts"
 import { server_audio } from "../server/audio.ts"
 import { override_navigation, sync_navigation, type Live_Navigation } from "../action/history.ts"
@@ -41,12 +43,14 @@ type Source = { kind: "window", id: number } | { kind: "site", key: string, url:
 
 async function resolve_source(item: desk_window): Promise<Source> {
     const path = item.path.trim()
+    const compute = compute_of(item, selected_compute)
+    const key = (url: string) => compute_parent(compute) ? `${profile_of(compute)}.${site_key(url)}` : site_key(url)
     const id = window_id_of(path) ?? host_window_id_of(path)
     if (id !== null) return { kind: "window", id }
-    if (is_site_url(path)) return { kind: "site", key: site_key(path), url: path }
+    if (is_site_url(path)) return { kind: "site", key: key(path), url: path }
     if (item.file) {
         const url = site_url_of(await item.file.text())
-        if (url) return { kind: "site", key: site_key(url), url }
+        if (url) return { kind: "site", key: key(url), url }
         return { kind: "error", message: text("server_site_invalid") }
     }
     return { kind: "error", message: text("server_site_invalid") }
@@ -60,6 +64,19 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string,
 }
 
 export function auto_site_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
+    const computer = computer_ancestor(compute_of(item, selected_compute))
+    if (computer !== "personal-server" && !computer.startsWith("server-") && computer !== "host-computer" && !computer.startsWith("host-computer:")) {
+        const root = make("div", "server_site")
+        void resolve_source(item).then(source => {
+            if (signal.aborted) return
+            if (source.kind !== "site") { root.append(make("p", "server_site_note", source.kind === "error" ? source.message : text("server_offline"))); return }
+            const frame = document.createElement("iframe")
+            frame.title = source.url; frame.src = source.url; frame.style.cssText = "width:100%;height:100%;border:0;flex:1"
+            frame.referrerPolicy = "no-referrer"
+            root.append(frame)
+        })
+        return root
+    }
     // The Host Computer's own automation or the personal server's, by the compute the file was opened from
     const agent = agent_for(item)
     // In the desktop every computer can browse natively, each in its own profile
@@ -73,7 +90,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         if (source.kind === "error") { note.textContent = source.message; return }
         note.remove()
         // A site is the desktop's own Chromium placed in this window (no stream, no proxy), in the profile of the computer it was opened from
-        if (native && source.kind === "site" && item.mode !== "edit") { root.append(native_site(item, signal, source.url, native.profile)); return }
+        if (native && source.kind === "site" && item.mode !== "edit") { root.append(native_site(item, signal, source.url, native.profile, native.parent_profile)); return }
         if (!agent) { root.append(note); note.textContent = text("server_offline"); return }
         root.append(...build(item, signal, agent, source))
     })
@@ -166,7 +183,8 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
     }
     const open_site = (): void => {
         if (source.kind !== "site") return
-        link.send({ t: "site_open", key: source.key, url: source.url })
+        const compute = compute_of(item, selected_compute), parent = compute_parent(compute)
+        link.send({ t: "site_open", key: source.key, url: source.url, ...(parent ? { profile: profile_of(compute), parent_profile: profile_of(parent) ?? "host-computer" } : {}) })
     }
     // ---- fitting the page to the window
     let fit_timer: number | undefined

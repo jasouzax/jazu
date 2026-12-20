@@ -6956,7 +6956,8 @@ html.desk_dragging {
 
 .desk_computes_menu .desk_side_item .desk_side_item { margin-inline-start: 0; }
 .desk_side_item_head { margin-left: 0; }
-.desk_side_item_head::before { inset-inline-start: -2px; }
+.desk_side_item_head::before { inset-inline-start: calc(.5em - 2px); }
+.desk_side_item_sub > li { margin: 0; padding: 0; }
 .desk_side_item_sub > li > .desk_side_item > .desk_side_item_box > .desk_side_item_head > .desk_side_item_icon::before { left: -.375em; }
 .desk_side_item_head:is([data-focused], [data-selected])::before { left: -2px; box-shadow: inset 2px 0 var(--accent); }
 .desk_side_item_head[data-selected] > .desk_side_item_icon::before { visibility: hidden; }
@@ -8779,4 +8780,24 @@ body:has(#motion_pause:checked) {
     :root:not([data-mode="light"]) .background.static {
         background-image: url('poster-dark.webp') !important;
     }
+}
+
+// ---- Overview document editor ---------------------------------------
+.desk_overview {
+    --rv-card: color-mix(in srgb, var(--panel, Canvas) 88%, transparent);
+    --rv-line: color-mix(in srgb, var(--accent) 35%, transparent);
+    --rv-sticky-bg: var(--panel, Canvas);
+    .desk_overview_bar, .desk_overview_format { box-shadow: 0 .3rem 1rem #0003; }
+    .desk_overview_mode { color: var(--accent); }
+    .desk_overview_bar button:not(:disabled):hover, .desk_overview_form button:not(.desk_map_view button):hover, .desk_overview_kind:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); border-color: var(--rv-line); }
+    .desk_overview_save:not(:disabled) { color: var(--bg-valley, Canvas); background: var(--accent); border-color: var(--accent); }
+    .desk_overview_row > [data-block] { border-style: dashed; border-color: var(--rv-line); }
+    .desk_overview_row:hover > [data-block], .desk_overview_add:hover { border-color: var(--accent); }
+    .desk_overview_delete:hover { color: var(--error, #ff7979); border-color: currentColor; }
+    .desk_overview_form { border-color: var(--accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
+    .desk_overview_figure_form { box-shadow: none; }
+    .desk_overview_figure_nav .desk_overview_format { box-shadow: none; }
+    .desk_overview_figure_properties .desk_overview_metadata { background: var(--rv-sticky-bg); box-shadow: 0 .4rem 1rem #0005; }
+    .desk_overview_inline:focus { border-color: var(--accent); outline: 0; }
+    .desk_overview_add { color: var(--accent); }
 }

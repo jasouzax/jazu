@@ -12,8 +12,8 @@
  */
 import { WebContentsView, type BrowserWindow } from "electron"
 import { browser_address } from "../browser/address.ts"
-import { browser_profile, forget_browser_profile } from "../browser.ts"
-import { max_profiles, max_views, parse_view_request, type View_Reply } from "../../../shared/host/views.ts"
+import { browser_profile, forget_browser_profile, inherit_browser_profile } from "../browser.ts"
+import { max_profiles, max_views, parse_view_request, type View_Reply, type View_Request } from "../../../shared/host/views.ts"
 
 const hide_wait_ms = 250
 type Entry = { view: WebContentsView, visible: boolean, profile?: string }
@@ -22,6 +22,8 @@ export type Host_Views = { receive(message: unknown): boolean, detach(): void, d
 export function host_views(window: BrowserWindow): Host_Views {
     const views = new Map<number, Entry>()
     const profiles = new Set<string>()
+    const pending = new Map<number, View_Request[]>()
+    const opening_profiles = new Map<number, string>()
     const send = (reply: View_Reply) => { if (!window.isDestroyed()) window.webContents.send("jazu-host", reply) }
     const alive = (entry: Entry | undefined): entry is Entry => !!entry && !entry.view.webContents.isDestroyed()
 
@@ -75,16 +77,45 @@ export function host_views(window: BrowserWindow): Host_Views {
         void Promise.race([picture, patience]).finally(() => { if (!entry.visible && alive(entry)) entry.view.setVisible(false) })
     }
 
-    return {
+    const controller: Host_Views = {
         receive(message) {
             const request = parse_view_request(message)
             if (!request) return false
-            if (request.op === "open") { open(request.id, request.url, request.profile); return true }
+            if (request.op === "fork") {
+                if (!profiles.has(request.profile) && profiles.size >= max_profiles) return true
+                profiles.add(request.profile)
+                void inherit_browser_profile(request.profile, request.parent_profile).catch(error => console.warn("Could not inherit browser profile", error))
+                return true
+            }
+            if (request.op === "open") {
+                if (request.profile && request.parent_profile) {
+                    if (pending.has(request.id) || views.has(request.id)) return true
+                    if (pending.size + views.size >= max_views) { send({ type: "view_error", id: request.id, message: "Too many browser views" }); return true }
+                    pending.set(request.id, [])
+                    opening_profiles.set(request.id, request.profile)
+                    void inherit_browser_profile(request.profile, request.parent_profile).then(() => {
+                        const queued = pending.get(request.id)
+                        pending.delete(request.id)
+                        opening_profiles.delete(request.id)
+                        if (queued && !window.isDestroyed()) {
+                            open(request.id, request.url, request.profile)
+                            for (const message of queued) controller.receive(message)
+                        }
+                    }, error => { opening_profiles.delete(request.id); if (pending.delete(request.id)) send({ type: "view_error", id: request.id, message: String(error) }) })
+                } else open(request.id, request.url, request.profile)
+                return true
+            }
             if (request.op === "forget") {
+                for (const [id, profile] of opening_profiles) if (profile === request.profile) { pending.delete(id); opening_profiles.delete(id) }
                 // Views that still show the profile go first, then its data
                 for (const [id, entry] of [...views]) if (entry.profile === request.profile) { close(id); send({ type: "view_gone", id }) }
                 profiles.delete(request.profile)
                 void forget_browser_profile(request.profile).catch(() => {})
+                return true
+            }
+            if (pending.has(request.id)) {
+                if (request.op === "close") { pending.delete(request.id); opening_profiles.delete(request.id) }
+                else { const queue = pending.get(request.id)!; if (queue.length < 128) queue.push(request) }
                 return true
             }
             const entry = views.get(request.id)
@@ -104,7 +135,8 @@ export function host_views(window: BrowserWindow): Host_Views {
             }
             return true
         },
-        detach() { for (const id of [...views.keys()]) close(id) },
-        dispose() { for (const id of [...views.keys()]) close(id) },
+        detach() { pending.clear(); opening_profiles.clear(); for (const id of [...views.keys()]) close(id) },
+        dispose() { pending.clear(); opening_profiles.clear(); for (const id of [...views.keys()]) close(id) },
     }
+    return controller
 }

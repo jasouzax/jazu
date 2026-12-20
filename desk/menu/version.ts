@@ -55,6 +55,8 @@ export function map_markup(commits: History_Commit[], refs: History_Ref[], base:
     for (const node of graph.nodes) {
         const li = element("li")
         li.dataset.mapNode = node.id; li.dataset.mapX = String(node.x); li.dataset.mapY = String(node.y)
+        li.dataset.commitTimestamp = String(node.commit!.timestamp)
+        li.dataset.commitMerge = String(node.commit!.merge)
         const label = element("span", "desk_map_label"), link = element("a", "desk_map_name", node.name)
         link.href = `#version-commit-${node.id}`
         label.append(link); li.append(label)

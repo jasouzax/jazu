@@ -21,10 +21,12 @@ export type Work_Statement = {
 export type Work_Env = {
     PERSONAL_ORIGIN?: string
     NODE_ORIGINS?: string
+    NODE_ACCESS?: string
     ORIGIN_HMAC_SECRET?: string
     ACCESS_CLIENT_ID?: string
     ACCESS_CLIENT_SECRET?: string
     HOST_IDENTITY?: string
+    HOST_ACCOUNTS?: string
     HOST_LOGIN_REQUIRED?: string
     HOST_AUTH?: { fetch(request: Request): Promise<Response> }
     SERVER_HUB?: { idFromName(name: string): unknown, get(id: unknown): { fetch(request: Request): Promise<Response> } }

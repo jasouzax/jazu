@@ -14,7 +14,7 @@ import { node_secrets } from "./secrets.ts"
 import { host_probe_program,parse_host_probe,prerequisite_program } from "./prerequisites.ts"
 import type { SSH_Target } from "./ssh.ts"
 
-export async function manage_command(nodes: Node_Config[], id: string | undefined, operation: "status" | "update" | "disable", remote: boolean, roles: string[] = [], remove_roles = false): Promise<Managed_Status> {
+export async function manage_command(nodes: Node_Config[], id: string | undefined, operation: Managed_Request["operation"], remote: boolean, roles: string[] = [], remove_roles = false, lines?: number): Promise<Managed_Status> {
     id ??= process.env.JAZU_NODE_ID ?? hostname().toLowerCase()
     const existing = nodes.find(node => node.id === id)
     if (!existing) throw new Error("The selected node is not in config.json servers; configure its deployment first")
@@ -22,7 +22,12 @@ export async function manage_command(nodes: Node_Config[], id: string | undefine
     roles.forEach(role_def)
     const node = { ...existing, roles: remove_roles ? existing.roles.filter(role => !roles.includes(role)) : [...new Set([...existing.roles, ...roles])] }
     if (!node.deployment) throw new Error("Configure servers[].deployment before managing this node")
-    const request: Managed_Request = { operation, node }
+    if (node.deployment.platform === "win32") {
+        const run=["status","start","stop","restart","logs"].includes(operation)?(await import("./control.ts")).management_command(operation==="status"||operation==="logs"?10000:90000):undefined
+        return (await import("./windows.ts")).manage_windows_node(node, operation, roles.length > 0, run, lines)
+    }
+    const timeout = operation === "status" || operation === "logs" ? 10000 : ["start", "stop", "restart"].includes(operation) ? 90000 : undefined
+    const request: Managed_Request = { operation, node, ...(lines !== undefined ? {lines} : {}) }
     if(roles.length&&node.deployment.site_directory)request.secrets=node_secrets(node.roles,{...process.env,JAZU_ORIGIN:node.deployment.origin??process.env.JAZU_ORIGIN})
     const prepare_browser=async(target?:SSH_Target)=>{
         if(remove_roles||!node.deployment!.site_directory||node.deployment!.method==="container"||!roles.includes("browser")||existing.roles.includes("browser"))return
@@ -58,7 +63,7 @@ export async function manage_command(nodes: Node_Config[], id: string | undefine
     const bundle = await build({ entryPoints: [fileURLToPath(new URL("./update.ts", import.meta.url))], bundle: true, write: false, format: "esm", platform: "node", target: "node22", logLevel: "silent" })
     const program = bundle.outputFiles[0].text.replace(/export\s*\{[^}]*\};?\s*$/, "") + `\ntry { const result=await manage_node(${JSON.stringify(request)}); console.log(JSON.stringify({result})); } catch(error) { console.log(JSON.stringify({error:error instanceof Error?error.message:'Node operation failed'})); }\n`
     const delimiter="JAZU_"+randomUUID().replace(/-/g,"")
-    const response = node.deployment.site_directory ? await ssh_shell(parse_target(value),`node --input-type=module <<'${delimiter}'\n${program}\n${delimiter}\n`,node.deployment.ssh_fingerprint,true) : await ssh_execute(parse_target(value), program, node.deployment.ssh_fingerprint)
+    const response = node.deployment.site_directory ? await ssh_shell(parse_target(value),`node --input-type=module <<'${delimiter}'\n${program}\n${delimiter}\n`,node.deployment.ssh_fingerprint,true,timeout) : await ssh_execute(parse_target(value), program, node.deployment.ssh_fingerprint,timeout)
     let reply: { result?: Managed_Status, error?: string }
     try { reply = JSON.parse(response.trim()) } catch { throw new Error("The managed host returned an invalid response") }
     if (reply.error) throw new Error(reply.error)

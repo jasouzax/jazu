@@ -31,7 +31,7 @@ export async function command(input: Editor_Command, polling = false, pinned_end
     if (!polling && result.data?.job) {
         for (let count = 0; count < 900; count++) {
             await new Promise(done => setTimeout(done, 1000))
-            const job = await command({ action: "status", path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint)
+            const job = await command({ action: "status", target:input.target,project:input.project,path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint)
             if (job.state === "failed") throw new Error(job.error || t("operation_failed"))
             if (job.state === "done") return job.result
         }
@@ -135,9 +135,12 @@ export function init_sites(desk: HTMLElement): () => void {
         if (!owner) { desk.querySelector(".desk_site_editor")?.remove(); dirty = false }
         const site = desk.querySelector<HTMLElement>(".desk_site_map")
         const bar = site?.querySelector(".desk_site_tools")
-        if (bar) { bar.replaceChildren(); if (owner) bar.append(button(text("mode_edit"), () => { void edit().catch(report) })) }
+        if (bar) { bar.replaceChildren(); if (owner && !site?.hasAttribute("data-site-outline")) bar.append(button(text("mode_edit"), () => { void edit().catch(report) })) }
         for (const link of panel!.querySelectorAll<HTMLAnchorElement>("a[href]")) {
             const selected = site_page_path(new URL(link.href).pathname) === site_page_path(location.pathname)
+            const head = link.closest(".desk_side_item_head")
+            head?.toggleAttribute("data-selected", selected)
+            head?.toggleAttribute("data-focused", selected)
             if (selected) { link.setAttribute("aria-current", "page"); let parent = link.parentElement; while (parent && parent !== panel) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement } }
             else link.removeAttribute("aria-current")
         }

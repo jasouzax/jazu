@@ -109,7 +109,7 @@ export function stop_host_agent(): void {
 }
 
 export type Agent_Context = { link: Server_Link, windows: Window_Store, host: boolean }
-export type Agent_Deps = { selected: () => string, owner: () => { link: Server_Link, windows: Window_Store } | null }
+export type Agent_Deps = { selected: () => string, ancestor?: (id: string) => string, owner: () => { link: Server_Link, windows: Window_Store } | null }
 
 const stamps = new WeakMap<object, { path: string, compute: string }>()
 // The computer a file was opened from: decided when it is first shown, so changing the selected computer later does not move a window
@@ -125,8 +125,13 @@ export function compute_of(item: { path: string }, selected: () => string): stri
 
 export function pick_agent(item: { path: string }, deps: Agent_Deps): Agent_Context | null {
     const path = item.path.trim()
-    const host = path.startsWith("host:window:") || (!path.startsWith("server:window:") && is_host_compute(compute_of(item, deps.selected)))
-    if (host) return link ? { link, windows: host_windows, host: true } : null
+    const compute = compute_of(item, deps.selected)
+    const host = path.startsWith("host:window:") || (!path.startsWith("server:window:") && is_host_compute(deps.ancestor?.(compute) ?? compute))
+    if (host) {
+        if (link) return { link, windows: host_windows, host: true }
+        const owner = deps.owner()
+        return owner ? { ...owner, host: true } : null
+    }
     const owner = deps.owner()
     return owner ? { ...owner, host: false } : null
 }

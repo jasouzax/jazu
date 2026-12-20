@@ -3,8 +3,24 @@ import { run_action } from "./run.ts"
 import type { Process_Node } from "./schedule.ts"
 import type { Invocation } from "./parse.ts"
 import type { Loaded_Config } from "./config.ts"
+import type { Editor_Build_Request } from "../server/editor/build.ts"
 
-process.once("message", async (message: { node: Process_Node, invocation: Invocation, loaded: Loaded_Config, serve_url?: string, fingerprint?: string }) => {
+process.once("message", async (message: { node: Process_Node, invocation: Invocation, loaded: Loaded_Config, serve_url?: string, fingerprint?: string } | Editor_Build_Request) => {
+    if ("type" in message && message.type === "editor-build") {
+        const lost_parent = () => process.exit(1)
+        process.once("disconnect", lost_parent)
+        try {
+            const result = await (await import("../server/editor/build.ts")).execute_editor_build(message)
+            if (!process.connected) throw new Error("Editor listener disconnected")
+            process.send?.({ type: "editor-build-result", result })
+            process.exitCode = 0
+        } catch (error) {
+            if (process.connected) process.send?.({ type: "editor-build-result", error: error instanceof Error ? error.message : "Editor build failed" })
+            process.exitCode = 1
+        } finally { process.off("disconnect", lost_parent); if (process.connected) process.disconnect?.() }
+        return
+    }
+    if (!("node" in message)) return
     const { node, invocation, loaded } = message
     const finish = (code: number) => {
         // Let pending fetch/loader handles drain instead of forcing libuv shutdown on Windows.

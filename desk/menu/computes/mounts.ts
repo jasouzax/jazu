@@ -34,13 +34,13 @@ export function connected_directory(name: string, resolve: () => Promise<dir_han
         } }
     }
 }
-export function mount_overlay(name: string, base: () => Promise<dir_handle>, mounts: Map<string, dir_handle>, volatile = false): dir_handle {
+export function mount_overlay(name: string, base: (create?: boolean) => Promise<dir_handle>, mounts: Map<string, dir_handle>, volatile = false): dir_handle {
     const children = () => [...new Set([...mounts.keys()].map(path => path.split("/")[0]))]
-    const child = (name: string) => mounts.has(name) ? named_directory(name, mounts.get(name)!) : mount_overlay(name, async () => (await base()).getDirectoryHandle(name, { create: true }), new Map([...mounts].filter(([path]) => path.startsWith(name + "/")).map(([path, handle]) => [path.slice(name.length + 1), handle])), volatile)
+    const child = (name: string) => mounts.has(name) ? named_directory(name, mounts.get(name)!) : mount_overlay(name, async create => (await base(create)).getDirectoryHandle(name, { create }), new Map([...mounts].filter(([path]) => path.startsWith(name + "/")).map(([path, handle]) => [path.slice(name.length + 1), handle])), volatile)
     return { kind: "directory", name, volatile,
         async *values() { try { for await (const entry of (await base()).values()) if (!children().includes(entry.name)) yield entry } catch (error) { if ((error as DOMException).name !== "NotFoundError") throw error }; for (const name of children()) yield child(name) },
-        getDirectoryHandle: async (name, options) => children().includes(name) ? child(name) : (await base()).getDirectoryHandle(name, options),
-        getFileHandle: async (name, options) => { if (children().includes(name)) throw new DOMException("Mount point", "TypeMismatchError"); return (await base()).getFileHandle(name, options) },
+        getDirectoryHandle: async (name, options) => children().includes(name) ? child(name) : (await base(options?.create)).getDirectoryHandle(name, options),
+        getFileHandle: async (name, options) => { if (children().includes(name)) throw new DOMException("Mount point", "TypeMismatchError"); return (await base(options?.create)).getFileHandle(name, options) },
         removeEntry: async (name, options) => { if (children().includes(name)) throw new DOMException("Unmount this filesystem first", "NoModificationAllowedError"); await (await base()).removeEntry(name, options) },
     }
 }

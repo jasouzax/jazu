@@ -25,14 +25,14 @@ function message(ws: any): Promise<any> {
     return new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error("WebSocket response timed out")), 10000); ws.addEventListener("message", (event: any) => { clearTimeout(timer); resolve(event.data === "pong" ? "pong" : JSON.parse(event.data)) }, { once: true }) })
 }
 async function fixture() {
-    const bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, format: "esm", platform: "browser", target: "es2022" })
+    const bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022" })
     const runtime = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundle.outputFiles[0].text, compatibilityDate: "2026-11-04", bindings: { DOMAIN: "example.com", PAGES_ORIGIN: "https://pages.example.net", GOOGLE_CLIENT_ID: "synthetic" }, d1Databases: ["DB"], durableObjects: { REALTIME: { className: "Realtime_Hub", useSQLite: true } } }))
     const db = await runtime.getD1Database("DB")
     for (const name of readdirSync("cloud/db/migrations").filter(name => name.endsWith(".sql")).sort()) await db.exec(readFileSync(`cloud/db/migrations/${name}`, "utf8").replace(/--[^\n]*/g, "").split(";").map(sql => sql.trim().replace(/\s+/g, " ")).filter(Boolean).join(";\n"))
     const session = async (subject: string) => {
         const token = random(), now = Date.now()
         await db.prepare("INSERT OR IGNORE INTO auth_users VALUES (?, ?, 'Test', ?)").bind(subject, `${subject}@example.com`, now).run()
-        await db.prepare("INSERT INTO auth_sessions VALUES (?, ?, ?, ?)").bind(await auth_hash(token), subject, now, now).run()
+        await db.prepare("INSERT INTO auth_sessions (token_hash, subject, created_at, last_seen) VALUES (?, ?, ?, ?)").bind(await auth_hash(token), subject, now, now).run()
         if (["owner", "passkey-owner"].includes(subject)) {
             for (const id of ["primary", "backup"]) await db.prepare("INSERT OR IGNORE INTO auth_passkeys VALUES (?,?,'public',0,'[]','Test',?)").bind(`${subject}-${id}`, subject, now).run()
             await db.prepare("INSERT INTO auth_stepups VALUES (?,?)").bind(await auth_hash(token), now).run()

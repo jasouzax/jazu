@@ -9,7 +9,7 @@
  *   Terminals start the host shell (cmd on Windows) and scripts/sites run in the desktop's own automation (see ./agent.ts).
  *   The compute is selected first in a new tab session, as the native filesystem used to be; the Shared Computer stays one click away.
  * Limits
- *   Registered only by the Electron desktop; drives are polled while the desk is shown, because disks come and go.
+ *   Registered by Electron or the authenticated hosting-service channel; drives are polled while the desk is shown.
  */
 import type { Desktop_Info, Desktop_Request, Host_Drive } from "../../shared/host/desktop.ts"
 import type { Fs_Result } from "../../shared/protocol/wire.ts"

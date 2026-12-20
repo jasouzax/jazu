@@ -39,6 +39,14 @@ test("bad keys and addresses are refused without opening anything", () => {
     assert.equal(made.length, 0)
 })
 
+test("streamed child sites pass isolated profiles and reject unsafe profile names", () => {
+    const calls: unknown[][] = []
+    const registry = new Site_Registry({ make_web: (...args) => { calls.push(args); return new Fake_Web(args[0]) }, windows: { track() {} } })
+    assert.equal(registry.open("child.k", "https://example.com", "child", "personal-server"), true)
+    assert.deepEqual(calls, [["https://example.com", "child", "personal-server"]])
+    for (const parent of ["../x", "child", 12]) assert.equal(registry.open("bad", "https://example.com", "child", parent), false)
+})
+
 test("the number of windows is capped, and a closed one frees its place", async () => {
     const { registry, made } = setup(2)
     assert.equal(registry.open("a", "about:blank"), true)

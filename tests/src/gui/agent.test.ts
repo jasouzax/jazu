@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { join } from "node:path"
 import { host_agent, navigation_detaches } from "../../../src/gui/host/agent.ts"
 import { create_host_fs } from "../../../shared/host/computer.ts"
 import type { Host_Automation, Host_Output } from "../../../shared/host/agent.ts"
@@ -38,7 +39,7 @@ test("a page attaches, sends frames and receives replies", async () => {
     agent.receive({ type: "agent", op: "send", data: '{"t":"auto_state"}' })
     await tick()
     assert(log.includes('receive {"t":"auto_state"}'))
-    assert.equal(options().native_path("/x/a.auto.js"), "/tmp/x/a.auto.js")
+    assert.equal(options().native_path("/x/a.auto.js"), join("/tmp", "x", "a.auto.js"))
     assert.equal(agent.receive({ type: "agent", op: "send", data: 5 }), false)
 })
 

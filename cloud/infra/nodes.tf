@@ -1,3 +1,15 @@
+variable "node_legacy_apps" {
+  type        = map(object({ name = string, policies = list(object({ id = string, precedence = number })) }))
+  default     = {}
+  description = "Preserve Access policy attachments for installations outside the managed layout."
+}
+
+variable "node_dns_records" {
+  type        = map(string)
+  default     = {}
+  description = "Retain existing connector targets for legacy nodes not managed by the installer."
+}
+
 variable "nodes" {
   type        = map(object({ port = number }))
   default     = {}
@@ -75,11 +87,11 @@ data "cloudflare_zero_trust_tunnel_cloudflared_token" "node" {
 resource "cloudflare_zero_trust_access_application" "node" {
   for_each             = var.nodes
   account_id           = var.account_id
-  name                 = "${var.worker_name}-${each.key}"
+  name                 = try(var.node_legacy_apps[each.key].name, "${var.worker_name}-${each.key}")
   domain               = "${each.key}-server.${var.domain}"
   type                 = "self_hosted"
   app_launcher_visible = false
-  policies             = [{ id = cloudflare_zero_trust_access_policy.node[0].id, precedence = 1 }]
+  policies             = try(var.node_legacy_apps[each.key].policies, [{ id = cloudflare_zero_trust_access_policy.node[0].id, precedence = 1 }])
 }
 
 # The origin host must bypass the public wildcard Worker, or signed forwarding loops back into itself.
@@ -94,7 +106,7 @@ resource "cloudflare_dns_record" "node" {
   zone_id    = var.zone_id
   name       = "${each.key}-server.${var.domain}"
   type       = "CNAME"
-  content    = "${cloudflare_zero_trust_tunnel_cloudflared.node[each.key].id}.cfargotunnel.com"
+  content    = lookup(var.node_dns_records, each.key, "${cloudflare_zero_trust_tunnel_cloudflared.node[each.key].id}.cfargotunnel.com")
   proxied    = true
   ttl        = 1
   depends_on = [cloudflare_zero_trust_access_application.node, cloudflare_zero_trust_tunnel_cloudflared_config.node, cloudflare_workers_route.node]

@@ -6,6 +6,7 @@ import { encode_key, decode_key } from "../../../shared/work/crypto.ts"
 import { api_error } from "../../security/headers.ts"
 import { access_cookie } from "./jwt.ts"
 import { cookie } from "./cookies.ts"
+import { revoke_server_session } from "../../hub/revoke.ts"
 
 type Passkey = { id: string, subject: string, public_key: string, counter: number, transports: string, name: string, created_at: number }
 const recent_ms = 5 * 60 * 1000
@@ -61,7 +62,7 @@ export async function passkey_route(request: Request, env: Work_Env): Promise<Re
             return reply(options)
         }
         if (path === "/verify/options") {
-            if (!keys.length) return api_error("no_passkey", "No passkey is registered; sign in with Google again", 409)
+            if (!keys.length) return api_error("no_passkey", "No passkey is registered; sign in again", 409)
             const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: keys.map(key => ({ id: key.id, transports: JSON.parse(key.transports) })) })
             await db.prepare("DELETE FROM auth_passkey_challenges WHERE expires_at < ?").bind(Date.now()).run()
             await db.prepare("INSERT OR REPLACE INTO auth_passkey_challenges (session_hash, purpose, challenge, expires_at) VALUES (?, 'verify', ?, ?)").bind(hash, options.challenge, Date.now() + recent_ms).run()
@@ -104,6 +105,7 @@ export async function passkey_route(request: Request, env: Work_Env): Promise<Re
             // Count in the write itself: concurrent removals cannot reduce the owner's backup keys below two.
             const removed = await db.prepare("DELETE FROM auth_passkeys WHERE id = ? AND subject = ? AND (SELECT count(*) FROM auth_passkeys WHERE subject = ?) > ? RETURNING id").bind(body.id, session.subject, session.subject, session.owner_setup ? 2 : 0).first<{ id: string }>()
             if (!removed) return api_error("backup_required", "The owner must keep at least two passkeys", 409)
+            await revoke_server_session(env,session.subject)
             return reply({ removed: true })
         }
         return api_error("not_found", "Unknown passkey route", 404)

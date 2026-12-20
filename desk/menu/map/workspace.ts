@@ -29,17 +29,19 @@ const paths: Record<string, string> = { color: "M4 20l7-16h2l7 16M7 14h10M4 23h1
 type Sized = Map_Node & { x: number, y: number, width: number, height: number }
 type Hooks = { graph(map: HTMLElement, page: HTMLElement): Map_Graph }
 
-export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): void, mode(on: boolean): void, refresh(): void } {
+export type Embedded_Map = { document: Map_Document, change(value: Map_Document): void }
+export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedded_Map): { dispose(): void, mode(on: boolean): void, refresh(): void, snapshot(): Map_Document } {
     const side = desk.querySelector<HTMLElement>(".desk_side")!, toggle = side?.querySelector<HTMLButtonElement>(".desk_side_mode")
-    if (!side || !toggle) return { dispose() {}, mode() {}, refresh() {} }
+    if (!side || !toggle) return { dispose() {}, mode() {}, refresh() {}, snapshot: empty_document }
     const abort = new AbortController(), signal = abort.signal
     const viewport = el("section", "desk_map_view"), surface = el("div", "desk_map_surface"), canvas = el("div", "desk_map_canvas"), grid = el("div", "desk_map_grid"), axes = el("div", "desk_map_axes"), tools = el("div", "desk_map_tools"), crumbs = el("nav", "desk_map_breadcrumbs"), status = el("p", "desk_map_status")
     viewport.id = "desk_map_view"; viewport.hidden = true; viewport.setAttribute("aria-label", text("desk_map")); surface.tabIndex = 0; surface.setAttribute("aria-label", text("desk_map")); crumbs.setAttribute("aria-label", text("map_directory")); status.setAttribute("role", "status")
+    if (embedded) { viewport.id = `desk_figure_map_${crypto.randomUUID()}`; canvas.style.clipPath = "polygon(0 0, 1000000px 0, 1000000px 1000000px, 0 1000000px)" }
     axes.setAttribute("aria-hidden", "true"); surface.append(grid, axes, canvas); viewport.append(surface, crumbs, tools, status); desk.append(viewport); toggle.setAttribute("aria-controls", viewport.id)
     let map: HTMLElement | null = null, page: HTMLElement | null = null, kind = "generic", readonly = false, loaded = false, serial = 0, graph_key = "", storage: Map_Storage | null = null, document_state = empty_document()
     let changing_mode = false
     let clearance_pending = false
-    let editing = false, focused_node = "", pending_image = "", image_revision = 0
+    let editing = !!embedded, focused_node = "", pending_image = "", image_revision = 0
     let text_range: Range | null = null
     let view = { x: 0, y: 0, scale: 1 }, file_path = "", desktop_scope = "", desktop_name = "", config = "", selected = "", suppress_click = false
     let files_graph: Map_Graph = { nodes: [], edges: [] }, nodes: Sized[] = [], current_graph: Map_Graph = { nodes: [], edges: [] }, directory_handle: import("../../fs/opfs.ts").dir_handle | undefined
@@ -78,6 +80,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
     const zoom = (factor: number, x = surface.clientWidth / 2, y = surface.clientHeight / 2) => { if (!editing) return; view = zoom_at(view, factor, x, y); transform() }
     function save_now(): void {
         clearTimeout(save_timer)
+        if (embedded) {
+            if (loaded && !drag && signature() !== clean_state) { clean_state = signature(); embedded.change(structuredClone(document_state)) }
+            return
+        }
         if (!loaded || readonly || !editing || !storage || drag) return
         const next = signature()
         if (next === pending_state || !pending_state && next === clean_state) return
@@ -142,13 +148,14 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         }
     })
     function recovery_controls(): void {
+        if (embedded) { retry_save.hidden = download_unsaved.hidden = recovery_tools.hidden = save_badge.hidden = true; view_button.disabled = false; return }
         const owner = account_identity().email, recoverable = unsaved_maps(owner).read().length > 0, failed = [...failed_saves.values()].some(entry => entry.owner === owner)
         retry_save.hidden = !editing || !failed; download_unsaved.hidden = !editing || !recoverable
         const busy = !!pending_state || editing && !readonly && loaded && signature() !== clean_state || [...failed_saves.values()].some(entry => entry.target === storage)
         view_button.disabled = !!busy; view_button.setAttribute("aria-busy", String(!!busy)); save_badge.hidden = !busy
         recovery_tools.hidden = !editing || !(failed || recoverable && !pending_state)
     }
-    window.addEventListener("beforeunload", event => { save_now(); if (unsaved_maps(account_identity().email).read().length || pending_state) { event.preventDefault(); event.returnValue = "" } }, { signal })
+    window.addEventListener("beforeunload", event => { if (embedded) return; save_now(); if (unsaved_maps(account_identity().email).read().length || pending_state) { event.preventDefault(); event.returnValue = "" } }, { signal })
     const center_point = () => ({ x: snap((surface.clientWidth / 2 - view.x) / view.scale), y: snap((surface.clientHeight / 2 - view.y) / view.scale) })
     function add_decoration(type: Decoration["kind"], image?: string, bounds?: { x: number, y: number, width: number, height: number, reverse_x?: boolean, reverse_y?: boolean }): void {
         if (readonly || !editing || !loaded) return
@@ -321,6 +328,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         for (const preview of previews.values()) URL.revokeObjectURL(preview.url); previews.clear(); pending_previews.clear(); directory_previews.clear()
         stop_drawing(); selected = focused_node = ""; text_range = null; surface.scrollLeft = surface.scrollTop = 0; loaded = false; storage = null; status.textContent = ""; document_state = empty_document(); view = { x: 0, y: 0, scale: 1 }; graph_key = ""; transform(); breadcrumbs()
         try {
+            if (embedded) {
+                document_state = structuredClone(embedded.document); view = { x: 40, y: 80, scale: 1 }; loaded = true
+                clean_state = signature(); transform(); force(); controls(); return
+            }
             await filesystem_initialized(); await flush; if (revision !== serial || signal.aborted) return
             const root = fs_root(), root_handle = root?.handle
             let shared_root = false, directory_readonly = false
@@ -352,7 +363,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         }
         if (["chats", "sessions"].includes(kind)) result.edges = []
         if (kind === "versions") result.edges = result.edges.map(edge => ({ ...edge, from: edge.to, to: edge.from }))
-        if (kind === "overview") for (const key of Object.keys(document_state.routes)) if (key.startsWith("link:")) { const [from, to] = key.slice(5).split("\u2192"); if (result.nodes.some(node => node.id === from) && result.nodes.some(node => node.id === to)) result.edges.push({ from, to }) }
+        if (kind === "overview" || embedded) for (const key of Object.keys(document_state.routes)) if (key.startsWith("link:")) { const [from, to] = key.slice(5).split("\u2192"); if (result.nodes.some(node => node.id === from) && result.nodes.some(node => node.id === to) && !result.edges.some(edge => edge.from === from && edge.to === to)) result.edges.push({ from, to }) }
         return result
     }
     function force(): void { graph_key = ""; render() }
@@ -369,8 +380,8 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         // Computes lay themselves out as a tree (router on top, children below); a saved position always wins.
         const tree = kind === "computes" ? tree_layout(graph_value, cell * 4, cell * 3, cell, cell * 3) : null
         nodes = place_nodes(graph_value, map.dataset.mapLayout || (kind === "people" ? "tree" : "graph")).map(node => {
-            const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 6 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
-            const height = kind === "computes" || kind === "overview" ? cell * 3 : kind === "versions" || kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
+            const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 8 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
+            const height = kind === "versions" ? (node.name.length > 30 ? 96 : 72) + (node.info ? 24 : 0) : kind === "computes" || kind === "overview" ? cell * 3 : kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
             const at = kind === "computes" && !editing ? undefined : document_state.positions[node.id]
             const auto = tree?.get(node.id)
             return Object.assign({ ...node, x: snap(auto ? auto.x + cell : node.x), y: snap(auto ? auto.y + cell : node.y), width, height }, at)
@@ -403,6 +414,16 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
             card.style.setProperty("--map-port-y", `${snap_connector(node.height / 2)}px`)
             card.addEventListener("focus", () => { if (editing) { focused_node = node.id; selected = ""; focus_controls(); for (const item of canvas.querySelectorAll<HTMLElement>("[data-map-id]")) item.toggleAttribute("data-map-focused", item === card) } }, { signal })
             const head = el("div", "desk_map_node_head"); card.append(head)
+            if (node.commit) {
+                card.classList.add("desk_version_node")
+                card.toggleAttribute("data-merge", node.commit.merge)
+                const metadata = el("div", "desk_version_meta"), hash = el("code", "desk_version_hash", node.commit.hash.slice(0, 8)), date = el("time", "desk_version_date")
+                hash.title = node.commit.hash
+                const instant = new Date(node.commit.timestamp * 1000)
+                date.dateTime = instant.toISOString(); date.title = instant.toLocaleString(document.documentElement.lang || "en")
+                date.textContent = instant.toLocaleDateString(document.documentElement.lang || "en", { year: "numeric", month: "short", day: "numeric" })
+                metadata.append(hash, date); head.append(metadata)
+            }
             if (kind === "computes") {
                 card.classList.add("desk_map_vertical")
                 // Clicking a node does what clicking its row in the list does: make it the active computer (or open the router).
@@ -431,8 +452,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
                 }
             }
             const icon = el("span", "desk_map_icon"); icon.setAttribute("aria-hidden", "true"); icon.textContent = node.icon || state.data?.icons?.[node.kind === "folder" || node.kind === "desktop" ? "folder" : kind === "computes" ? "compute" : "file"] || ""
-            if (kind === "computes" && node_kind_icon(node.kind)) head.append(node_kind_icon(node.kind)!)
-            else if (node.icon && map_image_icon(node.icon)) { const image = el("img", "desk_map_icon"); image.src = node.icon; image.alt = ""; head.append(image) } else head.append(icon)
+            if (!node.commit) {
+                if (kind === "computes" && node_kind_icon(node.kind)) head.append(node_kind_icon(node.kind)!)
+                else if (node.icon && map_image_icon(node.icon)) { const image = el("img", "desk_map_icon"); image.src = node.icon; image.alt = ""; head.append(image) } else head.append(icon)
+            }
             const label = el(node.link ? "a" : "span", "desk_map_node_name", node.name); if (label instanceof HTMLAnchorElement) label.href = node.kind === "desktop" ? "#map-desktop" : safe_link(node.link!); label.title = node.name; head.append(label)
             if (node.info && !["files", "people", "chats", "sessions"].includes(kind)) head.append(el("p", "desk_map_node_info", node.info))
             if (kind === "files") {
@@ -442,7 +465,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
                 if (document_state.positions[node.id]?.preview) { card.classList.add("desk_map_has_preview"); if (node.kind === "folder") folder_preview(card, node); else file_preview(card, node) }
             }
             if (kind === "computes") configure(card, node)
-            if (editing && !readonly && ["computes", "windows", "overview"].includes(kind) && node.kind !== "desktop") {
+            if (editing && !readonly && (["computes", "windows", "overview"].includes(kind) || embedded) && node.kind !== "desktop") {
                 for (const direction of ["in", "out"]) { const port = el("button", `desk_map_port desk_map_port_${direction}`); port.type = "button"; port.dataset.mapPort = direction; port.ariaLabel = `${node.name} ${direction === "in" ? text("map_input") : text("map_output")}`; card.append(port) }
             }
             if (editing && !readonly && kind !== "computes") head.append(resizer())
@@ -583,20 +606,21 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         canvas.append(card)
     }
     let routes = new Map<string, Point[]>()
-    // Computes connect bottom-to-top (a tree); every other map keeps right-to-left.
-    const out_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y + node.height } : { x: node.x + node.width, y: node.y + snap_connector(node.height / 2) }
-    const in_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y } : { x: node.x, y: node.y + snap_connector(node.height / 2) }
-    const link = (a: Point, b: Point, bends?: Point[]): Point[] => kind === "computes" ? vertical_connector(a, b, bends) : connector(a, b, bends)
+    // History points upward from older parents to newer commits; computes grow downward.
+    const out_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "versions" ? { x: node.x + node.width / 2, y: node.y } : kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y + node.height } : { x: node.x + node.width, y: node.y + snap_connector(node.height / 2) }
+    const in_at = (node: { x: number, y: number, width: number, height: number }): Point => kind === "versions" ? { x: node.x + node.width / 2, y: node.y + node.height } : kind === "computes" ? { x: node.x + snap_connector(node.width / 2), y: node.y } : { x: node.x, y: node.y + snap_connector(node.height / 2) }
+    const link = (a: Point, b: Point, bends?: Point[]): Point[] => kind === "versions" ? orthogonal([a, { x: a.x, y: b.y + 20 }, { x: b.x, y: b.y + 20 }, b]) : kind === "computes" ? vertical_connector(a, b, bends) : connector(a, b, bends)
     function draw_edges(preview?: { from: string, point: Point }): void {
         const previous = canvas.querySelector(".desk_map_edges"); previous?.remove(); routes = new Map()
         if (["files", "chats", "sessions"].includes(kind)) return
         const edges = svg("svg", { class: "desk_map_edges", "aria-label": text("map_connections") })
-        const definitions = svg("defs", {}), marker = svg("marker", { id: "desk_map_arrow", markerWidth: "8", markerHeight: "8", refX: "7", refY: "4", orient: "auto", markerUnits: "userSpaceOnUse" }); marker.append(svg("path", { d: "M0 0L8 4L0 8", fill: "none", stroke: "currentColor" })); definitions.append(marker); edges.append(definitions)
+        const arrow = embedded ? `${viewport.id}_arrow` : "desk_map_arrow"
+        const definitions = svg("defs", {}), marker = svg("marker", { id: arrow, markerWidth: "8", markerHeight: "8", refX: "7", refY: "4", orient: "auto", markerUnits: "userSpaceOnUse" }); marker.append(svg("path", { d: "M0 0L8 4L0 8", fill: "none", stroke: "currentColor" })); definitions.append(marker); edges.append(definitions)
         const by_id = new Map(nodes.map(node => [node.id, node])), junctions = new Set<string>()
         for (const edge of current_graph.edges) {
             const from = by_id.get(edge.from), to = by_id.get(edge.to); if (!from || !to) continue
             const id = `${edge.from}\u2192${edge.to}`, points = link(out_at(from), in_at(to), document_state.routes[id]); routes.set(id, points)
-            edges.append(svg("path", { d: path_data(points), "marker-end": "url(#desk_map_arrow)", "data-map-edge": id }))
+            edges.append(svg("path", { d: path_data(points), "marker-end": `url(#${arrow})`, "data-map-edge": id }))
             // One dot where the stem splits, so it reads as a single source for all its children.
             if (kind === "computes" && points.length >= 3 && points[1].x === points[0].x && !junctions.has(edge.from)) { junctions.add(edge.from); edges.append(svg("circle", { cx: String(points[1].x), cy: String(points[1].y), r: "5", class: "desk_map_junction" })) }
             if (edge.text) { const label = svg("text", { x: String(points[0].x + cell), y: String(points[0].y - 6) }); label.textContent = edge.text; edges.append(label) }
@@ -845,16 +869,18 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
     function mode(on: boolean): void {
         if (!on && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
         const was_hidden = viewport.hidden, visible = on && !!map && kind !== "options", site = desk.querySelector<HTMLElement>(".desk_site_map")
-        const site_visible = visible && kind === "sites", was_site_visible = !!site && !site.hidden
+        const project_outline = !!site?.hasAttribute("data-site-outline") && (kind === "sites" || kind === "overview")
+        const outline_map = project_outline ? desk.querySelector<HTMLElement>('.desk_side_page[data-path="desk:overview"] .desk_map') : map
+        const site_visible = visible && kind === "sites" && !project_outline, was_site_visible = !!site && !site.hidden
         if (was_site_visible && !site_visible) remember_map_scroll(site)
         desk.dataset.displayMode = visible ? "map" : "window"
         viewport.hidden = !visible || kind === "sites" || kind === "overview"
-        const overview_visible = visible && kind === "overview"
+        const overview_visible = visible && (kind === "overview" || project_outline)
         // Announced only on a real change: mode() runs for every observed mutation, so repeating it would let listeners feed the observer.
-        if (!overview_sent || overview_sent.visible !== overview_visible || overview_sent.map !== map) { overview_sent = { visible: overview_visible, map }; desk.dispatchEvent(new CustomEvent("jazu:overview", { detail: { visible: overview_visible, map } })) }
+        if (!overview_sent || overview_sent.visible !== overview_visible || overview_sent.map !== outline_map) { overview_sent = { visible: overview_visible, map: outline_map }; desk.dispatchEvent(new CustomEvent("jazu:overview", { detail: { visible: overview_visible, map: outline_map } })) }
         if (site) site.hidden = !site_visible
         toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map")
-        changing_mode = true; try { arrange() } finally { changing_mode = false }
+        changing_mode = true; try { if (!embedded) arrange() } finally { changing_mode = false }
         if (site_visible && !was_site_visible) restore_map_scroll(site)
         if (visible && was_hidden && kind === "files") { save_now(); void context() }
         if (kind !== "sites" && kind !== "overview") render()
@@ -868,13 +894,17 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
             save_now(); map = next_map; page = next_page; config = ""; selected = ""; desktop_scope = ""; file_path = ""
             kind = map?.dataset.mapKind || (page?.dataset.path === "desk:computes" ? "computes" : page?.dataset.path === "desk:windows" ? "windows" : page?.dataset.versionUrl ? "versions" : page?.dataset.path?.startsWith("file:") && map?.hasAttribute("data-map-auto") ? "files" : /people/i.test(page?.dataset.menuName || "") ? "people" : page?.dataset.path === "desk:options" ? "options" : "generic")
             readonly = !!map?.hasAttribute("data-map-readonly") || ["versions", "people"].includes(kind)
+            if (kind === "overview") {
+                desk.setAttribute("data-map-preferred", "")
+                desk.dataset.displayMode = "map"
+            }
             viewport.dataset.mapKind = kind; controls()
             if (map && kind !== "sites") void context()
         }
         toggle!.disabled = !map || kind === "options"; toggle!.hidden = false; mode(desk.dataset.displayMode === "map")
     }
     toggle.addEventListener("click", () => { const on = desk.dataset.displayMode !== "map"; desk.toggleAttribute("data-map-preferred", on); mode(on); if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open") }, { signal })
-    document.addEventListener("jazu:map-desktop-opened", event => { const detail = (event as CustomEvent<{ id: string, name: string }>).detail; desktop_scope = detail.id; desktop_name = detail.name; void context().then(() => mode(true)) }, { signal })
+    document.addEventListener("jazu:map-desktop-opened", event => { if (embedded) return; const detail = (event as CustomEvent<{ id: string, name: string }>).detail; desktop_scope = detail.id; desktop_name = detail.name; void context().then(() => mode(true)) }, { signal })
     document.addEventListener("jazu:desk:change", () => { if (!changing_mode && desk.dataset.displayMode !== "map" && desk.hasAttribute("data-map-preferred") && !state.windows.some(item => !item.minimized && !item.hidden)) { mode(true); return }; if (!drag && kind !== "sites") render() }, { signal })
     document.addEventListener("jazu:site-selected", () => { sync(); desk.setAttribute("data-map-preferred", ""); mode(true) }, { signal })
     document.addEventListener("jazu:files:selection", event => {
@@ -883,10 +913,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks): { dispose(): voi
         if (path !== file_path) { save_now(); file_path = path; void context() }
     }, { signal })
     document.addEventListener("jazu:fs:changed", event => { if ((event as CustomEvent<{ compute?: boolean }>).detail?.compute && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); if ((kind === "files" && !viewport.hidden || map?.dataset.mapStorage && (event as CustomEvent<{ compute?: boolean }>).detail?.compute) && !drag) { save_now(); if ((event as CustomEvent<{ compute?: boolean }>).detail?.compute) file_path = ""; void context() } }, { signal })
-    document.addEventListener("jazu:account-home", () => { if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); save_now(); file_path = ""; void context() }, { signal })
+    document.addEventListener("jazu:account-home", () => { if (embedded) return; if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); save_now(); file_path = ""; void context() }, { signal })
     const observer = new MutationObserver(sync); observer.observe(side, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open"] })
-    const unsubscribe = subscribe_processes(render)
+    const unsubscribe = embedded ? () => {} : subscribe_processes(render)
     desk.setAttribute("data-map-ready", ""); sync(); if (desk.hasAttribute("data-map-initial")) { desk.setAttribute("data-map-preferred", ""); mode(true) }
-    return { mode, refresh: render, dispose() { if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); save_now(); serial++; clearTimeout(save_timer); abort.abort(); observer.disconnect(); unsubscribe(); disconnect_processes(); for (const preview of previews.values()) URL.revokeObjectURL(preview.url); viewport.remove(); desk.removeAttribute("data-map-ready") } }
+    return { mode, refresh: render, snapshot() { save_now(); return structuredClone(document_state) }, dispose() { if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); save_now(); serial++; clearTimeout(save_timer); abort.abort(); observer.disconnect(); unsubscribe(); if (!embedded) disconnect_processes(); for (const preview of previews.values()) URL.revokeObjectURL(preview.url); viewport.remove(); desk.removeAttribute("data-map-ready") } }
 }
 function safe_link(link: string): string { try { return ["http:", "https:", "file:", "window:", "pid:", "im:", "desktop:"].includes(new URL(link, location.href).protocol) || link.startsWith("#") ? link : "#" } catch { return "#" } }

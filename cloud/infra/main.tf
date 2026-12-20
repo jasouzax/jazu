@@ -9,6 +9,7 @@ locals {
       { name = "INFRA_REVISION", type = "plain_text", text = var.infra_revision },
       { name = "PAGES_ORIGIN", type = "plain_text", text = local.pages_origin },
       { name = "NODE_ORIGINS", type = "plain_text", text = jsonencode({ for id, node in var.nodes : id => "https://${id}-server.${var.domain}" }) },
+      { name = "NODE_ACCESS", type = "plain_text", text = jsonencode(var.node_access) },
       { name = "PUBLIC_PROJECTS", type = "plain_text", text = var.public_projects },
       { name = "PUBLIC_PROJECTS_MANIFEST", type = "plain_text", text = "/projects/git.json" },
       { name = "PROJECT_CLONE_ORIGINS", type = "plain_text", text = var.project_clone_origins },

@@ -37,7 +37,7 @@ export async function local_channels(root: string, origin: URL, secret: string, 
         try { return await launch_browser(root, origin, secret) }
         catch (error) { console.warn(`Local automation browser unavailable; continuing with file and terminal channels: ${error instanceof Error ? error.message : error}`) }
     }
-    const channels = start_channels(root, { SERVER_AGENT_SECRET: secret, JAZU_ORIGIN: origin.origin, SERVER_ROOT: parse(root).root, JAZU_PTY_HELPER: await terminal_helper(root) })
+    const channels = start_channels(root, { JAZU_LOCAL_HOST: "1", SERVER_AGENT_SECRET: secret, JAZU_ORIGIN: origin.origin, SERVER_ROOT: parse(root).root, JAZU_PTY_HELPER: await terminal_helper(root) })
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
         await Promise.race([channels.ready, channels.failure, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("Local server channels did not become ready")), 15000) })])

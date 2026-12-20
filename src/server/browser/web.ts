@@ -6,6 +6,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { setTimeout as sleep } from 'timers/promises';
 import { resilient_selectors } from './selector.ts';
+import { snapshot_profile } from '../../../shared/host/profile_snapshot.ts';
 
 // App configuration
 // Anchored to the app folder (not __dirname) so compiling into dist/ does not move the data
@@ -92,6 +93,8 @@ export interface web_options {
     // directories are fully isolated, so the same site can be logged into with different accounts.
     // Relative paths resolve against the current working directory. Takes precedence over `partition`.
     user_data?: string;
+    computer?: string;
+    parent_computer?: string;
     // Directory every download of this instance is saved into, created when missing. A name that is
     // already taken gets " (1)", " (2)" and so on. Relative paths resolve against the current working directory.
     download_dir?: string;
@@ -395,6 +398,7 @@ export class Web extends EventEmitter {
     static keep_alive = false;
     // Browsing data of windows that do not name their own user_data (set by the desktop so scripts never share the desktop's session)
     static default_user_data: string | undefined;
+    static computer_session: ((computer?: string, parent?: string) => Promise<Session>) | undefined;
 
     // One promise replaces the old `ready` flag + `pending` queue
     static #app_ready = app.whenReady();
@@ -472,8 +476,8 @@ export class Web extends EventEmitter {
 
     #window: BrowserWindow | null = null;
     #parked_from: point | null = null;
-    #options: Required<Omit<web_options, 'user_agent' | 'user_data'>> &
-        Pick<web_options, 'user_agent' | 'user_data'> & { url: string };
+    #options: Required<Omit<web_options, 'user_agent' | 'user_data' | 'computer' | 'parent_computer'>> &
+        Pick<web_options, 'user_agent' | 'user_data' | 'computer' | 'parent_computer'> & { url: string };
     #ready: Promise<void>;
     #progress: load_result = { reached: 'none', error: null };
     #is_loading = false;
@@ -756,6 +760,19 @@ export class Web extends EventEmitter {
 
     async #open(): Promise<void> {
         await Web.#app_ready;
+        const compute_session = Web.computer_session ? await Web.computer_session(this.#options.computer, this.#options.parent_computer) : undefined;
+        if (this.#options.computer && !compute_session) {
+            const base = path.join(path.dirname(Web.default_user_data ?? profile), 'computers');
+            const target = path.join(base, this.#options.computer);
+            if (this.#options.parent_computer) {
+                const parent = this.#options.parent_computer;
+                const source = parent === 'host-computer' || parent === 'personal-server'
+                    ? (Web.default_user_data ? electron_session.fromPath(path.resolve(Web.default_user_data)) : electron_session.defaultSession)
+                    : electron_session.fromPath(path.join(base, parent));
+                await snapshot_profile(source, target, () => electron_session.fromPath(target));
+            }
+            this.#options.user_data = target;
+        }
         if (this.#live !== null) return;
         Web.#orphans.delete(this);
         const browser_window = new BrowserWindow({
@@ -769,7 +786,7 @@ export class Web extends EventEmitter {
                 // Nobody sits at the window to press play: sound (and the passthrough of it to the site) has to start by itself
                 autoplayPolicy: 'no-user-gesture-required',
                 // A directory-backed session keeps this instance's data separate from every other one
-                ...(this.#options.user_data || Web.default_user_data
+                ...(compute_session ? { session: compute_session } : this.#options.user_data || Web.default_user_data
                     ? { session: electron_session.fromPath(path.resolve(this.#options.user_data ?? Web.default_user_data!)) }
                     : {}),
                 //partition: this.#options.partition,

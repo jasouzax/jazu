@@ -1,7 +1,7 @@
 /* Exercise the actual edge fetch implementation, not Node's more permissive Request. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { build } from "esbuild"
 import { Miniflare, convertV4MiniflareOptions } from "miniflare"
 import { generateKeyPair, exportJWK, SignJWT } from "jose"
@@ -9,7 +9,7 @@ import { generateKeyPair, exportJWK, SignJWT } from "jose"
 test("edge callback exchanges tokens, verifies identity, sets a session and refuses redirects", async () => {
     const keys = await generateKeyPair("RS256")
     const jwk = { ...await exportJWK(keys.publicKey), kid: "runtime-test", alg: "RS256" }
-    const bundle = await build({ stdin: { contents: 'import {auth_route} from "./cloud/api/auth.ts"; export default {fetch:auth_route}', resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "browser", target: "es2022" })
+    const bundle = await build({ stdin: { contents: 'import {auth_route} from "./cloud/api/auth.ts"; export default {fetch:auth_route}', resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022" })
     let calls = 0
     let redirect = false
     let id_token = ""
@@ -28,7 +28,7 @@ test("edge callback exchanges tokens, verifies identity, sets a session and refu
     }))
     try {
         const db = await runtime.getD1Database("DB")
-        for (const file of ["0002_work_chat.sql", "0003_google_auth.sql", "0004_guest_messaging.sql", "0005_profile_images.sql", "0006_unstored_keys.sql", "0007_realtime.sql", "0008_push.sql", "0009_passkeys.sql", "0010_owner_subject.sql", "0011_client_homes.sql"]) {
+        for (const file of ["0002_work_chat.sql", "0003_google_auth.sql", "0004_guest_messaging.sql", "0005_profile_images.sql", "0006_unstored_keys.sql", "0007_realtime.sql", "0008_push.sql", "0009_passkeys.sql", "0010_owner_subject.sql", "0011_client_homes.sql", "0013_local_credentials.sql", "0014_resource_accounts.sql"]) {
             // D1 exec accepts one SQL statement per line.
             await db.exec(readFileSync(`cloud/db/migrations/${file}`, "utf8").replace(/--[^\n]*/g, "").split(";").map(sql => sql.trim().replace(/\s+/g, " ")).filter(Boolean).join(";\n"))
         }
@@ -59,4 +59,24 @@ test("edge callback exchanges tokens, verifies identity, sets a session and refu
         const logout = await runtime.dispatchFetch("https://staging.example.com/api/_/auth/logout", { method: "POST", headers: { cookie: `${cookie}; ${access}`, origin: "https://staging.example.com", "x-jazu-csrf": data.csrf, "x-jazu-work": "1" } })
         assert.equal(logout.status, 403, "revoked refresh credentials cannot perform sensitive actions with a cached JWT")
     } finally { await runtime.dispose() }
+})
+
+
+test("JAZU password sign-in and credential revocation work in the actual Worker runtime", async () => {
+    const {account_password}=await import("../../../../cloud/api/auth/accounts.ts")
+    const bundle=await build({stdin:{contents:'import {auth_route} from "./cloud/api/auth.ts"; export default {fetch:auth_route}',resolveDir:process.cwd()},bundle:true,write:false,format:"esm",platform:"browser",external:["node:crypto"],target:"es2022"})
+    const runtime=new Miniflare(convertV4MiniflareOptions({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:"2026-11-04",d1Databases:["DB"]}))
+    try {
+        const db=await runtime.getD1Database("DB")
+        for(const file of readdirSync("cloud/db/migrations").filter(file=>file.endsWith(".sql")).sort())await db.exec(readFileSync("cloud/db/migrations/"+file,"utf8").replace(/--[^\n]*/g,"").split(";").map(sql=>sql.trim().replace(/\s+/g," ")).filter(Boolean).join(";\n"))
+        await db.prepare("INSERT INTO auth_users VALUES ('jazu:eva', 'eva@example.com', 'Eva', ?)").bind(Date.now()).run()
+        await db.prepare("INSERT INTO auth_accounts (subject,address,password_hash,version) VALUES ('jazu:eva','eva@example.com',?,'v1')").bind(await account_password("a runtime password long enough")).run()
+        const response=await runtime.dispatchFetch("https://example.com/api/_/auth/accounts/login",{method:"POST",headers:{origin:"https://example.com","x-jazu-work":"1","content-type":"application/json"},body:JSON.stringify({address:"eva@example.com",password:"a runtime password long enough"})})
+        assert.equal(response.status,200,await response.clone().text())
+        const cookie=response.headers.getSetCookie().find(value=>value.startsWith("__Host-jazu_session="))!.split(";")[0]
+        const session=await runtime.dispatchFetch("https://example.com/api/_/session",{headers:{cookie}})
+        const data=await session.json()as any;assert.equal(data.user.account,true);assert.equal(data.user.role,"client")
+        await db.prepare("UPDATE auth_accounts SET version = 'v2'").run()
+        assert.equal((await(await runtime.dispatchFetch("https://example.com/api/_/session",{headers:{cookie}})).json()as any).user,null)
+    } finally {await runtime.dispose()}
 })

@@ -4,7 +4,7 @@ variable "inherited_secret_names" {
   default     = []
   description = "Existing Worker bindings preserved without exporting their values during recovery."
   validation {
-    condition = length(setsubtract(var.inherited_secret_names, toset(["AUTH_JWT_SECRET", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "ORIGIN_HMAC_SECRET", "SERVER_AGENT_SECRET", "WORK_FALLBACK_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADMIN_SUB", "OWNER_CLAIM_HASH", "PIPELINE_SECRET", "ACCESS_CLIENT_ID", "ACCESS_CLIENT_SECRET"]))) == 0
+    condition     = length(setsubtract(var.inherited_secret_names, toset(["AUTH_JWT_SECRET", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "ORIGIN_HMAC_SECRET", "SERVER_AGENT_SECRET", "WORK_FALLBACK_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADMIN_SUB", "OWNER_CLAIM_HASH", "PIPELINE_SECRET", "ACCESS_CLIENT_ID", "ACCESS_CLIENT_SECRET"]))) == 0
     error_message = "Only known authentication and node bindings may be inherited."
   }
 }
@@ -179,6 +179,16 @@ variable "large_assets" {
   }))
   default     = []
   description = "Files over the Pages limit that are uploaded to R2."
+}
+
+variable "node_access" {
+  # Nested policies are validated by shared/node_access.ts before deployment.
+  type    = any
+  default = {}
+  validation {
+    condition     = alltrue([for policy in values(var.node_access) : contains([0, 1, 2], policy.passkeys)])
+    error_message = "Node passkeys must be 0, 1 or 2."
+  }
 }
 
 variable "google_client_id" {

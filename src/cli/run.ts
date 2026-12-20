@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { packaged, require_source, version_details } from "./source.ts"
 import { operator_arguments, run_helper, run_program } from "../action/operator.ts"
 import { resolve } from "node:path"
-import { actions, action_def } from "./registry.ts"
+import { actions, action_def, type Modifier_Def } from "./registry.ts"
 import { parse_cli, type Action_Request, type Invocation } from "./parse.ts"
 import { load_cli_config, type Loaded_Config, type flags } from "./config.ts"
 import { process_graph, run_graph } from "./schedule.ts"
@@ -12,19 +12,123 @@ import { process_launcher } from "./schedule/process.ts"
 export const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version as string
 export function help_text(topic?: string, color = Boolean(process.stdout.isTTY && !process.env.NO_COLOR)): string {
     const selected = topic ? [action_def(topic)] : actions
-    const paint = (value: string) => color ? `\x1b[36;1m${value}\x1b[0m` : value
-    const lines = ["┌──────────────────────────────────────────────────────────────────────┐", `│ ${`JAZU ${version} · command reference`.padEnd(68)} │`, "└──────────────────────────────────────────────────────────────────────┘", "Copyright © JAZU contributors", "Usage: node src/main.ts <action> [sub-words] [options]", "       jazu -<action><modifiers> | --<action>-<modifier>", ""]
-    for (const action of selected) {
-        lines.push(`${paint(action.word.padEnd(10))} -${action.letter}  --${action.word}  ${action.help}`)
-        let row = "  └─ "
-        for (const modifier of action.modifiers) {
-            const label = `${modifier.word} (-${action.letter}${modifier.letter})`
-            if (row.length + label.length > 88) { lines.push(row.replace(/, $/, "")); row = "     " }
-            row += `${label}, `
+    const paint = (code: string, text: string) => color ? "\x1b[" + code + "m" + text + "\x1b[0m" : text
+    const guide = (text: string) => paint("2", text)
+    const action_name = (text: string) => paint("1;36", text)
+    const sub_word = (text: string) => paint("32", text)
+    const option = (text: string) => paint("33", text)
+    const value = (text: string) => paint("35", text)
+    const lines = [paint("1", "JAZU " + version),
+        guide("│ ") + "usage: " + action_name("<jazu> <action>") + " " + sub_word("[sub-words]") + " " + option("[options]"),
+        guide("│ ") + "       " + action_name("<jazu>") + " " + option("-<action><modifiers> | --<action>-<modifier> [options]"),
+        guide("│ ") + "Sub-word columns: word, short letter, long suffix (" + option("-mw / --make-watch") + ")."]
+    const describe = (prefix: string, text: string) => {
+        let row = ""
+        for (const word of text.split(/\s+/)) {
+            if (row && prefix.length + row.length + word.length + 1 > 88) { lines.push(guide(prefix) + row); row = "" }
+            row += (row ? " " : "") + word
         }
-        if (action.modifiers.length) lines.push(row.replace(/, $/, ""))
+        if (row) lines.push(guide(prefix) + row)
     }
-    lines.push("", "Global: --plan (-p), --config (-fc), --env (-fe), --cli, --detach, --yes", "Source only: test/build. make generates the website; build produces artifacts.", "Operator arguments: put tool-specific options after -- (e.g. test browser desk -- --headed).", "Examples: test check · test artifacts · build gui · build executable · build extension · build pack", "Maintenance: build clean/icons/extinstall · cloud keys/staging/registry/dev/database/publish/pipeline · node admin/custom", "Completion: help completion bash|zsh|fish")
+    let phase: string | undefined
+    for (const action of selected) {
+        if (!topic && phase !== action.phase) {
+            lines.push(guide("│ ") + guide("[" + action.phase + "]"))
+            phase = action.phase
+        }
+        const children = action.modifiers
+        const operand = action.word === "help" ? " " + value("[action]") : ""
+        lines.push(guide("├ ") + action_name(action.word.padEnd(10)) + option("-" + action.letter) + "  " + option("--" + action.word) + operand)
+        describe(children.length ? "│ │ " : "│   ", action.help)
+        const width = Math.max(10, ...children.map(child => child.word.length))
+        const render_children = (items: Modifier_Def[], prefix: string) => {
+            for (const [index, child] of items.entries()) {
+                const last = index === items.length - 1
+                const suffix = child.value ? " " + value("<value>") : child.word === "completion" ? " " + value("<bash|zsh|fish>") : ""
+                lines.push(guide(prefix + (last ? "└" : "├") + " ") + sub_word(child.word.padEnd(width)) + "  " + option(child.letter) + "   " + option("-" + child.word) + suffix)
+                if (action.word !== "help" || child.word === "completion") describe(prefix + (last ? "    " : "│   "), child.help)
+            }
+        }
+        const groups = new Map<string | undefined, Modifier_Def[]>()
+        for (const child of children) {
+            const items = groups.get(child.group) ?? []
+            items.push(child)
+            groups.set(child.group, items)
+        }
+        for (const [index, [name, items]] of [...groups].entries()) {
+            if (name === undefined) { render_children(items, "│ "); continue }
+            const last = index === groups.size - 1
+            lines.push(guide("│ │"), guide("│ " + (last ? "└" : "├") + " ") + guide(name))
+            render_children(items, last ? "│   " : "│ │ ")
+        }
+        lines.push(guide("│"))
+    }
+    lines.push(guide("├ ") + guide("options"))
+    const options = [
+        ["--plan", "-p", "Preview the action plan"],
+        ["--config <file>", "-fc", "Select public configuration"],
+        ["--env <file>", "-fe", "Select private environment"],
+        ["--cli", "", "Stay in command-line mode"],
+        ["--detach", "", "Keep ready services running in the background"],
+        ["--yes", "", "Confirm unattended operations"],
+    ]
+    const render_options = (items: string[][], prefix: string, stacked = false) => {
+        const width = Math.max(18, ...items.map(([flag]) => flag.length + 2))
+        for (const [index, [flag, short, description]] of items.entries()) {
+            const last = index === items.length - 1
+            const [name, operand] = flag.split(" ")
+            const label = option(name) + (operand ? " " + value(operand) : "")
+            const head = guide(prefix + (last ? "└" : "├") + " ") + label
+            if (stacked) {
+                lines.push(head + (short ? "  " + option(short) : ""))
+                describe(prefix + (last ? "    " : "│   "), description)
+            } else lines.push(head + " ".repeat(width - flag.length) + option(short.padEnd(5)) + description)
+        }
+    }
+    if (topic === "node") {
+        const groups: [string, string[][]][] = [
+            ["global options", options],
+            ["inventory and logs", [
+                ["--json", "", "Print structured inventory, status or logs"],
+                ["--inspect", "", "Query remote service controllers in node list"],
+                ["--role <name>", "", "Filter node list by configured service"],
+                ["--lines <count>", "", "Read 1–1000 log lines (default 80)"],
+            ]],
+            ["resource access", [
+                ["--passkeys <0|1|2>", "", "Set node access proof requirement (default 2)"],
+                ["--owners <accounts>", "", "Replace resource owners, comma-separated or none"],
+                ["--members <account:rights>", "", "Replace members with independent rwx grants"],
+                ["--member-root <dir>", "", "Confine partial node file grants to this directory"],
+                ["--guest <boolean>", "", "Allow guest file browsing and downloads"],
+                ["--guest-root <dir>", "", "Choose the node directory shared with guests"],
+            ]],
+            ["individual grants", [
+                ["--add-owner <account>", "", "Add an owner without replacing other owners"],
+                ["--remove-owner <account>", "", "Remove an owner"],
+                ["--set-member <account:rights>", "", "Add a member or replace that member's rwx rights"],
+                ["--remove-member <account>", "", "Remove a member"],
+            ]],
+            ["project selection", [
+                ["--project <id>", "", "Manage the selected node's project membership"],
+            ]],
+            ["legacy access", [
+                ["--owner <boolean>", "", "Allow the configured site owner's compute access"],
+                ["--users <subjects>", "", "Set allowed Google subjects, comma-separated or none"],
+            ]],
+        ]
+        for (const [index, [name, items]] of groups.entries()) {
+            const last = index === groups.length - 1
+            lines.push(guide("│ │"), guide("│ " + (last ? "└" : "├") + " ") + guide(name))
+            render_options(items, last ? "│   " : "│ │ ", true)
+        }
+    } else {
+        render_options(options, "│ ")
+    }
+    lines.push(guide("│"))
+    describe("│ ", "Source only: test/build. make generates the website; build produces artifacts.")
+    lines.push(guide("│ ") + "Tool-specific options follow " + option("--") + ": " + sub_word("test browser desk") + " " + option("-- --headed"),
+        guide("│ ") + "Completion: " + sub_word("help completion") + " " + value("bash|zsh|fish"),
+        guide("└ ") + guide("License: AGPL-3.0-only (see LICENSE)"))
     return lines.join("\n")
 }
 
@@ -35,7 +139,8 @@ export function request_flags(request: Action_Request, invocation: Invocation, l
     if (Object.keys(invocation.config).length) flags.config_overrides = JSON.stringify(invocation.config)
     if (loaded && request.action === "serve") Object.assign(flags, (loaded.settings as unknown as { serve?: object }).serve ?? {})
     Object.assign(flags, request.values)
-    for (const modifier of request.modifiers) flags[modifier] = request.values[modifier] ?? true
+    // `node users` is a view operation; --users remains the legacy subject-list value.
+    for (const modifier of request.modifiers) if (!(request.action === "node" && modifier === "users")) flags[modifier] = request.values[modifier] ?? true
     if (request.action === "serve" && request.operands[0]) {
         const match = /^(\[[a-fA-F\d:]+\]|[^:]*):(\d+)$/.exec(request.operands[0])
         if (!match) throw new Error("Serve address must be host:port or :port")

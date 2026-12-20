@@ -6,7 +6,7 @@ From an authored workspace containing `content/` and `config.json`, run:
 jazu gui
 ```
 
-Developer tools: `jazu gui debug` (or `-gb`) docks them on the right of the desktop window (no extra window), and F12 or Ctrl+Shift+I toggles them; other words after `gui` still go to Electron. For source development use `node src/main.ts gui`; `node src/main.ts build` creates the native application. Keep its adjacent `runtime` directory with the executable. The desktop serves its document locally and starts its filesystem, clipboard and terminal bridge on this device. It does not require a personal server or a Worker connection. The no-argument restricted host-login desktop remains a separate unfinished component; use the explicit `gui` action.
+Developer tools: `jazu gui debug` (or `-gb`) docks them on the right of the desktop window (no extra window), and F12 or Ctrl+Shift+I toggles them; other words after `gui` still go to Electron. For source development use `node src/main.ts gui`; `node src/main.ts build` creates the native application. Keep its adjacent `runtime` directory with the executable. The desktop serves its document through the local HTTPS authentication backend and automatically starts local API, Browser and Editor services, plus its filesystem, clipboard and terminal bridge on this device. Content editing uses the existing owner session and local editor transaction checks. Host Computer appears at the root of Computes, outside virtual routers and other computers; Windows drives are its child filesystems. Native discovery retries when authentication changes, including a first request denied before login, and discards responses from an earlier identity. It does not require a personal server or a Worker connection. The no-argument restricted host-login desktop remains a separate unfinished component; use the explicit `gui` action.
 
 Choose **Workspace → New Browser Window** (`Ctrl+N`, or `Cmd+N` on macOS) to browse locally. Web links open in these windows. Each window has address, back, forward and reload controls; `Ctrl+L` / `Cmd+L` focuses the address. Web pages share a persistent local browser profile, separate from the trusted desktop. HTTP and HTTPS addresses are supported; native file access belongs to the desktop file/terminal interface. Camera/microphone, notification and clipboard permission requests show a native allow/deny prompt.
 
@@ -17,3 +17,25 @@ On Windows, the app includes a ConPTY terminal helper and starts cmd (set `JAZU_
 Validation: `npm run test:app` runs the graphical checks sequentially because they use desktop focus/clipboard state. `tests/src/gui/browser.test.ts` checks address rules and English/Japanese labels without Electron. The graphical browser check uses local HTTP fixtures, verifies navigation/profile persistence and confirms that web pages cannot obtain the native host bridge.
 
 See [native platform integration](gui/native.md) for filesystem confinement, PTY prerequisites, window-manager/audio adapters, kiosk options and the remaining platform limitations.
+
+## Placeholder local accounts
+
+For explicit `node src/main.ts gui` and `node src/main.ts serve` actions running with a nonzero UID (including Windows, where no UID is available), configure either or both entries in the selected private `.env` file:
+
+```dotenv
+ADMIN=admin:scrypt$<32 hex salt characters>$<128 hex hash characters>
+USER=reader:scrypt$<32 hex salt characters>$<128 hex hash characters>
+```
+
+Generate each hash from a hidden password prompt in PowerShell, from the source directory:
+
+```powershell
+$password = Read-Host 'Password' -AsSecureString
+[pscredential]::new('local', $password).GetNetworkCredential().Password | node --input-type=module -e "import {hash_password} from './src/action/serve/accounts.ts'; let input=''; for await (const chunk of process.stdin) input+=chunk; console.log(await hash_password(input.replace(/\r?\n$/, '')))"
+```
+
+Copy the emitted hash after the username and colon. Never commit the private file. Usernames accept 1-64 ASCII letters, digits, underscores, dots and hyphens; the two usernames must differ. The credentials are read directly from the selected file (including `--env`), avoiding collisions with the operating system's inherited `USER` variable. No default passwords are created.
+
+Open the account menu and choose **Login with username**. ADMIN receives the existing owner role; USER receives the existing client role. Configured credentials start the local HTTPS authentication backend even when the site defaults to static serving. In the GUI, only a signed-in ADMIN can use the native filesystem/terminal bridge. A USER login does not grant operating system access. Changing or removing a credential invalidates its sessions after restarting the service.
+
+UID 0 ignores these entries and retains OS account authentication. Without either entry, the local backend uses the existing host identity behavior. These accounts are local placeholders and are not provisioned into deployed Workers. Account login does not make all authored public pages private.

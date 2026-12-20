@@ -5,9 +5,11 @@ import { api_error, sign_origin } from "../security/headers.ts"
 import { public_git_read } from "./fallback.ts"
 import { public_package_read } from "./packages.ts"
 import { personal_registry } from "./registry.ts"
+import { resource_git } from "./resource.ts"
+import { node_origin } from "../api/node_origin.ts"
 type fetcher = (request: Request) => Promise<Response>
 
-export function add_access_headers(headers: Headers, env: worker_env): void {
+export function add_access_headers(headers: Headers, env: {ACCESS_CLIENT_ID?:string,ACCESS_CLIENT_SECRET?:string}): void {
     if (!env.ACCESS_CLIENT_ID || !env.ACCESS_CLIENT_SECRET) return
     headers.set("CF-Access-Client-Id", env.ACCESS_CLIENT_ID)
     headers.set("CF-Access-Client-Secret", env.ACCESS_CLIENT_SECRET)
@@ -16,14 +18,19 @@ export function add_access_headers(headers: Headers, env: worker_env): void {
 // Git smart HTTP is forwarded to the personal node as a stream. Only the headers git needs are passed on;
 // the Authorization header carries the collaborator's token, which the node (not the Worker) verifies.
 export async function forward_git(request: Request, env: worker_env, id: string, operation: string, search: string, upstream: fetcher): Promise<Response> {
-    if (!env.PERSONAL_ORIGIN || !env.ORIGIN_HMAC_SECRET) return api_error("origin_offline", "Personal node is not configured", 503)
+    let grant:Awaited<ReturnType<typeof resource_git>>
+    try{grant=await resource_git(request,env,id,operation==="git-receive-pack"||new URLSearchParams(search).get("service")==="git-receive-pack")}catch{return api_error("unavailable","Project permissions unavailable",503)}
+    if(grant===false)return new Response(null,{status:401,headers:{"www-authenticate":'Basic realm="JAZU project token"',"cache-control":"no-store"}})
+    const origin=grant?node_origin(env,grant.node):env.PERSONAL_ORIGIN
+    if (!origin || !env.ORIGIN_HMAC_SECRET) return api_error("origin_offline", "Personal node is not configured", 503)
     const method = operation === "info/refs" ? "GET" : "POST"
     if (request.method !== method) return api_error("method_not_allowed", `Use ${method}`, 405)
-    const target = new URL(`/git-http/${id}.git/${operation}${search}`, env.PERSONAL_ORIGIN)
+    const target = new URL(`/git-http/${id}.git/${operation}${search}`, origin)
+    if(grant){target.searchParams.set("jazu_subject",grant.subject);target.searchParams.set("jazu_role",grant.role)}
     if (target.protocol !== "https:" && target.hostname !== "127.0.0.1") return api_error("bad_origin", "Personal origin requires HTTPS", 503)
-    const headers = await sign_origin(new Request(target, { method }), env.ORIGIN_HMAC_SECRET, "git", Date.now(), "stream")
+    const headers = await sign_origin(new Request(target, { method }), env.ORIGIN_HMAC_SECRET, grant?"resource-git":"git", Date.now(), "stream")
     add_access_headers(headers, env)
-    for (const name of ["authorization", "content-type", "content-encoding", "git-protocol"]) if (request.headers.has(name)) headers.set(name, request.headers.get(name)!)
+    for (const name of ["authorization", "content-type", "content-encoding", "git-protocol"]) if ((!grant||name!=="authorization")&&request.headers.has(name)) headers.set(name, request.headers.get(name)!)
     const init: RequestInit & { duplex?: "half" } = { method, headers, redirect: "manual", signal: AbortSignal.timeout(10 * 60_000) }
     if (method === "POST") { init.body = request.body; init.duplex = "half" }
     try {
@@ -61,10 +68,13 @@ async function route_repository(request: Request, env: worker_env, projects: str
     }
     const read = /^\/([a-z0-9-]+)\/_\/(refs|tree|blob|log|runs)$/.exec(url.pathname)
     if (read && projects.includes(read[1]) && request.method === "GET") {
-        if (!env.PERSONAL_ORIGIN || !env.ORIGIN_HMAC_SECRET) return api_error("origin_offline", "Personal node is not configured", 503)
-        const target = new URL(`/${read[2] === "runs" ? "ci" : "git"}/${read[1]}/${read[2]}${url.search}`, env.PERSONAL_ORIGIN)
+        const grant=await resource_git(request,env,read[1],false)
+        if(grant===false)return api_error("not_found","Not found",404)
+        const origin=grant?node_origin(env,grant.node):env.PERSONAL_ORIGIN
+        if (!origin || !env.ORIGIN_HMAC_SECRET) return api_error("origin_offline", "Personal node is not configured", 503)
+        const target = new URL(`/${read[2] === "runs" ? "ci" : "git"}/${read[1]}/${read[2]}${url.search}`, origin)
         if (target.protocol !== "https:" && target.hostname !== "127.0.0.1") return api_error("bad_origin", "Personal origin requires HTTPS", 503)
-        const headers = await sign_origin(new Request(target), env.ORIGIN_HMAC_SECRET, "public")
+        const headers = await sign_origin(new Request(target), env.ORIGIN_HMAC_SECRET, grant?"resource-read":"public")
         add_access_headers(headers, env)
         try { return await upstream(new Request(target, { headers, redirect: "manual", signal: AbortSignal.timeout(10000) })) }
         catch { return api_error("origin_offline", "Personal node is unreachable", 503) }

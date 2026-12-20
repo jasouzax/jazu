@@ -17,7 +17,7 @@ test("native API events reach SSE and WebSockets through the durable relay witho
     const root = mkdtempSync(join(tmpdir(), "jazu-live-")), manager = new Api_Manager(join(root, "state"), resolve("src/server/api/child.ts"), environment)
     const secret = "s".repeat(40), server = personal_server({ secret, repositories: {}, port: 0, apis: manager })
     await once(server, "listening")
-    const origin = `http://127.0.0.1:${(server.address() as any).port}`, bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, platform: "browser", format: "esm" })
+    const origin = `http://127.0.0.1:${(server.address() as any).port}`, bundle = await build({ entryPoints: ["cloud/router/index.ts"], bundle: true, write: false, platform: "browser", external:["node:crypto"], format: "esm" })
     let origin_calls = 0
     const runtime = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundle.outputFiles[0].text, compatibilityDate: "2026-11-04", compatibilityFlags: ["enable_request_signal"], bindings: { DOMAIN: "example.com", PAGES_ORIGIN: "https://pages.example.com", PERSONAL_ORIGIN: origin, ORIGIN_HMAC_SECRET: secret }, durableObjects: { API_LIVE: { className: "Api_Live", useSQLite: true } }, outboundService: async edge => {
         origin_calls++

@@ -11,10 +11,10 @@ import { owner_subject, owner_claim_available } from "../../../cloud/api/auth/ow
 
 async function fixture() {
     const db = new DatabaseSync(":memory:")
-    for (const name of ["0002_work_chat", "0003_google_auth", "0004_guest_messaging", "0005_profile_images", "0006_unstored_keys", "0007_realtime", "0008_push", "0009_passkeys", "0010_owner_subject", "0011_client_homes"]) db.exec(readFileSync(`cloud/db/migrations/${name}.sql`, "utf8"))
+    for (const name of ["0002_work_chat", "0003_google_auth", "0004_guest_messaging", "0005_profile_images", "0006_unstored_keys", "0007_realtime", "0008_push", "0009_passkeys", "0010_owner_subject", "0011_client_homes", "0013_local_credentials", "0014_resource_accounts"]) db.exec(readFileSync(`cloud/db/migrations/${name}.sql`, "utf8"))
     const token = "r".repeat(43), hash = await auth_hash(token), now = Date.now()
     db.prepare("INSERT INTO auth_users VALUES ('one', 'one@example.com', 'One', ?), ('two', 'two@example.com', 'Two', ?)").run(now, now)
-    db.prepare("INSERT INTO auth_sessions VALUES (?, 'one', ?, ?)").run(hash, now, now)
+    db.prepare("INSERT INTO auth_sessions (token_hash, subject, created_at, last_seen) VALUES (?, 'one', ?, ?)").run(hash, now, now)
     db.exec("INSERT INTO auth_owner (id, subject) VALUES (1, 'one')")
     const env: Work_Env = { GOOGLE_ADMIN_SUB: "one", DB: {
         prepare(sql) {
@@ -32,6 +32,16 @@ async function fixture() {
     const add_key = (id = "key", subject = "one") => db.prepare("INSERT INTO auth_passkeys VALUES (?, ?, 'not-a-public-key', 0, '[]', 'Test', ?)").run(id, subject, Date.now())
     return { db, env, hash, request, add_key }
 }
+
+test("removing a delegated user's passkey revokes its existing compute sockets",async()=>{
+    const f=await fixture(),revoked:unknown[]=[]
+    try{
+        f.env.GOOGLE_ADMIN_SUB="two";f.add_key();f.db.prepare("INSERT INTO auth_stepups VALUES (?, ?)").run(f.hash,Date.now())
+        f.env.SERVER_HUB={idFromName:()=>"main",get:()=>({fetch:async request=>{revoked.push(await request.json());return Response.json({revoked:true})}})}
+        const response=await auth_route(f.request("passkeys/remove",{id:"key"}),f.env)
+        assert.equal(response.status,200);assert.deepEqual(revoked,[{subject:"one"}]);assert.equal(f.db.prepare("SELECT count(*) AS n FROM auth_passkeys").get()!.n,0)
+    }finally{f.db.close()}
+})
 test("passkeys require session/CSRF, restrict owner authority and use recent proof per device", async () => {
     const f = await fixture()
     try {

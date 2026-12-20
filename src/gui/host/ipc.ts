@@ -7,16 +7,20 @@ import { parse_request } from "../../../shared/host/protocol.ts"
 import { desktop_service } from "./desktop.ts"
 import { create_host_fs, host_layout } from "../../../shared/host/computer.ts"
 import { has_automation, host_agent, navigation_detaches } from "./agent.ts"
+import { browser_profile, inherit_browser_profile } from "../browser.ts"
 import { host_views } from "./views.ts"
 import { authenticated_host, host_login_required } from "../../../shared/host/login.ts"
 
 export function attach_host(window: BrowserWindow, origin: string, directory: string): void {
     let host: ChildProcessWithoutNullStreams | null = null
     const files = create_host_fs(host_layout(process.platform, process.env.JAZU_APP_ROOT))
-    const agent = host_agent(window, directory, files)
+    const agent = host_agent(window, directory, files, undefined, async (computer, parent) => {
+        if (computer && parent) await inherit_browser_profile(computer, parent)
+        return browser_profile(computer)
+    })
     const views = host_views(window)
     const desktop = desktop_service(window, files, has_automation(directory))
-    const required = host_login_required(Boolean(process.versions.electron), process.geteuid?.())
+    const required = process.env.JAZU_GUI_ACCOUNT_LOGIN === "1" || host_login_required(Boolean(process.versions.electron), process.geteuid?.())
     // Share only an in-flight lookup so overlapping input frames resume in arrival order.
     let authorizing: Promise<boolean> | undefined
     const authorize = () => authorizing ??= authenticated_host(() => window.webContents.session.fetch(`${origin}/api/_/session?fresh=1`, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(5000) })).finally(() => { authorizing = undefined })

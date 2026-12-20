@@ -19,10 +19,11 @@ import { dirname, isAbsolute, join, resolve } from "node:path"
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
 import type { Project_Pipeline } from "../../../shared/content/pipeline.ts"
 import { apply_project_catalog } from "../pipeline/catalog.ts"
+import { validate_resource_access, type Resource_Access } from "../../../shared/resource_access.ts"
 
 export type Role = "owner" | "write" | "read"
 export type Action = "read" | "write"
-export type Project_Entry = { visibility: "public" | "private", confidential?: boolean, collaborators?: string[], path: string, active?: boolean, dir?: string, branch?: string, checkout_branch?: string, pipeline?: Project_Pipeline, pipelines?: Record<string, Project_Pipeline>, upstream?: Upstream_Config }
+export type Project_Entry = { visibility: "public" | "private", confidential?: boolean, collaborators?: string[], access?:Resource_Access, managed_access?:boolean, path: string, active?: boolean, dir?: string, branch?: string, checkout_branch?: string, pipeline?: Project_Pipeline, pipelines?: Record<string, Project_Pipeline>, upstream?: Upstream_Config }
 export type Collaborator = { role: Role, token_hash: string, email?: string }
 export type Upstream_Config = { remote: string, branch: string, alternatives?: string[] }
 export type Server_Config = {
@@ -90,7 +91,7 @@ export function project_view(config: Server_Config, id: string, selected_branch?
 
 export function queue_root(config: Server_Config): string { return (config.root_config ?? config).state_dir }
 
-export function is_public(config: Server_Config, id: string): boolean { return (config.projects[id]?.visibility ?? "public") === "public" && !config.projects[id]?.confidential }
+export function is_public(config: Server_Config, id: string): boolean { return (config.projects[id]?.visibility ?? "public") === "public" && !config.projects[id]?.confidential && !config.projects[id]?.access }
 
 export function can(role: Role, action: Action): boolean {
     return action === "read" ? roles.includes(role) : role === "owner" || role === "write"
@@ -142,7 +143,8 @@ export function load_server_config(file: string, legacy: Record<string, string> 
         if (entry.active !== undefined && typeof entry.active !== "boolean") throw new Error(`projects.${id}.active must be boolean`)
         if (entry.branch !== undefined && (!branch_pattern.test(entry.branch) || entry.branch.includes(".."))) throw new Error(`projects.${id}.branch is not safe`)
         if (entry.checkout_branch !== undefined && (!branch_pattern.test(entry.checkout_branch) || entry.checkout_branch.includes(".."))) throw new Error(`projects.${id}.checkout_branch is not safe`)
-        config.projects[id] = { visibility, path: entry?.path ? absolute(base, entry.path, "") : join(config.repos_dir, `${id}.git`), active: entry.active, dir: entry.dir ? absolute(base, entry.dir, "") : undefined, branch: entry.branch, checkout_branch: entry.checkout_branch }
+        if(entry.access!==undefined){if(!entry.access||typeof entry.access!=="object"||Array.isArray(entry.access)||Object.keys(entry.access).some(key=>!["owners","members"].includes(key)))throw Error("Invalid project access");validate_resource_access(entry.access)}
+        config.projects[id] = { visibility, ...(entry.access?{access:entry.access}:{}), path: entry?.path ? absolute(base, entry.path, "") : join(config.repos_dir, `${id}.git`), active: entry.active, dir: entry.dir ? absolute(base, entry.dir, "") : undefined, branch: entry.branch, checkout_branch: entry.checkout_branch }
     }
     for (const [name, entry] of Object.entries<any>(raw.collaborators ?? {})) {
         if (!user_pattern.test(name)) throw new Error(`collaborators: invalid name "${name}"`)

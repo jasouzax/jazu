@@ -10,6 +10,8 @@ import { Session_Store } from "./sessions_model.ts"
 import type { Window_Info } from "../../shared/protocol/wire.ts"
 import { mount_api_sessions } from "./apis.ts"
 import { ask_value } from "../site/dialog.ts"
+import { script_context } from "../../shared/host/browser_context.ts"
+import { hosted_computer } from "./owner.ts"
 
 export function mount_sessions(link: Server_Link, windows: Window_Store): () => void {
     const aside = state.desk?.querySelector<HTMLElement>(".desk_side")
@@ -82,14 +84,12 @@ export function mount_sessions(link: Server_Link, windows: Window_Store): () => 
     }
     const focus_changed = () => sync_options()
     document.addEventListener("jazu:desk:change", focus_changed)
-    const tabs = [...aside.querySelectorAll<HTMLDetailsElement>(".desk_side_tabs_drop")]
-    const sync_tabs = () => {
-        const selected = tabs.find(tab => tab.open)?.dataset.path
-        for (const panel of aside.querySelectorAll<HTMLElement>(".desk_side_page")) panel.hidden = panel.dataset.path !== selected
-    }
-    for (const tab of tabs) tab.addEventListener("toggle", sync_tabs)
     const open = async (uri: string) => {
-        if (uri.startsWith("file://")) await select_compute("personal-server")
+        if (uri.startsWith("file://")) {
+            const context = script_context(uri.slice(7))
+            await select_compute(context.computer === "shared" ? "vfs" : context.computer || (hosted_computer() ? "host-computer" : "personal-server"))
+            uri = `file://${context.path}`
+        }
         const item = state.windows.find(item => item.path === uri) ?? (state.focused?.native ? new_window() : state.focused ?? new_window())
         if (!item) return
         if (item.path !== uri) await open_source(item, uri)
@@ -143,7 +143,8 @@ export function mount_sessions(link: Server_Link, windows: Window_Store): () => 
         const nodes: HTMLElement[] = []
         for (const script of sessions.scripts) {
             const active = script.running || script.autostart
-            const { entry, box } = row(script.path.split("/").pop() || script.path, `file://${script.path}`, "application/auto-javascript", [
+            const source = script_context(script.path).path
+            const { entry, box } = row(source.split("/").pop() || source, `file://${script.path}`, "application/auto-javascript", [
                 action(active ? "stop" : "start", text(active ? "server_script_stop" : "server_script_start"), active ? "pause" : "view", () => link.send({ t: active ? "auto_stop" : "auto_start", path: script.path })),
                 action("restart", "Restart", "refresh", () => restart_script(script.path)),
                 action("window", text("server_script_new_window"), "window", () => link.send({ t: "window_create", script: script.path })),
@@ -174,11 +175,10 @@ export function mount_sessions(link: Server_Link, windows: Window_Store): () => 
             if (info) info.textContent = session_description(script)
         }
     }, 1000)
-    sync_tabs(); draw()
+    draw()
     return () => {
         for (const off of offs) off()
         control_abort.abort(); clearInterval(ticker); document.removeEventListener("jazu:desk:change", focus_changed); release_options(); release_apis()
-        for (const tab of tabs) tab.removeEventListener("toggle", sync_tabs)
         scripts.clear(); page.replaceChildren()
     }
 }

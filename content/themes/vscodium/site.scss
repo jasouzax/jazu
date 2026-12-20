@@ -2,7 +2,6 @@
 // keeps working, but the activity bar and side bar are fixed to the window, and the page's tabs (Home, Expertise, Contact) form the editor's tab strip.
 :root[data-theme="vscodium"]:has(.desk[data-display-mode="map"]) {
     --site-header-inset: calc(var(--vc-title) + var(--vc-tab-h)) !important;
-    --site-taskbar-inset: 0px !important; // the status bar is the footer inset; counting it twice made the hero 22px short and let the next section peek in
     #head_tabs:has(> a:not([data-desk-tab])) { display: flex; position: fixed; inset: var(--vc-title) var(--vc-gap) auto calc(var(--vc-gap) * 2 + var(--vc-track)); width: auto; height: var(--vc-tab-h); margin: 0; padding: 0; box-sizing: border-box; gap: 0; z-index: 3; align-items: stretch; overflow: auto hidden; background: var(--vc-strip); border: 1px solid var(--vc-border); border-bottom: 0; border-radius: var(--vc-radius) var(--vc-radius) 0 0; }
     #head_tabs > a:not([data-desk-tab]) { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: 6px; height: auto; padding: 0 16px 0 12px; line-height: 1; color: var(--vc-fg-dim); background: var(--vc-tab); border-right: 1px solid var(--vc-tab-sep); text-decoration: none; font: 13px/1 var(--vc-ui); }
     #head_tabs > a:not([data-desk-tab])::before, #head_tabs > a:not([data-desk-tab])::after { content: none; }

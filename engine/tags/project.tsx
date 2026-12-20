@@ -13,7 +13,7 @@ const id = object.attrs.id
     const root = folder("/", ["bin", "boot", "dev", "etc", "home", "lib", "media", "mnt", "opt", "proc", "root", "run", "sbin", "srv", "sys", "tmp", "usr", "var"].map(name =>
         folder(name, name === "home" ? [folder("user")] : name === "srv" ? [folder("projects", [folder(id)])] : [])))
     children.unshift(element("menu", { name: "Files", path: "file:///" }, object, [root]))
-    const research = object.children.find(node => node.tag === "research")
+    const research = object.children.find(node => node.tag === "research") ?? element("research", {}, object)
     if (research) {
         const paths = point_paths(research), lang = object.attrs.lang ?? model.config.default_language
         const point = (node: xml_node): xml_node => element("entry", {

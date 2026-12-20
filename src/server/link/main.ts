@@ -14,6 +14,7 @@ import { Api_Registry } from "../api/prototype.ts"
 import { Script_Runner } from "../browser/runner.ts"
 import { Site_Registry } from "../browser/sites.ts"
 import type { Web } from "../browser/web.ts"
+import { local_host } from "./local_host.ts"
 
 class Headless_Windows extends EventEmitter implements Windows_Port {
     list() { return [] }
@@ -30,12 +31,13 @@ class Headless_Windows extends EventEmitter implements Windows_Port {
 }
 export function start_channels(root: string, env: NodeJS.ProcessEnv, open: Open_Socket = open_ws): { ready: Promise<void>, failure: Promise<void>, close(): void } {
     const config = parse_config(env, root), apis = new Api_Registry(), windows = new Headless_Windows()
+    const local = local_host(env)
     class No_Browser extends EventEmitter { static keep_alive = true; static pages = []; static async close_all() { return 0 }; constructor() { super(); throw new Error("Browser role required") } }
     const runner = new Script_Runner({ root, apis, web_class: No_Browser as unknown as typeof Web, read_source: async () => { throw new Error("Browser role required") } })
     const sites = new Site_Registry({ make_web: () => { throw new Error("Browser role required") }, windows })
     const link = new Hub_Link({ url: agent_url(config.origin, env), sign: url => sign_upgrade(config.secret, url), open, app: "jazu", platform: `${process.platform}-${process.arch}`, log: line => console.log(`[node] ${line}`) })
     const pty = new Pty_Channel({ shim: fileURLToPath(new URL("../assets/pty_shim.py", import.meta.url)), helper: env.JAZU_PTY_HELPER, send: (message, to) => link.send(message, to), buffered: () => link.buffered })
-    const agent = new Agent({ mounts: () => node_mounts(root, env), link, runner, windows, sites, apis, pty, fs_root: config.fs_root, snapshot: () => take_snapshot(config.fastfetch_structure), browser: false })
+    const agent = new Agent({ host_fs: local?.host, host_info: local?.info, mounts: () => node_mounts(root, env), link, runner, windows, sites, apis, pty, fs_root: config.fs_root, snapshot: () => take_snapshot(config.fastfetch_structure), browser: false })
     const stop_homes = watch_homes(root, env, () => agent.publish_apis())
     let connected!: () => void
     const ready = new Promise<void>(resolve => { connected = resolve })

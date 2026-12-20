@@ -54,3 +54,12 @@ test("signed-in collaborators reach only research commands, named by the session
     await editor_route(post({ ...research, actor: "attacker@example.com" }), owner, async input => { const request = input as Request; seen.push({ purpose: request.headers.get("x-jazu-client"), body: await request.json() }); return Response.json({ data: {} }) })
     assert.equal(seen.at(-1)!.purpose, "editor-owner"); assert.equal(seen.at(-1)!.body.actor, undefined)
 })
+
+test("editor transport distinguishes a timed-out request from an unreachable origin", async () => {
+    const token = "r".repeat(43), csrf = await auth_hash(`csrf\n${token}`)
+    const request = () => new Request("https://example.com/api/_/editor", { method: "POST", headers: { cookie: `__Host-jazu_session=${token}`, origin: "https://example.com", "x-jazu-work": "1", "x-jazu-csrf": csrf, "content-type": "application/json" }, body: JSON.stringify({ action: "status", operation: "pending" }) })
+    const timeout = await editor_route(request(), fixture(), async () => { throw new DOMException("deadline", "TimeoutError") })
+    assert.equal(timeout.status, 504); assert.equal((await timeout.json() as any).error.code, "editor_timeout")
+    const offline = await editor_route(request(), fixture(), async () => { throw new TypeError("fetch failed") })
+    assert.equal(offline.status, 503); assert.equal((await offline.json() as any).error.code, "editor_offline")
+})

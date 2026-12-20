@@ -14,6 +14,7 @@ const pending = new Map<number, { resolve: (value: any) => void, reject: (error:
 let next_id = 1, initialized = false, info: Desktop_Info | null = null, starting = false
 let panel: HTMLElement | null = null, generation = 0
 let sync_queue: Promise<void> = Promise.resolve()
+let identity_revision = 0
 let stop_native_windows: (() => void) | null = null
 let stop_audio_controls: (() => void) | null = null
 // Every desk page of the desktop, not only /desk (embedded fixed desks and the personal server's own pages excluded)
@@ -106,7 +107,7 @@ function leave_desktop(): void {
     stop_audio_controls?.(); stop_audio_controls = null
     stop_native_windows?.(); stop_native_windows = null
     panel?.remove(); panel = null
-    stop_host_agent(); forget_host_computer(); set_views_ready(false)
+    stop_host_agent(); if (info) forget_host_computer(); set_views_ready(false)
 }
 
 function sync_desktop(): Promise<void> {
@@ -116,8 +117,15 @@ function sync_desktop(): Promise<void> {
 
 function load_info(): void {
     if (info || starting || !in_electron()) return
+    const revision = identity_revision
     starting = true
-    void desktop_request<Desktop_Info>({ op: "info" }).then(value => { info = value; return sync_desktop() }).catch(error => console.error("Desktop:", error)).finally(() => { starting = false })
+    void desktop_request<Desktop_Info>({ op: "info" }).then(value => {
+        if (revision !== identity_revision) return
+        info = value; return sync_desktop()
+    }).catch(error => { if (revision === identity_revision) console.error("Desktop:", error) }).finally(() => {
+        starting = false
+        if (revision !== identity_revision) load_info()
+    })
 }
 
 export function init_native_desktop(): void {
@@ -136,6 +144,12 @@ export function init_native_desktop(): void {
         if (message?.type === "hello" && message.extension === "electron") load_info()
     })
     document.addEventListener("jazu:fs:init", () => { if (info) void sync_desktop().catch(console.error); else load_info() })
+    document.addEventListener("jazu:auth", () => {
+        if (!in_electron()) return
+        identity_revision++; generation++
+        leave_desktop(); info = null
+        load_info()
+    })
     // The bridge answers without a hello, so the desktop does not depend on a handshake that may have happened before this page's script ran
     load_info()
     // Capture precedes init_desk's bubble listener: the next page must initialize against browser handles.

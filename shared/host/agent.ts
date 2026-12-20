@@ -27,6 +27,7 @@ export type Host_Automation_Options = {
     directory: string
     // Browsing profile of script windows, kept apart from the desktop's own
     user_data: string
+    browser_session?: (computer?: string, parent?: string) => Promise<import("electron").Session>
     // Virtual path of the page -> path on this machine
     native_path: (virtual: string) => string
 }

@@ -5,7 +5,7 @@ import { parseEnv } from "node:util"
 import { join, resolve } from "node:path"
 import { validate_nodes, type Node_Config } from "../../../shared/nodes.ts"
 import { command, type Command } from "./update.ts"
-import { service_plan } from "./service.ts"
+import { service_plan, linux_init } from "./service.ts"
 import { node_secrets,node_environment } from "./secrets.ts"
 import { available_node_port } from "./port.ts"
 import { prepare_pipeline_checkout } from "./pipeline_checkout.ts"
@@ -16,6 +16,7 @@ export type Install_Request = { node: Node_Config, staging: string, checksums: R
 export type Install_Options = {minimum_mib?:number,wait?:()=>Promise<void>,transfer?:typeof transfer_content,health?:(node:Node_Config,commit:string)=>Promise<boolean>}
 export async function install_node(request: Install_Request, run: Command = command, options: Install_Options = {}): Promise<{ id: string, active: true, commit: string,ports?:string[],http_port?:number }> {
     validate_nodes([request.node])
+    if (request.node.deployment?.init === "task-scheduler") throw Error("This installer requires a Linux init system")
     const {node,staging}=request,d=node.deployment
     if(!d)throw Error("Node installation requires deployment settings")
     if(process.getuid?.()!==0)throw Error("Node installation requires root")
@@ -35,7 +36,7 @@ export async function install_node(request: Install_Request, run: Command = comm
     }
     if(existsSync(home))throw Error("The node installation directory already exists; inspect it before retrying")
     if(d.method==="container")return(await import("./install_container.ts")).install_container(request,run,options)
-    const plan=service_plan(d.init??"systemd",{id:node.id,runit_directory:d.runit_directory,directory:d.site_directory,executable:d.method==="exe"?join(home,"application/jazu"):"/usr/bin/env",args:[...(d.method==="exe"?[]:["PATH=/usr/local/bin:/usr/bin:/bin","node",join(d.directory,"src/main.ts")]),"node","--config",join(d.site_directory,".server/node-site.json"),`--JAZU_NODE_ID=${node.id}`],env_file:join(d.site_directory,".env")})
+    const plan=service_plan(linux_init(d.init),{id:node.id,runit_directory:d.runit_directory,directory:d.site_directory,executable:d.method==="exe"?join(home,"application/jazu"):"/usr/bin/env",args:[...(d.method==="exe"?[]:["PATH=/usr/local/bin:/usr/bin:/bin","node",join(d.directory,"src/main.ts")]),"node","--config",join(d.site_directory,".server/node-site.json"),`--JAZU_NODE_ID=${node.id}`],env_file:join(d.site_directory,".env")})
     for(const file of plan.files)if(existsSync(file.path))throw Error("The boot-service destination already exists; inspect it before retrying")
     for(const [file,...args]of plan.enable)if(file==="ln"){try{lstatSync(args.at(-1)!);throw Error("The active service destination already exists; inspect it before retrying")}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error}}
     mkdirSync("/opt/jazu/nodes",{recursive:true,mode:0o755})

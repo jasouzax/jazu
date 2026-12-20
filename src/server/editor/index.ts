@@ -8,6 +8,8 @@ import { validate_roots } from "../../../shared/content/schema.ts"
 import { new_diagnostics, fail_on_errors } from "../../../shared/diag.ts"
 import { load_config } from "../../../shared/config.ts"
 import { inside, output_directory } from "../../../shared/paths.ts"
+import { snapshot_output } from "./output.ts"
+import { editor_build, type Editor_Build_Result } from "./build.ts"
 
 import type { Content_Block, Editor_Command } from "../../../shared/content/editor.ts"
 export type { Content_Block, Editor_Command } from "../../../shared/content/editor.ts"
@@ -33,33 +35,38 @@ export class Editor {
     out: string
     queue: Promise<unknown> = Promise.resolve()
     jobs = new Map<string, { job: string, state: string, result?: unknown, error?: string }>()
-    build: () => Promise<void>
-    constructor(root: string, build?: () => Promise<void>, out = "dist") {
+    build: (file: string) => Promise<void | Editor_Build_Result>
+    constructor(root: string, build?: (file: string) => Promise<void | Editor_Build_Result>, out = "dist") {
         this.root = realpathSync(root)
         this.out = output_directory(this.root, out)
+        if (["dist-editor", "dist-editor-previous"].some(name => output_directory(this.root, name) === this.out)) throw new Error("Editor output conflicts with its staging directory")
         this.branch = this.git(["branch", "--show-current"]).trim()
         if (!this.branch) throw new Error("Editor requires a named Git branch")
-        this.build = build ?? (async () => {
-            const { build_site } = await import("../../../engine/build/build.ts")
-            await build_site({ root: this.root, out: join(this.root, "dist-editor"), mode: "production", force: true, build_date: new Date(), only_check: false })
+        this.build = build ?? (async file => {
+            const stage = output_directory(this.root, "dist-editor")
+            snapshot_output(this.root, this.out, stage)
+            return editor_build(this.root, stage, file, this.out)
         })
     }
     git(args: string[]): string { return execFileSync("git", ["-C", this.root, ...args], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"], timeout: 30000 }).trimEnd() }
     submit(input: Editor_Command): unknown {
-        for (const [id, job] of this.jobs) if (this.jobs.size >= 64 && ["done", "failed"].includes(job.state)) this.jobs.delete(id)
+        for (const [id, job] of this.jobs) if (this.jobs.size >= 64 && ["done", "failed"].includes(job.state)) {this.jobs.delete(id);this.resource_jobs.delete(id)}
         if (this.jobs.size >= 64) throw new Error("Editor queue is full")
         const job = { job: randomUUID(), state: "queued" } as { job: string, state: string, result?: unknown, error?: string }
         this.jobs.set(job.job, job)
+        if(input.resource)this.resource_jobs.set(job.job,`${input.resource.project}:${input.resource.subject}`)
         void this.command(input).then(result => { job.state = "done"; job.result = result }, error => { job.state = "failed"; job.error = error instanceof Error ? error.message : "Content operation failed" })
         return { job: job.job, state: job.state }
     }
-    status(operation: string | undefined): unknown {
+    private readonly resource_jobs=new Map<string,string>()
+    status(operation: string | undefined,resource?:string): unknown {
         const job = operation ? this.jobs.get(operation) : undefined
+        if(operation&&this.resource_jobs.get(operation)!==resource)throw new Error("Editor operation is unavailable")
         if (!job) throw new Error("Editor operation is unavailable; reload the page before retrying")
         return job
     }
     command(input: Editor_Command): Promise<unknown> {
-        const task = this.queue.catch(() => {}).then(() => this.run(input))
+        const task = this.queue.catch(() => {}).then(async () => { await new Promise<void>(done => setImmediate(done)); return this.run(input) })
         this.queue = task; return task
     }
     async run(input: Editor_Command): Promise<unknown> {
@@ -70,7 +77,7 @@ export class Editor {
         const { load_site, source_files } = await import("../../../engine/load/model.ts")
         const { synthesize } = await import("../../../engine/routes/model.ts")
         if (!config.languages[input.lang]) throw new Error("Unknown page language")
-        const diag = new_diagnostics(), model = load_site(this.root, config, diag, new Date(), "production", true)
+        const diag = new_diagnostics(), model = load_site(this.root, config, diag, new Date(), "production")
         synthesize(model)
         fail_on_errors(diag)
         if (!inside(this.root, realpathSync(model.content_dir))) throw new Error("Editor content must belong to this Git checkout")
@@ -116,18 +123,19 @@ export class Editor {
         const validation = new_diagnostics(); validate_roots(roots, validation); fail_on_errors(validation)
         const updated = roots.map(node => serialize_content(portable(node))).join("\n\n") + "\n"
         if (target?.source === updated) return { unchanged: true }
-        await this.publish(file, updated, target?.source, `content(${input.path}): edited through website`, model.content_dir)
-        return { commit: this.git(["rev-parse", "HEAD"]), path: input.path, lang: input.lang }
+        const build = await this.publish(file, updated, target?.source, `content(${input.path}): edited through website`, model.content_dir)
+        return { commit: this.git(["rev-parse", "HEAD"]), path: input.path, lang: input.lang, ...(build ? { build } : {}) }
     }
 
     /** Build, then commit exactly one content file; restore it and the index if anything fails. */
-    async publish(file: string, updated: string, source: string | undefined, message: string, content_dir: string): Promise<void> {
+    async publish(file: string, updated: string, source: string | undefined, message: string, content_dir: string): Promise<{ mode: "file" | "full", source: string, rebuilt: number, fallback?: string } | undefined> {
         const previous_head = this.git(["rev-parse", "HEAD"])
         mkdirSync(dirname(file), { recursive: true })
         writeFileSync(file, updated)
         let staged = false
+        let result: void | Editor_Build_Result
         try {
-            await this.build()
+            result = await this.build(file)
             if (this.git(["branch", "--show-current"]).trim() !== this.branch || this.git(["rev-parse", "HEAD"]) !== previous_head) throw new Error("Repository changed during the build; retry")
             if (readFileSync(file, "utf8") !== updated) throw new Error("Content changed during the build; reload before retrying")
             const changed = this.git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", relative(this.root, content_dir), "config.json"]).split("\0").filter(Boolean)
@@ -149,7 +157,10 @@ export class Editor {
             if (existsSync(previous)) { if (!inside(this.root, realpathSync(previous))) throw new Error("Unsafe previous output directory"); rmSync(previous, { recursive: true }) }
             if (existsSync(out)) renameSync(out, previous)
             try { renameSync(stage, out) } catch (error) { if (existsSync(previous)) renameSync(previous, out); throw error }
+            const { promote_build_state } = await import("../../../engine/build/target.ts")
+            promote_build_state(this.root, stage, out)
         }
+        return result ? { mode: result.targeted ? "file" : "full", source: relative(this.root, file).replaceAll("\\", "/"), rebuilt: result.pages - result.skipped, ...(result.fallback ? { fallback: result.fallback } : {}) } : undefined
     }
     /** Read or replace the <research> blocks of one project. Owners always may; collaborators only where the project lists their email. */
     async research(input: Editor_Command): Promise<unknown> {
@@ -159,7 +170,7 @@ export class Editor {
         const config = await load_config(this.root)
         if (!config.languages[input.lang]) throw new Error("Unknown page language")
         const { load_site, source_files } = await import("../../../engine/load/model.ts")
-        const diag = new_diagnostics(), model = load_site(this.root, config, diag, new Date(), "production", true)
+        const diag = new_diagnostics(), model = load_site(this.root, config, diag, new Date(), "production")
         fail_on_errors(diag)
         if (!inside(this.root, realpathSync(model.content_dir))) throw new Error("Editor content must belong to this Git checkout")
         let target: { file: string, source: string, roots: xml_node[], project: xml_node } | undefined
@@ -170,12 +181,12 @@ export class Editor {
         }
         const refuse = (reason: string) => { if (input.action === "edit") throw new Error(reason); return { editable: false, reason } }
         if (!target) return refuse("This project is not available for editing")
-        const allowed = input.actor === undefined || (target.project.attrs.collaborators ?? "").split(",").some(email => email.trim().toLowerCase() === input.actor!.toLowerCase())
+        const allowed = input.resource ? input.resource.project===input.project&&(input.action==="read"?input.resource.read:input.resource.write) : input.actor === undefined || (target.project.attrs.collaborators ?? "").split(",").some(email => email.trim().toLowerCase() === input.actor!.toLowerCase())
         if (!allowed) return refuse("Only the owner and listed collaborators can edit this project")
         const research = target.project.children.find(node => node.tag === "research")
         if (!research) return refuse("This project has no research section")
         const current = () => research.children.map(node => serialize_content(portable(node)))
-        if (input.action === "read") return { editable: true, revision: revision(target.source), name: target.project.attrs.name, blocks: research.children.map(portable) }
+        if (input.action === "read") return { editable: input.resource?.write??true, revision: revision(target.source), name: target.project.attrs.name, blocks: research.children.map(portable) }
         if (input.action !== "edit" || !Array.isArray(input.blocks) || input.blocks.length > 512) throw new Error("Invalid research command")
         if (this.git(["status", "--porcelain", "--", relative(this.root, model.content_dir), "config.json"])) throw new Error("Commit or restore local content/config changes before website editing")
         if (input.revision !== revision(target.source)) throw new Error("This project changed; reload it before saving")
@@ -188,7 +199,7 @@ export class Editor {
         const validation = new_diagnostics(); validate_roots(target.roots, validation); fail_on_errors(validation)
         const updated = target.roots.map(node => serialize_content(portable(node))).join("\n\n") + "\n"
         if (updated === target.source) return { unchanged: true }
-        await this.publish(target.file, updated, target.source, `content(/projects/${input.project}): research edited through website`, model.content_dir)
-        return { commit: this.git(["rev-parse", "HEAD"]), project: input.project, lang: input.lang }
+        const build = await this.publish(target.file, updated, target.source, `content(/projects/${input.project}): research edited through website`, model.content_dir)
+        return { commit: this.git(["rev-parse", "HEAD"]), project: input.project, lang: input.lang, ...(build ? { build } : {}) }
     }
 }
