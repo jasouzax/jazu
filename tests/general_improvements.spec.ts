@@ -288,5 +288,5 @@ test("signed-in Overview keeps its editable document after asynchronous loading 
     const overview = page.locator('.desk_overview')
     await expect(overview.getByText('Editable content', { exact: true })).toBeVisible()
     await overview.getByText('Editable content', { exact: true }).click()
-    await expect(overview.locator('textarea')).toBeVisible()
+    await expect(overview.locator('[contenteditable="true"]')).toBeVisible()
 })

@@ -146,6 +146,8 @@ dist/ .cache/ .wrangler/ generated, ignored
 
 ## Notes & tips (read, and extend)
 
+- Overview visual fields round-trip mixed text through Content_Block.parts. Keep catalog references/equations as inert tokens carrying their original blocks, and paste plain text; DOM textContent alone loses inline ordering and reference metadata. Apply pending block edits before history, insertion, deletion, preview or save. The toolbar measures its wrapped height for nested sticky headings.
+
 - Explicit GUI startup uses the local cloud backend with Editor enabled, including on Windows. Render host login choices in the Worker HTML response before session hydration; generated public sign-in markup otherwise briefly offers the wrong provider. Overview controllers survive SPA navigation, so reset the loaded research document when their source map changes. Selecting Overview must enter map mode even when navigation opened preset windows.
 
 - Electron main entries must finish loading before waiting for `app.whenReady()`: the Browser service uses synchronous `tsx/cjs/api` loading, while the GUI uses its compiled CJS entry. Asynchronous ESM loader registration ahead of those entries can delay Windows readiness. Keep source-relative assets intact when changing the Browser bootstrap.
