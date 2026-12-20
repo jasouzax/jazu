@@ -87,7 +87,8 @@ export class Pty_Channel {
         const shell = this.#options.shell ?? pick_shell()
         if (message.command !== undefined && (typeof message.command !== "string" || message.command.length > 8192 || message.command.includes("\0"))) return fail("Invalid network command")
         const home = this.#options.home ?? userInfo().homedir
-        const cwd = typeof message.cwd === "string" && isAbsolute(message.cwd) && existsSync(message.cwd) && statSync(message.cwd).isDirectory() ? message.cwd : home
+        const requested_cwd = typeof message.cwd === "string" && process.platform === "win32" ? message.cwd.replace(/^\/([A-Za-z]:)/, "$1") : message.cwd
+        const cwd = typeof requested_cwd === "string" && isAbsolute(requested_cwd) && existsSync(requested_cwd) && statSync(requested_cwd).isDirectory() ? requested_cwd : home
         const env = { ...process.env, HOME: home, USER: userInfo().username, LOGNAME: userInfo().username, SHELL: shell, TERM: "xterm-256color", COLORTERM: "truecolor" }
         for (const name of ["ELECTRON_RUN_AS_NODE", "JAZU_PROCESS_WORKER", "JAZU_GUI_PROCESS", "JAZU_NODE_PROCESS", "JAZU_GUI_RUNTIME", "JAZU_NODE_ROOT", "JAZU_BROWSER_STATE", "JAZU_APP_URL", "JAZU_TLS_FINGERPRINT"]) delete env[name as keyof typeof env]
         const open = this.#options.open ?? open_pty

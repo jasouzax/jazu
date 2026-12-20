@@ -13,6 +13,8 @@ One project = one place for its description, files, history and workspace, appea
 
 A project is a **generator**: from one element the engine produces `/projects/{id}` (path is fixed by the type), its desk, and its expertise entries. `/projects` (a listing desk with featured cards) is generated too.
 
+The owner's **New page** action under Projects opens a dedicated project form. It writes a project with an empty `<research/>` and initializes an independent Git codebase, without Hero/Expertise sections. **Open repository files**, **Run project** and Versions connect the codebase to the active Host Computer or the Shared Computer's `/srv/projects/{id}` mount. See the [CMS workflow and storage rules](../src/editor.md).
+
 ## `<project>` attributes
 
 Required: `id`, `name`, `date`. IDs are unreserved lowercase DNS labels of 1–63 characters, with no underscores, edge hyphens, `xn--` prefix, version-like service names, `-demo` or `-server` suffix.

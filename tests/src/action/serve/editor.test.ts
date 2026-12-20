@@ -1,7 +1,8 @@
 /** Full owner login → edge BFF → signed editor → real static build on an isolated local node. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, copyFileSync } from "node:fs"
+import { rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { execFileSync } from "node:child_process"
@@ -12,6 +13,8 @@ import type { Editor_Research } from "../../../../shared/content/editor.ts"
 
 test("local Worker keeps cold builds and repeated targeted Overview saves responsive and publishes real output", { timeout: 180000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), "jazu-editor-local-")), out = join(root, "dist")
+    const helper = join(process.cwd(), ".cache/serve/pty_win.exe")
+    if (process.platform === "win32" && existsSync(helper)) { mkdirSync(join(root, ".cache/serve"), { recursive: true }); copyFileSync(helper, join(root, ".cache/serve/pty_win.exe")) }
     mkdirSync(out); mkdirSync(join(root, "content")); writeFileSync(join(out, "index.html"), "Previous website")
     const config = resolve_config({ base_url: "https://example.com", languages: { en: {} }, default_language: "en", themes: ["basic"], default_theme: "basic" })
     writeFileSync(join(root, "config.json"), JSON.stringify(config))
@@ -73,6 +76,33 @@ test("local Worker keeps cold builds and repeated targeted Overview saves respon
             assert.equal(git(["show", "--format=", "--name-only", "HEAD"]), "content/projects.xml")
             assert.equal(git(["status", "--porcelain"]), "")
         }
+        const project = { target: "project", project: "new-codebase", path: "/projects/new-codebase", lang: "en" }
+        const creation = await command({ ...project, action: "create", name: "New codebase", info: "Created with its own repository", blocks: [] })
+        for (let attempt = 0; attempt < 480; attempt++) {
+            await setTimeout(250)
+            completed = await command({ ...project, action: "status", operation: creation.job })
+            if (["done", "failed"].includes(completed.state)) break
+        }
+        assert.equal(completed.state, "done", completed.error)
+        assert.match(await (await dispatch("/projects/new-codebase")).text(), /New codebase/)
+        const workspace = await command({ ...project, action: "read" })
+        assert.equal(workspace.branch, "main"); assert(workspace.host_path)
+        const missing = await dispatch("/api/_/editor", { method: "POST", headers: { ...intent, cookie, "x-jazu-csrf": session.csrf }, body: JSON.stringify({ ...project, action: "files", request: { op: "stat", path: "/.jazu-desktop.json" } }) })
+        assert.equal(missing.status, 409); assert.equal((await missing.json() as any).error.code, "ENOENT")
+        const payload = Buffer.alloc(256 * 1024, "a").toString("base64")
+        await command({ ...project, action: "files", request: { op: "write", path: "/example.txt", offset: 0, truncate: true, data: payload } })
+        const changed = await command({ ...project, action: "read" })
+        assert.match(changed.changes, /example.txt/)
+        const commit = await command({ ...project, action: "edit", revision: changed.revision, git: { action: "commit", value: "feat: write project file" } })
+        for (let attempt = 0; attempt < 120; attempt++) {
+            await setTimeout(250)
+            completed = await command({ ...project, action: "status", operation: commit.job })
+            if (["done", "failed"].includes(completed.state)) break
+        }
+        assert.equal(completed.state, "done", completed.error)
+        assert.equal((await command({ ...project, action: "read" })).commits[0].subject, "feat: write project file")
+        assert.equal(git(["branch", "--show-current"]), "feat/editor-local")
+        assert.equal(git(["status", "--porcelain"]), "")
         assert(Math.max(...timings) < 5000, `editor request blocked for ${Math.round(Math.max(...timings))}ms`)
-    } finally { await server?.close(); rmSync(root, { recursive: true, force: true }) }
+    } finally { await server?.close(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })

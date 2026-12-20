@@ -26,6 +26,8 @@ test("native messaging frames survive being split across chunks and refuse overs
 
 test("host requests are validated strictly", () => {
     assert.deepEqual(parse_request({ type: "open", id: 1, cols: 80, rows: 24 }), { type: "open", id: 1, cols: 80, rows: 24 })
+    assert.deepEqual(parse_request({ type: "open", id: 1, cols: 80, rows: 24, cwd: "/D:/projects/demo" }), { type: "open", id: 1, cols: 80, rows: 24, cwd: "/D:/projects/demo" })
+    for (const cwd of ["relative", "/bad\0path", 42]) assert.throws(() => parse_request({ type: "open", id: 1, cols: 80, rows: 24, cwd }), Protocol_Error)
     assert.equal(parse_request({ type: "input", id: 2, data: Buffer.from("ls\n").toString("base64") }).type, "input")
     for (const bad of [null, [], "open", { type: "exec", id: 1 }, { type: "open", id: 0, cols: 80, rows: 24 }, { type: "open", id: 1.5, cols: 80, rows: 24 },
         { type: "open", id: 1, cols: 0, rows: 24 }, { type: "open", id: 1, cols: 80, rows: 501 }, { type: "input", id: 1, data: "not base64!" }, { type: "input", id: 1 }, { type: "close" }]) {

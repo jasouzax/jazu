@@ -116,14 +116,14 @@ export function probe_host(): void {
     }).catch(() => {})
 }
 
-export function open_session(cols: number, rows: number, output: (chunk: string) => void, exit: (code: number, reason?: string) => void, resume?: number): Host_Session {
+export function open_session(cols: number, rows: number, output: (chunk: string) => void, exit: (code: number, reason?: string) => void, resume?: number, cwd?: string): Host_Session {
     while (sessions.has(next_session) || retained.has(next_session)) next_session++
     const id = resume ?? next_session++
     if (sessions.has(id)) throw new Error("The host shell already has a viewer")
     const encoder = new TextEncoder()
     sessions.set(id, { output, exit, decoder: new TextDecoder() })
     retained.delete(id)
-    post(resume === undefined ? { type: "open", id, cols, rows } : { type: "resume", id })
+    post(resume === undefined ? { type: "open", id, cols, rows, ...(cwd ? { cwd } : {}) } : { type: "resume", id })
     if (resume !== undefined) post({ type: "resize", id, cols, rows })
     return {
         write: data => { if (sessions.has(id)) post({ type: "input", id, data: to_base64(encoder.encode(data)) }) },
@@ -156,7 +156,7 @@ async function host_sh(api: proc_api): Promise<number> {
         session = open_session(size[0], size[1], chunk => api.stdout.write(chunk), (code, reason) => {
             if (reason) api.stderr.write(`\r\n${reason}\r\n`)
             done(code)
-        }, api.argv[1] ? Number(api.argv[1]) : undefined)
+        }, api.argv[1] ? Number(api.argv[1]) : undefined, api.cwd === "/home/user" ? undefined : api.cwd)
         // Ctrl+C is data for a real terminal: the device's line discipline turns it into SIGINT for the foreground job
         api.on_interrupt(() => session?.write("\x03"))
         api.signal.addEventListener("abort", () => session?.close())

@@ -10,6 +10,8 @@ import { load_config } from "../../../shared/config.ts"
 import { inside, output_directory } from "../../../shared/paths.ts"
 import { snapshot_output } from "./output.ts"
 import { editor_build, type Editor_Build_Result } from "./build.ts"
+import { Project_Codebases } from "./projects.ts"
+import { valid_subdomain_id } from "../../../shared/content/ids.ts"
 
 import type { Content_Block, Editor_Command } from "../../../shared/content/editor.ts"
 export type { Content_Block, Editor_Command } from "../../../shared/content/editor.ts"
@@ -33,15 +35,23 @@ export class Editor {
     root: string
     branch: string
     out: string
+    codebases: Project_Codebases
+    projects_enabled: boolean
+    ready: Promise<unknown>
     queue: Promise<unknown> = Promise.resolve()
     jobs = new Map<string, { job: string, state: string, result?: unknown, error?: string }>()
     build: (file: string) => Promise<void | Editor_Build_Result>
-    constructor(root: string, build?: (file: string) => Promise<void | Editor_Build_Result>, out = "dist") {
+    constructor(root: string, build?: (file: string) => Promise<void | Editor_Build_Result>, out = "dist", projects: { directory?: string, local_host?: boolean, enabled?: boolean } = {}) {
         this.root = realpathSync(root)
+        this.codebases = new Project_Codebases(projects.directory || join(this.root, ".server", "cms", "projects"), projects.local_host)
+        this.projects_enabled = projects.enabled !== false
         this.out = output_directory(this.root, out)
         if (["dist-editor", "dist-editor-previous"].some(name => output_directory(this.root, name) === this.out)) throw new Error("Editor output conflicts with its staging directory")
         this.branch = this.git(["branch", "--show-current"]).trim()
         if (!this.branch) throw new Error("Editor requires a named Git branch")
+        // Load the rendering vocabulary before HTTP readiness, rather than making the first owner read pay for TSX loading.
+        this.ready = Promise.all([import("../../../engine/load/model.ts"), import("../../../engine/routes/model.ts")])
+        void this.ready.catch(() => {})
         this.build = build ?? (async file => {
             const stage = output_directory(this.root, "dist-editor")
             snapshot_output(this.root, this.out, stage)
@@ -70,6 +80,8 @@ export class Editor {
         this.queue = task; return task
     }
     async run(input: Editor_Command): Promise<unknown> {
+        await this.ready
+        if (input?.target === "project") return this.project(input)
         if (input?.target === "research") return this.research(input)
         if (!input || !["read", "edit", "create", "delete"].includes(input.action) || typeof input.path !== "string" || !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(input.path) || !/^[a-zA-Z0-9-]{2,20}$/.test(input.lang)) throw new Error("Invalid page command")
         if (this.git(["branch", "--show-current"]).trim() !== this.branch) throw new Error("Editor branch changed; restart the editor")
@@ -92,6 +104,7 @@ export class Editor {
         if (input.action === "read") return target ? { editable: true, revision: revision(target.source), name: target.page.attrs.name || "", info: target.page.attrs.info || "", blocks: target.page.children.filter(node => ["hero", "expertise"].includes(node.tag)).map(portable) } : { editable: false, reason: existing ? "This page is generated; edit its source resource." : "Page not found" }
         if (this.git(["status", "--porcelain", "--", relative(this.root, model.content_dir), "config.json"])) throw new Error("Commit or restore local content/config changes before website editing")
         if (input.action === "create" && existing) throw new Error("Page already exists")
+        if (input.action === "create" && /^\/projects\//.test(input.path)) throw new Error("Use project creation to create a project and its codebase")
         if (input.action !== "create" && !target) throw new Error("Generated or missing pages cannot be edited here")
         if (target && input.revision !== revision(target.source)) throw new Error("This page changed; reload it before saving")
         if (input.action === "delete" && (input.path === "/" || model.pages.some(page => page.path.startsWith(input.path + "/")))) throw new Error("Delete or move child pages first; the root page cannot be deleted")
@@ -125,6 +138,36 @@ export class Editor {
         if (target?.source === updated) return { unchanged: true }
         const build = await this.publish(file, updated, target?.source, `content(${input.path}): edited through website`, model.content_dir)
         return { commit: this.git(["rev-parse", "HEAD"]), path: input.path, lang: input.lang, ...(build ? { build } : {}) }
+    }
+
+    /** Projects create authored resources and independent codebases; Git mutations never run in this.root. */
+    async project(input: Editor_Command): Promise<unknown> {
+        if (!this.projects_enabled) throw new Error("Project codebases require the repo and editor roles on the same node")
+        if (!valid_subdomain_id(input.project || "") || !["read", "create", "edit", "files"].includes(input.action) || input.actor || input.resource) throw new Error("Invalid owner project command")
+        const id = input.project!
+        if (input.action === "read") return this.codebases.read(id)
+        if (input.action === "files") return this.codebases.files(id, input.request!)
+        if (input.action === "edit") return this.codebases.change(id, input.git!, input.revision)
+        if (this.git(["branch", "--show-current"]) !== this.branch) throw new Error("Editor branch changed; restart the editor")
+        const config = await load_config(this.root)
+        if (!config.languages[input.lang]) throw new Error("Unknown project language")
+        if (input.path !== `/projects/${id}` || typeof input.name !== "string" || !input.name.trim() || input.name.length > 512 || typeof input.info !== "string" || input.info.length > 65536 || input.blocks?.length) throw new Error("Project name, ID and description are required; page sections are not supported")
+        const { load_site } = await import("../../../engine/load/model.ts"), { synthesize } = await import("../../../engine/routes/model.ts")
+        const diag = new_diagnostics(), model = load_site(this.root, config, diag, new Date(), "production")
+        synthesize(model); fail_on_errors(diag)
+        if (!inside(this.root, realpathSync(model.content_dir))) throw new Error("Editor content must belong to this Git checkout")
+        if (model.pages.some(page => page.path === input.path)) throw new Error("Project already exists")
+        if (this.git(["status", "--porcelain", "--", relative(this.root, model.content_dir), "config.json"])) throw new Error("Commit or restore local content/config changes before website editing")
+        const file = join(model.content_dir, `cms-project-${id}.xml`)
+        if (existsSync(file)) throw new Error("Project content file already exists")
+        const source = serialize_content({ tag: "project", attrs: { id, name: input.name.trim(), description: input.info, date: new Date().toISOString().slice(0, 10), lang: input.lang }, text: "", children: [{ tag: "research", attrs: {}, text: "", children: [] }] }) + "\n"
+        const validation = new_diagnostics(); validate_roots(parse_xml(source, file), validation); fail_on_errors(validation)
+        const author = { name: this.git(["var", "GIT_AUTHOR_IDENT"]).replace(/ <.*$/, ""), email: this.git(["var", "GIT_AUTHOR_IDENT"]).match(/<([^>]+)>/)?.[1] || "" }
+        const website_head = this.git(["rev-parse", "HEAD"])
+        return this.codebases.create(id, input.name.trim(), input.info, author, async () => {
+            const build = await this.publish(file, source, undefined, `content(${input.path}): project created through website`, model.content_dir)
+            return { commit: this.git(["rev-parse", "HEAD"]), path: input.path, lang: input.lang, ...(build ? { build } : {}) }
+        }, () => existsSync(file) && this.git(["rev-parse", "HEAD"]) !== website_head)
     }
 
     /** Build, then commit exactly one content file; restore it and the index if anything fails. */

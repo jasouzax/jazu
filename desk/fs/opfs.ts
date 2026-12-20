@@ -72,6 +72,40 @@ let filesystem_ready: Promise<void> = Promise.resolve()
 const public_roots = new WeakSet<fs_node>()
 export function filesystem_initialized(): Promise<void> { return filesystem_ready }
 
+/** Mount an authenticated project in the Shared Computer without replacing its system or account directories. */
+export async function mount_shared_project(id: string, handle: dir_handle): Promise<() => void> {
+    await filesystem_initialized()
+    let parent = browser_root
+    if (!parent) throw new Error("Shared Computer is unavailable")
+    for (const name of ["srv", "projects"]) {
+        if (parent.children === null) await load_children(parent)
+        let child: fs_node | undefined = parent.children?.find(node => node.name === name)
+        if (!child) {
+            child = { name, path: `${parent.path === "/" ? "" : parent.path}/${name}`, kind: "dir", parent, children: [], handle: memory_directory(name), writable: false, info: "" }
+            parent.children!.push(child)
+            ;(parent.handle as memory_handle | null)?.mount?.(name, child.handle as dir_handle)
+        }
+        parent = child
+    }
+    if (parent.children === null) await load_children(parent)
+    const previous = parent.children!.find(node => node.name === id), saved = previous ? { ...previous } : undefined
+    const node = previous || { name: id, path: `/srv/projects/${id}`, kind: "dir" as const, parent, children: null, handle: null, writable: true, info: "" }
+    if (!previous) parent.children!.push(node)
+    node.protected = false; node.readable = true; node.content_readable = true; node.write_allowed = true
+    replace_directory(node, handle, true)
+    redraw(); document.dispatchEvent(new CustomEvent("jazu:fs:changed", { detail: { path: `/srv/projects/${id}` } }))
+    return () => {
+        if (saved) { Object.assign(node, saved); if (saved.handle) (parent!.handle as memory_handle | null)?.mount?.(id, saved.handle as dir_handle) }
+        else {
+            parent!.children = parent!.children!.filter(child => child !== node)
+            const memory = parent!.handle as memory_handle | null
+            // Dropping a memory mount never traverses or deletes its provider's files.
+            if (typeof memory?.mount === "function") void memory.removeEntry(id, { recursive: true }).catch(() => {})
+        }
+        redraw(); document.dispatchEvent(new CustomEvent("jazu:fs:changed", { detail: { path: `/srv/projects/${id}` } }))
+    }
+}
+
 // While the owner's /server desk shows the Pi, the tree's root is the Pi's directory. Nothing of the shared virtual file system is touched: its
 // handle and children are kept and put back by the returned function. The polling of picked folders and the /bin mount skip a remote root.
 let remote_active = false
@@ -524,10 +558,11 @@ function select(node: fs_node | null, selection: Set<string>, tools_visible = tr
 }
 
 /** Reveal map navigation in the Files tree without dispatching another navigation. */
-export async function select_file_path(path: string): Promise<void> {
+export async function select_file_path(path: string, expand = false): Promise<void> {
     const active_tree = tree
     const node = await resolve_node(path)
     if (!node || !active_tree || tree !== active_tree) return
+    if (expand && node.kind === "dir") { if (node.children === null) await load_children(node); if (tree !== active_tree) return; active_tree.open.add(node.path) }
     for (let parent = node.parent; parent; parent = parent.parent) active_tree.open.add(parent.path)
     active_tree.selected = node; active_tree.selection = new Set([node.path]); active_tree.anchor = node.path
     redraw()

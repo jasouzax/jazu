@@ -8,7 +8,7 @@
  *   Replies (host -> page) are plain objects built in host.ts; their shape is documented in extension/README.md.
  */
 export type Host_Request =
-    | { type: "open", id: number, cols: number, rows: number }
+    | { type: "open", id: number, cols: number, rows: number, cwd?: string }
     | { type: "input", id: number, data: Buffer }
     | { type: "resize", id: number, cols: number, rows: number }
     | { type: "close", id: number }
@@ -28,7 +28,10 @@ export function parse_request(value: unknown): Host_Request {
     const raw = value as Record<string, unknown>
     const id = whole(raw.id, 1, 2 ** 31 - 1, "id")
     switch (raw.type) {
-        case "open": return { type: "open", id, cols: whole(raw.cols, 1, max_dimension, "cols"), rows: whole(raw.rows, 1, max_dimension, "rows") }
+        case "open": {
+            if (raw.cwd !== undefined && (typeof raw.cwd !== "string" || !raw.cwd.startsWith("/") || raw.cwd.length > 4096 || /[\0\r\n]/.test(raw.cwd))) throw new Protocol_Error("cwd must be an absolute desktop path")
+            return { type: "open", id, cols: whole(raw.cols, 1, max_dimension, "cols"), rows: whole(raw.rows, 1, max_dimension, "rows"), ...(raw.cwd ? { cwd: raw.cwd as string } : {}) }
+        }
         case "resize": return { type: "resize", id, cols: whole(raw.cols, 1, max_dimension, "cols"), rows: whole(raw.rows, 1, max_dimension, "rows") }
         case "close": return { type: "close", id }
         case "input": {

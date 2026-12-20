@@ -27,6 +27,8 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         const command = JSON.parse(body) as Record<string, unknown> | null
         if (!command || typeof command !== "object" || Array.isArray(command)) return api_error("invalid_request", "Command required", 400)
         delete command.resource
+        // Catalog-managed codebases keep their independent grants and native roots; site-owner CMS authority cannot bypass them.
+        if (command.target === "project" && (await resource_catalog(env)).resources.some(resource => resource.project === command.project)) return api_error("not_found", "Use the project's resource controls", 404)
         let purpose=owner?"editor-owner":"editor-collaborator",project_node:string|undefined
         if(command.target==="research"&&typeof command.project==="string"){
             const catalog=await resource_catalog(env),resources=catalog.resources.filter(resource=>resource.project===command.project)
