@@ -1084,7 +1084,7 @@ export function preserve_site_desk(next: Node): void {
     dispose_versions?.(); dispose_versions = init_versions(desk)
     init_workflow(desk, [...added.values()])
     document.dispatchEvent(new Event("jazu:site-selected"))
-    if (added.size && desk.dataset.network !== "true") focus_window(added.values().next().value || null)
+    if (added.size && desk.dataset.network !== "true" && !desk.querySelector(".desk_site_map[data-site-outline]")) focus_window(added.values().next().value || null)
 }
 
 let bound = false

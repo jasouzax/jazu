@@ -84,12 +84,6 @@ export function mount_sessions(link: Server_Link, windows: Window_Store): () => 
     }
     const focus_changed = () => sync_options()
     document.addEventListener("jazu:desk:change", focus_changed)
-    const tabs = [...aside.querySelectorAll<HTMLDetailsElement>(".desk_side_tabs_drop")]
-    const sync_tabs = () => {
-        const selected = tabs.find(tab => tab.open)?.dataset.path
-        for (const panel of aside.querySelectorAll<HTMLElement>(".desk_side_page")) panel.hidden = panel.dataset.path !== selected
-    }
-    for (const tab of tabs) tab.addEventListener("toggle", sync_tabs)
     const open = async (uri: string) => {
         if (uri.startsWith("file://")) {
             const context = script_context(uri.slice(7))
@@ -181,11 +175,10 @@ export function mount_sessions(link: Server_Link, windows: Window_Store): () => 
             if (info) info.textContent = session_description(script)
         }
     }, 1000)
-    sync_tabs(); draw()
+    draw()
     return () => {
         for (const off of offs) off()
         control_abort.abort(); clearInterval(ticker); document.removeEventListener("jazu:desk:change", focus_changed); release_options(); release_apis()
-        for (const tab of tabs) tab.removeEventListener("toggle", sync_tabs)
         scripts.clear(); page.replaceChildren()
     }
 }

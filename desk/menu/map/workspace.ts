@@ -869,13 +869,15 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     function mode(on: boolean): void {
         if (!on && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
         const was_hidden = viewport.hidden, visible = on && !!map && kind !== "options", site = desk.querySelector<HTMLElement>(".desk_site_map")
-        const site_visible = visible && kind === "sites", was_site_visible = !!site && !site.hidden
+        const project_outline = !!site?.hasAttribute("data-site-outline") && (kind === "sites" || kind === "overview")
+        const outline_map = project_outline ? desk.querySelector<HTMLElement>('.desk_side_page[data-path="desk:overview"] .desk_map') : map
+        const site_visible = visible && kind === "sites" && !project_outline, was_site_visible = !!site && !site.hidden
         if (was_site_visible && !site_visible) remember_map_scroll(site)
         desk.dataset.displayMode = visible ? "map" : "window"
         viewport.hidden = !visible || kind === "sites" || kind === "overview"
-        const overview_visible = visible && kind === "overview"
+        const overview_visible = visible && (kind === "overview" || project_outline)
         // Announced only on a real change: mode() runs for every observed mutation, so repeating it would let listeners feed the observer.
-        if (!overview_sent || overview_sent.visible !== overview_visible || overview_sent.map !== map) { overview_sent = { visible: overview_visible, map }; desk.dispatchEvent(new CustomEvent("jazu:overview", { detail: { visible: overview_visible, map } })) }
+        if (!overview_sent || overview_sent.visible !== overview_visible || overview_sent.map !== outline_map) { overview_sent = { visible: overview_visible, map: outline_map }; desk.dispatchEvent(new CustomEvent("jazu:overview", { detail: { visible: overview_visible, map: outline_map } })) }
         if (site) site.hidden = !site_visible
         toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map")
         changing_mode = true; try { if (!embedded) arrange() } finally { changing_mode = false }

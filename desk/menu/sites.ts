@@ -135,7 +135,7 @@ export function init_sites(desk: HTMLElement): () => void {
         if (!owner) { desk.querySelector(".desk_site_editor")?.remove(); dirty = false }
         const site = desk.querySelector<HTMLElement>(".desk_site_map")
         const bar = site?.querySelector(".desk_site_tools")
-        if (bar) { bar.replaceChildren(); if (owner) bar.append(button(text("mode_edit"), () => { void edit().catch(report) })) }
+        if (bar) { bar.replaceChildren(); if (owner && !site?.hasAttribute("data-site-outline")) bar.append(button(text("mode_edit"), () => { void edit().catch(report) })) }
         for (const link of panel!.querySelectorAll<HTMLAnchorElement>("a[href]")) {
             const selected = site_page_path(new URL(link.href).pathname) === site_page_path(location.pathname)
             const head = link.closest(".desk_side_item_head")

@@ -1,6 +1,7 @@
 import { jsx, fragment, type child } from "../../shared/vnode/vnode.tsx"
 import type { xml_node } from "../../shared/content/xml.ts"
 import type { render_ctx } from "./page/context.tsx"
+import { render_research_view } from "./print/research.tsx"
 import { page_url, ui_text } from "../load/model.ts"
 
 export function site_desk(ctx: render_ctx, authored?: xml_node): xml_node {
@@ -33,8 +34,9 @@ export function site_desk(ctx: render_ctx, authored?: xml_node): xml_node {
 }
 
 export function site_map(ctx: render_ctx, content: child): child {
-    return <section class="desk_site_map" data-site-path={ctx.page.path} data-site-lang={ctx.lang} data-site-prefix={ctx.lang === ctx.model.config.default_language ? "" : `/${ctx.lang}`} aria-label={ctx.page.name}>
+    const outline = ctx.page.path.startsWith("/projects/") ? render_research_view(ctx) : null
+    return <section data-site-outline={outline ? "" : undefined} class="desk_site_map" data-site-path={ctx.page.path} data-site-lang={ctx.lang} data-site-prefix={ctx.lang === ctx.model.config.default_language ? "" : `/${ctx.lang}`} aria-label={ctx.page.name}>
         <div class="desk_site_tools" />
-        {Array.isArray(content) && !content.length ? <article class="landing article"><div class="landing_panel"><h1>{ctx.page.name}</h1><p>{ctx.page.info}</p></div></article> : content}
+        {outline || (Array.isArray(content) && !content.length ? <article class="landing article"><div class="landing_panel"><h1>{ctx.page.name}</h1><p>{ctx.page.info}</p></div></article> : content)}
     </section>
 }

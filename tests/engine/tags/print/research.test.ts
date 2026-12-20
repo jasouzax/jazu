@@ -8,6 +8,7 @@ import { load_config } from "../../../../shared/config.ts"
 import { new_diagnostics } from "../../../../shared/diag.ts"
 import type { site_model, page } from "../../../../engine/load/model.ts"
 import { render_research_paper } from "../../../../engine/tags/print/research.tsx"
+import { site_map } from "../../../../engine/tags/sites.tsx"
 import { select_print } from "../../../../engine/tags/print/model.ts"
 import { research_print_css } from "../../../../engine/style/print/research.ts"
 
@@ -81,12 +82,27 @@ test("paper size accepts supported formats without interpolating arbitrary CSS a
     assert.match(a4, /body > :not\(main\)/)
 })
 import { render_map } from "../../../../engine/tags/map.tsx"
-test("the Overview map carries the readable paper for any visitor and no private project's paper", () => {
+test("the project body carries the readable paper once and keeps print anchors separate", () => {
     const ctx = context(paper), map = { tag: "map", attrs: { kind: "overview" }, children: [], text: "" } as unknown as import("../../../../shared/content/xml.ts").xml_node
-    const html = to_html(render_map(ctx as never, map))
+    const html = to_html(site_map(ctx, null))
     assert(html.includes('class="research_view"') && html.includes('data-research-project="example"') && html.includes("research-view-"))
+    assert(!to_html(render_map(ctx, map)).includes("research_view"), "menu metadata must not duplicate the main paper")
     assert(!html.includes('id="research-title"'), "print and view anchors must not collide")
     const hidden = context(paper.replace('id="example"', 'id="example" private="true"'))
     assert(!to_html(render_map(hidden as never, map)).includes("research_view"))
     assert(!to_html(render_map(ctx as never, { ...map, attrs: { kind: "files" } } as never)).includes("research_view"))
+})
+
+
+test("project Sites bodies contain one indexable outline, including projects without research or print declarations", () => {
+    for (const xml of [paper, paper.replace(/<research>[\s\S]*<\/research>/, "")]) {
+        const ctx = context(xml, "en", "")
+        const tree = site_map(ctx, "Previous hero body"), html = to_html(tree)
+        const { document } = parseHTML(html)
+        assert(document.querySelector(".desk_site_map[data-site-outline] > .research_view h1"))
+        assert.equal(document.querySelectorAll(".research_view").length, 1)
+        assert(!html.includes("Previous hero body"))
+        assert.equal(to_html(deserialize(serialize(tree))), html)
+    }
+    assert(!to_html(site_map(context(paper.replace('id="example"', 'id="example" private="true"')), "Private summary")).includes("Opening"))
 })

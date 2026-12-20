@@ -59,6 +59,11 @@ ${indents}
 /** The readable single-column paper and the block editor rows of the Overview map (screen only). */
 export const research_screen_css = `
 .desk_overview { grid-area: 1 / 2 / -1 / -1; box-sizing: border-box; min-width: 0; min-height: 0; overflow: auto; position: relative; isolation: isolate; padding: 0 1.25rem 4rem; }
+.desk_overview_tools { z-index: 45; }
+.desk_overview_tools button { font: inherit; color: inherit; text-transform: uppercase; cursor: pointer; }
+.desk_overview_edit { transition: opacity .25s; }
+.desk_overview_edit[data-state="checking"] { opacity: .3; cursor: wait; }
+.desk_overview_edit[data-state="unavailable"] { opacity: 0; pointer-events: none; }
 .desk_overview > .research_view { padding-top: 1rem; }
 .desk_overview[hidden] { display: none !important; }
 .research_view, .desk_overview { --rv-line: var(--line-soft, color-mix(in srgb, currentColor 30%, transparent)); --rv-card: color-mix(in srgb, var(--surface, Canvas) 90%, transparent); --rv-accent: var(--accent, LinkText); --rv-focus: var(--focus, Highlight); }

@@ -12,7 +12,7 @@ async function setup(page: Page, padding = 0) {
     await page.goto('/projects/jazu/')
     if (await page.locator('#head_menu').getAttribute('open') === null) await page.locator('#head_menu > summary').click()
     await page.locator('.desk_side_tabs_drop[data-path="desk:overview"] > summary').click()
-    const overview = page.locator('.desk_overview'); await expect(overview.locator('.desk_overview_bar')).toBeVisible()
+    const overview = page.locator('.desk_overview'); await overview.locator('.desk_overview_edit').click(); await expect(overview.locator('.desk_overview_bar')).toBeVisible()
     return { overview, edits }
 }
 

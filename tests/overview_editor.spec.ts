@@ -4,6 +4,7 @@ import { parse_xml } from '../shared/content/xml.ts'
 import { to_block, block_xml } from '../shared/research/blocks.ts'
 
 async function editor(page: Page) {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     const project = parse_xml(readFileSync(new URL('../content/projects.xml', import.meta.url), 'utf8'), 'projects.xml').find(node => node.tag === 'project' && node.attrs.id === 'jazu')!
     let blocks = project.children.find(node => node.tag === 'research')!.children.map(to_block)
     const edits: string[] = []
@@ -19,6 +20,7 @@ async function editor(page: Page) {
     await page.locator('.desk_side_tabs_drop[data-path="desk:overview"] > summary').click()
     if (await page.evaluate(() => innerWidth < innerHeight) && await page.locator('#head_menu').getAttribute('open') !== null) await page.locator('#head_menu > summary').click()
     const overview = page.locator('.desk_overview')
+    await overview.locator('.desk_overview_edit').click()
     await expect(overview.locator('.desk_overview_bar')).toBeVisible()
     return { overview, edits }
 }
@@ -83,4 +85,62 @@ test('front matter insertion and sticky headers do not overlap while scrolling',
     }).toBeGreaterThanOrEqual(-1)
     expect(await overview.evaluate(node => getComputedStyle(node).isolation)).toBe('isolate')
     await page.screenshot({ path: '.cache/outline-sticky-headers.png' })
+})
+
+test('project outlines are static content and stay visible in Sites and after repeated tab changes', async ({ page, browser, baseURL }) => {
+    const staticContext = await browser.newContext({ javaScriptEnabled: false, baseURL })
+    try {
+        const raw = await staticContext.newPage()
+        await raw.goto('/projects/jazu/')
+        await expect(raw.locator('.desk_site_map > .research_view')).toBeVisible()
+        await expect(raw.locator('.desk_site_map .research_paper_head h1')).toHaveCount(1)
+    } finally { await staticContext.close() }
+    await page.route('**/api/_/session*', route => route.fulfill({ json: { user: { email: 'owner@localhost', role: 'owner' }, csrf: 'test', host_login: true } }))
+    await page.route('**/api/_/editor*', route => route.fulfill({ status: 503, json: { error: { message: 'Offline' } } }))
+    await page.goto('/')
+    if (await page.locator('#head_menu').getAttribute('open') === null) await page.locator('#head_menu > summary').click()
+    const project = page.locator('.desk_side_page[data-path="site:pages"] a[href$="/projects/jazu"], .desk_side_page[data-path="site:pages"] a[href*="/projects/jazu/"]').first()
+    await project.evaluate(node => { let parent = node.parentElement; while (parent) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement } })
+    await project.click()
+    const outline = page.locator('.desk_overview')
+    await expect(outline.locator('.research_view')).toBeVisible()
+    await expect(page.locator('.desk_side_tabs_drop[data-path="site:pages"]')).toHaveAttribute('open', '')
+    for (let i = 0; i < 3; i++) {
+        await page.locator('.desk_side_tabs_drop[data-path="file:///"] > summary').click()
+        await page.locator('.desk_side_tabs_drop[data-path="desk:overview"] > summary').click()
+        await expect(outline.locator('.research_view')).toBeVisible()
+        await expect(page.locator('.desk_side_page[data-path="desk:overview"] .desk_side_item').first()).toBeVisible()
+    }
+})
+
+test('Edit stays disabled during discovery, activates explicitly, and fades when unavailable', async ({ page }) => {
+    let release!: () => void
+    const ready = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/_/session*', route => route.fulfill({ json: { user: { email: 'owner@localhost', role: 'owner' }, csrf: 'test', host_login: true } }))
+    await page.route('**/api/_/editor*', async route => {
+        await ready
+        await route.fulfill({ json: { data: { editable: true, revision: 'test', blocks: [{ tag: 'point', attrs: { name: 'Editable section' }, text: '', children: [] }] } } })
+    })
+    await page.goto('/projects/jazu/')
+    const outline = page.locator('.desk_overview'), edit = outline.locator('.desk_overview_edit')
+    await expect(edit).toBeVisible()
+    await expect(edit).toBeDisabled()
+    expect(Number(await edit.evaluate(node => getComputedStyle(node).opacity))).toBeLessThan(1)
+    await expect(outline.locator('.research_view')).toBeVisible()
+    await page.screenshot({ path: '.cache/project-outline-read.png' })
+    release()
+    await expect(edit).toBeEnabled()
+    await expect(outline.locator('.desk_overview_bar')).toHaveCount(0)
+    await edit.click()
+    await expect(outline.locator('.desk_overview_bar')).toBeVisible()
+    await page.evaluate(async () => { document.dispatchEvent(new Event('jazu:auth')); await new Promise(requestAnimationFrame) })
+    await expect(outline.locator('.desk_overview_bar')).toBeVisible()
+    await outline.locator('.desk_overview_discard').click()
+    await expect(outline.locator('.desk_overview_bar')).toHaveCount(0)
+    await page.unroute('**/api/_/editor*')
+    await page.route('**/api/_/editor*', route => route.fulfill({ status: 503, json: { error: { message: 'Offline' } } }))
+    await page.reload()
+    await expect(edit).toHaveAttribute('data-state', 'unavailable')
+    await expect(edit).toHaveCSS('opacity', '0')
+    await expect(outline.locator('.research_view')).toBeVisible()
 })
