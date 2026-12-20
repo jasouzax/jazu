@@ -17,6 +17,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
     if (!valid_csrf(request, session)) return api_error("forbidden", "Owner session and CSRF headers required", 403)
     if (!request.headers.get("content-type")?.startsWith("application/json")) return api_error("unsupported_media_type", "Use JSON", 415)
     const reader = request.body?.getReader(), chunks: Uint8Array[] = []; let size = 0
+    let deadline: AbortSignal | undefined
     if (!reader) return api_error("invalid_request", "Command required", 400)
     try {
         while (true) { const part = await reader.read(); if (part.done) break; size += part.value.length; if (size > 512 * 1024) return api_error("body_too_large", "Content exceeds 512 KiB", 413); chunks.push(part.value) }
@@ -49,9 +50,13 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         const target = new URL("/editor", origin)
         const headers = await sign_origin(new Request(target, { method: "POST", body: signed_body }), env.ORIGIN_HMAC_SECRET, purpose)
         headers.set("content-type", "application/json"); add_access_headers(headers, env)
-        const response = await upstream(new Request(target, { method: "POST", headers, body: signed_body, redirect: "manual", signal: AbortSignal.timeout(20000) }))
+        deadline = AbortSignal.timeout(20000)
+        const response = await upstream(new Request(target, { method: "POST", headers, body: signed_body, redirect: "manual", signal: deadline }))
         if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
         return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie" } })
-    } catch { return api_error("editor_offline", "Editor node is unavailable or returned invalid data", 503) }
+    } catch (error) {
+        if (deadline?.aborted || error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)) return api_error("editor_timeout", "Editor node did not respond in time; the save may still be running", 504)
+        return api_error("editor_offline", "Could not reach the Editor node; check that its Editor service is running", 503)
+    }
     finally { await reader.cancel().catch(() => {}) }
 }

@@ -13,6 +13,7 @@ export async function run_build(root: string, flags: flags, only_check: boolean)
         build_date: flags.date ? new Date(String(flags.date)) : new Date(), only_check, base_url: flags.base_url ? String(flags.base_url) : undefined,
         config_source: { file: flags.config_file ? String(flags.config_file) : undefined, overrides: flags.config_overrides ? JSON.parse(String(flags.config_overrides)) : undefined },
         on: typeof flags.on === "string" ? flags.on : undefined,
+        baseline_out: typeof flags.baseline_out === "string" ? flags.baseline_out : undefined,
         repository_snapshots: async model => (await import("./make/repositories.ts")).local_repository_snapshots(model),
     })
 }

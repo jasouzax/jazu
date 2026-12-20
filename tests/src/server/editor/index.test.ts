@@ -37,6 +37,7 @@ test("default page and Overview saves use file builds and retain the previous se
             const before = readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), result = await build(file)
             assert.equal(readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), before, "staging cannot change the served page")
             assert(result); scoped.push(result.targeted === true); assert.equal(result.targeted, true, result.fallback ?? "")
+            assert(result.worker_pid && result.worker_pid !== process.pid, "compilation must run outside the editor HTTP process")
             return result
         }
         const page = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
