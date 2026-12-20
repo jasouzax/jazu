@@ -24,7 +24,7 @@ export const templates: Record<block_kind, string> = {
     p: "<p>Text</p>",
     point: '<point name="New section"><p>Text</p></point>',
     equ: '<equ id="" name="Equation">x^2</equ>',
-    fig: '<fig name="Figure"><map><node id="a" name="A" x="0" y="0"/><node id="b" name="B" x="160" y="0"/><edge from="a" to="b"/></map></fig>',
+    fig: '<fig name="Figure"><map/></fig>',
     table: '<table name="Table"><tr><th>Header</th><th>Header</th></tr><tr><td>Cell</td><td>Cell</td></tr></table>',
     code: '<code name="Algorithm"><line>procedure NAME</line><line indent="1">step</line><line>end procedure</line></code>',
     ol: '<ol name="List"><li>Item</li></ol>',

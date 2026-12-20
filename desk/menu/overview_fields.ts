@@ -56,7 +56,7 @@ export function structured_field(original: Content_Block, changed: () => void) {
         draw(); element.append(controls, grid)
         read = () => { flush(); return { ...draft, text: "", parts: undefined, children: rows } }
     }
-    return { element, dispose, read(): Content_Block {
+    return { element, metadata, dispose, read(): Content_Block {
         const block = read(); block.attrs = { ...block.attrs }
         for (const [key, input] of values) { if (input.value !== (original.attrs[key] ?? "")) { if (input.value) block.attrs[key] = input.value; else delete block.attrs[key] } }
         if (block.attrs.id && !/^[A-Za-z][A-Za-z0-9_-]*$/.test(block.attrs.id)) throw new Error(t("invalid_id"))

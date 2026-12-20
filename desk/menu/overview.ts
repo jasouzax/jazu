@@ -144,8 +144,13 @@ export function init_overview(desk: HTMLElement): () => void {
         if (where.node.tag === "fig" && !source) {
             const origin = content.getBoundingClientRect(), pane = el("section", "desk_overview_figure_view"), navigation = el("nav", "desk_overview_figure_nav")
             navigation.setAttribute("aria-label", t("fig"))
-            navigation.append(button(`← ${t("paper")}`, "desk_overview_figure_back", () => { if (apply_edit?.()) host.querySelector<HTMLElement>(`[data-path="${path}"] > [data-block]`)?.focus({ preventScroll: true }) }), el("span", "", where.node.attrs.name || t("fig")))
-            pane.append(navigation, form); paper_position = host.scrollTop; host.dataset.figureEditing = "true"
+            navigation.append(button(`← ${t("paper")}`, "desk_overview_figure_back", () => { if (apply_edit?.()) host.querySelector<HTMLElement>(`[data-path="${path}"] > [data-block]`)?.focus({ preventScroll: true }) }))
+            const properties = el("details", "desk_overview_figure_properties"), summary = el("summary", "", where.node.attrs.name || t("fig"))
+            properties.append(summary, custom!.metadata)
+            navigation.append(properties, tools, actions)
+            form.classList.add("desk_overview_figure_form")
+            form.prepend(navigation)
+            pane.append(form); paper_position = host.scrollTop; host.dataset.figureEditing = "true"
             host.querySelector<HTMLElement>(":scope > .research_view")!.hidden = true; host.append(pane); host.scrollTop = 0
             if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 const bounds = pane.getBoundingClientRect()

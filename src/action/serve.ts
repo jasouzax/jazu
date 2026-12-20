@@ -26,7 +26,7 @@ export async function serve_command(root: string, flags: flags, options: { nativ
     const proxy_token = tls ? randomBytes(32).toString("hex") : undefined
     const backend_host = tls ? "127.0.0.1" : host, backend_port = tls ? 0 : port
     let backend: Serve_Handle
-    if (!static_only) backend = await (await import("./serve/cloud.ts")).cloud_serve(root, out, config, backend_host, backend_port, { accounts: local_accounts(), proxy_token, onion, editor: Boolean(flags.editor), browser: true, login_required: Boolean(flags.host_login) || host_login_required(options.native ?? Boolean(process.versions.electron), process.geteuid?.()) })
+    if (!static_only) backend = await (await import("./serve/cloud.ts")).cloud_serve(root, out, config, backend_host, backend_port, { accounts: local_accounts(), proxy_token, onion, editor: true, browser: true, login_required: Boolean(flags.host_login) || host_login_required(options.native ?? Boolean(process.versions.electron), process.geteuid?.()) })
     else {
         const server = serve(out, backend_port, backend_host)
         if (!server.listening) await once(server, "listening")
