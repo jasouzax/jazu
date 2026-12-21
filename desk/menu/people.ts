@@ -7,7 +7,12 @@ import { open_source } from "../window/index.ts"
 export function init_people(desk: HTMLElement): () => void {
     const abort = new AbortController(), signal = abort.signal, side = desk.querySelector(".desk_side")!, tabs = side.querySelector(".desk_side_tabs_ul")!
     const li = document.createElement("li"), toggle = document.createElement("details"), summary = document.createElement("summary"), panel = document.createElement("div")
-    toggle.className = "desk_side_tabs_drop"; toggle.name = "desk_side_tab"; toggle.dataset.path = "desk:people"; summary.textContent = text("site_people"); toggle.append(summary); li.append(toggle); li.hidden = true; tabs.append(li)
+    toggle.className = "desk_side_tabs_drop"; toggle.name = "desk_side_tab"; toggle.dataset.path = "desk:people"
+    const icon = document.createElement("span"), label = document.createElement("span"), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path")
+    icon.className = "desk_menu_tab_icon"; icon.setAttribute("aria-hidden", "true")
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "1em"); svg.setAttribute("height", "1em"); svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "2")
+    path.setAttribute("d", "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z")
+    svg.append(path); icon.append(svg); label.className = "desk_menu_tab_name"; label.textContent = text("site_people"); summary.append(icon, label); toggle.append(summary); li.append(toggle); li.hidden = true; tabs.append(li)
     panel.className = "desk_side_page"; panel.dataset.path = "desk:people"; panel.dataset.menuName = "People"; panel.hidden = true; side.append(panel)
     let revision = 0
     const auth = async () => {

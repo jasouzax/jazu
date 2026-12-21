@@ -167,6 +167,10 @@ for (const width of [1440, 390]) test(`project creation and codebase workflow at
         await terminal.press("Enter")
         await expect.poll(() => { try { return readFileSync(join(codebases.directory("jazu"), "result.txt"), "utf8") } catch { return "" } }).toBe("linux-project\n")
         await expect(screen).toContainText("/srv/projects/jazu")
+        await codebases.files("jazu", { op: "write", path: "/test.py", offset: 0, truncate: true, data: Buffer.from("from pathlib import Path\nprint('PYTHON_PROJECT_OK')\nPath('python-result.txt').write_text(Path('README.md').read_text())\n").toString("base64") })
+        await terminal.pressSequentially("python test.py"); await terminal.press("Enter")
+        await expect(screen).toContainText("PYTHON_PROJECT_OK", { timeout: 60000 })
+        await expect.poll(() => { try { return readFileSync(join(codebases.directory("jazu"), "python-result.txt"), "utf8") } catch { return "" } }, { timeout: 30000 }).toBe("# Edited through Files\n")
         expect(errors).toEqual([])
     } finally { await page.close(); rmSync(root, { recursive: true, force: true }) }
 })
@@ -207,6 +211,12 @@ test("local projects use the active Host Computer and pass their native director
     try {
         await page.goto("/projects/jazu/")
         await expect.poll(() => page.evaluate(() => (window as any).jazu_computes_snapshot?.selected)).toBe("host-computer")
+        for (const path of ["/privacy", "/projects/jazu"]) {
+            await page.evaluate(path => { const a = document.createElement("a"); a.href = path; document.body.append(a); a.click(); a.remove() }, path)
+            await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", path)
+            await expect.poll(() => page.evaluate(() => (window as any).jazu_computes_snapshot?.selected)).toBe("host-computer")
+            await expect(page.locator('[data-compute-id="host-computer"]')).toHaveCount(1)
+        }
         if (!await page.locator("#head_menu").evaluate(node => (node as HTMLDetailsElement).open)) await page.locator("#head_menu > summary").click()
         const controls = page.locator('[data-options-for="site:pages"]')
         await controls.getByRole("button", { name: "Open repository files" }).click()

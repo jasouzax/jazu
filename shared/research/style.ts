@@ -58,8 +58,8 @@ ${indents}
 
 /** The readable single-column paper and the block editor rows of the Overview map (screen only). */
 export const research_screen_css = `
-.desk_overview { grid-area: 1 / 2 / -1 / -1; box-sizing: border-box; min-width: 0; min-height: 0; overflow: auto; position: relative; isolation: isolate; padding: 0 1.25rem 4rem; }
-.desk_overview_tools { z-index: 45; }
+.desk_overview { grid-area: 1 / 2 / -1 / -1; box-sizing: border-box; min-width: 0; min-height: 0; overflow: auto; position: relative; isolation: isolate; padding: var(--site-header-inset, 0px) 1.25rem 4rem; --rv-offset: var(--site-header-inset, 0px); }
+.desk_overview_tools { position: sticky; top: var(--site-header-inset, 0px); right: auto; z-index: 45; min-height: 2.5rem; box-sizing: border-box; padding: .35rem .5rem; background: var(--rv-sticky-bg); }
 .desk_overview_tools button { font: inherit; color: inherit; text-transform: uppercase; cursor: pointer; }
 .desk_overview_edit { transition: opacity .25s; }
 .desk_overview_edit[data-state="checking"] { opacity: .3; cursor: wait; }
@@ -101,7 +101,7 @@ export const research_screen_css = `
 .desk_side_item[data-point].is_active > .desk_side_item_box > .desk_side_item_head { background: color-mix(in srgb, var(--solid, Highlight) 28%, transparent); box-shadow: inset 3px 0 0 var(--accent, LinkText); }
 .desk_side_item[data-point].is_active > .desk_side_item_box > .desk_side_item_body { opacity: 1; }
 .desk_overview { --rv-step: 2.15rem; --rv-run-h: 1.85rem; --rv-sticky-bg: var(--panel, Canvas); }
-.desk_overview:has(.desk_overview_bar) { --rv-offset: 3rem; }
+.desk_overview:has(.desk_overview_bar) { --rv-offset: calc(3rem + var(--site-header-inset, 0px)); }
 .research_view .research_paper:has(> .research_paper_running) { --rv-run: var(--rv-run-h); }
 .research_view .research_paper > .research_paper_running { position: sticky; top: var(--rv-offset, 0px); z-index: 40; box-sizing: border-box; height: var(--rv-run-h); display: flex; align-items: center; margin: 0; padding: 0 .7rem; border: 0; border-bottom: 1px solid var(--rv-line); border-radius: 0; background: var(--rv-sticky-bg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1; font-size: .8em; }
 .research_view .research_paper_section > .research_paper_heading, .research_view .research_paper_section > .desk_overview_row[data-tag="point"] { position: sticky; z-index: 30; box-sizing: border-box; margin-inline: -.7rem; padding-inline: 1.1rem .9rem; background: var(--rv-sticky-bg); border-bottom: 1px solid var(--rv-line); }
@@ -122,7 +122,7 @@ export const research_screen_css = `
 .research_view .research_paper_section > .desk_overview_row[data-tag="point"]:not(.is_editing) { height: var(--rv-step); }
 .research_view .desk_overview_row[data-tag="point"]:not(.is_editing) > .research_paper_heading { box-sizing: border-box; height: 100%; display: flex; align-items: center; padding-block: 0; }
 .desk_overview:has(.desk_overview_form) .research_view .research_paper_section > .desk_overview_row[data-tag="point"], .desk_overview:has(.desk_overview_form) .research_view .research_paper > .desk_overview_row[data-tag="header"] { position: relative; top: auto; z-index: auto; }
-.desk_overview_bar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-height: 3rem; box-sizing: border-box; margin: 0 0 .6rem; padding: .4rem .65rem; border: 1px solid var(--rv-line, currentColor); border-radius: .55rem; background: var(--rv-sticky-bg); }
+.desk_overview_bar { position: sticky; top: var(--site-header-inset, 0px); z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-height: 3rem; box-sizing: border-box; margin: 0 0 .6rem; padding: .4rem .65rem; border: 1px solid var(--rv-line, currentColor); border-radius: .55rem; background: var(--rv-sticky-bg); }
 .desk_overview_mode { display: inline-flex; align-items: center; gap: .5rem; padding-inline: .2rem .8rem; margin-inline-end: .2rem; border-inline-end: 1px solid var(--rv-line, currentColor); font-size: .85em; font-weight: 600; }
 .desk_overview_bar button, .desk_overview_form button:not(.desk_map_view button), .desk_overview_kind { min-height: 2rem; box-sizing: border-box; font: inherit; font-size: .85em; padding: .3em .65em; border: 1px solid transparent; border-radius: .35rem; background: transparent; color: inherit; cursor: pointer; }
 .desk_overview_bar button:disabled { opacity: .4; cursor: default; }

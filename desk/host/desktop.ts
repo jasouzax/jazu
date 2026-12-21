@@ -152,9 +152,11 @@ export function init_native_desktop(): void {
     })
     // The bridge answers without a hello, so the desktop does not depend on a handshake that may have happened before this page's script ran
     load_info()
-    // Capture precedes init_desk's bubble listener: the next page must initialize against browser handles.
+    // Retained SPA desks do not emit fs:init. Keep their native compute alive and refresh its controls.
     document.addEventListener("jazu:page", () => {
         generation++
-        leave_desktop()
+        if (!local_desk()) leave_desktop()
+        else if (info) void sync_desktop().catch(console.error)
+        else load_info()
     }, { capture: true })
 }

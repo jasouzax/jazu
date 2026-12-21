@@ -1,6 +1,8 @@
 import type { worker_start, descriptor } from "../../kernel/wasm_protocol.ts"
 import { loadPyodide } from "pyodide"
 import { runtime_root } from "../../site/root.ts"
+import { absolute_path, mount_filesystem } from "./filesystem.ts"
+import { io_chunk } from "../../kernel/wasm_protocol.ts"
 
 type em_object = any
 
@@ -11,15 +13,20 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
     const payload = new Uint8Array(start.shared, 16)
     const decoder = new TextDecoder()
     const encoder = new TextEncoder()
+    let cwd = start.cwd
 
     function call(op: string, args: unknown = {}): any {
+        const paths = args as Record<string, any>
+        for (const key of ["path", "from", "to"]) if (typeof paths[key] === "string") paths[key] = absolute_path(cwd, paths[key])
         Atomics.store(control, 0, 0)
         send({ op, args })
         while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0)
         const reply = JSON.parse(decoder.decode(payload.slice(0, Atomics.load(control, 1))))
         if (reply.error) {
-            throw new Error(`errno: ${reply.error}`)
+            if (pyodideInstance?.FS) throw new pyodideInstance.FS.ErrnoError(reply.error)
+            throw Object.assign(new Error(`errno: ${reply.error}`), { errno: reply.error })
         }
+        if (op === "chdir") cwd = paths.path
         return reply.value
     }
 
@@ -104,9 +111,9 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             const info = call("stat", { path })
             if (!info || (info.mode & 0o170000) !== 0o100000) return null
             const handle = call("open", { path, flags: 0 })
-            const bytes: number[] = call("read", { handle, length: info.size })
-            call("close", { handle })
-            return decoder.decode(new Uint8Array(bytes))
+            const bytes = new Uint8Array(info.size)
+            try { let offset = 0; while (offset < bytes.length) { const chunk = call("read", { handle, length: Math.min(io_chunk, bytes.length - offset) }); if (!chunk.length) break; bytes.set(chunk, offset); offset += chunk.length }; return decoder.decode(bytes.subarray(0, offset)) }
+            finally { call("close", { handle }) }
         } catch {
             return null
         }
@@ -262,10 +269,11 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             }
         }
         const pyodide = pyodideInstance
+        mount_filesystem(pyodide.FS, call, start.cwd)
 
         // Set sys.argv
         const argv_json = JSON.stringify(script_args.length > 0 ? script_args : [start.argv[0]])
-        await pyodide.runPythonAsync(`import sys; sys.argv = ${argv_json}`)
+        await pyodide.runPythonAsync(`import sys, os; sys.argv = ${argv_json}; os.environ.update(${JSON.stringify(start.env)})`)
 
         // If -c was passed
         if (code_arg !== null) {
@@ -279,6 +287,7 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
 
         // If a script file was passed
         if (script_file !== null && script_file !== "-") {
+            pyodide.globals.set("__file__", absolute_path(cwd, script_file))
             const script_content = read_vfs_file(script_file)
             if (script_content === null) {
                 write_stderr(`python: can't open file '${script_file}': [Errno 2] No such file or directory\n`)
