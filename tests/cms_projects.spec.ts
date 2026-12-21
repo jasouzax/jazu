@@ -1,9 +1,90 @@
 /** Browser project workflow uses the actual confined repository implementation behind an owner API fixture. */
 import { test, expect } from "./desk_fixture.ts"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync, copyFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Project_Codebases } from "../src/server/editor/projects.ts"
+import { execFileSync, spawn } from "node:child_process"
+import { once } from "node:events"
+import { fileURLToPath } from "node:url"
+
+for (const width of [1440, 390]) test(`private overlays and footer Publish at ${width}px`, async ({ page, browser }) => {
+    const root = mkdtempSync(join(tmpdir(), "jazu-drafts-browser-")), visitor = await browser.newContext()
+    await page.setViewportSize({ width, height: 1000 })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    const guest = await visitor.newPage(), id = "private-draft-project", route_path = `/projects/${id}`
+    mkdirSync(join(root, "content")); mkdirSync(join(root, "dist"))
+    const config = JSON.parse(readFileSync("config.json", "utf8"))
+    config.resources = {}; config.themes = ["default"]; config.default_theme = "default"
+    writeFileSync(join(root, "config.json"), JSON.stringify(config))
+    writeFileSync(join(root, "content/pages.xml"), '<theme name="default"/><page path="/" name="Home"/><page path="/projects" name="Projects"/>')
+    writeFileSync(join(root, ".gitignore"), '.server/\n.cache/\ndist*/\n')
+    copyFileSync("dist-review/index.json", join(root, "dist/index.json"))
+    const git = (...args: string[]) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true }).trim()
+    git("init", "-b", "feat/browser-drafts"); git("config", "user.name", "Browser"); git("config", "user.email", "browser@example.invalid"); git("add", "."); git("commit", "-m", "fixture")
+    const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("./cms_drafts_fixture.ts", import.meta.url)), root], { windowsHide: true, stdio: ["ignore", "ignore", "pipe", "ipc"] })
+    let failure = ""; child.stderr!.on("data", bytes => { failure = (failure + bytes.toString()).slice(-8192) })
+    const ready = await Promise.race([once(child, "message").then(([message]) => message as { port: number }), once(child, "exit").then(() => { throw new Error(failure || "Editor fixture exited") })])
+    const origin = `http://127.0.0.1:${ready.port}`
+    const state = () => fetch(origin + "/published").then(response => response.json()) as Promise<{ published?: any, builds: number }>
+    const errors: string[] = []; page.on("pageerror", error => errors.push(error.message))
+    let preview_failure = false
+    await page.route("**/api/_/session*", route => route.fulfill({ json: { user: { email: "owner@example.invalid", name: "Owner", role: "owner" }, csrf: "test", google_enabled: false } }))
+    await page.route("**/api/_/editor*", async route => {
+        if (preview_failure && route.request().postDataJSON().action === "preview") { await route.fulfill({ status: 503, json: { error: { message: "Preview unavailable" } } }); return }
+        const response = await fetch(origin, { method: "POST", body: route.request().postData() })
+        await route.fulfill({ status: response.status, json: await response.json() })
+    })
+    const public_route = async (route: import("@playwright/test").Route) => {
+        const { published } = await state()
+        if (published) await route.fulfill({ json: published })
+        else await route.fulfill({ status: 404, body: "Unpublished" })
+    }
+    await page.route(`**${route_path}/index.json*`, public_route)
+    await guest.route(`**${route_path}/index.json*`, public_route)
+    try {
+        await guest.goto("/")
+        await page.goto("/projects/")
+        if (!await page.locator("#head_menu").evaluate(node => (node as HTMLDetailsElement).open)) await page.locator("#head_menu > summary").click()
+        await page.locator('[data-options-for="site:pages"]').getByRole("button", { name: "New page", exact: true }).click()
+        const form = page.locator(".desk_site_editor[data-project-create]")
+        await form.getByLabel("Project name", { exact: true }).fill("Private draft project")
+        await form.getByRole("button", { name: "Create project", exact: true }).click()
+        await expect(page).toHaveURL(new RegExp(`${route_path}/?$`), { timeout: 30000 })
+        await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", route_path)
+        await expect(page.locator(".site_drafts")).toContainText("1 private draft")
+        await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "")
+        expect(await page.locator(".site_foot").evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+        expect((await state()).builds).toBe(0); expect(git("rev-list", "--count", "HEAD")).toBe("1")
+        expect(existsSync(join(root, `content/cms-project-${id}.xml`))).toBe(false)
+        expect(await guest.evaluate(async path => (await fetch(path + "/index.json")).status, route_path)).toBe(404)
+        await page.evaluate(() => document.dispatchEvent(new Event("jazu:signed-out")))
+        await expect(page.locator(".site_drafts")).toHaveCount(0)
+        await expect(page).toHaveURL(/\/projects$/)
+        preview_failure = true
+        await page.goto("/projects/")
+        await expect(page.locator(".site_drafts [role=status]")).toHaveText("Preview unavailable")
+        await page.evaluate(() => { (window as any).cms_draft_document = true })
+        await page.waitForTimeout(500)
+        expect(await page.evaluate(() => (window as any).cms_draft_document)).toBe(true)
+        preview_failure = false
+        // A full load starts with public HTML; authentication restores the private route from the node.
+        await page.goto("/projects/")
+        await expect(page.locator(".site_drafts")).toContainText("1 private draft")
+        const link = page.locator('.desk_side_page[data-path="site:pages"]').getByRole("link", { name: "Private draft project", exact: true })
+        await expect(link).toHaveCount(1)
+        await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "")
+        if (!await page.locator("#head_menu").evaluate(node => (node as HTMLDetailsElement).open)) await page.locator("#head_menu > summary").click()
+        await expect(link).toBeVisible()
+        await link.click()
+        await expect(page).toHaveURL(new RegExp(`${route_path}/?$`), { timeout: 30000 })
+        await page.locator(".site_drafts").getByRole("button", { name: "Publish", exact: true }).click()
+        await expect(page.locator(".site_drafts")).toHaveCount(0)
+        expect((await state()).builds).toBe(1); expect(git("rev-list", "--count", "HEAD")).toBe("2")
+        expect(await guest.evaluate(async path => (await fetch(path + "/index.json")).status, route_path)).toBe(200)
+        expect(errors).toEqual([])
+    } finally { await page.close(); await visitor.close(); const stopped = once(child, "exit"); child.disconnect(); await stopped; rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
+})
 
 for (const width of [1440, 390]) test(`project creation and codebase workflow at ${width}px`, async ({ page }) => {
     test.setTimeout(180000)

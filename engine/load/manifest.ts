@@ -25,16 +25,18 @@ export class Source_Manifest {
     readonly #changed = new Set<string>()
     readonly #seen = new Set<string>()
     #invalidate = false
-    constructor(root: string, force = false) {
+    readonly #transient: boolean
+    constructor(root: string, force = false, transient = false) {
+        this.#transient = transient
         this.#root = resolve(root); this.#path = join(root, ".cache", "sources.json")
         let head = ""
-        try { head = git(root, ["rev-parse", "HEAD"]) } catch { /* non-Git authored sites work too */ }
+        if (!transient) try { head = git(root, ["rev-parse", "HEAD"]) } catch { /* non-Git authored sites work too */ }
         let old: Manifest | null = null
         try {
             const value = JSON.parse(readFileSync(this.#path, "utf8")) as Manifest
             if ([1, 2].includes(value.version) && value.root === this.#root && value.parser === parser_revision && value.files && typeof value.files === "object" && !Array.isArray(value.files)) old = value
         } catch { /* missing/corrupt cache triggers a complete scan */ }
-        if (old && old.head !== head) {
+        if (old && !transient && old.head !== head) {
             if (old.head && head) {
                 try {
                     const top = git(root, ["rev-parse", "--show-toplevel"])
@@ -109,6 +111,7 @@ export class Source_Manifest {
         return digest.digest("hex")
     }
     save(): void {
+        if (this.#transient) return
         for (const key of Object.keys(this.#data.files)) if (!existsSync(resolve(this.#root, key))) delete this.#data.files[key]
         const temporary = `${this.#path}.${randomUUID()}.tmp`
         try {

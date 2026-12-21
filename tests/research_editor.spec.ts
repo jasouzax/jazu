@@ -59,7 +59,7 @@ test('figure editing uses the shared map tools, clips the negative quadrant and 
     expect(drawing.decorations.find((item: any) => item.id === 'negative').x).toBe(-200)
     expect(drawing.view).toBeUndefined()
     expect(edits[0][0].children[0].children[0].children.filter((node: any) => node.tag === 'node')).toHaveLength(2)
-    await expect(overview.locator('.desk_overview_status')).toHaveText('Saved')
+    await expect(overview.locator('.desk_overview_status')).toHaveText('Draft saved')
     await overview.locator('.desk_overview_row[data-tag="fig"] > [data-block]').click()
     await expect(overview.locator('.desk_figure_canvas .desk_map_text')).toHaveText('Diagram note')
     await expect(page.locator('#desk_map_view')).toHaveCount(1)

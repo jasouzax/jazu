@@ -1,6 +1,6 @@
 import { site_page_path } from "../site/root.ts"
 import { state, text } from "../index.ts"
-import { get_auth } from "../work/sign.ts"
+import { get_auth, account_key } from "../work/sign.ts"
 import { navigate } from "../site/spa.ts"
 import { register_navigation_guard } from "../site/navigation.ts"
 import { owner_link } from "../server/owner.ts"
@@ -16,6 +16,7 @@ import type { Tag_Rule } from "../../shared/content/rule.ts"
 import type { Content_Block, Editor_Command, Editor_Page } from "../../shared/content/editor.ts"
 import { open_project, forget_projects, project_id } from "./projects.ts"
 import { valid_subdomain_id } from "../../shared/content/ids.ts"
+import { init_cms, saved_drafts } from "../site/cms.ts"
 
 const vocabulary: Record<string, Tag_Rule> = { hero: hero_rule, expertise: expertise_rule, skill: skill_rule, stack: stack_rule, action: action_rule, item: item_rule }
 const t = (key: string) => text(`site_${key}`)
@@ -29,23 +30,29 @@ function editor_endpoint(project = false): string {
 }
 export async function command(input: Editor_Command, polling = false, pinned_endpoint?: string): Promise<any> {
     const auth = await get_auth()
-    const endpoint = pinned_endpoint || editor_endpoint(input.target === "project")
+    let endpoint = pinned_endpoint || editor_endpoint(input.target === "project")
     const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-jazu-work": "1", "x-jazu-csrf": auth.csrf }, credentials: "same-origin", body: JSON.stringify(input), signal: AbortSignal.timeout(25000) })
     const result = await response.json()
     if (!response.ok) throw Object.assign(new Error(result.error?.message || t("editor_unavailable")), { code: result.error?.code })
+    const actual_node = response.headers.get("x-jazu-editor-node")
+    if (actual_node) endpoint = `/api/_/editor?node=${encodeURIComponent(actual_node)}`
     if (!polling && result.data?.job) {
         for (let count = 0; count < 900; count++) {
             await new Promise(done => setTimeout(done, 1000))
-            const job = await command({ action: "status", target:input.target,project:input.project,path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint)
+            let job
+            try { job = await command({ action: "status", target:input.target,project:input.project,path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint) }
+            catch (error) { if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError" || (error as any).code === "editor_timeout")) continue; throw error }
             if (job.state === "failed") throw new Error(job.error || t("operation_failed"))
-            if (job.state === "done") return job.result
+            if (job.state === "done") { saved_drafts(job.result, endpoint, account_key(auth)); return job.result }
         }
         throw new Error(t("still_building"))
     }
-    return result.data
+    saved_drafts(result.data, endpoint, account_key(auth))
+    return input.action === "drafts" ? { ...result.data, endpoint } : result.data
 }
 
 export function init_sites(desk: HTMLElement): () => void {
+    init_cms(command, () => editor_endpoint(!!project_id(desk)))
     const abort = new AbortController(), signal = abort.signal
     const panel = desk.querySelector<HTMLElement>('.desk_side_page[data-path="site:pages"]')
     if (!panel) return () => {}

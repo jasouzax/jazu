@@ -66,3 +66,19 @@ test("editor transport distinguishes a timed-out request from an unreachable ori
     const offline = await editor_route(request(), fixture(), async () => { throw new TypeError("fetch failed") })
     assert.equal(offline.status, 503); assert.equal((await offline.json() as any).error.code, "editor_offline")
 })
+
+test("private draft requests replace forged identities and grants and prohibit shared caching", async () => {
+    const token = "r".repeat(43), csrf = await auth_hash(`csrf\n${token}`), env = fixture()
+    const request = new Request("https://example.com/api/_/editor", { method: "POST", headers: { cookie: `__Host-jazu_session=${token}`, origin: "https://example.com", "x-jazu-work": "1", "x-jazu-csrf": csrf, "content-type": "application/json" }, body: JSON.stringify({ action: "preview", path: "/private", lang: "en", editor_user: "victim", draft_grants: ["forged"], actor: "attacker@example.com" }) })
+    const seen: any[] = []
+    const response = await editor_route(request, env, async input => {
+        const upstream = input as Request
+        assert(await verify_origin(upstream.clone(), env.ORIGIN_HMAC_SECRET!, new Map()))
+        const body = await upstream.json(); seen.push(body)
+        return Response.json({ data: body.action === "drafts" ? { pending: 1, projects: [], owner: true } : { payload: {} } })
+    })
+    assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store"); assert.equal(response.headers.get("vary"), "Cookie")
+    assert.equal(seen.length, 2)
+    for (const body of seen) { assert.equal(body.editor_user, "owner"); assert.equal(body.actor, undefined) }
+    assert.deepEqual(seen[1].draft_grants, [])
+})

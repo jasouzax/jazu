@@ -22,15 +22,21 @@ function fixture(local_host = true) {
     return { root, git, editor, input, read, cleanup: () => rmSync(root, { recursive: true, force: true }) }
 }
 
-test("project creation publishes a project with empty research and its own persistent codebase", async () => {
+test("project creation keeps XML private and codebases uncommitted until explicit actions", async () => {
     const f = fixture()
     try {
-        await f.editor.command(f.input)
+        const saved = await f.editor.command(f.input) as any
+        assert(!existsSync(join(f.root, "content/cms-project-sample-app.xml")))
+        assert.equal(f.git("log", "-1", "--format=%s"), "fixture")
+        const private_workspace = await f.read()
+        assert.deepEqual(private_workspace.commits, []); assert.match(private_workspace.changes, /README/)
+        await assert.rejects(f.editor.command({ ...f.input, action: "read", editor_user: "another-owner" }), /no CMS codebase/)
+        await f.editor.command({ action: "publish", path: "/", lang: "en", revision: saved.revision })
         const source = readFileSync(join(f.root, "content/cms-project-sample-app.xml"), "utf8")
         assert.match(source, /<project id="sample-app"/); assert.match(source, /<research\/>/); assert.doesNotMatch(source, /<page|<hero|<expertise/)
         const workspace = await f.read()
         assert.equal(workspace.branch, "main"); assert.equal(workspace.path, "/srv/projects/sample-app"); assert(workspace.host_path)
-        assert.equal(workspace.commits[0].subject, "chore: initialize project"); assert.equal(workspace.changes, "")
+        assert.deepEqual(workspace.commits, []); assert.match(workspace.changes, /README/)
         assert.equal(f.git("branch", "--show-current"), "feat/cms-fixture")
         assert.equal(f.git("show", "--format=", "--name-only", "HEAD"), "content/cms-project-sample-app.xml")
         assert.equal(f.git("status", "--porcelain"), "")
@@ -74,13 +80,15 @@ test("Files writes code and Versions commits, switches, merges and tags without 
     } finally { f.cleanup() }
 })
 
-test("failed project publication rolls back only its new codebase and content", async () => {
+test("failed publication and discard retain project code while website content stays private", async () => {
     const f = fixture()
     try {
         f.editor.build = async () => { throw new Error("Build failed") }
-        await assert.rejects(f.editor.command(f.input), /Build failed/)
+        const saved = await f.editor.command(f.input) as any
+        await assert.rejects(f.editor.command({ action: "publish", path: "/", lang: "en", revision: saved.revision }), /Build failed/)
         assert(!existsSync(join(f.root, "content/cms-project-sample-app.xml")))
-        assert(!existsSync(f.editor.codebases.directory("sample-app")))
+        assert(existsSync(f.editor.codebases.directory("sample-app")))
+        await f.editor.command({ action: "discard", path: "/", lang: "en", revision: saved.revision })
         f.editor.build = async () => {}
         await f.editor.command(f.input)
         assert.equal((await f.read()).branch, "main")

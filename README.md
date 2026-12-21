@@ -57,7 +57,7 @@ npm run serve -- --port 8080          # serve dist; build automatically only if 
 
 Open <http://127.0.0.1:8080>. `serve` builds only when output is absent; run `make` first after source changes, or use `node src/main.ts -m -s :8080`. The same commands work in PowerShell, cmd or a POSIX shell.
 
-After a complete build, use `node src/main.ts make on content/projects.xml` (short form: `node src/main.ts -mo content/projects.xml`) to update one content XML file and its dependent output. Shared assets are reused when compatible; the first run or changes to other inputs require a complete build. Page and project Overview saves use this same path automatically.
+After a complete build, use `node src/main.ts make on content/projects.xml` (short form: `node src/main.ts -mo content/projects.xml`) to update one content XML file and its dependent output. Shared assets are reused when compatible; the first run or changes to other inputs require a complete build. CMS page and Overview saves instead persist private drafts without running make. Publish in the footer builds the accumulated changes once.
 
 Handy variants:
 
@@ -217,7 +217,7 @@ Every page uses the same desktop. **Sites** browses the website and shows the cu
 node src/main.ts -s 0.0.0.0:8000
 ```
 
-No editor-node setup is needed for local serving. Registering an editor node is for editing from another website or computer. The editor uses the existing owner login, commits on its current branch, rebuilds and serves locally. It never pushes or deploys. See [website editing and menus](docs/src/editor.md).
+No editor-node setup is needed for local serving. Registering an editor node is for editing from another website or computer. The editor uses the existing owner login and stores private drafts on the editor node. Only that user sees the draft pages, project outlines and sitemap. Publish in the footer builds the accumulated changes, commits them once on the current branch and replaces the local served output. It never pushes or deploys. See [website editing and menus](docs/src/editor.md).
 
 For an installation-free browser workspace, visit `/desk`, choose **Open terminal**, and run `tools` to browse available commands. Lua, JavaScript (QuickJS), Scheme, Python, SQLite and image conversion tools work with the same files as the file manager. Save in `/home/user` to keep files across reloads. See the [Desk command guide](docs/src/desk-commands.md) for examples, supported features, limits and build recipes.
 

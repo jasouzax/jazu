@@ -28,6 +28,7 @@ export type build_options = {
     on?: string
     baseline_out?: string
     repository_snapshots?: (model: site_model) => Repository_Snapshots | Promise<Repository_Snapshots>
+    source_overlay?: ReadonlyMap<string, string | null>
 }
 
 export type build_result = {
@@ -53,7 +54,7 @@ export async function build_site(options: build_options): Promise<build_result> 
         config.base_url = url.origin
     }
     const diag = new_diagnostics()
-    const model = load_site(options.root, config, diag, options.build_date, options.mode, options.force)
+    const model = load_site(options.root, config, diag, options.build_date, options.mode, options.force, options.source_overlay)
     model.sources?.capture_repositories(await options.repository_snapshots?.(model) ?? {})
     synthesize(model)
     let fallback: string | undefined
