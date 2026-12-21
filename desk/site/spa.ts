@@ -6,7 +6,7 @@ import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vn
 import { site_url, site_page_path, link_url, site_root, is_file_site } from "./root.ts"
 import { dist_connected } from "./dist.ts"
 import { draft_payload, draft_epoch } from "./drafts.ts"
-import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, mark_media_loading, wipe_page, page_signature, motion_reduced } from "./loading.ts"
+import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, mark_media_loading, wipe_page, page_signature, motion_reduced, reveal_login_page } from "./loading.ts"
 
 type page_payload = {
     path: string
@@ -155,7 +155,7 @@ function timed<T>(name: string, run: () => T): T {
     return result
 }
 
-function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
+function swap_page(payload: page_payload, prepared?: Node, retain_desk = true): Promise<unknown[]> {
     document.title = payload.title
     // switching language swaps the page without a reload: keep <html lang> (fonts, hyphenation, screen readers) and the spinner label in step
     if (payload.loading) document.documentElement.dataset.loading = payload.loading
@@ -172,13 +172,29 @@ function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
     const styles = Promise.all([swap_page_styles(payload.styles ?? []), swap_shared_styles(payload)])
     timed("swap_header", () => swap_header(payload.header))
     const next_main = prepared ?? to_dom(deserialize(payload.main))
-    timed("preserve_site_desk", () => preserve_site_desk(next_main))
+    if (retain_desk) timed("preserve_site_desk", () => preserve_site_desk(next_main))
     timed("replaceChildren", () => document.getElementById("main-content")!.replaceChildren(next_main))
-    if (payload.footer !== undefined) document.querySelector(".site_foot")?.replaceWith(to_dom(deserialize(payload.footer)))
+    if (payload.footer !== undefined) {
+        const footer = to_dom(deserialize(payload.footer)), previous = document.querySelector(".site_foot")
+        if (previous) previous.replaceWith(footer); else document.body.append(footer)
+    }
     timed("sync_theme_radios", sync_theme_radios)
     // Page scripts (desk, header, expertise...) start after the new page has had a chance to paint.
     requestAnimationFrame(() => setTimeout(() => document.dispatchEvent(new Event("jazu:page"))))
     return styles
+}
+
+/** Bypass public SPA caches after host authentication; the existing background stays mounted. */
+export async function unlock_host_page(authorized: () => boolean): Promise<void> {
+    const payload = await fetch_payload(new URL(location.href), new AbortController())
+    if (!payload) throw new Error("Could not load the signed-in page; please try again")
+    if (!authorized()) return
+    await swap_page(payload, undefined, false)
+    if (!authorized()) { document.getElementById("main-content")?.replaceChildren(); return }
+    for (const element of document.querySelectorAll<HTMLElement>("#head, #main-content")) { element.hidden = false; element.inert = false; element.removeAttribute("aria-hidden") }
+    document.documentElement.removeAttribute("data-host-login-gate")
+    await reveal_login_page()
+    document.getElementById("main-content")?.focus({ preventScroll: true })
 }
 
 // file:// cannot change the path with pushState, so there the history lives in the hash ("#!/projects/x").

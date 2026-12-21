@@ -26,7 +26,8 @@ const skeleton_observer = new MutationObserver(() => {
     capture_boot_skeleton()
     start_signature_intro()
 })
-skeleton_observer.observe(document.documentElement, { childList: true, subtree: true })
+// A locked page has no footer until authentication. Do not capture a stale boot overlay when it is restored later.
+if (!root.hasAttribute("data-host-login-gate")) skeleton_observer.observe(document.documentElement, { childList: true, subtree: true })
 const boot_window = window as Window & { jazu_boot_css?: Promise<void> }
 boot_window.jazu_boot_css = new Promise<void>(done => {
     // Fail-open only after a very long wait: on 3G the bundle alone can take well over 12s, and revealing earlier shows a half-styled page.

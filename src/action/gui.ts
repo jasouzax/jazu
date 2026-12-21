@@ -16,7 +16,7 @@ export async function gui_command(root: string, flags: flags, args: string[], re
     const secure_server = !flags.serve_url ? await serve_command(root, { ...flags, static: false, editor: true, host: "127.0.0.1", port: "0" }, { native: true }) : undefined
     const origin = flags.serve_url ? String(flags.serve_url) : secure_server!.url.origin
     const env: NodeJS.ProcessEnv = { ...process.env, JAZU_GUI_PROCESS: "1", JAZU_GUI_RUNTIME: directory, JAZU_APP_URL: `${origin}/` }
-    if (local_accounts().length) env.JAZU_GUI_ACCOUNT_LOGIN = "1"
+    if (flags.login || local_accounts().length) env.JAZU_GUI_ACCOUNT_LOGIN = "1"
     else delete env.JAZU_GUI_ACCOUNT_LOGIN
     // gui debug / -gb: developer tools for the desktop window
     delete env.JAZU_GUI_DEBUG

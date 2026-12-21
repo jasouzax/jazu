@@ -1,4 +1,4 @@
-/* Strip unauthenticated root desktops before the browser can render or initialize them. */
+/* Strip required-login page bodies before the browser can render or initialize them. */
 import { read_session } from "../api/auth.ts"
 import { host_user } from "../api/auth/host.ts"
 import type { Work_Env } from "../api/work.ts"
@@ -26,10 +26,11 @@ export async function host_login_page(request: Request, response: Response, env:
     const rewrite = new HTMLRewriter()
         .on('[data-auth="host"]', { element(element) { if (!session) element.removeAttribute("hidden") } })
         .on('[data-auth="guest"]', { element(element) { element.setAttribute("hidden", "") } })
-    if (!gated || !/class=["'][^"']*\bdesk\b[^"']*["']/.test(html)) return rewrite.transform(source)
+    if (!gated) return rewrite.transform(source)
     return rewrite
         .on("html", { element(element) { element.setAttribute("data-host-login-gate", "") } })
+        .on("#head, #main-content", { element(element) { element.setAttribute("hidden", ""); element.setAttribute("inert", ""); element.setAttribute("aria-hidden", "true") } })
         .on("#main-content", { element(element) { element.setInnerContent("") } })
-        .on(".site_foot, #loading_overlay", { element(element) { element.remove() } })
+        .on(".site_foot, #loading_overlay, .skip_link", { element(element) { element.remove() } })
         .transform(source)
 }

@@ -12,6 +12,17 @@ test("registry action and modifier words and letters are unique in their scopes"
     assert.equal(new Set(completion_words()).size, completion_words().length)
 })
 
+test("GUI and serve login have equivalent word, short and long forms", () => {
+    for (const [action, letter] of [["gui", "g"], ["serve", "s"]]) {
+        const expected = parse_cli([action, "login"]).actions
+        assert.deepEqual(parse_cli([`-${letter}l`]).actions, expected)
+        assert.deepEqual(parse_cli([`--${action}-login`]).actions, expected)
+    }
+    const combined = parse_cli(["gui", "login", "debug", "--disable-gpu"])
+    assert.deepEqual(combined.actions, parse_cli(["-glb"]).actions)
+    assert.deepEqual(combined.electron_args, ["--disable-gpu"])
+})
+
 test("make on has equivalent word, short and long forms and requires exactly one file", () => {
     const expected = parse_cli(["make", "on", "content/projects.xml"]).actions
     for (const args of [["-mo", "content/projects.xml"], ["--make-on=content/projects.xml"], ["--make-on", "content/projects.xml"]]) assert.deepEqual(parse_cli(args).actions, expected)

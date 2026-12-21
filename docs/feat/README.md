@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] `gui login` (`-gl`) and `serve login` (`-sl`) require host authentication, hide the workspace from keyboard/assistive technology before login, and reveal it without restarting the unblurred background; [local desktop guide](../src/gui.md).
+
 - [?] JAZU account login and node/project ownership with separate read, write and execute rights, scoped file shares and approved project actions; [setup and policy guide](../src/resource-access.md).
 
 - [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; projects default to static research outlines with explicit Edit availability; content edits persist private user drafts on the editor node; footer Publish batches one build and one content commit.

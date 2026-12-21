@@ -50,8 +50,9 @@ export const actions: Action_Def[] = [
         modifier("extremove", "r", "Uninstall the browser native messaging host", false, "cleanup"),
         modifier("clean", "l", "Remove generated build outputs and caches", false, "cleanup"),
     ], operands: [0, 0], needs: ["test"], env: [] },
-    { word: "gui", letter: "g", help: "Open the desktop; debug (-gb) docks developer tools in the window; remaining arguments go to Electron", phase: "USING", kind: "service", modifiers: [modifier("debug", "b", "Open the desktop with docked developer tools")], operands: [0, 0], needs: ["make", "serve", "cloud", "node", "build", "test"], env: local_cloud },
+    { word: "gui", letter: "g", help: "Open the desktop; remaining arguments go to Electron", phase: "USING", kind: "service", modifiers: [modifier("debug", "b", "Open the desktop with docked developer tools", false, "desktop options"), modifier("login", "l", "Require host login before revealing the desktop", false, "desktop options")], operands: [0, 0], needs: ["make", "serve", "cloud", "node", "build", "test"], env: local_cloud },
     { word: "serve", letter: "s", help: "Serve the site and local cloud; optional host:port", phase: "USING", kind: "service", modifiers: [
+        modifier("login", "l", "Require host login on every page; no guest access", false, "authentication"),
         modifier("static", "s", "Serve static files without local cloud emulation", false, "static serving"),
         modifier("cert", "c", "Use the supplied TLS certificate file", true, "HTTPS"),
         modifier("key", "k", "Use the supplied TLS private key file", true, "HTTPS"),

@@ -109,9 +109,9 @@ export function parse_cli(args: string[]): Invocation {
             else current.operands.push(arg)
         }
         if (current?.action === "gui") {
-            // `gui debug` and `-gb` open developer tools; everything after the action goes to Electron
+            // Leading GUI modifier words belong to JAZU; remaining arguments go to Electron.
             let rest = args.slice(index + 1)
-            if (!flag_form && rest[0] === "debug" && !current.modifiers.includes("debug")) { current.modifiers.push("debug"); rest = rest.slice(1) }
+            while (!flag_form && action_def("gui").modifiers.some(modifier => modifier.word === rest[0]) && !current.modifiers.includes(rest[0])) { current.modifiers.push(rest[0]); rest = rest.slice(1) }
             result.electron_args = rest; ended = true; break
         }
     }

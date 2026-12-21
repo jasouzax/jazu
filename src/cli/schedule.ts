@@ -28,7 +28,9 @@ export function process_graph(invocation: Invocation): Process_Node[] {
         }
         graph.push(node); return node
     }
-    for (const request of invocation.actions) {
+    for (const original of invocation.actions) {
+        const login = original.action === "serve" && invocation.actions.some(action => action.action === "gui" && action.modifiers.includes("login"))
+        const request = login ? { ...original, modifiers: [...new Set([...original.modifiers, "login"])] } : original
         if (request.action === "make") {
             make ??= add({ ...request, modifiers: [], values: { ...request.values } }, "make", "task")
             if (request.modifiers.includes("watch")) make.request.values.dev = "true"

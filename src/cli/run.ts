@@ -141,6 +141,8 @@ export function request_flags(request: Action_Request, invocation: Invocation, l
     Object.assign(flags, request.values)
     // `node users` is a view operation; --users remains the legacy subject-list value.
     for (const modifier of request.modifiers) if (!(request.action === "node" && modifier === "users")) flags[modifier] = request.values[modifier] ?? true
+    // Login overrides a configured static default; an explicit `serve static login` remains an error.
+    if (request.action === "serve" && flags.login && !request.modifiers.includes("static")) flags.static = false
     if (request.action === "serve" && request.operands[0]) {
         const match = /^(\[[a-fA-F\d:]+\]|[^:]*):(\d+)$/.exec(request.operands[0])
         if (!match) throw new Error("Serve address must be host:port or :port")
