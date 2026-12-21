@@ -8,7 +8,6 @@ import { open_browser } from "./browser.ts"
 import { browser_text } from "./browser/text.ts"
 import { host_login_required } from "../../shared/host/login.ts"
 import { load_desktop } from "./load.ts"
-import { show_certificate } from "./certificate.ts"
 
 export function launch_gui(address: string, directory: string): void {
     // Electron emits ready after the ESM entry finishes; awaiting it in the entry would deadlock startup.
@@ -30,10 +29,6 @@ export async function start_gui(address: string, directory: string): Promise<voi
         window.webContents.session.setCertificateVerifyProc((request, callback) => {
             if (request.hostname !== url.hostname.replace(/^\[|\]$/g, "")) { callback(-3); return }
             try { callback(new X509Certificate(request.certificate.data).fingerprint256 === fingerprint.toUpperCase() ? 0 : -2) } catch { callback(-2) }
-        })
-        window.webContents.on("did-finish-load", () => {
-            if (new URL(window.webContents.getURL()).origin !== url.origin) return
-            void window.webContents.executeJavaScript(`(${show_certificate.toString()})(${JSON.stringify(fingerprint)})`)
         })
     }
     if (host_login_required(true, process.geteuid?.())) {

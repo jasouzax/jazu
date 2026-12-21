@@ -110,11 +110,10 @@ export const process_hooks = {
     release: (_item: desk_window): void => {},
     release_body: (_item: desk_window): void => {},
 }
-// /server always selects the Pi PTY; the ordinary desk can prefer the device bridge.
-let local_terminal_uri = "pid:"
+// New terminals follow the selected computer; bridge discovery never changes Shared Computer routing.
 export const terminal_hooks = {
-    get uri(): string { const compute = selected_compute(); return compute === "personal-server" ? "server:sh" : compute === "host-computer" ? "host:" : compute === "vfs" ? local_terminal_uri : "pid:" },
-    set uri(value: string) { local_terminal_uri = value },
+    get uri(): string { const compute = selected_compute(); return compute === "personal-server" ? "server:sh" : compute === "host-computer" ? "host:" : "pid:" },
+    prepare: async (): Promise<void> => {},
 }
 
 export const uri_handlers: ((item: desk_window, uri: string, current?: () => boolean) => Promise<boolean>)[] = []

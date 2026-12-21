@@ -221,7 +221,7 @@ body:has(.desk[data-site-desk]) {
 @media (orientation: landscape) {
     .desk:has(> .desk_site_map:not([hidden])) > .desk_side { position: sticky; top: var(--site-header-inset); height: var(--site-section-height); align-self: start; }
 }
-.desk_site_tools { position: absolute; top: .5em; right: .5em; z-index: 12; display: flex; justify-content: flex-end; gap: .5em; }
+.desk_site_tools { position: fixed; top: var(--site-header-inset); right: .5em; z-index: 12; display: flex; justify-content: flex-end; gap: .5em; min-height: 2.5em; box-sizing: border-box; padding: .5em; }
 .desk_site_editor { display: grid; gap: .75em; padding: 1em; }
 .desk_site_editor label { display: grid; gap: .25em; }
 .desk_site_editor textarea { width: 100%; min-height: 6em; }

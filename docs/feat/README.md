@@ -1,5 +1,7 @@
 # Feature status
 
+CMS continuation: [implementation status, verification and remaining failures](cms-handoff.md).
+
 - [?] `gui login` (`-gl`) and `serve login` (`-sl`) require host authentication, hide the workspace from keyboard/assistive technology before login, and reveal it without restarting the unblurred background; [local desktop guide](../src/gui.md).
 
 - [?] JAZU account login and node/project ownership with separate read, write and execute rights, scoped file shares and approved project actions; [setup and policy guide](../src/resource-access.md).

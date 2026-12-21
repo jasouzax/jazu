@@ -7,10 +7,10 @@ import { readFileSync } from "node:fs"
 import { build } from "esbuild"
 import { Frame_Reader, encode_frame } from "../../../extension/host/frame.ts"
 
-// Runs the real content.js, background.js and desk_host.ts against the real host process, with only the browser faked.
+// Runs the real content.js, background.js and desk/host/host.ts against the real host process, with only the browser faked.
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
-const stubs = { "desk_view.ts": "export const terminal_hooks = { uri: 'pid:' }; (globalThis as any).terminal_hooks_probe = terminal_hooks", "desk.ts": "export const text = (key: string) => key" }
+const stubs = { "desk.ts": "export const text = (key: string) => key" }
 
 async function bundle_page_client(): Promise<string> {
     const result = await build({
@@ -70,7 +70,6 @@ test("page -> content script -> service worker -> real host: a shell opens, echo
     try {
         const info = await vm.runInContext("bridge.connect_host()", browser.context)
         assert.equal(info.user.length > 0, true)
-        assert.equal(browser.context.terminal_hooks_probe.uri, "host:")
         let printed = ""
         const exited = new Promise<number>(done => {
             browser.context.on_output = (chunk: string) => { printed += chunk }
@@ -91,13 +90,12 @@ test("a localhost page on a port that is not in allowed_origins.json is refused 
     const browser = make_browser("http://localhost:9999", await bundle_page_client())
     try {
         await assert.rejects(vm.runInContext("bridge.connect_host()", browser.context), /localhost:9999 is not in allowed_origins\.json/)
-        assert.equal(browser.context.terminal_hooks_probe.uri, "pid:")
     } finally {
         browser.stop()
     }
 })
 
-test("without any extension the page gives up quickly and keeps the WASM terminal", async () => {
+test("without any extension the page gives up quickly", async () => {
     try {
         // a window with no content script behind it: nothing ever answers the page's hello
         const lonely = vm.createContext({ window: { addEventListener: () => undefined, postMessage: () => undefined, setTimeout, location: { origin: "http://localhost:8080" } }, location: { origin: "http://localhost:8080" }, document: { querySelector: () => ({}) }, setTimeout, clearTimeout, TextEncoder, TextDecoder, btoa, atob, Uint8Array, Number, String, Error, Promise })

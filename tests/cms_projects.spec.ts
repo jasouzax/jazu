@@ -198,7 +198,10 @@ test("local projects use the active Host Computer and pass their native director
         })
     }, { native })
     await page.route("**/api/_/session*", route => route.fulfill({ json: { user: { email: "owner@example.invalid", name: "Owner", role: "owner" }, csrf: "test", google_enabled: false } }))
-    await page.route("**/api/_/editor*", route => route.fulfill({ json: { data: workspace } }))
+    await page.route("**/api/_/editor*", async route => {
+        const command = route.request().postDataJSON()
+        await route.fulfill({ json: { data: command.action === "files" ? await codebases.files("jazu", command.request) : workspace } })
+    })
     await page.route("**/__cms_host_fs", async route => {
         const request = route.request().postDataJSON(), path = request.path.replace(/\/$/, "") || "/"
         if (path === native || path.startsWith(native + "/")) {
@@ -219,6 +222,7 @@ test("local projects use the active Host Computer and pass their native director
         }
         if (!await page.locator("#head_menu").evaluate(node => (node as HTMLDetailsElement).open)) await page.locator("#head_menu > summary").click()
         const controls = page.locator('[data-options-for="site:pages"]')
+        if (!await page.locator('.desk_side_tabs_drop[data-path="site:pages"]').evaluate(node => (node as HTMLDetailsElement).open)) await page.locator('.desk_side_tabs_drop[data-path="site:pages"] > summary').click()
         await controls.getByRole("button", { name: "Open repository files" }).click()
         await expect(page.locator("#desk")).toHaveAttribute("data-compute", "host-computer")
         await expect(page.locator("#desk")).toHaveAttribute("data-cwd", native)
@@ -226,5 +230,18 @@ test("local projects use the active Host Computer and pass their native director
         await page.locator('.desk_side_tabs_drop[data-path="site:pages"] > summary').click()
         await controls.getByRole("button", { name: "Run project" }).click()
         await expect.poll(() => page.evaluate(() => (window as any).cms_host_calls.find((request: any) => request.type === "open")?.cwd)).toBe(native)
+        if (!await page.locator("#head_menu").evaluate(node => (node as HTMLDetailsElement).open)) await page.locator("#head_menu > summary").click()
+        await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()
+        await page.locator('[data-compute-id="vfs"] > .desk_side_item_box > .desk_side_item_head').click()
+        await expect(page.locator("#desk")).toHaveAttribute("data-compute", "vfs")
+        const host_calls = await page.evaluate(() => (window as any).cms_host_calls.filter((request: any) => request.type === "open").length)
+        await page.locator("#head_new").click()
+        await page.locator(".desk_wbox_body_empty_terminal:visible").last().click()
+        const screen = page.locator(".xterm-rows").last(), terminal = page.locator(".xterm-helper-textarea").last()
+        await expect(screen).toContainText("$", { timeout: 60000 })
+        await terminal.pressSequentially("pwd; cat README.md"); await terminal.press("Enter")
+        await expect(screen).toContainText("/srv/projects/jazu")
+        await expect(screen).toContainText("Host project")
+        expect(await page.evaluate(() => (window as any).cms_host_calls.filter((request: any) => request.type === "open").length)).toBe(host_calls)
     } finally { await page.close(); rmSync(root, { recursive: true, force: true }) }
 })

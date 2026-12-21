@@ -23,7 +23,7 @@ export function project_id(desk: HTMLElement): string | undefined {
     const id = /^\/projects\/([^/]+)$/.exec(path)?.[1]
     return id && valid_subdomain_id(id) ? id : undefined
 }
-export async function open_project(desk: HTMLElement, command: Project_Client, run = false, current = () => true): Promise<void> {
+export async function open_project(desk: HTMLElement, command: Project_Client, run = false, current = () => true, reveal = true): Promise<void> {
     const id = project_id(desk)
     if (!id) return
     const lang = desk.querySelector<HTMLElement>(".desk_site_map")!.dataset.siteLang!
@@ -50,7 +50,7 @@ export async function open_project(desk: HTMLElement, command: Project_Client, r
         if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open")
         const window = new_window()
         if (window) { focus_window(window); await open_source(window, host ? "host:" : "pid:") }
-    } else {
+    } else if (reveal) {
         const toggle = desk.querySelector<HTMLDetailsElement>('.desk_side_tabs_drop[data-path="file:///"]')
         if (toggle) toggle.open = true
     }

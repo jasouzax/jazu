@@ -59,7 +59,7 @@ ${indents}
 /** The readable single-column paper and the block editor rows of the Overview map (screen only). */
 export const research_screen_css = `
 .desk_overview { grid-area: 1 / 2 / -1 / -1; box-sizing: border-box; min-width: 0; min-height: 0; overflow: auto; position: relative; isolation: isolate; padding: var(--site-header-inset, 0px) 1.25rem 4rem; --rv-offset: var(--site-header-inset, 0px); }
-.desk_overview_tools { position: sticky; top: var(--site-header-inset, 0px); right: auto; z-index: 45; min-height: 2.5rem; box-sizing: border-box; padding: .35rem .5rem; background: var(--rv-sticky-bg); }
+.desk_overview > .desk_overview_tools { position: sticky; top: var(--site-header-inset, 0px); right: auto; z-index: 45; min-height: 2.5rem; box-sizing: border-box; padding: .35rem .5rem; background: var(--rv-sticky-bg); }
 .desk_overview_tools button { font: inherit; color: inherit; text-transform: uppercase; cursor: pointer; }
 .desk_overview_edit { transition: opacity .25s; }
 .desk_overview_edit[data-state="checking"] { opacity: .3; cursor: wait; }

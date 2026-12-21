@@ -4,14 +4,13 @@
  *   connect_host   - handshake with the extension and host; resolves with the host's facts or rejects with a readable reason
  *   open_session   - one real shell on the device (a pty), with output/exit callbacks
  *   host_programs  - { host_sh }: the kernel program that shows such a shell in a terminal window (same streams as any process)
- *   probe_host     - connects quietly so the "Open terminal" button can prefer the device shell when the bridge exists
+ *   probe_host     - connects quietly to discover the device bridge; compute selection owns terminal routing
  * Scope:
  *   Only window.postMessage in the "jazu-host" envelope; the extension's content script is the other end. No network, no storage.
  *   Without the extension nothing answers: every call fails after a short timeout and the desk keeps using its WASM shell.
  *   Bytes travel as base64; output is decoded as streaming UTF-8 so a multi-byte character split across chunks stays whole.
  */
 import type { proc_api, program } from "../kernel/types.ts"
-import { terminal_hooks } from "../window/index.ts"
 import { text } from "../index.ts"
 import { message_origin, message_target } from "../site/root.ts"
 
@@ -53,7 +52,6 @@ function lose(error: Error): void {
     if (pending) { clearTimeout(pending.timer); pending.reject(error) }
     pending = null
     connection = null
-    terminal_hooks.uri = "pid:"
     retained.clear(); restored.clear()
     for (const [id, session] of [...sessions]) { sessions.delete(id); session.exit(1, error.message) }
 }
@@ -65,7 +63,6 @@ function on_ready(info: Host_Info): void {
     clearTimeout(pending.timer)
     pending.resolve(info)
     pending = null
-    terminal_hooks.uri = "host:"
 }
 
 function handle(message: Record<string, unknown>): void {

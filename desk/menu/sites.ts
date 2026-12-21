@@ -17,6 +17,7 @@ import type { Content_Block, Editor_Command, Editor_Page } from "../../shared/co
 import { open_project, forget_projects, project_id } from "./projects.ts"
 import { valid_subdomain_id } from "../../shared/content/ids.ts"
 import { init_cms, saved_drafts } from "../site/cms.ts"
+import { terminal_hooks } from "../window/index.ts"
 
 const vocabulary: Record<string, Tag_Rule> = { hero: hero_rule, expertise: expertise_rule, skill: skill_rule, stack: stack_rule, action: action_rule, item: item_rule }
 const t = (key: string) => text(`site_${key}`)
@@ -189,14 +190,18 @@ export function init_sites(desk: HTMLElement): () => void {
             else link.removeAttribute("aria-current")
         }
     }
-    async function open_codebase(run = false): Promise<void> {
+    async function open_codebase(run = false, reveal = true): Promise<void> {
         if (!owner || opening_project || signal.aborted) return
         const endpoint = editor_endpoint(true)
         const id = project_id(desk), current = () => owner && !signal.aborted && id === project_id(desk)
         opening_project = true
-        try { await open_project(desk, input => command(input, false, endpoint), run, current) }
+        try { await open_project(desk, input => command(input, false, endpoint), run, current, reveal) }
         finally { opening_project = false }
     }
+    const prepare_terminal = async () => {
+        if (owner && project_id(desk) && ["vfs", "host-computer"].includes(active_compute().id)) await open_codebase(false, false)
+    }
+    terminal_hooks.prepare = prepare_terminal
     desk.addEventListener("click", event => {
         const summary = (event.target as Element).closest('.desk_side_tabs_drop[data-path="file:///"] > summary')
         if (summary && owner && project_id(desk)) void open_codebase().catch(report)
@@ -214,5 +219,5 @@ export function init_sites(desk: HTMLElement): () => void {
         document.dispatchEvent(new Event("jazu:site-selected"))
     }, { signal })
     document.addEventListener("jazu:auth", auth, { signal }); document.addEventListener("jazu:site-selected", paint, { signal }); auth(); paint()
-    return () => { abort.abort(); release(); tools.remove(); forget_projects() }
+    return () => { abort.abort(); if (terminal_hooks.prepare === prepare_terminal) terminal_hooks.prepare = async () => {}; release(); tools.remove(); forget_projects() }
 }

@@ -32,7 +32,7 @@ The desktop never exposes a shell-command RPC. Requests use validated operations
 
 SPA navigation retains the Host Computer with the live desk and refreshes its controls even when no filesystem initialization event occurs. Leaving an eligible native desk releases it; authentication changes discard the old discovery response and recheck authority. Browser-folder seeding continues to use the separate Shared Computer. Real Electron verification covers `/desk` → project → `/desk` and reopens the saved native file.
 
-The pinned LAN certificate fingerprint is shown inside the account menu and restored after SPA header replacement. Minimal documents use a fixed panel. Certificate metadata never adds height to the document or changes the desk scrollbar.
+The LAN certificate SHA-256 fingerprint is printed by `serve` in the CLI log. Electron still verifies the pinned fingerprint before trusting the local HTTPS document; displaying the fingerprint in the page is unnecessary and no certificate panel is injected.
 
 `src/main.ts` is the entry under both Node and Electron. The GUI action compiles the sandboxed preload, native host and automation runtime into `.cache/gui`, then launches Electron on that same entry. The Electron branch queues GUI startup rather than awaiting `app.whenReady()` from the ESM entry, avoiding a startup deadlock.
 

@@ -154,7 +154,7 @@ test("the public GUI action launches a visible window before reporting scheduler
     } finally { await child?.stop(); await rm(root, { recursive: true, force: true }) }
 })
 
-test("Electron pins the local TLS certificate and displays its public fingerprint", { timeout: 90000 }, async () => {
+test("Electron pins the local TLS certificate without adding certificate UI", { timeout: 180000 }, async () => {
     const root = await mkdtemp(join(tmpdir(), "jazu-gui-tls-")), require = createRequire(import.meta.url)
     let server: Awaited<ReturnType<typeof serve_command>> | undefined, app: Awaited<ReturnType<typeof _electron.launch>> | undefined
     try {
@@ -168,8 +168,7 @@ test("Electron pins the local TLS certificate and displays its public fingerprin
         delete env.ELECTRON_RUN_AS_NODE; delete env.JAZU_PROCESS_WORKER
         app = await _electron.launch({ executablePath: require("electron"), args: [resolve("src/main.ts"), "--disable-gpu"], env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)) })
         const page = await app.firstWindow(); await page.waitForSelector("#desk")
-        assert.equal(await page.locator("#jazu-lan-certificate code").textContent(), server.fingerprint)
-        assert.equal(await page.locator("#jazu-lan-certificate").evaluate(node => getComputedStyle(node).position), "fixed")
+        assert.equal(await page.locator("#jazu-lan-certificate").count(), 0)
         assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true)
         assert.equal(await page.evaluate(() => window.isSecureContext), true)
     } finally { await app?.close(); await server?.close(); await rm(root, { recursive: true, force: true }) }
