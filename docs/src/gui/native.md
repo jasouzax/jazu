@@ -30,7 +30,9 @@ Native slots last for the current desktop session. Desktop snapshots reject thes
 
 The desktop never exposes a shell-command RPC. Requests use validated operations, bounded numbers and base64 chunks; OS tools receive separate argument vectors. Only the pinned top-level localhost document may invoke them. Windows uses the packaged ConPTY helper for terminal input/output, resizing and process-tree cleanup. Source GUI builds compile it with Zig, clang or cc; native applications contain the helper. See the [Windows pseudoconsole API](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session).
 
-Page navigation unregisters the Host Computer and restores the browser handles before the next desk initializes, so browser-folder seeding never meets native handles. Real Electron verification covers `/desk` → project → `/desk` and reopens the saved native file. The personal-server desk also releases its mount before navigating to another desk.
+SPA navigation retains the Host Computer with the live desk and refreshes its controls even when no filesystem initialization event occurs. Leaving an eligible native desk releases it; authentication changes discard the old discovery response and recheck authority. Browser-folder seeding continues to use the separate Shared Computer. Real Electron verification covers `/desk` → project → `/desk` and reopens the saved native file.
+
+The LAN certificate SHA-256 fingerprint is printed by `serve` in the CLI log. Electron still verifies the pinned fingerprint before trusting the local HTTPS document; displaying the fingerprint in the page is unnecessary and no certificate panel is injected.
 
 `src/main.ts` is the entry under both Node and Electron. The GUI action compiles the sandboxed preload, native host and automation runtime into `.cache/gui`, then launches Electron on that same entry. The Electron branch queues GUI startup rather than awaiting `app.whenReady()` from the ESM entry, avoiding a startup deadlock.
 

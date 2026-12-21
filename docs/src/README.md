@@ -2,6 +2,8 @@
 
 The executable, static site engine, browser workspace and cloud share contracts under `shared/`. Content authors use [the content guide](../content/README.md); executable behavior is described by [the command grammar](cli.md) and `COMPONENTS.md`.
 
+Agents start at the [root routing index](../../AGENTS.md) for canonical owners, reuse-based planning and boundary rules. [Delivery and code practices](../agent-workflow.md) define handoff and temporary checkpoints; [implementation constraints](implementation-notes.md) retain detailed cross-area pitfalls without expanding the root context. Read only the relevant subsystem sections alongside the guides below.
+
 | Area | Source | Guide |
 |---|---|---|
 | Entry, command registry, parser, config and process scheduler | `src/main.ts`, `src/cli/` | [CLI](cli.md) |

@@ -6,7 +6,8 @@
 - [?] Project research is the default static Sites body, readable without JavaScript. Sites and Overview share the paper; authorized users explicitly enter editing after the Edit availability check.
 - [?] Explicit map toggling preserves the empty-desktop state; temporarily covering a selected map with windows restores it after the last visible window closes/minimizes.
 - [?] Owner Sites controls edit hero attributes/body/items/actions and expertise skills/stacks, create nested pages and block deleting parents. Generated routes stay source-managed.
-- [?] The editor role validates owner/CSRF/signed requests, serializes revision-checked jobs, builds before content-only commits, and swaps local served output without pushing or deploying.
+- [?] Project creation uses a themed project form, initializes its own codebase, opens Files and a host/shared terminal, and provides commits/branches/merges/tags in Versions.
+- [?] The editor role validates owner/CSRF/signed requests and persists private, identity-scoped drafts without builds or commits. Footer Publish builds the accumulated overlay once, commits its content and swaps local served output. Discard and failed publication retain project code files.
 - [?] Existing print layouts work through the Sites map container, including when windows cover that map.
 
 Implementation and local commands: [editor guide](../src/editor.md). Verification entry points: `tests/desk_sites.spec.ts`, `tests/src/server/editor/index.test.ts`, `tests/cloud/api/editor.test.ts`, and `tests/shared/desk/menus.test.ts`.

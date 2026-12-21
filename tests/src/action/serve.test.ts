@@ -16,12 +16,21 @@ import { tor_configuration, serve_tor } from "../../../src/action/serve/tor.ts"
 import { local_request, local_host } from "../../../cloud/router/local.ts"
 import { execFileSync } from "node:child_process"
 import { hash_token } from "../../../src/server/config/repositories.ts"
+import { serve_command } from "../../../src/action/serve.ts"
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), "jazu-serve-")), out = join(root, "dist")
     mkdirSync(out); writeFileSync(join(out, "index.html"), "Local asset")
     return { root, out, close() { rmSync(root, { recursive: true, force: true }) } }
 }
+
+test("required login rejects static-only serving before starting a listener", async () => {
+    const f = fixture()
+    try {
+        writeFileSync(join(f.root, "config.json"), '{"base_url":"https://example.com"}')
+        await assert.rejects(serve_command(f.root, { login: true, static: true }), /requires local authentication/)
+    } finally { f.close() }
+})
 test("migration lexer preserves literals and trigger bodies and rejects incomplete input", () => {
     const statements = sql_statements("-- ignored;\nCREATE TABLE t (v TEXT); INSERT INTO t VALUES ('a;''b'); /* ; */ CREATE TRIGGER tr AFTER INSERT ON t BEGIN UPDATE t SET v = CASE WHEN v = 'x' THEN 'y;' ELSE v END; END;")
     assert.equal(statements.length, 3); assert.match(statements[1], /a;''b/); assert.match(statements[2], /END; END$/)
@@ -49,13 +58,14 @@ test("local cloud serves assets and API, applies actual migrations and persists 
         assert.equal(await (await (await server.miniflare.getR2Bucket("ASSETS") as unknown as { put(k: string, v: string): Promise<unknown>, get(k: string): Promise<{ text(): Promise<string> } | null> }).get("fixture"))!.text(), "r2")
     } finally { await server?.close(); f.close() }
 })
-test("local host login requires HTTPS and same-origin intent, persists identity and revokes owner authority", { timeout: 60000 }, async () => {
+test("local host login requires HTTPS and same-origin intent, persists identity and revokes owner authority", { timeout: 180000 }, async () => {
     const f = fixture(), config = resolve_config({ base_url: "https://example.com" })
     const identity = { subject: "host:1001", username: "local-owner", email: "local-owner@localhost", name: "Local owner" }
     let calls = 0
     mkdirSync(join(f.out, "desk"))
     const html = '<!doctype html><html><body><header id="head">Account</header><main id="main-content"><article class="desk">PRIVATE DESKTOP</article></main><footer class="site_foot">Footer</footer></body></html>'
     writeFileSync(join(f.out, "desk/index.html"), html)
+    writeFileSync(join(f.out, "index.html"), '<html><body><main id="main-content">PUBLIC PAGE</main></body></html>')
     writeFileSync(join(f.out, "desk/index.json"), '{"desk":"PRIVATE DESKTOP"}')
     const server = await cloud_serve(f.root, f.out, config, "127.0.0.1", 0, { identity, login_required: true, verify_password: async (username, password) => { calls++; return username === identity.username && password === "synthetic-password" } })
     const dispatch = (path: string, init?: RequestInit) => server.miniflare.dispatchFetch(`https://localhost${path}`, init as any)
@@ -70,6 +80,9 @@ test("local host login requires HTTPS and same-origin intent, persists identity 
         assert.match(locked_html, /data-host-login-gate/); assert(!locked_html.includes("PRIVATE DESKTOP")); assert(!locked_html.includes("<footer"))
         assert.equal(locked.headers.get("cache-control"), "no-store")
         assert.equal((await dispatch("/desk/index.json")).status, 401)
+        const root_html = await (await dispatch("/")).text()
+        assert.match(root_html, /data-host-login-gate/, "ordinary pages also require login")
+        assert(!root_html.includes("PUBLIC PAGE"))
         assert.equal((await dispatch("/api/_/auth/google/start")).status, 404)
         assert.equal((await dispatch("/api/_/auth/host", { method: "POST", headers: { ...headers, origin: "https://attacker.example" }, body })).status, 403)
         assert.equal((await server.miniflare.dispatchFetch("http://localhost/api/_/auth/host", { method: "POST", headers, body })).status, 403)

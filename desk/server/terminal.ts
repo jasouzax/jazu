@@ -65,7 +65,7 @@ async function server_sh(api: proc_api): Promise<number> {
     api.on_interrupt(() => (foreground ?? entries.get(active)?.session)?.write("\x03"))
     api.signal.addEventListener("abort", () => finish(129), { once: true })
     void (async () => {
-        await attach(active)
+        await attach(active, api.cwd === "/home/user" ? undefined : api.cwd)
         while (!api.signal.aborted && !closed) {
             const chunk = await api.stdin.read()
             if (chunk === null) { if (api.stdin.ended) { finish(0); break }; continue }

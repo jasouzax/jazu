@@ -6,9 +6,9 @@ import { action_environment } from "../../cli/config.ts"
 import { stop_tree } from "../../cli/schedule/process.ts"
 
 export type Editor_Build_Result = { targeted?: boolean, fallback?: string, pages: number, skipped: number, worker_pid?: number }
-export type Editor_Build_Request = { type: "editor-build", root: string, out: string, file: string, baseline: string }
+export type Editor_Build_Request = { type: "editor-build", root: string, out: string, file: string, baseline: string, overlay?: [string, string | null][] }
 
-export async function editor_build(root: string, out: string, file: string, baseline: string): Promise<Editor_Build_Result> {
+export async function editor_build(root: string, out: string, file: string, baseline: string, overlay?: ReadonlyMap<string, string | null>): Promise<Editor_Build_Result> {
     const settings = await load_config(root)
     const environment = action_environment("make", { root, settings, private_values: {}, overrides: {} })
     environment.JAZU_PROCESS_WORKER = "1"
@@ -27,12 +27,17 @@ export async function editor_build(root: string, out: string, file: string, base
         })
         child.once("error", error => finish(error))
         child.once("exit", code => finish(code === 0 && result && !failure ? undefined : new Error(failure || stderr.trim() || `Editor build process exited (${code ?? "signal"})`)))
-        child.send({ type: "editor-build", root, out, file, baseline } satisfies Editor_Build_Request, error => { if (error) { if (child.pid) void stop_tree(child.pid); finish(error) } })
+        child.send({ type: "editor-build", root, out, file, baseline, ...(overlay ? { overlay: [...overlay] } : {}) } satisfies Editor_Build_Request, error => { if (error) { if (child.pid) void stop_tree(child.pid); finish(error) } })
     })
 }
 
 /** Private CLI-worker entry; requests contain paths, never owner cookies or private environment values. */
 export async function execute_editor_build(request: Editor_Build_Request): Promise<Editor_Build_Result> {
+    if (request.overlay) {
+        const { build_site } = await import("../../../engine/build/build.ts")
+        const result = await build_site({ root: request.root, out: request.out, baseline_out: request.baseline, mode: "production", force: false, only_check: false, build_date: new Date(), source_overlay: new Map(request.overlay) })
+        return { targeted: false, pages: result.pages, skipped: result.skipped, worker_pid: process.pid }
+    }
     const { run_build } = await import("../../action/make.ts")
     const result = await run_build(request.root, { on: request.file, out: request.out, baseline_out: request.baseline }, false)
     return { targeted: result.targeted === true, ...(result.fallback ? { fallback: result.fallback } : {}), pages: result.pages, skipped: result.skipped, worker_pid: process.pid }

@@ -30,10 +30,6 @@ export async function start_gui(address: string, directory: string): Promise<voi
             if (request.hostname !== url.hostname.replace(/^\[|\]$/g, "")) { callback(-3); return }
             try { callback(new X509Certificate(request.certificate.data).fingerprint256 === fingerprint.toUpperCase() ? 0 : -2) } catch { callback(-2) }
         })
-        window.webContents.on("did-finish-load", () => {
-            if (new URL(window.webContents.getURL()).origin !== url.origin) return
-            void window.webContents.executeJavaScript(`(() => { const details = document.createElement('details'); details.id = 'jazu-lan-certificate'; const summary = document.createElement('summary'); summary.textContent = 'LAN certificate'; const value = document.createElement('code'); value.textContent = ${JSON.stringify(fingerprint)}; details.append(summary, value); document.body.append(details); })()`)
-        })
     }
     if (host_login_required(true, process.geteuid?.())) {
         const response = await window.webContents.session.fetch(`${url.origin}/api/_/session?fresh=1`, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(5000) })

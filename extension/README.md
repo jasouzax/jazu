@@ -71,7 +71,7 @@ Every message is a JSON object. The page wraps it as `{ channel: "jazu-host", di
 | From the page | Meaning |
 |---|---|
 | `{type:"hello"}` | Extension answers `{type:"hello", extension, timeout_ms}` at once and starts the host |
-| `{type:"open", id, cols, rows}` | New shell, `id` chosen by the page (1 … 2³¹−1) |
+| `{type:"open", id, cols, rows, cwd?}` | New shell, `id` chosen by the page (1 … 2³¹−1); optional absolute desktop working directory (`/C:/…` on Windows), otherwise the configured host directory/home |
 | `{type:"resume", id}` | Extension-only request: replay the retained shell output; does not open another PTY |
 | `{type:"input", id, data}` | Keystrokes, base64 of UTF-8 bytes (Ctrl+C is just `\x03`) |
 | `{type:"resize", id, cols, rows}` | New terminal size (1 … 500) |

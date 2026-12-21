@@ -14,7 +14,7 @@ import { build_site } from "../../../../engine/build/build.ts"
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), "jazu-editor-")), content = join(root, "content")
-    mkdirSync(content); writeFileSync(join(root, ".gitignore"), ".cache/\ndist-editor/\ndist-editor-previous/\n"); writeFileSync(join(root, "config.json"), JSON.stringify({ languages: { en: {}, ja: {} } }))
+    mkdirSync(content); writeFileSync(join(root, ".gitignore"), ".server/\n.cache/\ndist*/\n"); writeFileSync(join(root, "config.json"), JSON.stringify({ languages: { en: {}, ja: {} } }))
     writeFileSync(join(content, "pages.xml"), '<page path="/" lang="en" name="Home"><hero name="Home" info="Before"/></page>\n<page path="/privacy" lang="en" name="Privacy"><hero name="Privacy"/></page>\n<page path="/privacy" lang="ja" name="Japanese"><hero name="Japanese"/></page>')
     const git = (args: string[]) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }).trim()
     git(["init", "-b", "feat/editor-test"]); git(["config", "user.name", "Editor Test"]); git(["config", "user.email", "editor@example.test"])
@@ -22,32 +22,44 @@ function fixture() {
     return { root, git, cleanup: () => rmSync(root, { recursive: true, force: true }) }
 }
 
-test("default page and Overview saves use file builds and retain the previous served bytes until publication", { timeout: 180000 }, async () => {
+async function publish(editor: Editor, extra = {}) {
+    const draft = await editor.command({ action: "drafts", path: "/", lang: "en", ...extra }) as any
+    return editor.command({ action: "publish", path: "/", lang: "en", revision: draft.revision, ...extra })
+}
+
+test("page and Overview drafts share one background build and retain served bytes until Publish", { timeout: 180000 }, async () => {
     const f = fixture()
     try {
-        writeFileSync(join(f.root, ".gitignore"), ".cache/\ndist/\ndist-editor/\ndist-editor-previous/\n")
         writeFileSync(join(f.root, "config.json"), JSON.stringify({ languages: { en: {}, ja: {} }, default_language: "en", themes: ["basic"], default_theme: "basic" }))
         writeFileSync(join(f.root, "content/theme.xml"), '<theme name="basic"><style>body{color:black}</style></theme>')
         writeFileSync(join(f.root, "content/project.xml"), '<project id="alpha" name="Alpha" date="2026"><research><point name="Introduction"><p>Before</p></point></research></project>')
         f.git(["add", "."]); f.git(["commit", "-m", "build fixture"])
         await build_site({ root: f.root, out: join(f.root, "dist"), mode: "production", force: false, build_date: new Date(), only_check: false })
         const editor = new Editor(f.root), build = editor.build, scoped: boolean[] = [], targets: string[] = []
-        editor.build = async file => {
+        editor.build = async (file, overlay) => {
             targets.push(file)
-            const before = readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), result = await build(file)
+            const before = readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), result = await build(file, overlay)
             assert.equal(readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), before, "staging cannot change the served page")
-            assert(result); scoped.push(result.targeted === true); assert.equal(result.targeted, true, result.fallback ?? "")
+            assert(result); scoped.push(result.targeted === true); assert.equal(result.targeted, false)
             assert(result.worker_pid && result.worker_pid !== process.pid, "compilation must run outside the editor HTTP process")
             return result
         }
         const page = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
         await editor.command({ action: "edit", path: "/privacy", lang: "en", revision: page.revision, name: page.name!, info: page.info!, blocks: [{ tag: "hero", attrs: { name: "Updated body" }, text: "", children: [] }] })
-        assert.match(readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), /Updated body/)
-        assert(!readFileSync(join(f.root, "dist-editor-previous/privacy/index.html"), "utf8").includes("Updated body"))
+        assert(!readFileSync(join(f.root, "dist/privacy/index.html"), "utf8").includes("Updated body"))
+        const preview = await editor.command({ action: "preview", path: "/privacy", lang: "en" }) as any
+        assert.match(JSON.stringify(preview.payload), /Updated body/)
+        const missing = await editor.command({ action: "preview", path: "/missing-draft-route", lang: "en" }) as any
+        assert.equal(missing.payload.path, "/404")
         const research = await editor.command({ action: "read", target: "research", project: "alpha", path: "/", lang: "en" }) as Editor_Research
         const blocks = research.blocks!; blocks[0].children[0].text = "Updated research"; blocks[0].children[0].parts = undefined
         await editor.command({ action: "edit", target: "research", project: "alpha", path: "/", lang: "en", revision: research.revision, blocks })
-        assert.deepEqual(scoped, [true, true]); assert.deepEqual(targets, [join(f.root, "content/pages.xml"), join(f.root, "content/project.xml")])
+        assert.deepEqual(targets, [])
+        await publish(editor)
+        assert.match(readFileSync(join(f.root, "dist/privacy/index.html"), "utf8"), /Updated body/)
+        assert(!readFileSync(join(f.root, "dist-editor-previous/privacy/index.html"), "utf8").includes("Updated body"))
+        assert.deepEqual(scoped, [false]); assert.deepEqual(targets, [""])
+        assert.equal(f.git(["rev-list", "--count", "HEAD"]), "3")
         assert.equal(f.git(["status", "--porcelain"]), "")
     } finally { f.cleanup() }
 })
@@ -59,7 +71,9 @@ test("editor commits only content on its starting branch, preserves translations
         writeFileSync(join(f.root, "unrelated.txt"), "staged draft"); f.git(["add", "unrelated.txt"])
         const blocks = source.blocks!; blocks[0].attrs.info = 'Changed < & "'
         await editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Privacy policy", info: "Description", blocks })
-        assert.equal(f.git(["log", "-1", "--format=%s"]), "content(/privacy): edited through website")
+        assert.equal(f.git(["log", "-1", "--format=%s"]), "fixture")
+        await publish(editor)
+        assert.equal(f.git(["log", "-1", "--format=%s"]), "feat(content): publish website drafts")
         assert.equal(f.git(["branch", "--show-current"]), "feat/editor-test")
         assert.equal(f.git(["show", "--format=", "--name-only", "HEAD"]), "content/pages.xml")
         assert.match(f.git(["status", "--porcelain"]), /A  unrelated.txt/)
@@ -81,7 +95,8 @@ test("nested page creation blocks parent deletion and failed builds roll content
         const before = f.git(["rev-parse", "HEAD"]), bytes = readFileSync(join(f.root, "content/pages.xml"), "utf8")
         editor.build = async () => { throw new Error("Synthetic build failure") }
         page = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
-        await assert.rejects(editor.command({ action: "edit", path: "/privacy", lang: "en", revision: page.revision, name: "Broken", info: "", blocks: [] }), /Synthetic build failure/)
+        await editor.command({ action: "edit", path: "/privacy", lang: "en", revision: page.revision, name: "Broken", info: "", blocks: [] })
+        await assert.rejects(publish(editor), /Synthetic build failure/)
         assert.equal(readFileSync(join(f.root, "content/pages.xml"), "utf8"), bytes)
         assert.equal(f.git(["rev-parse", "HEAD"]), before)
         assert.equal(f.git(["status", "--porcelain"]), "")
@@ -94,13 +109,74 @@ test("content serialization preserves mixed text and escapes owner-authored attr
     assert.equal(serialize_content({ tag: "hero", attrs: { name: '<"&' }, text: "Hello world", parts: ["Hello ", 0, "!"], children: [{ tag: "strong", attrs: {}, text: "world", children: [] }] }), '<hero name="&lt;&quot;&amp;">Hello <strong>world</strong>!</hero>')
 })
 
+test("drafts persist per identity, allow other users during compilation and publish a frozen batch once", async () => {
+    const f = fixture()
+    let release!: () => void, entered!: () => void
+    const started = new Promise<void>(done => { entered = done }), blocked = new Promise<void>(done => { release = done })
+    try {
+        let builds = 0
+        const editor = new Editor(f.root, async (_, overlay) => { builds++; assert.equal(overlay?.size, 1); entered(); await blocked })
+        const base = { path: "/privacy", lang: "en", editor_user: "alice" }
+        const source = await editor.command({ ...base, action: "read" }) as Editor_Page
+        const head = f.git(["rev-parse", "HEAD"]), original = readFileSync(join(f.root, "content/pages.xml"), "utf8")
+        await editor.command({ ...base, action: "edit", revision: source.revision, name: "Alice private", info: "", blocks: [] })
+        const fresh = await new Editor(f.root, async () => {}).command({ ...base, action: "read" }) as Editor_Page
+        assert.equal(fresh.name, "Alice private")
+        assert.equal((await editor.command({ ...base, editor_user: "bob", action: "read" }) as Editor_Page).name, "Privacy")
+        assert.equal(readFileSync(join(f.root, "content/pages.xml"), "utf8"), original)
+        assert.equal(f.git(["rev-parse", "HEAD"]), head); assert.equal(f.git(["status", "--porcelain"]), "")
+        const publication = publish(editor, { editor_user: "alice" }); await started
+        const bob = await editor.command({ ...base, editor_user: "bob", action: "read" }) as Editor_Page
+        await editor.command({ ...base, editor_user: "bob", action: "edit", revision: bob.revision, name: "Bob private", info: "", blocks: [] })
+        assert.equal(readFileSync(join(f.root, "content/pages.xml"), "utf8"), original)
+        await assert.rejects(editor.command({ ...base, action: "edit", revision: fresh.revision, name: "Too late", info: "", blocks: [] }), /Publication is in progress/)
+        release(); await publication
+        assert.equal(builds, 1); assert.equal(f.git(["rev-list", "--count", "HEAD"]), "2")
+        assert.equal((await editor.command({ ...base, action: "drafts" }) as any).pending, 0)
+        assert.equal((await editor.command({ ...base, editor_user: "bob", action: "read" }) as Editor_Page).name, "Bob private")
+        await assert.rejects(publish(editor, { editor_user: "bob" }), /Content changed/)
+        assert.equal((await editor.command({ ...base, editor_user: "bob", action: "drafts" }) as any).pending, 1)
+    } finally { release?.(); f.cleanup() }
+})
+
+test("publication recovery retries the output swap without rebuilding or creating a second commit", async () => {
+    const f = fixture()
+    try {
+        let builds = 0
+        const editor = new Editor(f.root, async () => { builds++ })
+        const source = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
+        await editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Recovered", info: "", blocks: [] })
+        editor.swap_output = async () => { throw new Error("Output busy") }
+        await assert.rejects(publish(editor), /Output busy/)
+        assert.equal((await editor.command({ action: "drafts", path: "/", lang: "en" }) as any).pending, 1)
+        const current = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
+        await assert.rejects(editor.command({ action: "edit", path: "/privacy", lang: "en", revision: current.revision, name: "Another edit", info: "", blocks: [] }), /Retry Publish/)
+        editor.swap_output = async () => {}
+        await publish(editor)
+        assert.equal(builds, 1); assert.equal(f.git(["rev-list", "--count", "HEAD"]), "2")
+    } finally { f.cleanup() }
+})
+
+test("publication jobs and draft metadata cannot be read by another identity", async () => {
+    const f = fixture()
+    try {
+        const editor = new Editor(f.root, async () => {})
+        const job = editor.submit({ action: "read", path: "/privacy", lang: "en", editor_user: "alice" }) as any
+        await editor.queue
+        assert.throws(() => editor.status(job.job, undefined, "bob"), /unavailable/)
+        assert.equal((editor.status(job.job, undefined, "alice") as any).state, "done")
+        assert.equal((await editor.command({ action: "drafts", path: "/", lang: "en", editor_user: "bob" }) as any).pending, 0)
+    } finally { f.cleanup() }
+})
+
 test("failed builds preserve concurrent source edits and their staged index entries", async () => {
     const f = fixture()
     try {
         const path = join(f.root, "content/pages.xml"), outside = '<page path="/" name="Concurrent edit"/>'
         const editor = new Editor(f.root, async () => { writeFileSync(path, outside); f.git(["add", "content/pages.xml"]); throw new Error("Concurrent change") })
         const source = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
-        await assert.rejects(editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Edited", info: "", blocks: source.blocks }), /Concurrent change/)
+        await editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Edited", info: "", blocks: source.blocks })
+        await assert.rejects(publish(editor), /Concurrent change/)
         assert.equal(readFileSync(path, "utf8"), outside)
         assert.equal(f.git(["show", ":content/pages.xml"]), outside)
     } finally { f.cleanup() }
@@ -112,10 +188,30 @@ test("a concurrent change to another content file cannot enter the committed bui
         const path = join(f.root, "content/pages.xml"), before = readFileSync(path, "utf8"), head = f.git(["rev-parse", "HEAD"])
         const editor = new Editor(f.root, async () => { writeFileSync(join(f.root, "content/outside.xml"), '<page path="/outside" name="Outside draft"/>') })
         const source = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
-        await assert.rejects(editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Edited", info: "", blocks: source.blocks }), /Other content changed/)
+        await editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Edited", info: "", blocks: source.blocks })
+        await assert.rejects(publish(editor), /Content changed/)
         assert.equal(readFileSync(path, "utf8"), before)
         assert.equal(f.git(["rev-parse", "HEAD"]), head)
         assert.match(readFileSync(join(f.root, "content/outside.xml"), "utf8"), /Outside draft/)
+    } finally { f.cleanup() }
+})
+
+test("a rejected publication commit preserves concurrently staged source changes", async () => {
+    const f = fixture()
+    try {
+        const editor = new Editor(f.root, async () => {}), outside = '<page path="/" name="External change"/>'
+        const source = await editor.command({ action: "read", path: "/privacy", lang: "en" }) as Editor_Page
+        await editor.command({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Private", info: "", blocks: [] })
+        const git = editor.git_async.bind(editor)
+        editor.git_async = async args => {
+            if (args[0] === "commit") { writeFileSync(join(f.root, "content/pages.xml"), outside); f.git(["add", "content/pages.xml"]); throw new Error("Rejected commit") }
+            return git(args)
+        }
+        await assert.rejects(publish(editor), /Rejected commit/)
+        assert.equal(readFileSync(join(f.root, "content/pages.xml"), "utf8"), outside)
+        assert.equal(f.git(["show", ":content/pages.xml"]), outside)
+        assert.equal(f.git(["log", "-1", "--format=%s"]), "fixture")
+        assert.equal((await editor.command({ action: "drafts", path: "/", lang: "en" }) as any).pending, 1)
     } finally { f.cleanup() }
 })
 
@@ -128,7 +224,7 @@ test("signed HTTP operations are polled, replay-protected and replace the served
     try {
         await Promise.all([once(origin, "listening"), once(website, "listening")])
         const url = `http://127.0.0.1:${(origin.address() as any).port}/editor`, site = `http://127.0.0.1:${(website.address() as any).port}`
-        const request = async (input: unknown) => { const body = JSON.stringify(input), headers = await sign_origin(new Request(url, { method: "POST", body }), secret, "editor-owner"); return new Request(url, { method: "POST", headers, body }) }
+        const request = async (input: object) => { const body = JSON.stringify({ ...input, editor_user: "signed-owner" }), headers = await sign_origin(new Request(url, { method: "POST", body }), secret, "editor-owner"); return new Request(url, { method: "POST", headers, body }) }
         const read = { action: "read", path: "/privacy", lang: "en" }
         assert.equal((await fetch(url, { method: "POST", body: "{}" })).status, 401)
         const signed = await request(read), replay = signed.clone()
@@ -136,13 +232,20 @@ test("signed HTTP operations are polled, replay-protected and replace the served
         assert.equal(response.status, 200); assert(source.editable)
         assert.equal((await fetch(replay)).status, 401)
         assert.equal(await (await fetch(site)).text(), "previous website")
-        const operation = (await (await fetch(await request({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Updated", info: "", blocks: source.blocks }))).json() as any).data
+        const saved = (await (await fetch(await request({ action: "edit", path: "/privacy", lang: "en", revision: source.revision, name: "Updated", info: "", blocks: source.blocks }))).json() as any).data
+        assert.equal(saved.pending, 1)
+        assert.equal(await (await fetch(site)).text(), "previous website")
+        const operation = (await (await fetch(await request({ action: "publish", path: "/", lang: "en", revision: saved.revision }))).json() as any).data
         assert(operation.job)
-        await editor.queue
-        const job = (await (await fetch(await request({ action: "status", path: "/privacy", lang: "en", operation: operation.job }))).json() as any).data
+        let job: any
+        for (let attempt = 0; attempt < 100; attempt++) {
+            job = (await (await fetch(await request({ action: "status", path: "/privacy", lang: "en", operation: operation.job }))).json() as any).data
+            if (job.state === "done" || job.state === "failed") break
+            await new Promise(done => setTimeout(done, 25))
+        }
         assert.equal(job.state, "done")
         assert.equal(await (await fetch(site)).text(), "new website")
-        assert.equal(f.git(["log", "-1", "--format=%s"]), "content(/privacy): edited through website")
+        assert.equal(f.git(["log", "-1", "--format=%s"]), "feat(content): publish website drafts")
     } finally {
         await Promise.all([new Promise<void>(resolve => { origin.close(() => resolve()); origin.closeAllConnections() }), new Promise<void>(resolve => { website.close(() => resolve()); website.closeAllConnections() })]); f.cleanup()
     }
@@ -163,7 +266,8 @@ test("research commands read and replace one project's blocks, commit only that 
         const blocks = [...read.blocks!, { tag: "point", attrs: { name: "More" }, text: "", parts: [0], children: [{ tag: "p", attrs: {}, text: "", parts: ["A ", 0, " <b>"], children: [{ tag: "b", attrs: {}, text: "bold", children: [] }] }] }]
         blocks[1].children[0].parts = ["A ", 0]
         await editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: read.revision, blocks })
-        assert.equal(f.git(["log", "-1", "--format=%s"]), "content(/projects/study): research edited through website")
+        await publish(editor)
+        assert.equal(f.git(["log", "-1", "--format=%s"]), "feat(content): publish website drafts")
         assert.equal(f.git(["show", "--format=", "--name-only", "HEAD"]), "content/projects.xml")
         const text = readFileSync(join(f.root, "content/projects.xml"), "utf8")
         assert.match(text, /<point name="More"><p>A <b>bold<\/b><\/p><\/point>/); assert.match(text, /lang="ja" name="研究"/)
@@ -189,6 +293,7 @@ test("research commands honour the project's collaborator list case-insensitivel
         const blocks = read.blocks!; blocks[0].attrs.name = "Renamed"
         await assert.rejects(editor.command({ ...base, action: "edit", actor: "stranger@example.com", revision: read.revision, blocks }), /Only the owner/)
         await editor.command({ ...base, action: "edit", actor: "other@example.com", revision: read.revision, blocks })
+        await publish(editor, { actor: "other@example.com" })
         assert.match(readFileSync(join(f.root, "content/projects.xml"), "utf8"), /name="Renamed"/)
     } finally { f.cleanup() }
 })
@@ -199,7 +304,8 @@ test("a failed build rolls research edits back", async () => {
         const read = await editor.command({ action: "read", target: "research", project: "study", lang: "en", path: "/" }) as Editor_Research
         const before = readFileSync(join(f.root, "content/projects.xml"), "utf8"), head = f.git(["rev-parse", "HEAD"])
         const blocks = read.blocks!; blocks[0].attrs.name = "Broken"
-        await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: read.revision, blocks }), /Synthetic build failure/)
+        await editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: read.revision, blocks })
+        await assert.rejects(publish(editor), /Synthetic build failure/)
         assert.equal(readFileSync(join(f.root, "content/projects.xml"), "utf8"), before); assert.equal(f.git(["rev-parse", "HEAD"]), head)
     } finally { f.cleanup() }
 })

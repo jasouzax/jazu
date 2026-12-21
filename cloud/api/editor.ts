@@ -27,6 +27,46 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         const command = JSON.parse(body) as Record<string, unknown> | null
         if (!command || typeof command !== "object" || Array.isArray(command)) return api_error("invalid_request", "Command required", 400)
         delete command.resource
+        delete command.editor_user; delete command.draft_grants
+        command.editor_user = session.subject
+        const forward = async (value: Record<string, unknown>, purpose: string, origin: string): Promise<Response> => {
+            if (!env.ORIGIN_HMAC_SECRET) throw new Error("Editor signing is unavailable")
+            const configured = new URL(origin)
+            if (configured.origin !== origin || configured.username || configured.password || configured.protocol !== "https:" && !(configured.protocol === "http:" && ["127.0.0.1", "localhost"].includes(configured.hostname))) throw new Error("Editor origin must be HTTPS or loopback")
+            const target = new URL("/editor", origin), signed_body = JSON.stringify(value)
+            const headers = await sign_origin(new Request(target, { method: "POST", body: signed_body }), env.ORIGIN_HMAC_SECRET, purpose)
+            headers.set("content-type", "application/json"); add_access_headers(headers, env)
+            deadline = AbortSignal.timeout(20000)
+            return upstream(new Request(target, { method: "POST", headers, body: signed_body, redirect: "manual", signal: deadline }))
+        }
+        if (["drafts", "preview", "publish", "discard"].includes(String(command.action))) {
+            const catalog = await resource_catalog(env), context = typeof command.project === "string" ? catalog.resources.find(resource => resource.project === command.project) : undefined
+            const origin = node_origin(env, context?.node ?? new URL(request.url).searchParams.get("node"))
+            if (!origin) return api_error("editor_offline", "Editor node is unavailable", 503)
+            const purpose = owner ? "editor-owner" : "editor-collaborator"
+            if (owner) delete command.actor; else command.actor = session.email!.toLowerCase()
+            const metadata = await forward({ action: "drafts", path: "/", lang: command.lang, editor_user: session.subject, ...(owner ? {} : { actor: command.actor }) }, purpose, origin)
+            if (metadata.status >= 300 && metadata.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
+            if (!metadata.ok) return new Response(metadata.body, { status: metadata.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie" } })
+            const data = (await metadata.json() as { data: { projects: string[], owner: boolean } }).data, grants: string[] = []
+            if (command.action !== "discard") {
+                if (data.owner && !owner) return api_error("not_found", "Owner drafts unavailable", 404)
+                for (const project of data.projects || []) {
+                    const resources = catalog.resources.filter(resource => resource.project === project)
+                    if (!resources.length) { if (!owner && session.account) return api_error("not_found", "Project unavailable", 404); continue }
+                    if (resources.length !== 1) return api_error("not_found", "Project unavailable", 404)
+                    const resource = resources[0], actor = compute_actor(session, env), rights = resource_rights(resource.policy, actor)
+                    if (node_origin(env, resource.node) !== origin || !passkey_access(resource.passkeys, actor) || (command.action === "publish" ? !rights.write : !rights.read && !rights.write)) return api_error("not_found", "Project unavailable", 404)
+                    grants.push(project)
+                }
+            }
+            command.draft_grants = grants
+            const response = await forward(command, purpose, origin)
+            if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
+            return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", ...(context?.node ? { "x-jazu-editor-node": context.node } : {}) } })
+        }
+        // Catalog-managed codebases keep their independent grants and native roots; site-owner CMS authority cannot bypass them.
+        if (command.target === "project" && (await resource_catalog(env)).resources.some(resource => resource.project === command.project)) return api_error("not_found", "Use the project's resource controls", 404)
         let purpose=owner?"editor-owner":"editor-collaborator",project_node:string|undefined
         if(command.target==="research"&&typeof command.project==="string"){
             const catalog=await resource_catalog(env),resources=catalog.resources.filter(resource=>resource.project===command.project)
@@ -39,7 +79,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         }
         if (!owner && command.action !== "status" && command.target !== "research") return api_error("not_found", "Not found", 404)
         // A JAZU address is not proof of ownership of a legacy Google collaborator email.
-        if(!owner&&session.account&&purpose!=="editor-resource")return api_error("not_found","Project unavailable",404)
+        if(!owner&&session.account&&purpose!=="editor-resource"&&command.action!=="status")return api_error("not_found","Project unavailable",404)
         // The caller never names the collaborator: the verified session does, inside the signed body.
         if (owner||purpose==="editor-resource") delete command.actor; else command.actor = session.email.toLowerCase()
         const signed_body = JSON.stringify(command)
@@ -53,7 +93,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         deadline = AbortSignal.timeout(20000)
         const response = await upstream(new Request(target, { method: "POST", headers, body: signed_body, redirect: "manual", signal: deadline }))
         if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
-        return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie" } })
+        return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", ...(project_node ? { "x-jazu-editor-node": project_node } : {}) } })
     } catch (error) {
         if (deadline?.aborted || error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)) return api_error("editor_timeout", "Editor node did not respond in time; the save may still be running", 504)
         return api_error("editor_offline", "Could not reach the Editor node; check that its Editor service is running", 503)

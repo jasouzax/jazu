@@ -1,6 +1,6 @@
 import { site_page_path } from "../site/root.ts"
 import { state, text } from "../index.ts"
-import { get_auth } from "../work/sign.ts"
+import { get_auth, account_key } from "../work/sign.ts"
 import { navigate } from "../site/spa.ts"
 import { register_navigation_guard } from "../site/navigation.ts"
 import { owner_link } from "../server/owner.ts"
@@ -14,38 +14,51 @@ import { action_rule } from "../../shared/content/tags/action.ts"
 import { item_rule } from "../../shared/content/tags/item.ts"
 import type { Tag_Rule } from "../../shared/content/rule.ts"
 import type { Content_Block, Editor_Command, Editor_Page } from "../../shared/content/editor.ts"
+import { open_project, forget_projects, project_id } from "./projects.ts"
+import { valid_subdomain_id } from "../../shared/content/ids.ts"
+import { init_cms, saved_drafts } from "../site/cms.ts"
+import { terminal_hooks } from "../window/index.ts"
 
 const vocabulary: Record<string, Tag_Rule> = { hero: hero_rule, expertise: expertise_rule, skill: skill_rule, stack: stack_rule, action: action_rule, item: item_rule }
 const t = (key: string) => text(`site_${key}`)
 const kind_name = (tag: string) => vocabulary[tag] ? t(`kind_${tag}`) : tag
 const field_name = (key: string) => { const label = t(`field_${key}`); return label === `site_field_${key}` ? key : label }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = "") => { const node = document.createElement(tag); node.textContent = value; return node }
+function editor_endpoint(project = false): string {
+    const editors = owner_link()?.servers.filter(server => server.roles.includes("editor") && (!project || server.roles.includes("repo"))) || []
+    const selected = editors.find(server => `server-${server.id}` === active_compute().id) || editors[0]
+    return "/api/_/editor" + (selected ? `?node=${encodeURIComponent(selected.id)}` : "")
+}
 export async function command(input: Editor_Command, polling = false, pinned_endpoint?: string): Promise<any> {
     const auth = await get_auth()
-    const editors = owner_link()?.servers.filter(server => server.roles.includes("editor")) || []
-    const selected = editors.find(server => `server-${server.id}` === active_compute().id) || editors[0]
-    const endpoint = pinned_endpoint || "/api/_/editor" + (selected ? `?node=${encodeURIComponent(selected.id)}` : "")
+    let endpoint = pinned_endpoint || editor_endpoint(input.target === "project")
     const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-jazu-work": "1", "x-jazu-csrf": auth.csrf }, credentials: "same-origin", body: JSON.stringify(input), signal: AbortSignal.timeout(25000) })
     const result = await response.json()
-    if (!response.ok) throw new Error(result.error?.message || t("editor_unavailable"))
+    if (!response.ok) throw Object.assign(new Error(result.error?.message || t("editor_unavailable")), { code: result.error?.code })
+    const actual_node = response.headers.get("x-jazu-editor-node")
+    if (actual_node) endpoint = `/api/_/editor?node=${encodeURIComponent(actual_node)}`
     if (!polling && result.data?.job) {
         for (let count = 0; count < 900; count++) {
             await new Promise(done => setTimeout(done, 1000))
-            const job = await command({ action: "status", target:input.target,project:input.project,path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint)
+            let job
+            try { job = await command({ action: "status", target:input.target,project:input.project,path: input.path, lang: input.lang, operation: result.data.job }, true, endpoint) }
+            catch (error) { if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError" || (error as any).code === "editor_timeout")) continue; throw error }
             if (job.state === "failed") throw new Error(job.error || t("operation_failed"))
-            if (job.state === "done") return job.result
+            if (job.state === "done") { saved_drafts(job.result, endpoint, account_key(auth)); return job.result }
         }
         throw new Error(t("still_building"))
     }
-    return result.data
+    saved_drafts(result.data, endpoint, account_key(auth))
+    return input.action === "drafts" ? { ...result.data, endpoint } : result.data
 }
 
 export function init_sites(desk: HTMLElement): () => void {
+    init_cms(command, () => editor_endpoint(!!project_id(desk)))
     const abort = new AbortController(), signal = abort.signal
     const panel = desk.querySelector<HTMLElement>('.desk_side_page[data-path="site:pages"]')
     if (!panel) return () => {}
     const tools = el("div"), status = el("p"); status.setAttribute("role", "status")
-    let owner = false, dirty = false, saving = false
+    let owner = false, dirty = false, saving = false, opening_project = false
     const current = () => { const site = desk.querySelector<HTMLElement>(".desk_site_map")!; return { path: site.dataset.sitePath!, lang: site.dataset.siteLang!, prefix: site.dataset.sitePrefix || "" } }
     const report = (error: unknown) => { const message = error instanceof Error ? error.message : String(error); status.textContent = message; const inline = desk.querySelector(".desk_site_editor_status"); if (inline) inline.textContent = message }
     register_navigation_guard(async () => {
@@ -59,23 +72,41 @@ export function init_sites(desk: HTMLElement): () => void {
         document.dispatchEvent(new Event("jazu:site-selected"))
         const site = desk.querySelector<HTMLElement>(".desk_site_map")!, address = current()
         if (dirty && !window.confirm(t("discard"))) return
-        const source: Editor_Page = create ? { editable: true, name: t("new_page"), info: "", blocks: [{ tag: "hero", attrs: { name: t("new_page"), info: "" }, text: "", children: [] }] } : await command({ action: "read", ...address })
+        const project = create && /^\/projects(?:\/|$)/.test(address.path)
+        const source: Editor_Page = create ? { editable: true, name: project ? "" : t("new_page"), info: "", blocks: project ? [] : [{ tag: "hero", attrs: { name: t("new_page"), info: "" }, text: "", children: [] }] } : await command({ action: "read", ...address })
         if (signal.aborted) return
         if (!source.editable) throw new Error(source.reason)
         dirty = false
         site.querySelector(".desk_site_editor")?.remove()
         const form = el("form"), blocks = structuredClone(source.blocks || [])
         form.className = "desk_site_editor"
-        const heading = el("h2", create ? t("create_page") : t("edit_page")), block_list = el("div")
+        if (project) form.dataset.projectCreate = ""
+        const heading = el("h2", project ? t("create_project") : create ? t("create_page") : t("edit_page")), block_list = el("div")
         form.append(heading)
+        if (project) form.append(el("p", t("project_intro")))
         function field(parent: HTMLElement, label: string, value: string, change: (value: string) => void, multiline = false) {
             const wrap = el("label", label), input = multiline ? el("textarea") : el("input")
             input.value = value; input.addEventListener("input", () => { dirty = true; change(input.value) }); wrap.append(input); parent.append(wrap); return input
         }
         let path = address.path, name = source.name || "", info = source.info || ""
-        if (create) field(form, t("path"), address.path === "/" ? "/new-page" : address.path + "/new-page", value => path = value).dispatchEvent(new Event("input"))
-        field(form, t("page_name"), name, value => name = value)
+        let project_slug = "", custom_id = false
+        let id_input: HTMLInputElement | HTMLTextAreaElement | undefined
+        const name_input = field(form, project ? t("project_name") : t("page_name"), name, value => {
+            name = value
+            if (project && !custom_id) { project_slug = value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 63); id_input!.value = project_slug; path = `/projects/${project_slug}` }
+        })
+        name_input.required = true
+        if (project) {
+            id_input = field(form, t("project_id"), "", value => { custom_id = true; project_slug = value; path = `/projects/${value}` })
+            id_input.required = true; id_input.setAttribute("pattern", "[a-z0-9]+(?:-[a-z0-9]+)*"); id_input.setAttribute("maxlength", "63")
+        } else if (create) field(form, t("path"), address.path === "/" ? "/new-page" : address.path + "/new-page", value => path = value).dispatchEvent(new Event("input"))
         field(form, t("description"), info, value => info = value, true)
+        if (project) {
+            const codebase = el("section"), title = el("h3", t("project_codebase"))
+            codebase.className = "desk_project_codebase"
+            codebase.append(title, el("p", t("project_storage")), el("p", t("project_tools")))
+            form.append(codebase)
+        }
         function draw() {
             block_list.replaceChildren()
             function block(node: Content_Block, list: Content_Block[], parent: HTMLElement, owner_block?: Content_Block) {
@@ -102,21 +133,26 @@ export function init_sites(desk: HTMLElement): () => void {
             for (const node of blocks) block(node, blocks, block_list)
         }
         form.append(block_list); draw()
-        for (const tag of ["hero", "expertise"]) form.append(button(t("add").replace("{kind}", kind_name(tag)), () => { blocks.push({ tag, attrs: {}, text: "", children: [] }); dirty = true; draw() }))
-        const save = el("button", t("save")), cancel = button(t("cancel"), () => { if (!dirty || window.confirm(t("discard"))) { dirty = false; form.remove() } }), inline_status = el("p")
+        if (!project) for (const tag of ["hero", "expertise"]) form.append(button(t("add").replace("{kind}", kind_name(tag)), () => { blocks.push({ tag, attrs: {}, text: "", children: [] }); dirty = true; draw() }))
+        const save = el("button", project ? t("create_project") : t("save")), cancel = button(t("cancel"), () => { if (!dirty || window.confirm(t("discard"))) { dirty = false; form.remove() } }), inline_status = el("p")
         inline_status.className = "desk_site_editor_status"; inline_status.setAttribute("role", "status")
         const actions = el("div"); actions.className = "desk_site_editor_actions"; actions.append(save, cancel, inline_status)
         save.type = "submit"; form.insertBefore(actions, block_list)
         form.addEventListener("submit", event => {
-            event.preventDefault(); saving = true; save.disabled = cancel.disabled = true; inline_status.textContent = status.textContent = t("saving")
-            void command({ action: create ? "create" : "edit", path, lang: address.lang, revision: source.revision, name, info, blocks }).then(async () => {
+            event.preventDefault()
+            if (project && !valid_subdomain_id(project_slug)) { inline_status.textContent = t("project_invalid_id"); id_input?.focus(); return }
+            saving = true; form.inert = true; inline_status.textContent = status.textContent = t("saving")
+            const endpoint = editor_endpoint(project)
+            void command({ action: create ? "create" : "edit", ...(project ? { target: "project", project: project_slug } : {}), path, lang: address.lang, revision: source.revision, name, info, blocks }, false, endpoint).then(async () => {
                 dirty = false; saving = false; form.remove(); status.textContent = t("saved")
                 const url = new URL(location.href); url.pathname = address.prefix + (path === "/" ? "/" : path)
                 if (!create) url.pathname = location.pathname
                 await navigate(url, create)
-            }).catch(report).finally(() => { saving = false; save.disabled = cancel.disabled = false })
+            }).catch(report).finally(() => { saving = false; form.inert = false })
         })
-        site.prepend(form); form.scrollIntoView(); heading.tabIndex = -1; heading.focus()
+        site.prepend(form)
+        if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open")
+        form.scrollIntoView(); heading.tabIndex = -1; heading.focus()
     }
     const edit_button = option_button(t("edit_page"), "edit", () => { void edit().catch(report) })
     const create_button = option_button(t("new_page"), "file_new", () => { void edit(true).catch(report) })
@@ -126,16 +162,25 @@ export function init_sites(desk: HTMLElement): () => void {
         void (async () => { const address = current(), source = await command({ action: "read", ...address }); await command({ action: "delete", ...address, revision: source.revision }); dirty = false; saving = false; const url = new URL(location.href); url.pathname = url.pathname.slice(0, url.pathname.replace(/\/$/, "").lastIndexOf("/")) || "/"; await navigate(url, true) })().catch(report).finally(() => saving = false)
     })
     const controls = option_group(t("menu"), edit_button, create_button, remove_button)
-    tools.append(controls, status)
+    const codebase_button = option_button(t("open_repository"), "folder_new", () => { void open_codebase().catch(report) }), run_button = option_button(t("project_run"), "window", () => { void open_codebase(true).catch(report) })
+    const project_controls = option_group(t("project_codebase"), codebase_button, run_button)
+    project_controls.hidden = true
+    tools.append(controls, project_controls, status)
     const release = mount_options(panel, tools)
     function paint() {
         controls.hidden = !owner
+        project_controls.hidden = !owner || !project_id(desk)
+        for (const [button, key] of [[codebase_button, "open_repository"], [run_button, "project_run"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
+        project_controls.querySelector(".desk_option_caption")!.textContent = t("project_codebase")
         for (const [button, key] of [[edit_button, "edit_page"], [create_button, "new_page"], [remove_button, "delete_page"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
         controls.querySelector(".desk_option_caption")!.textContent = t("menu")
-        if (!owner) { desk.querySelector(".desk_site_editor")?.remove(); dirty = false }
+        if (!owner) { desk.querySelector(".desk_site_editor")?.remove(); dirty = false; forget_projects() }
         const site = desk.querySelector<HTMLElement>(".desk_site_map")
         const bar = site?.querySelector(".desk_site_tools")
-        if (bar) { bar.replaceChildren(); if (owner && !site?.hasAttribute("data-site-outline")) bar.append(button(text("mode_edit"), () => { void edit().catch(report) })) }
+        if (bar) {
+            bar.replaceChildren()
+            if (owner && !site?.hasAttribute("data-site-outline")) bar.append(button(text("mode_edit"), () => { void edit().catch(report) }))
+        }
         for (const link of panel!.querySelectorAll<HTMLAnchorElement>("a[href]")) {
             const selected = site_page_path(new URL(link.href).pathname) === site_page_path(location.pathname)
             const head = link.closest(".desk_side_item_head")
@@ -145,6 +190,22 @@ export function init_sites(desk: HTMLElement): () => void {
             else link.removeAttribute("aria-current")
         }
     }
+    async function open_codebase(run = false, reveal = true): Promise<void> {
+        if (!owner || opening_project || signal.aborted) return
+        const endpoint = editor_endpoint(true)
+        const id = project_id(desk), current = () => owner && !signal.aborted && id === project_id(desk)
+        opening_project = true
+        try { await open_project(desk, input => command(input, false, endpoint), run, current, reveal) }
+        finally { opening_project = false }
+    }
+    const prepare_terminal = async () => {
+        if (owner && project_id(desk) && ["vfs", "host-computer"].includes(active_compute().id)) await open_codebase(false, false)
+    }
+    terminal_hooks.prepare = prepare_terminal
+    desk.addEventListener("click", event => {
+        const summary = (event.target as Element).closest('.desk_side_tabs_drop[data-path="file:///"] > summary')
+        if (summary && owner && project_id(desk)) void open_codebase().catch(report)
+    }, { signal })
     const auth = () => { void get_auth().then(value => { if (signal.aborted) return; owner = value.user?.role === "owner" && !value.user.step_up; paint() }).catch(() => { owner = false; paint() }) }
     document.addEventListener("click", event => {
         const link = (event.target as Element).closest?.<HTMLAnchorElement>('a[href^="#"]')
@@ -158,5 +219,5 @@ export function init_sites(desk: HTMLElement): () => void {
         document.dispatchEvent(new Event("jazu:site-selected"))
     }, { signal })
     document.addEventListener("jazu:auth", auth, { signal }); document.addEventListener("jazu:site-selected", paint, { signal }); auth(); paint()
-    return () => { abort.abort(); release(); tools.remove() }
+    return () => { abort.abort(); if (terminal_hooks.prepare === prepare_terminal) terminal_hooks.prepare = async () => {}; release(); tools.remove(); forget_projects() }
 }

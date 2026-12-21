@@ -1,8 +1,13 @@
 # Feature status
 
+CMS continuation: [implementation status, verification and remaining failures](cms-handoff.md).
+
+- [?] `gui login` (`-gl`) and `serve login` (`-sl`) require host authentication, hide the workspace from keyboard/assistive technology before login, and reveal it without restarting the unblurred background; [local desktop guide](../src/gui.md).
+
 - [?] JAZU account login and node/project ownership with separate read, write and execute rights, scoped file shares and approved project actions; [setup and policy guide](../src/resource-access.md).
 
-- [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; projects default to static research outlines with explicit Edit availability; owner content edits use a local editor node with content-only commits and staged builds.
+- [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; projects default to static research outlines with explicit Edit availability; content edits persist private user drafts on the editor node; footer Publish batches one build and one content commit.
+- [?] Project creation uses a themed project form, initializes its own codebase, opens Files and a host/shared terminal, and provides commits/branches/merges/tags in Versions; [CMS workflow](../src/editor.md).
 
 - [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Ordinary empty windows use one upload area and expose Terminal only on computers.
 

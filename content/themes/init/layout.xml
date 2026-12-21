@@ -29,6 +29,7 @@
         .background_entity:nth-of-type(n + 6) { display: none; }
         .site_foot { scroll-snap-align: end; position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 1em; justify-content: center; }
         .site_foot_note { margin: 0; }
+        .site_drafts { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .75em; }
         a { color: inherit; text-decoration: none; }
         button, summary, label { cursor: pointer; }
         :focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }

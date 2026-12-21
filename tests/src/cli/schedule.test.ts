@@ -19,6 +19,11 @@ test("make retains output options and a local editor attaches only after the loc
 })
 const flush = () => new Promise<void>(resolve => setImmediate(resolve))
 
+test("GUI login also gates an explicitly shared serve listener", () => {
+    const graph = process_graph(parse_cli(["-s", ":8080", "-gl"]))
+    assert(graph.find(node => node.request.action === "serve")!.request.modifiers.includes("login"))
+})
+
 test("the scheduler preserves a service supervisor's restart exit status", async () => {
     const graph = process_graph(parse_cli(["version"]))
     const result = await run_graph(graph, () => ({ ready: Promise.resolve({}), done: Promise.resolve(75), stop: async () => {} }))

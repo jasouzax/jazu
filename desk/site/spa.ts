@@ -5,7 +5,8 @@ import { preserve_site_desk } from "../index.ts"
 import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vnode.tsx"
 import { site_url, site_page_path, link_url, site_root, is_file_site } from "./root.ts"
 import { dist_connected } from "./dist.ts"
-import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, mark_media_loading, wipe_page, page_signature, motion_reduced } from "./loading.ts"
+import { draft_payload, draft_epoch } from "./drafts.ts"
+import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, mark_media_loading, wipe_page, page_signature, motion_reduced, reveal_login_page } from "./loading.ts"
 
 type page_payload = {
     path: string
@@ -46,6 +47,7 @@ export function json_url(url: URL): string {
 }
 
 async function fetch_payload(url: URL, controller: AbortController): Promise<page_payload | null> {
+    if (draft_payload) return await draft_payload(url) as page_payload | null
     const timer = setTimeout(() => controller.abort(), 15000)
     try {
         const response = await fetch(json_url(url), { signal: controller.signal, cache: "no-store", priority: "high" })
@@ -106,7 +108,7 @@ function swap_shared_styles(payload: page_payload): Promise<unknown[]> {
         if (previous?.dataset.sharedHref === href || (previous instanceof HTMLLinkElement && link_url(previous) === href)) return Promise.resolve()
         return new Promise(done => {
             const link = document.createElement("link")
-            link.rel = "stylesheet"; link.href = site_url(href === "/" ? "/index.html" : href + "/index.html"); link.media = "all"; link.dataset.sharedHref = href
+            link.rel = "stylesheet"; link.href = href; link.media = "all"; link.dataset.sharedHref = href
             if (theme_name) link.dataset.themeCss = theme_name
             const cancel = () => { clearTimeout(timer); link.remove(); done() }
             const timer = setTimeout(cancel, 20000)
@@ -153,7 +155,7 @@ function timed<T>(name: string, run: () => T): T {
     return result
 }
 
-function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
+function swap_page(payload: page_payload, prepared?: Node, retain_desk = true): Promise<unknown[]> {
     document.title = payload.title
     // switching language swaps the page without a reload: keep <html lang> (fonts, hyphenation, screen readers) and the spinner label in step
     if (payload.loading) document.documentElement.dataset.loading = payload.loading
@@ -170,13 +172,29 @@ function swap_page(payload: page_payload, prepared?: Node): Promise<unknown[]> {
     const styles = Promise.all([swap_page_styles(payload.styles ?? []), swap_shared_styles(payload)])
     timed("swap_header", () => swap_header(payload.header))
     const next_main = prepared ?? to_dom(deserialize(payload.main))
-    timed("preserve_site_desk", () => preserve_site_desk(next_main))
+    if (retain_desk) timed("preserve_site_desk", () => preserve_site_desk(next_main))
     timed("replaceChildren", () => document.getElementById("main-content")!.replaceChildren(next_main))
-    if (payload.footer !== undefined) document.querySelector(".site_foot")?.replaceWith(to_dom(deserialize(payload.footer)))
+    if (payload.footer !== undefined) {
+        const footer = to_dom(deserialize(payload.footer)), previous = document.querySelector(".site_foot")
+        if (previous) previous.replaceWith(footer); else document.body.append(footer)
+    }
     timed("sync_theme_radios", sync_theme_radios)
     // Page scripts (desk, header, expertise...) start after the new page has had a chance to paint.
     requestAnimationFrame(() => setTimeout(() => document.dispatchEvent(new Event("jazu:page"))))
     return styles
+}
+
+/** Bypass public SPA caches after host authentication; the existing background stays mounted. */
+export async function unlock_host_page(authorized: () => boolean): Promise<void> {
+    const payload = await fetch_payload(new URL(location.href), new AbortController())
+    if (!payload) throw new Error("Could not load the signed-in page; please try again")
+    if (!authorized()) return
+    await swap_page(payload, undefined, false)
+    if (!authorized()) { document.getElementById("main-content")?.replaceChildren(); return }
+    for (const element of document.querySelectorAll<HTMLElement>("#head, #main-content")) { element.hidden = false; element.inert = false; element.removeAttribute("aria-hidden") }
+    document.documentElement.removeAttribute("data-host-login-gate")
+    await reveal_login_page()
+    document.getElementById("main-content")?.focus({ preventScroll: true })
 }
 
 // file:// cannot change the path with pushState, so there the history lives in the hash ("#!/projects/x").
@@ -266,7 +284,8 @@ const prefetched = new Map<string, { at: number, payload: Promise<page_payload |
 function prefetch(link: HTMLAnchorElement): void {
     const url = new URL(link.href)
     if (url.origin !== location.origin || url.pathname === location.pathname || link.target || link.hasAttribute("download")) return
-    const key = json_url(url), found = prefetched.get(key)
+    if (draft_payload) return
+    const key = `${draft_epoch}:${json_url(url)}`, found = prefetched.get(key)
     if (found && Date.now() - found.at < 30000) return
     prefetched.set(key, { at: Date.now(), payload: fetch_payload(url, new AbortController()) })
     for (const [old, entry] of prefetched) if (Date.now() - entry.at > 30000) prefetched.delete(old)
@@ -281,7 +300,8 @@ function remember(key: string, payload: page_payload | null): page_payload | nul
     return payload
 }
 function take_payload(url: URL, controller: AbortController): Promise<page_payload | null> {
-    const key = json_url(url), found = prefetched.get(key), cached = recent.get(key)
+    if (draft_payload) return fetch_payload(url, controller)
+    const key = `${draft_epoch}:${json_url(url)}`, found = prefetched.get(key), cached = recent.get(key)
     prefetched.delete(key)
     if (cached && Date.now() - cached.at < 300000) {
         void fetch_payload(url, new AbortController()).then(payload => remember(key, payload))
@@ -358,7 +378,7 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
         if (!settled) preview.show()
         const payload = await pending
         if (mine !== navigation) return
-        if (!payload) { cancel_navigation(); location.assign(page_href(url)); return }
+        if (!payload) { cancel_navigation(); if (!draft_payload) location.assign(page_href(url)); return }
         // Build the new DOM while the skeleton shows, so the swap itself is short.
         prepared = to_dom(deserialize(payload.main))
         await preview.stop()
@@ -386,7 +406,7 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
     } catch {
         if (mine !== navigation) return
         cancel_navigation()
-        location.assign(page_href(url))
+        if (!draft_payload) location.assign(page_href(url))
     }
 }
 

@@ -1,4 +1,4 @@
-/* Optional host identity stays in the account menu; a required root desk is a locked login shell. */
+/* Optional host identity stays in the account menu; required login locks every route. */
 import { test, expect } from "./desk_fixture.ts"
 import { build } from "esbuild"
 
@@ -46,7 +46,7 @@ test("host identity dialog supports retry, remember, cancellation and logout wit
     expect(provider_requests).toBe(0)
 })
 
-test("required root login shows only the background and an undismissable login shell", async ({ page }) => {
+test("required login reveals the page without replacing the background or document and locks again on logout", async ({ page }) => {
     let signed_in = false
     await page.route("**/api/_/session*", route => route.fulfill({ json: { user: signed_in ? { email: "root@localhost", name: "root", role: "owner" } : null, csrf: "synthetic-csrf", google_enabled: false, host_login: true, host_login_required: true } }))
     await page.route("**/api/_/auth/host", route => { signed_in = true; return route.fulfill({ json: { signed_in: true } }) })
@@ -61,6 +61,8 @@ test("required root login shows only the background and an undismissable login s
     await expect(dialog).toBeVisible()
     await expect(page.locator(".desk")).toHaveCount(0)
     await expect(page.locator("#head")).not.toBeVisible()
+    await expect(page.locator(".background")).toHaveCount(1)
+    await page.evaluate(() => { (window as any).loginDocument = document; (window as any).loginBackground = document.querySelector(".background") })
     expect(await dialog.evaluate(node => getComputedStyle(node, "::backdrop").backdropFilter)).toBe("none")
     await expect(dialog.getByRole("button", { name: "Close", exact: true })).not.toBeVisible()
     await page.keyboard.press("Escape"); await expect(dialog).toBeVisible()
@@ -71,17 +73,22 @@ test("required root login shows only the background and an undismissable login s
     await dialog.getByRole("button", { name: "Login", exact: true }).click()
     await expect(page.locator(".desk")).toBeVisible()
     await expect(dialog).toHaveCount(0)
+    expect(await page.evaluate(() => (window as any).loginDocument === document && (window as any).loginBackground === document.querySelector(".background"))).toBe(true)
+    await expect(page.locator("#head")).toBeVisible()
+    await expect(page.locator(".site_foot")).toBeVisible()
+    await expect(page.locator("#loading_overlay")).toHaveCount(0)
     await page.locator("#head_account > summary").click(); await page.locator('[data-sign="out"]').click()
     await expect(dialog).toBeVisible(); await expect(page.locator(".desk")).toHaveCount(0)
 })
 
-test("root host login stays optional on the public root page", async ({ page }) => {
+test("required login also gates the public root page without a guest option", async ({ page }) => {
     await page.route("**/api/_/session*", route => route.fulfill({ json: { user: null, csrf: "", google_enabled: false, host_login: true, host_login_required: true } }))
     await page.goto("/")
-    await page.locator("#head_account > summary").click()
-    await expect(page.locator('[data-sign="host"]')).toBeVisible()
-    await expect(page.locator("dialog[data-host-login]")).toHaveCount(0)
-    await expect(page.locator("#main-content")).toBeVisible()
+    await expect(page.locator("dialog[data-host-login]")).toBeVisible()
+    await expect(page.locator("#head")).not.toBeVisible()
+    await expect(page.locator("#main-content")).not.toBeVisible()
+    await expect(page.locator('[data-auth="guest"]:visible')).toHaveCount(0)
+    expect(await page.locator("body").ariaSnapshot()).not.toContain('banner')
 })
 
 test("offline Work keys are immutable across tabs, survive reload and never need Google Drive", async ({ page }) => {

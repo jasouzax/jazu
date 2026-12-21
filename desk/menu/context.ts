@@ -6,6 +6,7 @@ import { resolve } from "../fs/vfs.ts"
 import { on_owner_link } from "../server/owner.ts"
 import { menu_order, menu_visible } from "../../shared/desk/menus.ts"
 import { version_icon } from "./version/icon.ts"
+import { selected_project } from "./projects.ts"
 
 const order: readonly string[] = menu_order
 export function menu_kind(path: string, name = ""): string {
@@ -57,8 +58,9 @@ export function init_context_menus(desk: HTMLElement): () => void {
             }
             const label = toggle.querySelector<HTMLElement>(".desk_menu_tab_name"), translated = text(`site_${kind === "sites" ? "menu" : kind}`)
             if (label && order.includes(kind) && label.textContent !== translated) label.textContent = translated
-            const public_repository = [...side.querySelectorAll<HTMLElement>("[data-version-url]")].find(panel => directory === `/srv/projects/${new URL(panel.dataset.versionUrl!).pathname.split("/")[1]}`)
-            const visible = menu_visible(kind, { site: site_path, compute: compute.kind, repository: has_git && (path === "desk:versions" ? !public_repository : panel === public_repository), sessions: compute.sessions, windows: state.windows.length, authorized: panel?.dataset.authorized === "true", options: !!state.focused && !state.focused.minimized && !state.focused.hidden && toggle.dataset.hasOptions === "true" })
+            const project = selected_project(directory, compute.id)
+            const public_repository = !project && [...side.querySelectorAll<HTMLElement>("[data-version-url]")].find(panel => directory === `/srv/projects/${new URL(panel.dataset.versionUrl!).pathname.split("/")[1]}`)
+            const visible = menu_visible(kind, { site: site_path, compute: compute.kind, repository: (has_git || !!project) && (path === "desk:versions" ? !public_repository : panel === public_repository), sessions: compute.sessions, windows: state.windows.length, authorized: panel?.dataset.authorized === "true", options: !!state.focused && !state.focused.minimized && !state.focused.hidden && toggle.dataset.hasOptions === "true" })
             item.hidden = !visible
             if (!visible && toggle.open) { toggle.open = false; const sites = tabs.querySelector<HTMLDetailsElement>('[data-path="site:pages"]'); if (sites) sites.open = true }
         }

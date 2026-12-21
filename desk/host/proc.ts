@@ -6,7 +6,7 @@ import { filesystem_initialized } from "../fs/opfs.ts"
 
 import type { desk_window } from "../index.ts"
 import { state, text, window_hooks, refresh_tab, working_directory, new_window } from "../index.ts"
-import { process_hooks, uri_handlers, render_window, fail_window } from "../window/index.ts"
+import { process_hooks, uri_handlers, render_window, fail_window, terminal_hooks } from "../window/index.ts"
 import { kernel, kill, interrupt, make_stream, start_process } from "../kernel/process.ts"
 import type { proc } from "../kernel/process.ts"
 import type { program } from "../kernel/types.ts"
@@ -111,18 +111,19 @@ function new_shell(): proc {
 function new_host_shell(session?: number): proc {
     const stdin = make_stream()
     kernel.terminals.add(stdin)
-    return start_process(session === undefined ? ["host_sh"] : ["host_sh", String(session)], { root: true, stdin, cwd: "/", env: {}, interactive: true })
+    return start_process(session === undefined ? ["host_sh"] : ["host_sh", String(session)], { root: true, stdin, cwd: working_directory(), env: {}, interactive: true })
 }
 
 // the Pi's shell for the owner's /server desk: the process only relays bytes, the shell itself runs on the Pi
 function new_server_shell(): proc {
     const stdin = make_stream()
     kernel.terminals.add(stdin)
-    return start_process(["server_sh"], { root: true, stdin, cwd: "/", env: {}, interactive: true })
+    return start_process(["server_sh"], { root: true, stdin, cwd: working_directory(), env: {}, interactive: true })
 }
 
 async function open_pid(item: desk_window, uri: string): Promise<boolean> {
     const terminal_request = /^(?:server:sh|host:|pid:(?:\/\/(?:sh|host))?)$/i.test(uri.trim())
+    if (terminal_request) await terminal_hooks.prepare()
     if (uri.trim().toLowerCase() === server_shell_uri || (computer_ancestor(selected_compute()) === "personal-server" && terminal_request)) {
         attach(item, new_server_shell().pid)
         return true

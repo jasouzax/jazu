@@ -1,7 +1,7 @@
 import { readdirSync, statSync, existsSync, lstatSync } from "node:fs"
 import { join, relative } from "node:path"
 import type { xml_node } from "../../shared/content/xml.ts"
-import { where_of, walk_nodes } from "../../shared/content/xml.ts"
+import { where_of, walk_nodes, parse_xml } from "../../shared/content/xml.ts"
 import { validate_roots, is_true } from "../../shared/content/schema.ts"
 import type { diagnostics } from "../../shared/diag.ts"
 import { report_error, report_warning } from "../../shared/diag.ts"
@@ -93,15 +93,17 @@ function make_page(node: xml_node, root: string): page {
     }
 }
 
-export function load_site(root: string, config: site_config, diag: diagnostics, build_date: Date, mode: "production" | "development" = "production", force_parse = false): site_model {
+export function load_site(root: string, config: site_config, diag: diagnostics, build_date: Date, mode: "production" | "development" = "production", force_parse = false, overlay?: ReadonlyMap<string, string | null>): site_model {
     const content_dir = join(root, "content")
     const model: site_model = {
         config, root, content_dir, pages: [], themes: [], objects: [], prints: [], plugins: [], resources: new Map(), diag, build_date, mode, now: year_fraction(build_date),
         icons: { start: "E000", icons: icon_map(config.icons) },
     }
-    const sources = model.sources = new Source_Manifest(root, force_parse)
-    for (const file of source_files(content_dir)) {
-        const roots = sources.xml(file)
+    const sources = model.sources = new Source_Manifest(root, force_parse, !!overlay)
+    const files = new Set([...source_files(content_dir), ...(overlay?.keys() ?? [])])
+    for (const file of [...files].sort()) {
+        if (overlay?.get(file) === null) continue
+        const roots = overlay?.has(file) ? parse_xml(overlay.get(file)!, file) : sources.xml(file)
         model.private_resources = private_resources(content_dir, roots, model.private_resources)
         validate_roots(roots, diag)
         for (const node of roots) {

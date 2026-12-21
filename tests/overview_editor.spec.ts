@@ -53,7 +53,7 @@ test('Overview visual editing preserves formatting through history, preview and 
     await overview.getByRole('button', { name: 'Save', exact: true }).click()
     await expect.poll(() => edits.length).toBe(1)
     expect(edits[0]).toContain('<b>Updated paragraph</b>')
-    await expect(overview.locator('.desk_overview_status')).toHaveText('Saved')
+    await expect(overview.locator('.desk_overview_status')).toHaveText('Draft saved')
     expect(errors).toEqual([])
 })
 

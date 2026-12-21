@@ -79,6 +79,7 @@ export function page_signature(): { show(): Promise<void>; finish(): Promise<voi
 // Keep the original SVG attached throughout: its drawing timeline and identity
 // survive the switch from fixed center positioning back to the header layout.
 export function start_signature_intro(): void {
+    if (document.documentElement.hasAttribute("data-host-login-gate")) return
     const source = document.getElementById("head_path_logo")
     const host = window as loading_window
     if (!(source instanceof SVGSVGElement) || !document.documentElement.hasAttribute("data-signature-intro") || host.jazu_signature_done) return
@@ -134,6 +135,18 @@ async function finish_signature_intro(): Promise<void> {
     const enter = source && !motion_reduced() ? source.animate([{ transform: "scale(0)" }, { transform: "scale(1)" }], { duration: 300, easing: "cubic-bezier(.22,.8,.2,1)", fill: "both" }) : null
     shrink?.cancel()
     if (enter) { await enter.finished; enter.cancel() }
+}
+
+/** Reveal authenticated chrome without restarting the background's timeline. */
+export async function reveal_login_page(): Promise<void> {
+    const root = document.documentElement
+    root.dataset.signatureIntro = ""
+    delete (window as loading_window).jazu_signature_done
+    start_signature_intro()
+    const incoming = wipe_page("in", 350)
+    const chrome = motion_reduced() ? undefined : document.getElementById("head")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: "ease-out", fill: "both" })
+    try { await Promise.all([incoming.finished, finish_signature_intro(), chrome?.finished]) }
+    finally { incoming.cancel(); chrome?.cancel() }
 }
 
 export function capture_skeleton(): void {

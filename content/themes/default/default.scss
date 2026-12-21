@@ -4617,6 +4617,14 @@ body::after {
 }
 
 // The final desk shares its viewport with the footer instead of pushing it below the fold.
+.site_drafts {
+    border-left: 1px solid var(--edge);
+    padding-left: 1em;
+    button { border: 1px solid var(--edge); border-radius: .25em; padding: .15em .65em; background: var(--surface-strong); color: var(--text); cursor: pointer; }
+    button:first-of-type { color: var(--accent); }
+    button:disabled { opacity: .55; cursor: wait; }
+}
+
 #main-content > .desk:last-child {
     height: calc(100dvh - 2.5em - var(--site-foot-height));
     min-height: calc(100dvh - 2.5em - var(--site-foot-height));
@@ -4914,6 +4922,39 @@ body::after {
 .landing_scroll {
     color: var(--text-dim);
     text-shadow: var(--halo);
+}
+
+// ---- Sites content and project creation --------------------------------------
+.desk_site_editor {
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+
+    h2 { margin: 0 0 .5em; color: var(--accent); }
+    label { color: var(--text-dim); }
+    :is(input:not([type="checkbox"]), textarea, select) {
+        padding: .65em .75em;
+        color: var(--text);
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: .25em;
+    }
+    fieldset { min-width: 0; border: 1px solid var(--line-soft); }
+    .desk_site_editor_actions { padding: .5em 0; gap: .75em; }
+    button { padding: .5em .85em; color: var(--text); border: 1px solid var(--line); background: var(--panel-2); }
+    button[type="submit"] { color: var(--panel); background: var(--accent); }
+}
+.desk_site_editor[data-project-create] { padding: clamp(1em, 3vw, 2em); box-shadow: 0 .5em 2em #0004; }
+.desk_project_codebase { padding: 1em; border-left: 2px solid var(--accent); background: var(--panel-2); }
+.desk_project_codebase h3 { margin: 0; color: var(--accent); }
+.desk_project_codebase p { color: var(--text-dim); }
+.desk_project_versions {
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    h3 { margin: 0; color: var(--accent); }
+    :is(input, select, button) { padding: .5em; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); }
+    button:disabled { opacity: .5; }
 }
 
 // ---- section titles: type on the map + a dithered bar --------------------------------------

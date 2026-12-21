@@ -221,10 +221,25 @@ body:has(.desk[data-site-desk]) {
 @media (orientation: landscape) {
     .desk:has(> .desk_site_map:not([hidden])) > .desk_side { position: sticky; top: var(--site-header-inset); height: var(--site-section-height); align-self: start; }
 }
-.desk_site_tools { position: absolute; top: .5em; right: .5em; z-index: 12; display: flex; justify-content: flex-end; gap: .5em; }
+.desk_site_tools { position: fixed; top: var(--site-header-inset); right: .5em; z-index: 12; display: flex; justify-content: flex-end; gap: .5em; min-height: 2.5em; box-sizing: border-box; padding: .5em; }
 .desk_site_editor { display: grid; gap: .75em; padding: 1em; }
 .desk_site_editor label { display: grid; gap: .25em; }
 .desk_site_editor textarea { width: 100%; min-height: 6em; }
+@media screen { .desk_site_map:has(> .desk_site_editor) > :not(.desk_site_editor) { display: none; } }
+.desk_site_editor[data-project-create] { max-width: 52rem; margin: 2em auto; box-sizing: border-box; }
+.desk_site_editor :is(input:not([type="checkbox"]), textarea, select) { box-sizing: border-box; min-width: 0; width: 100%; font: inherit; }
+.desk_site_editor[data-project-create] > p { margin: 0; }
+.desk_site_editor[data-project-create] .desk_site_editor_actions { position: static; }
+.desk_project_versions { padding: .75em; display: grid; gap: .75em; }
+.desk_project_versions[hidden] { display: none; }
+.desk_project_versions form, .desk_project_versions label { display: grid; gap: .5em; min-width: 0; }
+.desk_project_versions :is(input, select, button) { min-width: 0; max-width: 100%; box-sizing: border-box; font: inherit; }
+.desk_project_changes { margin: 0; max-height: 12em; overflow: auto; font-size: .85em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.desk_project_codebase p { margin: .5em 0; }
+@media (orientation: portrait) {
+    .desk_site_editor[data-project-create] { margin: .5em; padding: 1em; }
+    .desk_site_tools { flex-wrap: wrap; max-width: 100%; }
+}
 .desk_side_tabs_ul > [hidden] { display: none !important; }
 .desk_side_tabs_drop > summary > :is(.desk_menu_tab_icon, .list_drop_icon) { font-size: 1em; }
 .desk_side_tabs_ul[data-labels="none"] .desk_side_tabs_drop > summary > :is(.desk_menu_tab_icon, .list_drop_icon),

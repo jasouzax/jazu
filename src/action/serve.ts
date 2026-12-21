@@ -15,7 +15,8 @@ import { serve_tor } from "./serve/tor.ts"
 export type Serve_Handle = { url: URL, api_url?: URL, close(): Promise<void>, fingerprint?: string }
 export async function serve_command(root: string, flags: flags, options: { native?: boolean } = {}): Promise<Serve_Handle> {
     const config = await load_config(root, { file: flags.config_file ? String(flags.config_file) : undefined, overrides: flags.config_overrides ? JSON.parse(String(flags.config_overrides)) : undefined })
-    const host = String(flags.host ?? config.serve.host), port = Number(flags.port ?? config.serve.port), static_only = flags.host_login || local_accounts().length ? false : flags.static ?? config.serve.static
+    if (flags.login && flags.static) throw new Error("serve login requires local authentication; remove serve static")
+    const host = String(flags.host ?? config.serve.host), port = Number(flags.port ?? config.serve.port), static_only = flags.login || flags.host_login || local_accounts().length ? false : flags.static ?? config.serve.static
     if (!Number.isInteger(port) || port < 0 || port > 65535 || !/^[a-zA-Z\d.:-]+$/.test(host)) throw new Error("Invalid serve host or port")
     if (flags.editor && static_only) throw new Error("The editor requires local cloud and owner login; remove serve static")
     const out = output_directory(root, String(flags.out ?? "dist"))
@@ -26,7 +27,7 @@ export async function serve_command(root: string, flags: flags, options: { nativ
     const proxy_token = tls ? randomBytes(32).toString("hex") : undefined
     const backend_host = tls ? "127.0.0.1" : host, backend_port = tls ? 0 : port
     let backend: Serve_Handle
-    if (!static_only) backend = await (await import("./serve/cloud.ts")).cloud_serve(root, out, config, backend_host, backend_port, { accounts: local_accounts(), proxy_token, onion, editor: true, browser: true, login_required: Boolean(flags.host_login) || host_login_required(options.native ?? Boolean(process.versions.electron), process.geteuid?.()) })
+    if (!static_only) backend = await (await import("./serve/cloud.ts")).cloud_serve(root, out, config, backend_host, backend_port, { accounts: local_accounts(), proxy_token, onion, editor: true, browser: true, login_required: Boolean(flags.login || flags.host_login) || host_login_required(options.native ?? Boolean(process.versions.electron), process.geteuid?.()) })
     else {
         const server = serve(out, backend_port, backend_host)
         if (!server.listening) await once(server, "listening")

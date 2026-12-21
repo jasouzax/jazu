@@ -27,6 +27,8 @@ test("editor BFF requires owner and CSRF and signs bounded commands without forw
     assert.equal((await editor_route(forged, env, upstream)).status, 403)
     assert.equal((await editor_route(post({ payload: "x".repeat(524288) }), env, upstream)).status, 413)
     assert.equal((await editor_route(post(), { ...env, PERSONAL_ORIGIN: "http://untrusted.example.com" }, upstream)).status, 503)
+    const managed = { ...env, NODE_ACCESS: JSON.stringify({ pc: { owners: ["other@example.com"], projects: { study: { root: "/shared/study", owners: ["other@example.com"] } } } }) }
+    assert.equal((await editor_route(post({ action: "read", target: "project", project: "study", path: "/projects/study", lang: "en" }), managed, upstream)).status, 404)
     const result = await editor_route(post(), env, upstream)
     assert.equal(result.status, 200); assert.equal(result.headers.get("cache-control"), "no-store"); assert.equal(calls, 1)
 })
@@ -43,6 +45,7 @@ test("signed-in collaborators reach only research commands, named by the session
     }
     assert.equal((await editor_route(post({ action: "read", path: "/", lang: "en" }), env, upstream)).status, 404)
     assert.equal((await editor_route(post({ action: "edit", path: "/", lang: "en", blocks: [] }), env, upstream)).status, 404)
+    for (const action of ["read", "create", "edit", "files"]) assert.equal((await editor_route(post({ action, target: "project", project: "study", path: "/projects/study", lang: "en" }), env, upstream)).status, 404)
     assert.equal(seen.length, 0)
     const research = { action: "read", target: "research", project: "study", lang: "en", actor: "attacker@example.com" }
     assert.equal((await editor_route(post(research), env, upstream)).status, 200)
@@ -62,4 +65,20 @@ test("editor transport distinguishes a timed-out request from an unreachable ori
     assert.equal(timeout.status, 504); assert.equal((await timeout.json() as any).error.code, "editor_timeout")
     const offline = await editor_route(request(), fixture(), async () => { throw new TypeError("fetch failed") })
     assert.equal(offline.status, 503); assert.equal((await offline.json() as any).error.code, "editor_offline")
+})
+
+test("private draft requests replace forged identities and grants and prohibit shared caching", async () => {
+    const token = "r".repeat(43), csrf = await auth_hash(`csrf\n${token}`), env = fixture()
+    const request = new Request("https://example.com/api/_/editor", { method: "POST", headers: { cookie: `__Host-jazu_session=${token}`, origin: "https://example.com", "x-jazu-work": "1", "x-jazu-csrf": csrf, "content-type": "application/json" }, body: JSON.stringify({ action: "preview", path: "/private", lang: "en", editor_user: "victim", draft_grants: ["forged"], actor: "attacker@example.com" }) })
+    const seen: any[] = []
+    const response = await editor_route(request, env, async input => {
+        const upstream = input as Request
+        assert(await verify_origin(upstream.clone(), env.ORIGIN_HMAC_SECRET!, new Map()))
+        const body = await upstream.json(); seen.push(body)
+        return Response.json({ data: body.action === "drafts" ? { pending: 1, projects: [], owner: true } : { payload: {} } })
+    })
+    assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store"); assert.equal(response.headers.get("vary"), "Cookie")
+    assert.equal(seen.length, 2)
+    for (const body of seen) { assert.equal(body.editor_user, "owner"); assert.equal(body.actor, undefined) }
+    assert.deepEqual(seen[1].draft_grants, [])
 })

@@ -1,4 +1,4 @@
-/** Commit items for the repository selected in Files. Git access is read-only. */
+/** Versions for the repository selected in Files; authenticated CMS projects also expose native Git operations. */
 import { selected_directory } from '../fs/opfs.ts'
 import { active_compute } from './computes.ts'
 import { text, new_window, focus_window } from '../index.ts'
@@ -8,6 +8,9 @@ import { commit_entry, map_markup } from './version.ts'
 import { history_tree } from './version/model.ts'
 import { local_history } from './version/local.ts'
 import { version_icon } from './version/icon.ts'
+import { selected_project } from './projects.ts'
+import { project_version_tools } from './version/project.ts'
+import type { Project_Workspace } from '../../shared/content/editor.ts'
 
 export function init_repository(desk: HTMLElement): () => void {
     const abort = new AbortController(), signal = abort.signal, side = desk.querySelector('.desk_side')!, tabs = side.querySelector('.desk_side_tabs_ul')!
@@ -19,21 +22,28 @@ export function init_repository(desk: HTMLElement): () => void {
     entries.className = 'version_entries'; status.className = 'version_status'; status.setAttribute('role', 'status'); panel.append(entries)
     let revision = 0, context = ''
     const load = async () => {
-        if (!toggle.open) return
+        if (!toggle.open || project_tools.busy()) return
         const mine = ++revision, directory = selected_directory() || '/', compute = active_compute().id, next = `${compute}:${directory}`
         if (context !== next) { entries.replaceChildren(); panel.querySelector(':scope > .desk_map')?.remove(); context = next }
         status.textContent = text('version_loading')
         try {
-            const commits = await local_history(directory)
+            const project = selected_project(directory, compute)
+            const workspace: Project_Workspace | undefined = project ? await project.command({ action: 'read', target: 'project', project: project.workspace.project, path: `/projects/${project.workspace.project}`, lang: document.documentElement.lang }) : undefined
+            const commits = workspace ? workspace.commits : await local_history(directory)
             if (signal.aborted || revision !== mine || compute !== active_compute().id || directory !== (selected_directory() || '/')) return
-            entries.replaceChildren(...history_tree(commits).map(item => commit_entry(item, new Map())))
+            project_tools.update(workspace)
+            const labels = new Map<string, string[]>()
+            if (workspace && workspace.commits[0]) labels.set(workspace.commits[0].id, [workspace.branch])
+            entries.replaceChildren(...history_tree(commits).map(item => commit_entry(item, labels)))
             panel.querySelector(':scope > .desk_map')?.remove()
             const map = map_markup(commits, [], location.href); map.dataset.mapKind = 'versions'; entries.after(map)
             status.textContent = commits.length ? `${commits.length} ${text('version_commits')}` : text('version_empty')
         } catch {
+            project_tools.update()
             if (!signal.aborted && revision === mine) status.textContent = text('version_unavailable')
         }
     }
+    const project_tools = project_version_tools(panel, load, signal)
     const run = () => { void load() }
     const refresh = option_button(text('folder_refresh'), 'refresh', run)
     const open = option_button(text('site_open_repository'), 'folder_new', () => { const item = new_window(); if (item) { focus_window(item); void open_source(item, `file://${selected_directory() || '/'}`) } })

@@ -11,6 +11,8 @@ The terminal and file windows share the same filesystem. Save work in
 folder). `/tmp` is temporary. Browser storage can be cleared by the visitor or
 browser; use the file manager's Download action for backups.
 
+Python resolves scripts against the terminal working directory and shares workspace files with Files and the shell, including mounted project repositories. `open()`, local imports, writes, directory changes and binary I/O use the kernel filesystem. CPython retains its own library and device directories; `/jazu` provides an explicit view of the complete shared filesystem when a runtime library path overlaps a shared path.
+
 ## Languages
 
 | Commands | Runtime | Examples |

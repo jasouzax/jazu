@@ -18,10 +18,10 @@ import type { Management_Health } from "./repo/index.ts"
 import { node_projects } from "./resources.ts"
 
 export function start_listener(root: string, flags: Record<string, string | boolean>, roles = ["repo", "api", "pipeline"], management?: Management_Health, environment: NodeJS.ProcessEnv = process.env): ReturnType<typeof personal_server> & { api_ready: Promise<void>, api_failure: Promise<never>, stop_runtime(): Promise<void> } {
-    const editor = roles.includes("editor") ? new Editor(root, undefined, String(flags.out || "dist")) : undefined
     const legacy: Record<string, string> = JSON.parse(process.env.JAZU_REPOSITORIES_JSON ?? "{}")
     const file = resolve(root, String(flags.config ?? process.env.JAZU_SERVER_CONFIG ?? "server.json"))
     const config = existsSync(file) ? load_server_config(file, legacy) : undefined
+    const editor = roles.includes("editor") ? new Editor(root, undefined, String(flags.out || "dist"), { directory: config ? join(config.state_dir, "cms", "projects") : undefined, enabled: roles.includes("repo") }) : undefined
     const repositories = config ? Object.fromEntries(Object.keys({ ...config.projects, [config.site.project]: 1 }).filter(id => is_public(config, id)).map(id => [id, repository_path(config, id)])) : legacy
     if ((process.env.ORIGIN_HMAC_SECRET ?? "").length < 32) throw new Error("Set ORIGIN_HMAC_SECRET to at least 32 random characters")
     const directory = join(config?.state_dir ?? resolve(root, ".server"), "apis"), id = management?.id ?? environment.JAZU_NODE_ID
@@ -36,7 +36,7 @@ export function start_listener(root: string, flags: Record<string, string | bool
         server.closeAllConnections()
         await Promise.all([closed, apis?.close(), runner?.idle()])
     })()
-    const server = Object.assign(personal_server({ secret: process.env.ORIGIN_HMAC_SECRET ?? "", repositories: roles.includes("repo") ? repositories : {}, port: Number(flags.port ?? 8788), host: String(flags.host ?? process.env.JAZU_LISTEN_HOST ?? "127.0.0.1"), config, apis, editor, roles, management, projects:node_projects(root,id), engine_branch: String(flags.engine_branch ?? environment.JAZU_ENGINE_BRANCH ?? config?.site.branch ?? "master"), client_homes: join(config?.state_dir ?? resolve(root, ".server"), "client-homes") }), { api_ready: apis?.restore() ?? Promise.resolve(), api_failure: apis?.failure ?? new Promise<never>(() => {}), stop_runtime })
+    const server = Object.assign(personal_server({ secret: process.env.ORIGIN_HMAC_SECRET ?? "", repositories: roles.includes("repo") ? repositories : {}, port: Number(flags.port ?? 8788), host: String(flags.host ?? process.env.JAZU_LISTEN_HOST ?? "127.0.0.1"), config, apis, editor, roles, management, projects:node_projects(root,id), engine_branch: String(flags.engine_branch ?? environment.JAZU_ENGINE_BRANCH ?? config?.site.branch ?? "master"), client_homes: join(config?.state_dir ?? resolve(root, ".server"), "client-homes") }), { api_ready: Promise.all([apis?.restore(), editor?.ready]).then(() => {}), api_failure: apis?.failure ?? new Promise<never>(() => {}), stop_runtime })
     void server.api_ready.catch(error => { console.error(`[api] ${error instanceof Error ? error.message : "API registration failed"}`); process.exitCode = 1; server.close(); server.closeAllConnections() })
     void server.api_failure.catch(error => { if (management) management.ready = false; console.error(`[api] ${error instanceof Error ? error.message : "API registration failed"}`); process.exitCode = 1; server.close(); server.closeAllConnections() })
     const shutdown = () => { void stop_runtime().catch(error => { console.error(`[node] ${error instanceof Error ? error.message : "Shutdown failed"}`); process.exitCode = 1 }) }

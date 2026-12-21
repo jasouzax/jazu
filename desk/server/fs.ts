@@ -16,7 +16,7 @@ import type { Fs_Code, Fs_Request, Fs_Result, Fs_Stat } from "../../shared/proto
 import { from_base64, to_base64 } from "../../shared/protocol/codec.ts"
 import type { dir_handle, file_handle } from "../fs/opfs.ts"
 
-export type Fs_Client = { read_only?:boolean, fs(request: Fs_Request, timeout_ms?: number): Promise<Fs_Result> }
+export type Fs_Client = { read_only?:boolean, chunk_bytes?: number, fs(request: Fs_Request, timeout_ms?: number): Promise<Fs_Result> }
 export const max_read_bytes = 32 * 1024 * 1024
 const write_timeout_ms = 60_000
 
@@ -82,8 +82,9 @@ export function remote_file(client: Fs_Client, path: string, name = path.slice(p
                 async close() {
                     const blob = new Blob(parts)
                     if (blob.size === 0) { await call(client, { op: "write", path, offset: 0, data: "", truncate: true }, "write", write_timeout_ms); return }
-                    for (let offset = 0; offset < blob.size; offset += fs_chunk_bytes) {
-                        const chunk = new Uint8Array(await blob.slice(offset, offset + fs_chunk_bytes).arrayBuffer())
+                    const chunk_bytes = Math.max(1, Math.min(fs_chunk_bytes, client.chunk_bytes ?? fs_chunk_bytes))
+                    for (let offset = 0; offset < blob.size; offset += chunk_bytes) {
+                        const chunk = new Uint8Array(await blob.slice(offset, offset + chunk_bytes).arrayBuffer())
                         await call(client, { op: "write", path, offset, data: to_base64(chunk), truncate: offset === 0 }, "write", write_timeout_ms)
                     }
                 },

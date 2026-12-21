@@ -64,7 +64,7 @@ function open_session(request: Extract<Host_Request, { type: "open" }>, backend:
     if (sessions.has(request.id)) throw new Protocol_Error(`session ${request.id} already exists`)
     if (sessions.size >= max_sessions) throw new Protocol_Error(`at most ${max_sessions} shells at once`)
     const account = userInfo()
-    const cwd=process.env.JAZU_HOST_CWD??account.homedir
+    const cwd = request.cwd ? process.platform === "win32" ? request.cwd.replace(/^\/([A-Za-z]:)/, "$1") : request.cwd : process.env.JAZU_HOST_CWD ?? account.homedir
     if(!isAbsolute(cwd)||!statSync(cwd).isDirectory())throw new Protocol_Error("The terminal working directory is unavailable")
     const session = open_pty({ cols: request.cols, rows: request.rows, cwd, shell, env: shell_environment(shell), backend }, {
         on_data: chunk => {

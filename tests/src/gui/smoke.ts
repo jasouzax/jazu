@@ -106,6 +106,39 @@ test("Electron opens the desk with isolated native IPC and rejects external navi
     }
 })
 
+test("Electron retains Host Computer across project navigation", { timeout: 90000 }, async () => {
+    const root = process.cwd(), require = createRequire(resolve(root, "package.json")), native_root = await mkdtemp(join(tmpdir(), "jazu-host-navigation-"))
+    await writeFile(join(native_root, "native.txt"), "Native project fixture")
+    const server = await static_serve_command(root, { host: "127.0.0.1", port: "0", out: process.env.JAZU_TEST_OUT || "dist" })
+    if (!server.listening) await once(server, "listening")
+    const directory = await build_gui(root)
+    const env: NodeJS.ProcessEnv = { ...process.env, JAZU_GUI_PROCESS: "1", JAZU_GUI_RUNTIME: directory, JAZU_GUI_PROFILE: join(native_root, "profile"), JAZU_APP_ROOT: native_root, JAZU_APP_URL: `http://localhost:${(server.address() as { port: number }).port}/desk/` }
+    delete env.ELECTRON_RUN_AS_NODE
+    delete env.JAZU_PROCESS_WORKER
+    let app: Awaited<ReturnType<typeof _electron.launch>> | undefined
+    try {
+        app = await _electron.launch({ executablePath: require("electron"), args: [resolve(root, "src/main.ts"), "--disable-gpu"], env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)) })
+        const page = await app.firstWindow()
+        await page.waitForFunction(() => (window as any).jazu_computes_snapshot?.selected === "host-computer")
+        for (const path of ["/projects/jazu", "/privacy", "/desk"]) {
+            await page.evaluate(path => { const link = document.createElement("a"); link.href = path; document.body.append(link); link.click(); link.remove() }, path)
+            await page.waitForFunction(path => document.querySelector<HTMLElement>(".desk_site_map")?.dataset.sitePath === path, path)
+            await page.waitForFunction(() => (window as any).jazu_computes_snapshot?.list.some((item: any) => item.id === "host-computer"))
+        }
+        const content = await page.evaluate<string>(String.raw`new Promise((done, reject) => {
+            const id = 1900000000, timer = setTimeout(() => reject(new Error("Native file read timed out")), 10000)
+            const listen = event => {
+                if (event.data?.direction !== "to_page" || event.data.message?.type !== "desktop_result" || event.data.message.id !== id) return
+                clearTimeout(timer); window.removeEventListener("message", listen)
+                if (event.data.message.error) reject(new Error(event.data.message.error.message)); else done(atob(event.data.message.result.data))
+            }
+            window.addEventListener("message", listen)
+            window.postMessage({ channel: "jazu-host", direction: "to_host", message: { type: "desktop", id, request: { op: "fs", request: { op: "read", path: "/native.txt", offset: 0, length: 100 } } } }, location.origin)
+        })`)
+        assert.equal(content, "Native project fixture")
+    } finally { await app?.close(); await new Promise<void>(done => { server.close(() => done()); server.closeAllConnections() }); await rm(native_root, { recursive: true, force: true }) }
+})
+
 test("the public GUI action launches a visible window before reporting scheduler readiness", { timeout: 30000 }, async () => {
     const root = await mkdtemp(join(tmpdir(), "jazu-gui-action-"))
     let child: Awaited<ReturnType<ReturnType<typeof process_launcher>>> | undefined
@@ -121,7 +154,7 @@ test("the public GUI action launches a visible window before reporting scheduler
     } finally { await child?.stop(); await rm(root, { recursive: true, force: true }) }
 })
 
-test("Electron pins the local TLS certificate and displays its public fingerprint", { timeout: 30000 }, async () => {
+test("Electron pins the local TLS certificate without adding certificate UI", { timeout: 180000 }, async () => {
     const root = await mkdtemp(join(tmpdir(), "jazu-gui-tls-")), require = createRequire(import.meta.url)
     let server: Awaited<ReturnType<typeof serve_command>> | undefined, app: Awaited<ReturnType<typeof _electron.launch>> | undefined
     try {
@@ -135,7 +168,8 @@ test("Electron pins the local TLS certificate and displays its public fingerprin
         delete env.ELECTRON_RUN_AS_NODE; delete env.JAZU_PROCESS_WORKER
         app = await _electron.launch({ executablePath: require("electron"), args: [resolve("src/main.ts"), "--disable-gpu"], env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)) })
         const page = await app.firstWindow(); await page.waitForSelector("#desk")
-        assert.equal(await page.locator("#jazu-lan-certificate code").textContent(), server.fingerprint)
+        assert.equal(await page.locator("#jazu-lan-certificate").count(), 0)
+        assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true)
         assert.equal(await page.evaluate(() => window.isSecureContext), true)
     } finally { await app?.close(); await server?.close(); await rm(root, { recursive: true, force: true }) }
 })

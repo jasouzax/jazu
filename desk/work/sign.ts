@@ -8,6 +8,7 @@ let current: Auth_State | null = null
 let pending: Promise<Auth_State> | null = null
 let revision = 0
 let painted_identity=""
+let unlocking: Promise<void> | undefined
 export function account_key(auth:Auth_State|null):string{
     const email=auth?.user?.email.toLowerCase()??""
     return email?(auth?.user?.account?"jazu:":"")+email:""
@@ -43,11 +44,21 @@ function paint(): void {
     }
     if(current?.user?.account)document.querySelector('[data-sign="drive"]')?.parentElement?.setAttribute("hidden","")
     const root = document.documentElement
-    const gated = root.hasAttribute("data-host-login-gate") || Boolean(!signed_in && current?.host_login && current.host_login_required && document.querySelector(".desk"))
+    const gated = root.hasAttribute("data-host-login-gate") || Boolean(!signed_in && current?.host_login && current.host_login_required)
     if (gated) {
-        if (signed_in) { location.reload(); return }
+        if (signed_in) {
+            unlocking ??= import("../site/spa.ts").then(module => module.unlock_host_page(() => Boolean(current?.user))).then(() => {
+                paint(); document.dispatchEvent(new Event("jazu:auth"))
+            }).catch(error => {
+                open_host_login()
+                const status = document.querySelector('dialog[data-host-login] [role="alert"]')
+                if (status) status.textContent = error instanceof Error ? error.message : String(error)
+            }).finally(() => { unlocking = undefined })
+            return
+        }
         root.setAttribute("data-host-login-gate", "")
-        // Also remove the outgoing desktop on logout; the next successful login loads a fresh document.
+        for (const element of document.querySelectorAll<HTMLElement>("#head, #main-content")) { element.hidden = true; element.inert = true; element.setAttribute("aria-hidden", "true") }
+        // Remove the outgoing desktop on logout; a later login restores a fresh authenticated page.
         document.getElementById("main-content")?.replaceChildren()
         open_host_login()
     }

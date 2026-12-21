@@ -1,0 +1,3 @@
+import { defineConfig } from "@playwright/test"
+import { fileURLToPath } from "node:url"
+export default defineConfig({ testDir: ".", testMatch: "cms_projects.spec.ts", workers: 1, timeout: 180000, use: { actionTimeout: 15000, serviceWorkers: "block", baseURL: "http://127.0.0.1:8125", channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || "chrome" }, webServer: { command: "node tests/cms_projects_server.ts", cwd: fileURLToPath(new URL("../", import.meta.url)), url: "http://127.0.0.1:8125/", reuseExistingServer: !process.env.CI, timeout: 60000 }, outputDir: "../.cache/cms-projects-results", reporter: "line" })

@@ -2,6 +2,7 @@ import type { IncomingMessage } from "node:http"
 import type { Editor, Editor_Command } from "./index.ts"
 import { verify_origin } from "../../../shared/sign.ts"
 import { api_error } from "../../../shared/http.ts"
+import { Fs_Error } from "../../../shared/host/fs.ts"
 
 export async function editor_transport(incoming: IncomingMessage, editor: Editor, secret: string, seen: Map<string, number>,projects:Record<string,unknown>={}): Promise<Response> {
     const purpose = incoming.headers["x-jazu-client"]
@@ -16,6 +17,13 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
     if (!await verify_origin(request, secret, seen)) return api_error("unauthorized", "Invalid editor signature", 401)
     try {
         const input = await request.json() as Editor_Command
+        if (typeof input.editor_user !== "string" || !input.editor_user || input.editor_user.length > 512) return api_error("forbidden", "Verified editor identity required; reload the page", 403)
+        const private_action = ["drafts", "preview", "publish", "discard"].includes(input.action)
+        if (private_action && input.action !== "discard") {
+            const summary = editor.drafts.summary(editor.drafts.read(input.editor_user))
+            for (const project of summary.projects) if (Object.hasOwn(projects, project) && input.action !== "drafts" && !input.draft_grants?.includes(project)) return api_error("forbidden", "Explicit project membership required", 403)
+        }
+        if (input.target === "project" && Object.hasOwn(projects, input.project ?? "")) return api_error("forbidden", "Use the project's resource controls", 403)
         if(input.target==="research"&&Object.hasOwn(projects,input.project??"")&&purpose!=="editor-resource")return api_error("forbidden","Explicit project membership required",403)
         // The Worker alone names the collaborator, inside the signed body; owners are never narrowed by it.
         if(purpose!=="editor-resource")delete input.resource
@@ -25,9 +33,10 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
             delete input.actor
         }
         else if (purpose === "editor-owner") delete input.actor
-        else if (input?.action !== "status" && (input?.target !== "research" || typeof input.actor !== "string")) return api_error("forbidden", "Collaborators may only read and edit project research", 403)
-        const data = input?.action === "read" ? await editor.command(input) : input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined) : editor.submit(input)
+        else if (input?.action !== "status" && !private_action && (input?.target !== "research" || typeof input.actor !== "string")) return api_error("forbidden", "Collaborators may only read and edit project research", 403)
+        if (purpose !== "editor-owner" && private_action && typeof input.actor !== "string") return api_error("forbidden", "Collaborator identity required", 403)
+        const data = input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined,input.editor_user) : input?.action === "publish" || input?.target === "project" && ["create", "edit"].includes(input.action) ? editor.submit(input) : await editor.command(input)
         return Response.json({ data }, { headers: { "cache-control": "no-store" } })
     }
-    catch (error) { return api_error("editor_failed", error instanceof Error ? error.message : "Content operation failed", 409) }
+    catch (error) { return api_error(error instanceof Fs_Error ? error.code : "editor_failed", error instanceof Error ? error.message : "Content operation failed", 409) }
 }

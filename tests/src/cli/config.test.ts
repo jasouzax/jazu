@@ -93,3 +93,14 @@ test("explicit serve modifiers and address override public defaults without flat
         assert.equal(flags.static, true); assert.equal(flags.cert, "selected.pem"); assert.equal(flags.port, "9000"); assert.equal(flags.host, "0.0.0.0")
     } finally { f.close() }
 })
+
+test("serve login overrides a static default while retaining an explicit static modifier", async () => {
+    const f = fixture()
+    try {
+        f.put(join(f.root, "config.json"), JSON.stringify({ base_url: "https://example.com", serve: { static: true } }))
+        for (const args of [["serve", "login"], ["serve", "static", "login"]]) {
+            const invocation = parse_cli(args), loaded = await load_cli_config(invocation, f.root, f.home)
+            assert.equal(request_flags(invocation.actions[0], invocation, loaded).static, args.includes("static"))
+        }
+    } finally { f.close() }
+})
