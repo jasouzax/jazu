@@ -7,9 +7,9 @@ Small, mostly pure modules used across the engine. Fonts are here, as are theme 
 | File | Exports (main) | Notes |
 |---|---|---|
 | `util.ts` | `esc_html`, `esc_attr`, `to_entities`, `json_ascii_pua`, `split_list`, `short_hash`, `sha256`, `unique`, `normalize_path`, `parent_path`, `path_depth` | Private-use icon characters are written as numeric entities (HTML) or `\uXXXX` (JSON in `<script>`) so output stays ASCII |
-| `paths.ts` | `inside`, `output_directory`, `output_file` | **Every filesystem write/read from user-controlled paths goes through `inside()`**; also resolves junctions so builds/cleans cannot escape the project |
+| `shared/paths.ts` | `inside`, `output_directory`, `output_file` | **Every filesystem write/read from user-controlled paths goes through the owning containment adapter**; preserve resolved symlink/junction checks so builds/cleans cannot escape the project |
 | `diag.ts` | `jazu_error`, `new_diagnostics`, `report_error`, `report_warning`, `fail_on_errors` | `where_of(node)` (xml.ts) gives `file:line` for messages |
-| `resources.ts` | `content_file`, `configured_resource`, `published_resource` | Leading `/` = content root; otherwise relative to the declaring file; rejects anything outside `content/` incl. symlinks |
+| `engine/load/resources.ts` | `content_file`, `configured_resource`, `published_resource` | Leading `/` = content root; otherwise relative to the declaring file; rejects anything outside `content/` incl. symlinks |
 | `dates.ts` | `parse_date`, `format_label`, `year_fraction` | `present` = build month; deterministic with `--date` |
 | `era.ts` | `era_of`, `era_of_month` | Japanese era names for the 履歴書 |
 | `icons.ts` | `load_icons`, `next_codepoint`, `add_icon`, `expand_tokens`, `icon_chars` | `[token]` expansion; append-only registry in `config.json` |

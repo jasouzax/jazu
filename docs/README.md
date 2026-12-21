@@ -12,7 +12,7 @@ The technical documentation of JAZU. If you only want to run or deploy it, start
 | **Site developer** (edit `src/`) | [src/README.md](src/README.md) → [engine](src/engine.md), [web](src/web.md) (TSX static generation), [client](src/client.md), [desk](src/desk.md), [node](arch/nodes.md) (Cloudflare Worker, personal server), [helper](src/helper.md) (fonts etc.), [tests](src/tests.md) | How the code works, how to extend it |
 | **Operator** (infrastructure) | [infra.md](arch/cloudflare.md) and the root README | Terraform, Cloudflare resources, secrets |
 | **Anyone picking the next task** | [feat/README.md](feat/README.md) | Every feature as a checklist: done / ongoing / todo |
-| **AI agents** | [../AGENTS.md](../AGENTS.md) first | Codebase map, conventions, pitfalls |
+| **AI agents** | [../AGENTS.md](../AGENTS.md) → [delivery and coding rules](agent-workflow.md) → relevant [implementation constraints](src/implementation-notes.md) | Root routing, reuse-based planning, boundaries and temporary checkpoints |
 
 ## Features in development
 
@@ -28,7 +28,7 @@ These are the features being worked on **right now**. Click one for its status l
 
 ## Overall development model
 
-- Agents stay on the current branch and follow [AGENTS.md](../AGENTS.md) for Git delivery. Branch creation, merges and pushes require an explicit user request. No deployment is part of feature work.
+- Agents stay on the current branch and follow [AGENTS.md](../AGENTS.md) and its [delivery rules](agent-workflow.md). Before editing, name existing functions/registries to reuse or provide search evidence justifying creation. Branch creation, merges and pushes require an explicit user request. No deployment is part of feature work.
 - At each successful state: tick the checkboxes in the feature page **and** its mirror in [feat/README.md](feat/README.md), and commit with [Conventional Commits](https://www.conventionalcommits.org/) (`refactor(content): migrate object roots`).
 - Before committing changes that affect generation, run: `npm run types`, `npm test`, `npm run check`, `npm run make`.
 - Warnings are actionable content findings; do not suppress them to look finished.
@@ -58,7 +58,7 @@ These are public-content or operator inputs, not implemented product features. S
 | SEO `info` descriptions in page/object XML | 37 inherited length warnings | Shorten long descriptions or write fuller short ones; review Japanese copy separately |
 | `content/work.xml` | Static workspace shell with API placeholders | Keep client data out of XML; complete the authenticated backend tasks before use with clients |
 | `config.json.servers` | Node `home` with repo, pipeline, api and browser roles | Tunnel/Access hostname derives from the id as `home-server.jasouza.com` |
-| `src/desk/*/artifacts/*.wasm` + source archives | Not in `codebase.zip` (ignored by `.gitignore`, so `npm run pack` drops them); the build needs them | Restore from the repository/backup or rebuild ([src/desk.md](src/desk.md#artifacts)) |
+| `build/<package>/*.wasm` + matching worker modules/source archives | Not in `codebase.zip` (compiled artifacts are ignored, so `npm run pack` drops them); the build needs them | Restore from the repository/backup or rebuild ([src/desk.md](src/desk.md#artifacts)) |
 
 The inherited sample birth date, phone numbers, postal code, family/commute fields and application text were removed. They are not valid owner facts and must never be silently restored. Photo fields remain empty until a public hero profile is intentionally supplied. Repository locations are private operator settings and must never be embedded in public page payloads.
 
