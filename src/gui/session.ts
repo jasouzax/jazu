@@ -7,15 +7,18 @@ export async function detect_session(env: NodeJS.ProcessEnv = process.env, run: 
     catch (error) { console.warn("Session detection needs xprop:", error instanceof Error ? error.message : error); return false }
 }
 
+/** Set while JAZU's own input windows must not move focus. */
+export const pointer = { paused: false, skip: new Set<string>() }
+
 /** Keyboard focus follows the pointer, since no window manager moves it on click. */
 export function follow_pointer(run: Command = command, interval = 250): () => void {
     let last = "", busy = false
     const timer = setInterval(() => {
-        if (busy) return
+        if (busy || pointer.paused) return
         busy = true
         void (async () => {
             const id = /^WINDOW=(\d+)$/m.exec(await run("xdotool", ["getmouselocation", "--shell"]))?.[1]
-            if (id && id !== last) { await run("xdotool", ["windowfocus", id]); last = id }
+            if (id && id !== last && !pointer.skip.has(id) && !pointer.paused) { await run("xdotool", ["windowfocus", id]); last = id }
         })().catch(() => {}).finally(() => { busy = false })
     }, interval)
     timer.unref()

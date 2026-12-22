@@ -30,6 +30,10 @@ When `DISPLAY` is set and no window manager advertises `_NET_SUPPORTING_WM_CHECK
 
 The header menus are rendered hidden (`engine/tags/page/head.tsx`). Every visitor gets Notifications (`desk/site/notice_tray.ts`); `gui` adds clock, volume and a battery readout when one exists (`desk/host/tray.ts`); session mode adds Apps, Network, Devices, shutdown/restart, desktop notifications and application tray icons. Session extras need `python3-dbus`, `python3-gi`, a session bus (`dbus-run-session`), `udisks2`, `bluez` and `usbutils`. Tray icons support StatusNotifierItem activation only: no context menus and no legacy XEmbed icons.
 
+## Input menu
+
+`gui` offers an on-screen US QWERTY keyboard and a numpad mouse (`src/gui/input/`). Ctrl+Alt+G opens a 3x3 grid: 1-9 zoom (numpad layout), 0 goes back, `.` left button, Enter right button, `*` middle button, `+`/`-` scroll down/up, Esc closes; it also closes after two idle seconds. In session mode both act on every X11 window through `xdotool`; otherwise only inside the JAZU window. Fcitx 5 or IBus appears in the menu when running.
+
 ## Placeholder local accounts
 
 For explicit `node src/main.ts gui` and `node src/main.ts serve` actions running with a nonzero UID (including Windows, where no UID is available), configure either or both entries in the selected private `.env` file:

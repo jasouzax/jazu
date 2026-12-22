@@ -6,6 +6,7 @@ import { bare_children } from "../../../src/gui/wm/bare.ts"
 import { terse, parse_sound } from "../../../src/gui/io/system.ts"
 import { parse_desktop_request } from "../../../shared/host/desktop.ts"
 import { exec_args, desktop_entry } from "../../../src/gui/io/apps.ts"
+import { cell } from "../../../src/gui/input/cell.ts"
 import { parse_drives, detachable } from "../../../src/gui/io/devices.ts"
 
 test("session mode needs an X display with no window manager", async () => {
@@ -32,4 +33,11 @@ test("application entries and drives are read without trusting their text", () =
     assert.equal(detachable(stick), true)
     assert.throws(() => parse_desktop_request({ op: "drive", action: "eject", path: "/etc/passwd" }))
     assert.throws(() => parse_desktop_request({ op: "launch", id: "../x" }))
+})
+
+test("numpad grid cells follow the keypad", () => {
+    const area = { x: 0, y: 0, width: 900, height: 600 }
+    assert.deepEqual(cell(area, 7), { x: 0, y: 0, width: 300, height: 200 })
+    assert.deepEqual(cell(area, 3), { x: 600, y: 400, width: 300, height: 200 })
+    assert.deepEqual(cell(area, 5), { x: 300, y: 200, width: 300, height: 200 })
 })

@@ -52,11 +52,14 @@ export function native_site(item: desk_window, signal: AbortSignal, url: string,
         if (document.querySelector("dialog[open], [popover]:popover-open")) return false
         const rect = place.getBoundingClientRect()
         if (rect.width <= 8 || rect.height <= 8 || rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) return false
-        // A native view paints above the page, so it stays live only while nothing on the page covers it.
-        const points = [0, .25, .5, .75, 1]
-        return points.every(x => points.every(y => {
-            const hit = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, rect.left + 2 + x * (rect.width - 4))), Math.min(innerHeight - 1, Math.max(0, rect.top + 2 + y * (rect.height - 4))))
-            return !hit || root.contains(hit)
+        // A native view paints above the page, so it steps aside only for a menu, dialog or another desk window over it.
+        // The window's own borders and decorative layers must not count: they would keep the view hidden for good.
+        const over = Array.from(document.querySelectorAll("details.list[open] > .list_drop, [role=menu], .realtime_notification, .desk_side"))
+            .some(node => { const box = node.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left < rect.right - 4 && box.right > rect.left + 4 && box.top < rect.bottom - 4 && box.bottom > rect.top + 4 })
+        if (over) return false
+        return [.1, .5, .9].every(x => [.1, .5, .9].every(y => {
+            const other = document.elementFromPoint(rect.left + x * rect.width, rect.top + y * rect.height)?.closest(".desk_wbox")
+            return !other || other === item.el || other.contains(item.el) || item.el.contains(other)
         }))
     }
     const sync = (): void => {

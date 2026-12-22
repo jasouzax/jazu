@@ -6,7 +6,7 @@ export function bare_children(tree: string): Native_Window[] {
     // Unnamed helper windows and windows without WM_CLASS are not applications.
     return tree.split("\n").flatMap(line => {
         const match = /^\s+(0x[\da-f]+) (?:"(.*)"|\(has no name\)): \((?:"(?:[^"]*)" "([^"]*)")\)\s+(\d+)x(\d+)[+-]-?\d+[+-]-?\d+\s+\+(-?\d+)\+(-?\d+)/i.exec(line)
-        return match && +match[4] > 1 && +match[5] > 1 ? [{ id: match[1], title: match[2] ?? "", app: match[3], width: +match[4], height: +match[5], x: +match[6], y: +match[7] }] : []
+        return match && match[2] !== "JAZU input" && +match[4] > 1 && +match[5] > 1 ? [{ id: match[1], title: match[2] ?? "", app: match[3], width: +match[4], height: +match[5], x: +match[6], y: +match[7] }] : []
     })
 }
 

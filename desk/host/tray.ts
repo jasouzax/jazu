@@ -1,5 +1,5 @@
 /* Header tray for the native runtime. The server renders the menus hidden; this fills the ones the runtime offers. */
-import type { Desktop_Info, Desktop_Request, Native_Network, Native_Sound, Native_App, Native_Battery, Native_Devices, Native_Session } from "../../shared/host/desktop.ts"
+import type { Desktop_Info, Desktop_Request, Native_Network, Native_Sound, Native_App, Native_Battery, Native_Devices, Native_Session, Native_Input } from "../../shared/host/desktop.ts"
 import { native_text } from "./text.ts"
 
 type Request = <T>(value: Desktop_Request) => Promise<T>
@@ -27,7 +27,7 @@ export function native_tray(request: Request, info: Desktop_Info): { dispose(): 
     const language = document.documentElement.lang || undefined, linux = info.platform === "linux"
     let battery: Native_Battery | null = null, stopped = false, polling = false
     const published = new Set<string>()
-    const offered: Record<string, boolean> = { apps: !!info.session, network: !!info.session, devices: !!info.session, sound: linux, time: true }
+    const offered: Record<string, boolean> = { apps: !!info.session, network: !!info.session, devices: !!info.session, sound: linux, time: true, input: true }
     const failure = (menu: HTMLElement, error: unknown) => {
         const note = element("p", error instanceof Error ? error.message : native_text("unavailable")); note.setAttribute("role", "alert"); add(menu, note)
     }
@@ -133,7 +133,17 @@ export function native_tray(request: Request, info: Desktop_Info): { dispose(): 
         }
         if (state.usb.length) add(menu, element("strong", "USB"), ...state.usb.map(name => element("p", name)))
     }
-    const renders: Record<string, (menu: HTMLElement) => Promise<void>> = { apps, network, devices, sound, battery: power, time: async menu => { month = new Date(); calendar(menu) } }
+    const input = async (menu: HTMLElement): Promise<void> => {
+        const state = await request<Native_Input>({ op: "input" })
+        const toggle = (key: "keyboard" | "grid", on: boolean) => {
+            const node = button(native_text(`tray_${key}`), () => act(menu, { op: "input_set", [key]: !on }, input), key === "grid" ? "Ctrl+Alt+G" : undefined)
+            node.setAttribute("aria-pressed", String(on)); node.prepend(on ? "✓ " : ""); return node
+        }
+        show(menu, toggle("keyboard", state.keyboard), toggle("grid", state.grid))
+        for (const item of state.methods) add(menu, button(`${item.active ? "✓ " : ""}${item.name}`, () => act(menu, { op: "input_set", method: item.id }, input)))
+        if (!state.methods.length) add(menu, element("p", native_text("tray_no_method")))
+    }
+    const renders: Record<string, (menu: HTMLElement) => Promise<void>> = { input, apps, network, devices, sound, battery: power, time: async menu => { month = new Date(); calendar(menu) } }
     const opened = (event: Event) => {
         const box = event.target
         if (!(box instanceof HTMLDetailsElement) || !box.open || !box.dataset.tray || !renders[box.dataset.tray]) return

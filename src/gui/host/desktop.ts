@@ -13,6 +13,8 @@ import { network_status, sound_status } from "../io/system.ts"
 import { list_apps, launch_app } from "../io/apps.ts"
 import { battery_status, power, devices_status, bluetooth, drive } from "../io/devices.ts"
 import { session_bridge } from "../io/bridge.ts"
+import { input_service } from "../input/index.ts"
+import { dirname } from "node:path"
 
 export function desktop_service(window: BrowserWindow, host: Host_Fs = create_host_fs(host_layout(process.platform, process.env.JAZU_APP_ROOT)), agent = false, bridge_script?: string): (request: unknown) => Promise<unknown> {
     const wm = process.platform === "linux" ? detect_wm() : null
@@ -23,6 +25,7 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
     let releasing_native = false
     const bridge = wm === "bare" && bridge_script ? session_bridge(bridge_script) : null
     window.once("closed", () => bridge?.dispose())
+    const input = bridge_script ? input_service(window, wm === "bare", dirname(bridge_script)) : null
     window.on("close", event => {
         io.audio.dispose()
         if (!manager?.has_hidden || releasing_native) return
@@ -51,6 +54,8 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
         const request = parse_desktop_request(value)
         if (wm !== "bare" && /^(apps|launch|power|devices|bluetooth|drive|session|network)/.test(request.op)) throw new Error("Available only when JAZU is the desktop")
         switch (request.op) {
+            case "input": return input?.state()
+            case "input_set": await input?.set(request); return {}
             case "apps": return list_apps()
             case "launch": await launch_app(request.id); return {}
             case "battery": return process.platform === "linux" ? battery_status() : null
