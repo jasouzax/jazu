@@ -1,4 +1,5 @@
 <theme name="fresh" label="Fresh" icon="[globe]" color="#dff7ff/#102b43" background="default" js="fresh.js" preload="Jasouza FreshDisplay">
+  <style><![CDATA[ :root { --sfx-pack: cinematic; } ]]></style>
   <style src="fresh.scss" />
   <style src="../init/desk_fields.scss" />
     <style src="../init/desk_collection.scss"/>

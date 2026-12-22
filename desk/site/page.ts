@@ -15,6 +15,7 @@ import { begin_loading, finish_loading, boot_css_ready, wait_resources } from ".
 import { init_header } from "./header.ts"
 import { site_url, absolutize_document } from "./root.ts"
 import { init_dist } from "./dist.ts"
+import { init_sfx } from "./sfx.ts"
 import { enable_isolation } from "./isolation.ts"
 import { set_url_resolver } from "../../shared/vnode/vnode.tsx"
 
@@ -74,6 +75,7 @@ init_pager()
 bind_desk()
 init_print()
 init_blog_media()
+init_sfx()
 sync_theme_radios()
 init_header()
 
