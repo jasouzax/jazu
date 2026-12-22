@@ -191,14 +191,16 @@
 
     // ---- window controls (new window, minimize, fullscreen, close) sit flat at the right of the title bar ----
     #head_window { display: flex; align-items: center; height: var(--vc-title); margin: 0 0 0 auto; }
-    #head_window > .list_drop { position: static; display: flex; align-items: center; gap: 0; margin: 0; padding: 0; background: transparent; border: 0; box-shadow: none; }
-    #head_window > .list_summ { display: none; }
-    #head_window::details-content { content-visibility: visible; opacity: 1; }
-    #head_window .list_drop_li { display: block; }
-    #head_window .list_drop_li > button { display: grid; place-items: center; width: 40px; height: var(--vc-title); margin: 0; padding: 0; color: var(--vc-fg); background: transparent; border: 0; border-radius: 0; }
-    #head_window .list_drop_li > button:hover { color: var(--vc-fg); background: var(--vc-hover); }
-    #head_window .list_drop_li > #head_exit:hover { color: #fff; background: #e81123; }
-    #head_window .list_drop_icon { font-size: 18px; }
+    @media (min-width: 56em) {
+        #head_window > .list_drop { position: static; display: flex; align-items: center; gap: 0; margin: 0; padding: 0; background: transparent; border: 0; box-shadow: none; }
+        #head_window > .list_summ { display: none; }
+        #head_window::details-content { content-visibility: visible; opacity: 1; }
+        #head_window .list_drop_li { display: block; }
+        #head_window .list_drop_li > button { display: grid; place-items: center; width: 40px; height: var(--vc-title); margin: 0; padding: 0; color: var(--vc-fg); background: transparent; border: 0; border-radius: 0; }
+        #head_window .list_drop_li > button:hover { color: var(--vc-fg); background: var(--vc-hover); }
+        #head_window .list_drop_li > #head_exit:hover { color: #fff; background: #e81123; }
+        #head_window .list_drop_icon { font-size: 18px; }
+    }
 
     // ---- editor groups: each window is a card; its head is a tab strip row plus a breadcrumb-like toolbar row ----
     .desk_wbox { display: flex; flex-direction: column; min-width: 0; min-height: 0; box-sizing: border-box; overflow: hidden; color: var(--vc-fg); background: var(--vc-editor); border: 1px solid var(--vc-border); border-radius: var(--vc-radius); box-shadow: none; }
@@ -241,7 +243,9 @@
     :is(button, input, select, textarea):disabled { opacity: .4; }
 
     // ---- tab strip (made by desk/window/groups.ts while this theme is active) ----
-    #head_window .list_drop_li:has(> #head_mini) { display: block; }
+    @media (min-width: 56em) {
+        #head_window .list_drop_li:has(> #head_mini) { display: block; }
+    }
     .desk_wbox_tabs { grid-area: 1 / 1 / 2 / 5; align-self: stretch; display: flex; align-items: stretch; min-width: 0; height: var(--vc-tab-h); overflow: auto hidden; scrollbar-width: none; }
     .desk_wbox_tabs::-webkit-scrollbar { display: none; }
     .desk_wbox_tab { position: relative; display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 64px; max-width: 220px; box-sizing: border-box; padding: 0 6px 0 12px; color: var(--vc-fg-dim); background: var(--vc-tab); border-right: 1px solid var(--vc-border); cursor: pointer; user-select: none; font: 13px/1 var(--vc-ui); touch-action: pan-x; }
