@@ -4,7 +4,7 @@
  * Entities
  *   native_site   the body of the window: a placeholder the native view is laid over, and the window head's address bar and back/forward/reload driving that view
  * Responsibilities
- *   The view is shown only while this desk window is the focused one and the placeholder is on screen, because a native view paints above the page;
+ *   The view stays live, focused or not, while the placeholder is on screen and uncovered, because a native view paints above the page;
  *   while it is hidden the placeholder shows the picture Electron sent. A link that wants a new window opens another desk window.
  *   Closing the window, changing its file or leaving the page closes the view.
  */
@@ -48,10 +48,19 @@ export function native_site(item: desk_window, signal: AbortSignal, url: string,
 
     // Where the placeholder is, and whether the native view may cover it
     const wanted = (): boolean => {
-        if (!root.isConnected || state.focused !== item || item.minimized || item.hidden || !item.el.classList.contains("is_focus")) return false
+        if (!root.isConnected || item.minimized || item.hidden) return false
         if (document.querySelector("dialog[open], [popover]:popover-open")) return false
         const rect = place.getBoundingClientRect()
-        return rect.width > 8 && rect.height > 8 && rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth
+        if (rect.width <= 8 || rect.height <= 8 || rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) return false
+        // A native view paints above the page, so it steps aside only for a menu, dialog or another desk window over it.
+        // The window's own borders and decorative layers must not count: they would keep the view hidden for good.
+        const over = Array.from(document.querySelectorAll("details.list[open] > .list_drop, [role=menu], .realtime_notification, .desk_side"))
+            .some(node => { const box = node.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left < rect.right - 4 && box.right > rect.left + 4 && box.top < rect.bottom - 4 && box.bottom > rect.top + 4 })
+        if (over) return false
+        return [.1, .5, .9].every(x => [.1, .5, .9].every(y => {
+            const other = document.elementFromPoint(rect.left + x * rect.width, rect.top + y * rect.height)?.closest(".desk_wbox")
+            return !other || other === item.el || other.contains(item.el) || item.el.contains(other)
+        }))
     }
     const sync = (): void => {
         const rect = place.getBoundingClientRect()

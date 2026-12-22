@@ -98,6 +98,8 @@ async function notify(data: any): Promise<void> {
     if (!document.dispatchEvent(new CustomEvent("jazu:incoming-message", { detail: data, cancelable: true }))) return
     const target = new URL(typeof data.href === "string" ? data.href : "/", location.origin)
     const href = target.origin === location.origin && /^https?:$/.test(target.protocol) ? target.pathname + target.search + target.hash : "/"
+    // The header tray keeps a history; previews stay in memory only.
+    document.dispatchEvent(new CustomEvent("jazu:notice", { detail: { key: `site:${notification_id}`, title: String(data.sender ?? "").slice(0, 254), body: text, href } }))
     let container = document.getElementById("realtime_notifications")
     if (!container) { container = document.createElement("aside"); container.id = "realtime_notifications"; container.className = "realtime_notifications"; container.setAttribute("aria-live", "polite"); document.body.append(container) }
     const card = document.createElement("div"); card.className = "realtime_notification"

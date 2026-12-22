@@ -22,6 +22,18 @@ Validation: `npm run test:app` runs the graphical checks sequentially because th
 
 See [native platform integration](gui/native.md) for filesystem confinement, PTY prerequisites, window-manager/audio adapters, kiosk options and the remaining platform limitations.
 
+## Session mode (startx without a window manager)
+
+When `DISPLAY` is set and no window manager advertises `_NET_SUPPORTING_WM_CHECK`, `gui` covers the primary display, opens `/desk`, embeds other X11 applications into desk windows (`src/gui/wm/bare.ts`), moves keyboard focus with the pointer and adds Network, clock/calendar and Volume menus to the header (`desk/host/tray.ts`). Root launches add `--no-sandbox` to Electron. Requires `xdotool`, `xwininfo`, `xprop`, `xkill`, NetworkManager (`nmcli`) and PipeWire (`wpctl`). Native windows paint above page content; only header menus make them step aside. A Wi-Fi password is passed to `nmcli` as an argument, visible in the process list while connecting.
+
+## Header tray
+
+The header menus are rendered hidden (`engine/tags/page/head.tsx`). Every visitor gets Notifications (`desk/site/notice_tray.ts`); `gui` adds clock, volume and a battery readout when one exists (`desk/host/tray.ts`); session mode adds Apps, Network, Devices, shutdown/restart, desktop notifications and application tray icons. Session extras need `python3-dbus`, `python3-gi`, a session bus (`dbus-run-session`), `udisks2`, `bluez` and `usbutils`. Tray icons support StatusNotifierItem activation only: no context menus and no legacy XEmbed icons.
+
+## Input menu
+
+`gui` offers an on-screen US QWERTY keyboard, opened as a desk window with function keys and a character map (`desk/host/keyboard.ts`), and a numpad mouse (`src/gui/input/`). PrtSc saves the primary screen to Pictures and the clipboard. Ctrl+Alt+G opens a 3x3 grid: 1-9 zoom (numpad layout), 0 goes back, `.` left button, Enter right button, `*` middle button, `+`/`-` scroll down/up, Esc closes; it also closes after two idle seconds. In session mode both act on every X11 window through `xdotool`; otherwise only inside the JAZU window. Fcitx 5 or IBus appears in the menu when running.
+
 ## Placeholder local accounts
 
 For explicit `node src/main.ts gui` and `node src/main.ts serve` actions running with a nonzero UID (including Windows, where no UID is available), configure either or both entries in the selected private `.env` file:

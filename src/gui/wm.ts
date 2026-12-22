@@ -5,7 +5,9 @@ import { I3_Manager } from "./wm/i3.ts"
 import { Sway_Manager } from "./wm/sway.ts"
 import { Hyprland_Manager } from "./wm/hyprland.ts"
 import { X11_Manager } from "./wm/x11.ts"
+import { Bare_Manager } from "./wm/bare.ts"
 export function detect_wm(env: NodeJS.ProcessEnv = process.env): Wm_Backend | null {
+    if (env.JAZU_GUI_SESSION === "1") return "bare"
     if (env.HYPRLAND_INSTANCE_SIGNATURE) return "hyprland"
     if (env.SWAYSOCK) return "sway"
     if (env.I3SOCK) return "i3"
@@ -17,7 +19,7 @@ export class Window_Manager {
     private visibility = Promise.resolve()
     private pending_visibility = 0
     constructor(readonly backend: Wm_Backend, readonly run: Command = command) {}
-    private adapter() { return this.backend === "i3" ? new I3_Manager(this.run) : this.backend === "sway" ? new Sway_Manager(this.run) : this.backend === "hyprland" ? new Hyprland_Manager(this.run) : new X11_Manager(this.run) }
+    private adapter() { return this.backend === "bare" ? new Bare_Manager(this.run, this.hidden) : this.backend === "i3" ? new I3_Manager(this.run) : this.backend === "sway" ? new Sway_Manager(this.run) : this.backend === "hyprland" ? new Hyprland_Manager(this.run) : new X11_Manager(this.run) }
     async windows(): Promise<Native_Window[]> {
         const windows = await this.adapter().windows(), ids = new Set(windows.map(item => item.id))
         for (const id of this.hidden.keys()) if (!ids.has(id)) this.hidden.delete(id)
@@ -66,6 +68,11 @@ export class Window_Manager {
             const target = visible ? workspace! : `special:jazu-native-${process.pid}`
             if ((await this.run("hyprctl", ["dispatch", "movetoworkspacesilent", `${target},address:${id}`])).trim() !== "ok") throw new Error("Hyprland rejected visibility change")
             if (!visible) this.hidden.set(id, workspace!)
+        } else if (this.backend === "bare") {
+            // Record first: a concurrent listing must still report the unmapped window.
+            if (!visible) this.hidden.set(id, "")
+            try { await this.run("xdotool", [visible ? "windowmap" : "windowunmap", id]) }
+            catch (error) { if (!visible) this.hidden.delete(id); throw error }
         } else await this.run(visible ? "wmctrl" : "xdotool", visible ? ["-ia", id] : ["windowminimize", id])
         if (visible) this.hidden.delete(id)
         else if (!this.hidden.has(id)) this.hidden.set(id, "")

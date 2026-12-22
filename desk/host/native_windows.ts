@@ -47,7 +47,10 @@ export function native_windows(request: <T>(value: Desktop_Request) => Promise<T
                 if (!state.windows.includes(entry.item)) { observe.unobserve(entry.body); entries.delete(id); continue }
                 const body = entry.body, bounds = body.getBoundingClientRect()
                 const overlay = matchMedia("(orientation: portrait)").matches && document.getElementById("head_menu")?.hasAttribute("open")
-                const visible = !overlay && !entry.item.el.hidden && body.checkVisibility() && bounds.width >= 1 && bounds.height >= 1 && bounds.bottom > 0 && bounds.right > 0 && bounds.top < window.innerHeight && bounds.left < window.innerWidth
+                // Native windows always paint above the page, so they step aside for an open tray menu.
+                const covered = Array.from(document.querySelectorAll("#head_tray details[open] > :not(summary)"), menu => menu.getBoundingClientRect())
+                    .some(menu => menu.left < bounds.right && menu.right > bounds.left && menu.top < bounds.bottom && menu.bottom > bounds.top)
+                const visible = !overlay && !covered && !entry.item.el.hidden && body.checkVisibility() && bounds.width >= 1 && bounds.height >= 1 && bounds.bottom > 0 && bounds.right > 0 && bounds.top < window.innerHeight && bounds.left < window.innerWidth
                 try {
                     if (visible !== entry.visible) {
                         await request({ op: "window_visible", id, visible }); entry.visible = visible; entry.rect = ""

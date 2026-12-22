@@ -48,7 +48,7 @@ export function host_views(window: BrowserWindow): Host_Views {
         }
         let address: string
         try { address = browser_address(url, true) } catch (error) { send({ type: "view_error", id, message: error instanceof Error ? error.message : String(error) }); return }
-        const view = new WebContentsView({ webPreferences: { session: browser_profile(profile), sandbox: true, contextIsolation: true, nodeIntegration: false } })
+        const view = new WebContentsView({ webPreferences: { session: browser_profile(profile), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
         const entry: Entry = { view, visible: false, profile }
         views.set(id, entry)
         view.setVisible(false)

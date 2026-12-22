@@ -4,10 +4,30 @@ import type { Host_Drive } from "./computer.ts"
 export type { Host_Drive } from "./computer.ts"
 export type Native_Rect = { x: number, y: number, width: number, height: number }
 export type Native_Window = Native_Rect & { id: string, title: string, app: string, handle?: string, client?: { x: number, y: number } }
-export type Wm_Backend = "i3" | "sway" | "hyprland" | "x11"
+export type Wm_Backend = "i3" | "sway" | "hyprland" | "x11" | "bare"
 export type Native_Audio_Start = { id: string, source: "system" | "microphone", sample_rate: 48000, channels: 2, sample_format: "s16le" }
 export type Native_Audio_Chunk = { id: string, data: string, ended: boolean, error?: string }
+export type Native_Network = { wifi: boolean, devices: { device: string, type: string, state: string, connection: string }[], saved: { name: string, uuid: string, type: string }[], access_points: { ssid: string, signal: number, secure: boolean, active: boolean }[] }
+export type Native_Sound_Device = { id: number, name: string, active: boolean, level: number, muted: boolean }
+export type Native_Sound = { outputs: Native_Sound_Device[], inputs: Native_Sound_Device[] }
+export type Native_App = { id: string, name: string, group: string, icon?: string }
+export type Native_Battery = { percent: number, state: string, minutes?: number }
+export type Native_Drive = { path: string, name: string, size: string, mount: string, removable: boolean, detachable?: boolean }
+export type Native_Devices = { bluetooth: { powered: boolean, devices: { address: string, name: string, connected: boolean }[] } | null, usb: string[], drives: Native_Drive[] }
+export type Native_Session = { notices: { id: number, title: string, body: string }[], icons: { id: string, title: string, image?: string }[], error?: string }
+export type Native_Input = { grid: boolean, methods: { id: string, name: string, active: boolean }[] }
 export type Desktop_Request =
+    | { op: "input" }
+    | { op: "input_set", grid?: boolean, method?: string }
+    | { op: "input_focus" | "input_screenshot" }
+    | { op: "input_key", key: string, modifiers: string[] }
+    | { op: "input_text", text: string }
+    | { op: "apps" | "battery" | "devices" | "session_state" }
+    | { op: "launch", id: string }
+    | { op: "power", action: "shutdown" | "reboot" }
+    | { op: "bluetooth", action: "power_on" | "power_off" | "scan" | "connect" | "disconnect", address?: string }
+    | { op: "drive", action: "mount" | "unmount" | "eject", path: string }
+    | { op: "session_act", kind: "activate" | "invoke" | "close", id: string }
     | { op: "info" }
     | { op: "fs", request: Fs_Request }
     | { op: "drives" }
@@ -20,19 +40,62 @@ export type Desktop_Request =
     | { op: "focus" | "window_close", id: string }
     | { op: "volume", level?: number, muted?: boolean }
     | { op: "key", key: string }
+    | { op: "network" }
+    | { op: "network_wifi", enabled: boolean }
+    | { op: "network_up", uuid: string }
+    | { op: "network_join", ssid: string, password?: string }
+    | { op: "sound" }
+    | { op: "sound_set", target: "output" | "input", level?: number, muted?: boolean, device?: number }
     | { op: "audio_start", source: "system" | "microphone" }
     | { op: "audio_read", id: string }
     | { op: "audio_stop", id?: string }
 export type Desktop_Info = { platform: string, home: string, root: string, user: string, wm: Wm_Backend | null, audio: boolean, input: boolean, audio_capture?: boolean,
     // The Host Computer: "computer" lists drives at "/" (Windows), "directory" is one tree; shell is what terminals start; agent says scripts and sites can run here
-    layout?: "computer" | "directory", drives?: Host_Drive[], hostname?: string, shell?: string, agent?: boolean, views?: boolean }
+    layout?: "computer" | "directory", drives?: Host_Drive[], hostname?: string, shell?: string, agent?: boolean, views?: boolean, session?: boolean }
 
 export function parse_desktop_request(value: unknown): Desktop_Request {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid desktop request")
     const raw = value as Record<string, any>
     const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
     switch (raw.op) {
-        case "info": case "windows": case "clipboard_read": case "drives": return { op: raw.op }
+        case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": case "apps": case "battery": case "devices": case "session_state": case "input": case "input_focus": case "input_screenshot": return { op: raw.op }
+        case "input_set":
+            if ((raw.grid === undefined || typeof raw.grid === "boolean") && (raw.method === undefined || typeof raw.method === "string" && raw.method.length <= 100)) return { op: raw.op, grid: raw.grid, method: raw.method }
+            break
+        case "input_key":
+            if (typeof raw.key === "string" && /^(?:[ -~]|Backspace|Enter|Tab|Escape|Left|Right|Up|Down|Home|End|PageUp|PageDown|Insert|Delete|F(?:[1-9]|1[0-2]))$/.test(raw.key) && Array.isArray(raw.modifiers) && raw.modifiers.every((item: unknown) => ["shift", "control", "alt", "meta"].includes(item as string))) return { op: raw.op, key: raw.key, modifiers: raw.modifiers }
+            break
+        case "input_text":
+            if (typeof raw.text === "string" && [...raw.text].length === 1 && !/\p{C}/u.test(raw.text)) return { op: raw.op, text: raw.text }
+            break
+        case "launch":
+            if (typeof raw.id === "string" && /^[\w.+-]{1,200}$/.test(raw.id)) return { op: raw.op, id: raw.id }
+            break
+        case "power":
+            if (raw.action === "shutdown" || raw.action === "reboot") return { op: raw.op, action: raw.action }
+            break
+        case "bluetooth":
+            if (["power_on", "power_off", "scan"].includes(raw.action)) return { op: raw.op, action: raw.action }
+            if ((raw.action === "connect" || raw.action === "disconnect") && typeof raw.address === "string" && /^(?:[\dA-F]{2}:){5}[\dA-F]{2}$/i.test(raw.address)) return { op: raw.op, action: raw.action, address: raw.address }
+            break
+        case "drive":
+            if (["mount", "unmount", "eject"].includes(raw.action) && typeof raw.path === "string" && /^\/dev\/[\w\/-]{1,100}$/.test(raw.path)) return { op: raw.op, action: raw.action, path: raw.path }
+            break
+        case "session_act":
+            if (["activate", "invoke", "close"].includes(raw.kind) && typeof raw.id === "string" && raw.id.length > 0 && raw.id.length <= 400) return { op: raw.op, kind: raw.kind, id: raw.id }
+            break
+        case "network_wifi":
+            if (typeof raw.enabled === "boolean") return { op: raw.op, enabled: raw.enabled }
+            break
+        case "network_up":
+            if (typeof raw.uuid === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(raw.uuid)) return { op: raw.op, uuid: raw.uuid }
+            break
+        case "network_join":
+            if (typeof raw.ssid === "string" && /^(?!-)[^\0\r\n]{1,32}$/.test(raw.ssid) && (raw.password === undefined || typeof raw.password === "string" && /^[^\0\r\n]{5,64}$/.test(raw.password))) return { op: raw.op, ssid: raw.ssid, password: raw.password }
+            break
+        case "sound_set":
+            if ((raw.target === "output" || raw.target === "input") && (raw.level === undefined || typeof raw.level === "number" && raw.level >= 0 && raw.level <= 1) && (raw.muted === undefined || typeof raw.muted === "boolean") && (raw.device === undefined || whole(raw.device, 1, 1000000))) return { op: raw.op, target: raw.target, level: raw.level, muted: raw.muted, device: raw.device }
+            break
         case "audio_start":
             if (raw.source === "system" || raw.source === "microphone") return { op: raw.op, source: raw.source }
             break
