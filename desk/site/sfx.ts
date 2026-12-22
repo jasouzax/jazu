@@ -6,21 +6,40 @@ import { sound_enabled, save_sound } from "./menus.ts"
 
 const fallback_pack: PackName = "mechanical"
 let player: UISFXPlayer | null = null
+/** Cached because reading computed style during a hover forces a style recalculation before the sound. */
+let active_pack: PackName | null = null
+/** Cues that follow the pointer or keys so closely that synthesizing on first use would be heard as lag. */
+const instant: CueName[] = ["hover", "press", "release", "typing", "open", "close", "forward", "select"]
 
 /** The active theme's pack. While a theme is loading there is none, so the previous one stays. */
 function theme_pack(): PackName {
+    if (active_pack) return active_pack
     const name = getComputedStyle(document.documentElement).getPropertyValue("--sfx-pack").trim() as PackName
-    return packNames.includes(name) ? name : player?.getPack() ?? fallback_pack
+    if (!packNames.includes(name)) return player?.getPack() ?? fallback_pack
+    return active_pack = name
+}
+
+function ready_player(): UISFXPlayer {
+    const pack = theme_pack()
+    player ??= createUISFX({ pack, volume: 0.6 })
+    player.setPack(pack)
+    return player
+}
+
+/** Starts audio and synthesizes the frequent cues before they are needed. Cheap to repeat: both are cached. */
+function warm_sfx(): void {
+    if (!sound_enabled()) return
+    try {
+        const ready = ready_player()
+        void ready.unlock().then(() => ready.preload(instant)).catch(() => {})
+    } catch { /* No Web Audio: see play_sfx. */ }
 }
 
 export function play_sfx(cue: CueName) {
     // Browsers keep audio locked until the first click or key press; a hover before that stays silent.
     if (!sound_enabled() || navigator.userActivation?.hasBeenActive === false) return
     try {
-        const pack = theme_pack()
-        player ??= createUISFX({ pack, volume: 0.6 })
-        player.setPack(pack)
-        return player.play(cue)
+        return ready_player().play(cue)
     } catch { /* No Web Audio: sound only repeats visible feedback, so the action carries on without it. */ }
 }
 
@@ -50,6 +69,9 @@ export function init_sfx(): void {
     const on = (type: string, handle: (target: Element) => void): void => {
         document.addEventListener(type, event => { if (event.isTrusted) handle(event.target as Element) }, true)
     }
+    // Registered first, so the first click or key press has audio running before any cue asks for it.
+    on("pointerdown", warm_sfx)
+    on("keydown", warm_sfx)
     const controls = "button, a[href], summary, label, [role=\"tab\"], [role=\"menuitem\"], [role=\"treeitem\"]"
     const fields = "input:not([type=\"password\"], [type=\"checkbox\"], [type=\"radio\"], [type=\"range\"]), textarea, [contenteditable=\"true\"]"
     const draggable = ".desk_wbox_head, .desk_wbox_tab, .desk_gap"
@@ -124,7 +146,7 @@ export function init_sfx(): void {
             const enabled = input.value === "audio"
             if (!enabled) player?.stopAll()
             save_sound(enabled)
-            if (enabled) play_sfx("toggle-on")
+            if (enabled) { warm_sfx(); play_sfx("toggle-on") }
         } else if (input.name === "theme_name") chosen_theme = input.value
         else if (input.type === "checkbox") play_sfx(input.checked ? "check" : "uncheck")
         else if (input.type === "radio" || input.type === "range" || input.tagName === "SELECT") play_sfx("select")
@@ -136,6 +158,8 @@ export function init_sfx(): void {
     on("drop", () => play_sfx("drop"))
     // A picked theme greets in its own pack, once its stylesheet is in and <html> names it.
     new MutationObserver(() => {
+        active_pack = null
+        if (root.dataset.theme && player) warm_sfx()
         if (!chosen_theme || root.dataset.theme !== chosen_theme) return
         chosen_theme = ""
         play_sfx("wake")
