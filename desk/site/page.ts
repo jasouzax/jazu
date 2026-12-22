@@ -5,6 +5,7 @@ import { init_expertise } from "./expertise.ts"
 import { init_search } from "./search.ts"
 import { init_sign } from "../work/sign.ts"
 import { init_realtime } from "../work/realtime.ts"
+import { init_notice_tray } from "./notice_tray.ts"
 import { init_pwa } from "./pwa.ts"
 import { init_connect_folder } from "../fs/personal.ts"
 import { init_pager } from "./pager.ts"
@@ -67,6 +68,7 @@ init_dist()
 init_expertise()
 init_search()
 init_sign()
+init_notice_tray()
 init_realtime()
 init_pwa()
 init_connect_folder()

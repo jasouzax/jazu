@@ -13,6 +13,7 @@ export async function build_gui(root: string): Promise<string> {
     mkdirSync(join(directory, "assets"), { recursive: true })
     for (const asset of ["audio_preload.js", "audio_capture.html"]) copyFileSync(join(source, "src/server/assets", asset), join(directory, "assets", asset))
     copyFileSync(join(source, "shared/host/pty_shim.py"), join(directory, "pty_shim.py"))
+    copyFileSync(join(source, "src/gui/io/bridge.py"), join(directory, "bridge.py"))
     if(process.platform==="win32") {
         const helper=join(source,"shared/host/pty_win.exe"),destination=join(directory,"pty_win.exe")
         if(existsSync(helper))copyFileSync(helper,destination)

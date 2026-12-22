@@ -10,14 +10,19 @@ import { Window_Manager, detect_wm } from "../wm.ts"
 import { Native_IO } from "../io.ts"
 import { command } from "../wm/command.ts"
 import { network_status, sound_status } from "../io/system.ts"
+import { list_apps, launch_app } from "../io/apps.ts"
+import { battery_status, power, devices_status, bluetooth, drive } from "../io/devices.ts"
+import { session_bridge } from "../io/bridge.ts"
 
-export function desktop_service(window: BrowserWindow, host: Host_Fs = create_host_fs(host_layout(process.platform, process.env.JAZU_APP_ROOT)), agent = false): (request: unknown) => Promise<unknown> {
+export function desktop_service(window: BrowserWindow, host: Host_Fs = create_host_fs(host_layout(process.platform, process.env.JAZU_APP_ROOT)), agent = false, bridge_script?: string): (request: unknown) => Promise<unknown> {
     const wm = process.platform === "linux" ? detect_wm() : null
     const manager = wm ? new Window_Manager(wm) : null, io = new Native_IO()
     const restore_native = () => manager?.restore_visibility().catch(error => console.error("Native desktop:", error))
     window.webContents.on("did-start-navigation", details => { if (details.isMainFrame && !details.isSameDocument) { io.audio.dispose(); void restore_native() } })
     window.webContents.on("render-process-gone", () => { io.audio.dispose(); void restore_native() })
     let releasing_native = false
+    const bridge = wm === "bare" && bridge_script ? session_bridge(bridge_script) : null
+    window.once("closed", () => bridge?.dispose())
     window.on("close", event => {
         io.audio.dispose()
         if (!manager?.has_hidden || releasing_native) return
@@ -44,7 +49,17 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
     }
     return async (value: unknown) => {
         const request = parse_desktop_request(value)
+        if (wm !== "bare" && /^(apps|launch|power|devices|bluetooth|drive|session|network)/.test(request.op)) throw new Error("Available only when JAZU is the desktop")
         switch (request.op) {
+            case "apps": return list_apps()
+            case "launch": await launch_app(request.id); return {}
+            case "battery": return process.platform === "linux" ? battery_status() : null
+            case "power": await power(command, request.action); return {}
+            case "devices": return devices_status(command)
+            case "bluetooth": await bluetooth(command, request); return {}
+            case "drive": await drive(command, request.action, request.path); return {}
+            case "session_state": return bridge?.state() ?? { notices: [], icons: [] }
+            case "session_act": bridge?.act(request.kind, request.id); return {}
             case "info": return info()
             case "fs": return host.fs(request.request)
             case "drives": return host.drives()

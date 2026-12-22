@@ -1,30 +1,40 @@
-/* Session-mode header tray: network, clock/calendar and sound. */
-import type { Desktop_Request, Native_Network, Native_Sound } from "../../shared/host/desktop.ts"
+/* Header tray for the native runtime. The server renders the menus hidden; this fills the ones the runtime offers. */
+import type { Desktop_Info, Desktop_Request, Native_Network, Native_Sound, Native_App, Native_Battery, Native_Devices, Native_Session } from "../../shared/host/desktop.ts"
 import { native_text } from "./text.ts"
 
 type Request = <T>(value: Desktop_Request) => Promise<T>
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = ""): HTMLElementTagNameMap[K] {
     const node = document.createElement(tag); node.textContent = text; return node
 }
-function button(text: string, action: () => void): HTMLButtonElement {
-    const node = element("button", text); node.type = "button"; node.addEventListener("click", action); return node
+function button(text: string, action: () => void, note?: string, image?: string): HTMLButtonElement {
+    const node = element("button"), label = element("span", text); node.type = "button"; node.addEventListener("click", action)
+    if (image) { const picture = element("img"); picture.src = image; picture.alt = ""; node.append(picture) }
+    if (note) label.append(element("small", note))
+    node.append(label); return node
+}
+/** Each entry is one list row of the header menu. */
+function show(menu: HTMLElement, ...nodes: Node[]): void {
+    menu.replaceChildren(...nodes.map(node => { const row = element("li"); row.append(node); return row }))
+    add(menu)
+}
+function add(menu: HTMLElement, ...nodes: Node[]): void {
+    for (const node of nodes) { const row = element("li"); row.append(node); menu.append(row) }
+    // Native window placement measures open menus again.
+    menu.dispatchEvent(new Event("toggle"))
 }
 
-export function native_tray(request: Request): { element: HTMLElement, dispose(): void } {
-    const root = element("div"); root.className = "desk_tray"
-    const language = document.documentElement.lang || undefined
+export function native_tray(request: Request, info: Desktop_Info): { dispose(): void } {
+    const language = document.documentElement.lang || undefined, linux = info.platform === "linux"
+    let battery: Native_Battery | null = null, stopped = false, polling = false
+    const published = new Set<string>()
+    const offered: Record<string, boolean> = { apps: !!info.session, network: !!info.session, devices: !!info.session, sound: linux, time: true }
     const failure = (menu: HTMLElement, error: unknown) => {
-        const note = element("p", error instanceof Error ? error.message : native_text("unavailable")); note.setAttribute("role", "alert"); menu.prepend(note)
+        const note = element("p", error instanceof Error ? error.message : native_text("unavailable")); note.setAttribute("role", "alert"); add(menu, note)
     }
-    const dropdown = (label: string, render: (menu: HTMLElement) => void) => {
-        const box = element("details"), title = element("summary", label), menu = element("div")
-        menu.className = "desk_tray_menu"; box.append(title, menu); root.append(box)
-        box.addEventListener("toggle", () => {
-            if (!box.open) return
-            for (const other of root.querySelectorAll("details")) if (other !== box) other.open = false
-            render(menu)
-        })
-        return title
+    // Run an action, then draw the menu again.
+    const act = (menu: HTMLElement, value: Desktop_Request, redraw: (menu: HTMLElement) => Promise<void>) => {
+        menu.setAttribute("aria-busy", "true")
+        void request(value).then(() => redraw(menu)).catch(error => failure(menu, error)).finally(() => menu.removeAttribute("aria-busy"))
     }
 
     const network = async (menu: HTMLElement): Promise<void> => {
@@ -34,7 +44,7 @@ export function native_tray(request: Request): { element: HTMLElement, dispose()
         }
         try {
             const state = await request<Native_Network>({ op: "network" })
-            menu.replaceChildren(button(native_text(state.wifi ? "tray_wifi_off" : "tray_wifi_on"), () => run({ op: "network_wifi", enabled: !state.wifi })))
+            show(menu, button(native_text(state.wifi ? "tray_wifi_off" : "tray_wifi_on"), () => run({ op: "network_wifi", enabled: !state.wifi })))
             for (const item of state.devices) menu.append(element("p", `${item.device} · ${item.type} · ${item.connection || item.state}`))
             for (const point of state.access_points) {
                 const label = `${point.active ? "✓ " : ""}${point.ssid} · ${point.signal}%${point.secure ? " 🔒" : ""}`
@@ -45,15 +55,13 @@ export function native_tray(request: Request): { element: HTMLElement, dispose()
                     const password = element("input"); password.type = "password"; password.setAttribute("aria-label", native_text("tray_password")); password.placeholder = native_text("tray_password")
                     const join = () => run({ op: "network_join", ssid: point.ssid, password: password.value })
                     password.addEventListener("keydown", event => { if (event.key === "Enter") join() })
-                    menu.replaceChildren(element("p", point.ssid), password, button(native_text("tray_connect"), join)); password.focus()
+                    show(menu, element("p", point.ssid), password, button(native_text("tray_connect"), join)); password.focus()
                 }))
             }
             // Wired, VPN and other saved profiles.
             for (const item of state.saved) if (!item.type.includes("wireless")) menu.append(button(item.name, () => run({ op: "network_up", uuid: item.uuid })))
-        } catch (error) { menu.replaceChildren(); failure(menu, error) }
+        } catch (error) { show(menu); failure(menu, error) }
     }
-    dropdown(native_text("tray_network"), menu => { void network(menu) })
-
     let month = new Date()
     const calendar = (menu: HTMLElement) => {
         const year = month.getFullYear(), index = month.getMonth(), today = new Date().toDateString()
@@ -65,18 +73,13 @@ export function native_tray(request: Request): { element: HTMLElement, dispose()
         for (let day = 1; day <= new Date(year, index + 1, 0).getDate(); day++) {
             const cell = element("span", String(day)); if (new Date(year, index, day).toDateString() === today) cell.setAttribute("aria-current", "date"); grid.append(cell)
         }
-        menu.replaceChildren(element("p", new Date().toLocaleDateString(language, { dateStyle: "full" })), button("‹", () => move(-1)), element("strong", month.toLocaleDateString(language, { year: "numeric", month: "long" })), button("›", () => move(1)), grid)
+        show(menu, element("p", new Date().toLocaleDateString(language, { dateStyle: "full" })), button("‹", () => move(-1)), element("strong", month.toLocaleDateString(language, { year: "numeric", month: "long" })), button("›", () => move(1)), grid)
     }
-    const time = dropdown("", menu => { month = new Date(); calendar(menu) })
-    const tick = () => { time.textContent = new Date().toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }) }
-    tick()
-    const timer = window.setInterval(tick, 1000)
-
     const sound = async (menu: HTMLElement): Promise<void> => {
         const set = (value: Desktop_Request, redraw = false) => { void request(value).then(() => { if (redraw) return sound(menu) }).catch(error => failure(menu, error)) }
         try {
             const state = await request<Native_Sound>({ op: "sound" })
-            menu.replaceChildren()
+            show(menu)
             for (const [target, devices, title] of [["output", state.outputs, "volume"], ["input", state.inputs, "audio_microphone"]] as const) {
                 const group = element("fieldset"); group.append(element("legend", native_text(title))); menu.append(group)
                 const current = devices.find(item => item.active) ?? devices[0]
@@ -89,18 +92,99 @@ export function native_tray(request: Request): { element: HTMLElement, dispose()
                     item.setAttribute("aria-pressed", String(device === current)); group.append(item)
                 }
             }
-        } catch (error) { menu.replaceChildren(); failure(menu, error) }
+        } catch (error) { show(menu); failure(menu, error) }
     }
-    dropdown(native_text("volume"), menu => { void sound(menu) })
 
-    // Menus fill asynchronously; tell native window placement to measure them again.
-    const resized = new MutationObserver(() => root.dispatchEvent(new Event("toggle")))
-    resized.observe(root, { childList: true, subtree: true })
-    const close = (event: Event) => {
-        if (event instanceof KeyboardEvent ? event.key !== "Escape" : event.composedPath().includes(root)) return
-        for (const box of root.querySelectorAll("details")) box.open = false
+    const apps = async (menu: HTMLElement) => {
+        const list = await request<Native_App[]>({ op: "apps" })
+        show(menu)
+        let group: HTMLElement | undefined, name = ""
+        for (const app of list) {
+            if (app.group !== name) { name = app.group; group = element("details"); group.append(element("summary", name)); add(menu, group) }
+            group!.append(button(app.name, () => { void request({ op: "launch", id: app.id }).then(() => { menu.closest("details")!.open = false }, error => failure(menu, error)) }, undefined, app.icon))
+        }
     }
-    document.addEventListener("pointerdown", close); document.addEventListener("keydown", close)
-    document.getElementById("head_tray")?.prepend(root)
-    return { element: root, dispose: () => { clearInterval(timer); resized.disconnect(); document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); root.remove() } }
+    const duration = (minutes: number) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`
+    const power = async (menu: HTMLElement) => {
+        show(menu)
+        if (battery) {
+            const note = battery.state === "Full" ? native_text("tray_full") : battery.minutes === undefined ? battery.state : native_text(battery.state === "Charging" ? "tray_full_in" : "tray_empty_in", { time: duration(battery.minutes) })
+            const line = element("p", `${battery.percent}%`); line.append(element("small", note)); add(menu, line)
+        }
+        if (info.session) for (const action of ["shutdown", "reboot"] as const) {
+            const name = native_text(`tray_${action}`)
+            add(menu, button(name, () => { if (window.confirm(native_text("tray_confirm", { name }))) void request({ op: "power", action }).catch(error => failure(menu, error)) }))
+        }
+    }
+    const devices = async (menu: HTMLElement): Promise<void> => {
+        const state = await request<Native_Devices>({ op: "devices" }), radio = state.bluetooth
+        show(menu)
+        if (radio) {
+            add(menu, element("strong", "Bluetooth"), button(native_text(radio.powered ? "tray_off" : "tray_on"), () => act(menu, { op: "bluetooth", action: radio.powered ? "power_off" : "power_on" }, devices)))
+            if (radio.powered) add(menu, button(native_text("tray_scan"), () => act(menu, { op: "bluetooth", action: "scan" }, devices)))
+            for (const item of radio.devices) add(menu, button(`${item.connected ? "✓ " : ""}${item.name}`, () => act(menu, { op: "bluetooth", action: item.connected ? "disconnect" : "connect", address: item.address }, devices)))
+        }
+        for (const item of state.drives) {
+            add(menu, element("strong", `${item.name} · ${item.size}`), element("p", item.mount || item.path))
+            const drive = (action: "mount" | "unmount" | "eject", label: string) => add(menu, button(native_text(label), () => act(menu, { op: "drive", action, path: item.path }, devices)))
+            if (!item.mount) drive("mount", "tray_mount")
+            else if (item.detachable) drive("unmount", "tray_unmount")
+            if (item.removable && (!item.mount || item.detachable)) drive("eject", "tray_eject")
+        }
+        if (state.usb.length) add(menu, element("strong", "USB"), ...state.usb.map(name => element("p", name)))
+    }
+    const renders: Record<string, (menu: HTMLElement) => Promise<void>> = { apps, network, devices, sound, battery: power, time: async menu => { month = new Date(); calendar(menu) } }
+    const opened = (event: Event) => {
+        const box = event.target
+        if (!(box instanceof HTMLDetailsElement) || !box.open || !box.dataset.tray || !renders[box.dataset.tray]) return
+        const menu = box.querySelector<HTMLElement>(":scope > ul")!
+        show(menu, element("p", native_text("tray_loading")))
+        void renders[box.dataset.tray](menu).catch(error => { show(menu); failure(menu, error) })
+    }
+
+    // SPA navigation replaces the header's children, so visibility and labels are applied again each time.
+    const paint = () => {
+        for (const box of document.querySelectorAll<HTMLElement>("#head_tray > details[data-tray]")) {
+            const name = box.dataset.tray!
+            if (name !== "notices") box.hidden = !(name === "battery" ? battery || info.session : offered[name])
+        }
+        const time = document.querySelector("#head_tray_time time")
+        if (time) time.textContent = new Date().toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" })
+    }
+    const poll = async () => {
+        if (polling) return
+        polling = true
+        try {
+            battery = await request<Native_Battery | null>({ op: "battery" })
+            if (info.session) {
+                const session = await request<Native_Session>({ op: "session_state" })
+                if (stopped) return
+                const current = new Set(session.notices.map(item => `os:${item.id}`))
+                if (session.error) current.add("os:bridge")
+                for (const key of published) if (!current.has(key)) { published.delete(key); document.dispatchEvent(new CustomEvent("jazu:notice-gone", { detail: { key } })) }
+                if (session.error && !published.has("os:bridge")) { published.add("os:bridge"); document.dispatchEvent(new CustomEvent("jazu:notice", { detail: { key: "os:bridge", title: "Desktop notifications", body: session.error } })) }
+                for (const item of session.notices) {
+                    const id = String(item.id)
+                    published.add(`os:${id}`)
+                    document.dispatchEvent(new CustomEvent("jazu:notice", { detail: { key: `os:${id}`, title: item.title, body: item.body, open: () => request({ op: "session_act", kind: "invoke", id }), dismiss: () => request({ op: "session_act", kind: "close", id }) } }))
+                }
+                const icons = document.getElementById("head_tray_icons"), key = JSON.stringify(session.icons)
+                if (icons && icons.dataset.key !== key) {
+                    icons.dataset.key = key
+                    icons.replaceChildren(...session.icons.map(item => { const node = button(item.image ? "" : item.title, () => { void request({ op: "session_act", kind: "activate", id: item.id }).catch(console.error) }, undefined, item.image); node.title = item.title; return node }))
+                }
+            }
+        } catch (error) { console.error("System tray:", error) }
+        finally { polling = false; if (!stopped) paint() }
+    }
+    document.addEventListener("toggle", opened, true); document.addEventListener("jazu:page", paint)
+    const clock = window.setInterval(paint, 1000), timer = window.setInterval(() => { void poll() }, 3000)
+    paint(); void poll()
+    return { dispose: () => {
+        stopped = true; clearInterval(clock); clearInterval(timer)
+        document.removeEventListener("toggle", opened, true); document.removeEventListener("jazu:page", paint)
+        for (const box of document.querySelectorAll<HTMLElement>("#head_tray > details[data-tray]")) if (box.dataset.tray !== "notices") box.hidden = true
+        for (const key of published) document.dispatchEvent(new CustomEvent("jazu:notice-gone", { detail: { key } }))
+        document.getElementById("head_tray_icons")?.replaceChildren()
+    } }
 }

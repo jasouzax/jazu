@@ -92,8 +92,8 @@ function native_panel(): HTMLElement {
 async function apply_desktop(): Promise<void> {
     if (!info) return
     const epoch = ++generation
-    // The session tray belongs to every page; SPA navigation replaces the header's children.
-    if (info.session && !tray?.element.isConnected) { tray?.dispose(); tray = native_tray(desktop_request) }
+    // The header tray belongs to every page, not only desks.
+    tray ??= native_tray(desktop_request, info)
     if (!local_desk()) { leave_desktop(); return }
     // The native filesystem is the Host Computer, a compute of its own: the Shared Computer keeps the browser's filesystem.
     // It registers at once; selecting it waits for the desk's filesystem inside sync_host_computer

@@ -10,7 +10,18 @@ export type Native_Audio_Chunk = { id: string, data: string, ended: boolean, err
 export type Native_Network = { wifi: boolean, devices: { device: string, type: string, state: string, connection: string }[], saved: { name: string, uuid: string, type: string }[], access_points: { ssid: string, signal: number, secure: boolean, active: boolean }[] }
 export type Native_Sound_Device = { id: number, name: string, active: boolean, level: number, muted: boolean }
 export type Native_Sound = { outputs: Native_Sound_Device[], inputs: Native_Sound_Device[] }
+export type Native_App = { id: string, name: string, group: string, icon?: string }
+export type Native_Battery = { percent: number, state: string, minutes?: number }
+export type Native_Drive = { path: string, name: string, size: string, mount: string, removable: boolean, detachable?: boolean }
+export type Native_Devices = { bluetooth: { powered: boolean, devices: { address: string, name: string, connected: boolean }[] } | null, usb: string[], drives: Native_Drive[] }
+export type Native_Session = { notices: { id: number, title: string, body: string }[], icons: { id: string, title: string, image?: string }[], error?: string }
 export type Desktop_Request =
+    | { op: "apps" | "battery" | "devices" | "session_state" }
+    | { op: "launch", id: string }
+    | { op: "power", action: "shutdown" | "reboot" }
+    | { op: "bluetooth", action: "power_on" | "power_off" | "scan" | "connect" | "disconnect", address?: string }
+    | { op: "drive", action: "mount" | "unmount" | "eject", path: string }
+    | { op: "session_act", kind: "activate" | "invoke" | "close", id: string }
     | { op: "info" }
     | { op: "fs", request: Fs_Request }
     | { op: "drives" }
@@ -41,7 +52,23 @@ export function parse_desktop_request(value: unknown): Desktop_Request {
     const raw = value as Record<string, any>
     const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
     switch (raw.op) {
-        case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": return { op: raw.op }
+        case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": case "apps": case "battery": case "devices": case "session_state": return { op: raw.op }
+        case "launch":
+            if (typeof raw.id === "string" && /^[\w.+-]{1,200}$/.test(raw.id)) return { op: raw.op, id: raw.id }
+            break
+        case "power":
+            if (raw.action === "shutdown" || raw.action === "reboot") return { op: raw.op, action: raw.action }
+            break
+        case "bluetooth":
+            if (["power_on", "power_off", "scan"].includes(raw.action)) return { op: raw.op, action: raw.action }
+            if ((raw.action === "connect" || raw.action === "disconnect") && typeof raw.address === "string" && /^(?:[\dA-F]{2}:){5}[\dA-F]{2}$/i.test(raw.address)) return { op: raw.op, action: raw.action, address: raw.address }
+            break
+        case "drive":
+            if (["mount", "unmount", "eject"].includes(raw.action) && typeof raw.path === "string" && /^\/dev\/[\w\/-]{1,100}$/.test(raw.path)) return { op: raw.op, action: raw.action, path: raw.path }
+            break
+        case "session_act":
+            if (["activate", "invoke", "close"].includes(raw.kind) && typeof raw.id === "string" && raw.id.length > 0 && raw.id.length <= 400) return { op: raw.op, kind: raw.kind, id: raw.id }
+            break
         case "network_wifi":
             if (typeof raw.enabled === "boolean") return { op: raw.op, enabled: raw.enabled }
             break

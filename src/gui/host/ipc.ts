@@ -19,7 +19,7 @@ export function attach_host(window: BrowserWindow, origin: string, directory: st
         return browser_profile(computer)
     })
     const views = host_views(window)
-    const desktop = desktop_service(window, files, has_automation(directory))
+    const desktop = desktop_service(window, files, has_automation(directory), join(directory, "bridge.py"))
     const required = process.env.JAZU_GUI_ACCOUNT_LOGIN === "1" || host_login_required(Boolean(process.versions.electron), process.geteuid?.())
     // Share only an in-flight lookup so overlapping input frames resume in arrival order.
     let authorizing: Promise<boolean> | undefined

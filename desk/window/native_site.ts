@@ -4,7 +4,7 @@
  * Entities
  *   native_site   the body of the window: a placeholder the native view is laid over, and the window head's address bar and back/forward/reload driving that view
  * Responsibilities
- *   The view is shown only while this desk window is the focused one and the placeholder is on screen, because a native view paints above the page;
+ *   The view stays live, focused or not, while the placeholder is on screen and uncovered, because a native view paints above the page;
  *   while it is hidden the placeholder shows the picture Electron sent. A link that wants a new window opens another desk window.
  *   Closing the window, changing its file or leaving the page closes the view.
  */
@@ -48,10 +48,16 @@ export function native_site(item: desk_window, signal: AbortSignal, url: string,
 
     // Where the placeholder is, and whether the native view may cover it
     const wanted = (): boolean => {
-        if (!root.isConnected || state.focused !== item || item.minimized || item.hidden || !item.el.classList.contains("is_focus")) return false
+        if (!root.isConnected || item.minimized || item.hidden) return false
         if (document.querySelector("dialog[open], [popover]:popover-open")) return false
         const rect = place.getBoundingClientRect()
-        return rect.width > 8 && rect.height > 8 && rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth
+        if (rect.width <= 8 || rect.height <= 8 || rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) return false
+        // A native view paints above the page, so it stays live only while nothing on the page covers it.
+        const points = [0, .25, .5, .75, 1]
+        return points.every(x => points.every(y => {
+            const hit = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, rect.left + 2 + x * (rect.width - 4))), Math.min(innerHeight - 1, Math.max(0, rect.top + 2 + y * (rect.height - 4))))
+            return !hit || root.contains(hit)
+        }))
     }
     const sync = (): void => {
         const rect = place.getBoundingClientRect()
