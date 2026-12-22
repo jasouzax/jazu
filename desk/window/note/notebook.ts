@@ -1,4 +1,5 @@
 /* Local notebook editing participates in the same shared-document/save flow as text windows. */
+import { sfx } from "../../../shared/sfx.ts"
 import { text, type desk_window } from "../../index.ts"
 import { announce_edit, latest_bytes, subscribe_edits, is_dirty } from "../../plugin/flow.ts"
 import { sync_save } from "../../action/save.ts"
@@ -48,11 +49,11 @@ export function ipynb_body(item: desk_window, signal: AbortSignal): HTMLElement 
         last_edit = key; last_time = now
         document = next; future.length = 0; publish()
     }
-    const undo = button(toolbar, text("note_undo"), "undo", () => {
+    const undo = button(toolbar, text("note_undo"), "undo", () => { sfx("undo");
         if (!document || !history.length) return
         future.push(document); document = history.pop()!; last_edit = ""; publish(); draw()
     })
-    const redo = button(toolbar, text("note_redo"), "redo", () => {
+    const redo = button(toolbar, text("note_redo"), "redo", () => { sfx("redo");
         if (!document || !future.length) return
         history.push(document); document = future.pop()!; last_edit = ""; publish(); draw()
     })

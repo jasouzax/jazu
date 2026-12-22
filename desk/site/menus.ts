@@ -143,6 +143,21 @@ export function init_live_time(): void {
     setInterval(update, 30000)
 }
 
+// Sound/Mute. The choice lives on <html> (shared by separate bundles, and works with storage blocked) and in storage;
+// with neither, the server-rendered radio (config `sfx.enabled_default`) decides.
+export function sound_enabled(): boolean {
+    let choice = document.documentElement.dataset.sfx
+    try { choice ??= localStorage.getItem("jazu_sfx") ?? undefined } catch {}
+    if (choice === "on" || choice === "off") return choice === "on"
+    return (document.getElementById("theme_audio_audio") as HTMLInputElement | null)?.defaultChecked ?? false
+}
+
+export function save_sound(enabled: boolean): void {
+    const choice = enabled ? "on" : "off"
+    document.documentElement.dataset.sfx = choice
+    try { localStorage.setItem("jazu_sfx", choice) } catch {}
+}
+
 // The header is server-rendered with the site's default theme and mode checked, and a page swap re-renders it, so after the stored choice
 // (or a swap) the radios are brought back in line with what <html> says is active.
 export function sync_theme_radios(): void {
@@ -151,4 +166,6 @@ export function sync_theme_radios(): void {
     const mode = document.getElementById(`theme_state_${root.dataset.mode}`) as HTMLInputElement | null
     if (theme) theme.checked = true
     if (mode) mode.checked = true
+    const sound = document.getElementById(sound_enabled() ? "theme_audio_audio" : "theme_audio_mute") as HTMLInputElement | null
+    if (sound) sound.checked = true
 }

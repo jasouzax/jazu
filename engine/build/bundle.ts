@@ -145,6 +145,7 @@ async function build_static_assets(root: string, build_dir: string, mode: string
     const media_version = JSON.parse(readFileSync(join(media_root, "package.json"), "utf8")).version as string
     static_files.set("assets/vendor/mediabunny-LICENSE.txt", readFileSync(join(media_root, "LICENSE")))
     static_files.set("assets/vendor/mediabunny-NOTICE.txt", `Mediabunny ${media_version}\nUnmodified library bundled for blog video export.\nLicense: Mozilla Public License 2.0 (mediabunny-LICENSE.txt).\nSource package: https://registry.npmjs.org/mediabunny/-/mediabunny-${media_version}.tgz\n`)
+    static_files.set("assets/vendor/uisfx-LICENSE.txt", readFileSync(join(dirname(fileURLToPath(import.meta.resolve("uisfx"))), "../LICENSE")))
     static_files.set("assets/wasm/busybox-source.tar.bz2", readFileSync(join(bb_dir, "busybox-source.tar.bz2")))
     for (const name of ["build.sh", "port.py", "host.c"]) {
         const p = join(root, "desk/program/busybox", name)

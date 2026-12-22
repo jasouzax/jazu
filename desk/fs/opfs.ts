@@ -1,3 +1,4 @@
+import { sfx, sfx_error } from "../../shared/sfx.ts"
 import { option_group, mount_options } from "../menu/options.ts"
 // The Files side of a file-system desk. The server renders a Linux root of empty folders (the markup in desk.xml); this reads that markup into a
 // small tree, draws it again with its own state (open folders, the selected item) and opens files in windows.
@@ -303,8 +304,8 @@ async function commit_draft(value: string): Promise<void> {
     const name = value.trim()
     // no name: nothing is created
     if (name === "") return cancel_draft()
-    if (!valid_name(name)) return note(text("files_bad_name"))
-    if (exists_in(draft.dir, name)) return note(text("files_exists"))
+    if (!valid_name(name)) return sfx("error"), note(text("files_bad_name"))
+    if (exists_in(draft.dir, name)) return sfx("error"), note(text("files_exists"))
     tree.draft = null
     await create_entry(draft.dir, name, draft.kind)
 }
@@ -312,7 +313,7 @@ async function commit_draft(value: string): Promise<void> {
 async function start_create(kind: "file" | "dir"): Promise<void> {
     if (!tree) return
     const dir = create_target()
-    if (!can_create(dir)) return note(text("files_unsupported"))
+    if (!can_create(dir)) return sfx("error"), note(text("files_unsupported"))
     if (!dir) return
     if (dir.children === null) await load_children(dir)
     tree.open.add(dir.path)
@@ -496,6 +497,7 @@ async function save_file(item: desk_window, handle: file_handle, blob: Blob): Pr
     }
     await write_blob(handle, blob)
     if (node?.parent) await refresh_dir(node.parent)
+    sfx("checkpoint")
 }
 
 // ---- opening files ----------------------------------------------------------------------------------------------------------------
@@ -776,8 +778,8 @@ async function restore_mounts(root: fs_node): Promise<void> {
 async function add_mount(name: string, handle: dir_handle): Promise<void> {
     const home = find_node("/home")
     if (!home) return
-    if (!valid_name(name)) return note(text("files_bad_name"))
-    if (exists_in(home, name)) return note(text("files_exists"))
+    if (!valid_name(name)) return sfx("error"), note(text("files_bad_name"))
+    if (exists_in(home, name)) return sfx("error"), note(text("files_exists"))
     const node = mount_node(home, name, handle)
     home.children!.push(node)
     try {
@@ -828,9 +830,9 @@ async function forget_mount(node: fs_node): Promise<void> {
 
 async function rename_mount(node: fs_node, name: string): Promise<void> {
     const home = node.parent
-    if (!home || !valid_name(name)) return note(text("files_bad_name"))
+    if (!home || !valid_name(name)) return sfx("error"), note(text("files_bad_name"))
     if (name === node.name) return clear_form()
-    if (exists_in(home, name)) return note(text("files_exists"))
+    if (exists_in(home, name)) return sfx("error"), note(text("files_exists"))
     try {
         await with_store("readwrite", store => store.delete(node.name))
         await with_store("readwrite", store => store.put({ name, handle: (node.handle as dir_handle).native_handle ?? node.handle }))
@@ -935,21 +937,22 @@ function exists_in(dir: fs_node, name: string): boolean {
 }
 
 async function create_entry(dir: fs_node, name: string, kind: "file" | "dir"): Promise<void> {
-    if (!valid_name(name)) return note(text("files_bad_name"))
+    if (!valid_name(name)) return sfx("error"), note(text("files_bad_name"))
     if (dir.children === null) await load_children(dir)
-    if (exists_in(dir, name)) return note(text("files_exists"))
+    if (exists_in(dir, name)) return sfx("error"), note(text("files_exists"))
     const handle = dir.handle as dir_handle
     try {
         if (kind === "file") await handle.getFileHandle(name, { create: true })
         else await handle.getDirectoryHandle(name, { create: true })
     } catch {
-        return note(text("files_failed"))
+        return sfx("error"), note(text("files_failed"))
     }
     clear_form()
     note("")
     await reload(dir, `${dir.path}/${name}`)
     const made = find_node(`${dir.path}/${name}`)
     if (made?.kind === "file") void open_file(made)
+    sfx("success")
 }
 
 async function upload_files(dir: fs_node, files: File[]): Promise<void> {
@@ -968,6 +971,7 @@ async function upload_files(dir: fs_node, files: File[]): Promise<void> {
     }
     note(`${text("files_done_upload")}: ${files.length}`)
     await reload(dir, last ? `${dir.path}/${last}` : null)
+    sfx("complete")
 }
 
 function pick_files(dir: fs_node): void {
@@ -990,10 +994,10 @@ async function copy_into(from: file_handle | dir_handle, to_parent: dir_handle, 
 
 async function rename_entry(node: fs_node, name: string): Promise<void> {
     const parent = node.parent
-    if (!parent || !valid_name(name)) throw new Error(text("files_bad_name"))
+    if (!parent || !valid_name(name)) throw sfx_error(text("files_bad_name"))
     if (name === node.name) return clear_form()
     if (parent.children === null) await load_children(parent)
-    if (exists_in(parent, name)) throw new Error(text("files_exists"))
+    if (exists_in(parent, name)) throw sfx_error(text("files_exists"))
     const handle = node.handle as file_handle | dir_handle
     try {
         let moved = false
@@ -1003,7 +1007,7 @@ async function rename_entry(node: fs_node, name: string): Promise<void> {
             await (parent.handle as dir_handle).removeEntry(node.name, { recursive: true })
         }
     } catch {
-        throw new Error(text("files_failed"))
+        throw sfx_error(text("files_failed"))
     }
     const old_path = node.path
     const new_path = `${parent.path}/${name}`
@@ -1033,6 +1037,7 @@ async function rename_entry(node: fs_node, name: string): Promise<void> {
         item.el.dataset.path = item.path
         refresh_tab(item)
     }
+    sfx("success")
 }
 
 async function delete_entry(node: fs_node): Promise<void> {
@@ -1041,7 +1046,7 @@ async function delete_entry(node: fs_node): Promise<void> {
     try {
         await (parent.handle as dir_handle).removeEntry(node.name, { recursive: true })
     } catch {
-        throw new Error(text("files_failed"))
+        throw sfx_error(text("files_failed"))
     }
     clear_form()
     note("")
@@ -1050,6 +1055,7 @@ async function delete_entry(node: fs_node): Promise<void> {
         for (const path of [...tree.open]) if (path === node.path || path.startsWith(`${node.path}/`)) tree.open.delete(path)
     }
     await reload(parent)
+    sfx("delete")
 }
 
 function on_bar_click(event: MouseEvent): void {
@@ -1081,7 +1087,7 @@ async function rename_entries(nodes: fs_node[], pattern: string): Promise<void> 
         let names = occupied.get(parent)
         if (!names) occupied.set(parent, names = new Set((parent.children ?? []).map(child => child.name)))
         const expanded = rename_pattern(pattern, node.name, index)
-        if (!valid_name(expanded)) throw new Error(text("files_bad_name"))
+        if (!valid_name(expanded)) throw sfx_error(text("files_bad_name"))
         names.delete(node.name)
         const name = available_name(expanded, names)
         names.add(name)
@@ -1093,11 +1099,11 @@ async function rename_entries(nodes: fs_node[], pattern: string): Promise<void> 
         let path = plan.path
         for (const change of renamed) if (path === change.from || path.startsWith(`${change.from}/`)) path = change.to + path.slice(change.from.length)
         const current = await resolve_node(path)
-        if (!current?.parent) throw new Error(text("files_failed"))
+        if (!current?.parent) throw sfx_error(text("files_failed"))
         const next_path = `${current.parent.path}/${plan.name}`
         if (current.mount) await rename_mount(current, plan.name)
         else await rename_entry(current, plan.name)
-        if (!find_node(next_path)) throw new Error(text("files_failed"))
+        if (!find_node(next_path)) throw sfx_error(text("files_failed"))
         renamed.push({ from: path, to: next_path })
         // Previously renamed children follow a subsequently renamed parent.
         for (let i = 0; i < paths.length; i++) if (paths[i].startsWith(`${path}/`)) paths[i] = next_path + paths[i].slice(path.length)
@@ -1115,15 +1121,15 @@ async function rename_entries(nodes: fs_node[], pattern: string): Promise<void> 
 
 async function copy_node(node: fs_node, parent: dir_handle, name: string): Promise<void> {
     if (node.handle) return copy_into(node.handle as file_handle | dir_handle, parent, name)
-    if (node.kind !== "dir") throw new Error(text("files_failed"))
+    if (node.kind !== "dir") throw sfx_error(text("files_failed"))
     const folder = await parent.getDirectoryHandle(name, { create: true })
     for (const child of node.children ?? []) await copy_node(child, folder, child.name)
 }
 
 async function paste_entries(dir: fs_node): Promise<void> {
-    if (!can_create(dir) || !clipboard.length) return note(text("files_unsupported"))
+    if (!can_create(dir) || !clipboard.length) return sfx("error"), note(text("files_unsupported"))
     for (const source of clipboard) await check_directory_target(source, dir)
-    if (clipboard.some(node => recursive_target(node, dir) || (node.kind === "dir" && same_filesystem(node, dir) && (dir.path === node.path || dir.path.startsWith(`${node.path}/`))))) return note(text("files_unsupported"))
+    if (clipboard.some(node => recursive_target(node, dir) || (node.kind === "dir" && same_filesystem(node, dir) && (dir.path === node.path || dir.path.startsWith(`${node.path}/`))))) return sfx("error"), note(text("files_unsupported"))
     await load_children(dir)
     const occupied = new Set((dir.children ?? []).map(node => node.name))
     const paths: string[] = []
@@ -1150,6 +1156,7 @@ async function paste_entries(dir: fs_node): Promise<void> {
         tree.tools_visible = true
         redraw()
     }
+    sfx("paste")
 }
 
 function save_download(blob: Blob, name: string): void {
@@ -1165,7 +1172,7 @@ function save_download(blob: Blob, name: string): void {
 
 async function archive_node(node: fs_node, path: string, entries: zip_entry[]): Promise<void> {
     if (node.kind === "file") {
-        if (!node.handle) throw new Error(text("files_failed"))
+        if (!node.handle) throw sfx_error(text("files_failed"))
         entries.push({ name: path, data: new Uint8Array(await (await (node.handle as file_handle).getFile()).arrayBuffer()) })
         return
     }
@@ -1177,6 +1184,7 @@ async function archive_node(node: fs_node, path: string, entries: zip_entry[]): 
 }
 
 async function download_entries(nodes: fs_node[]): Promise<void> {
+    sfx("receive")
     const roots = topmost(nodes)
     if (nodes.length === 1 && roots[0].kind === "file") {
         save_download(await (roots[0].handle as file_handle).getFile(), roots[0].name)
@@ -1208,11 +1216,11 @@ export async function perform_folder_action(action: folder_action, dir: fs_node,
     await check_permissions([dir, ...nodes, ...clipboard])
     if (!folder_action_enabled(action, dir, nodes)) throw new Error(text("files_unsupported"))
     if (action === "new_file" || action === "new_folder") {
-        if (!valid_name(value)) throw new Error(text("files_bad_name"))
+        if (!valid_name(value)) throw sfx_error(text("files_bad_name"))
         await load_children(dir)
-        if (exists_in(dir, value)) throw new Error(text("files_exists"))
+        if (exists_in(dir, value)) throw sfx_error(text("files_exists"))
         await create_entry(dir, value, action === "new_file" ? "file" : "dir")
-        if (!find_node(`${dir.path}/${value}`)) throw new Error(text("files_failed"))
+        if (!find_node(`${dir.path}/${value}`)) throw sfx_error(text("files_failed"))
     } else if (action === "rename") await rename_entries(nodes, value)
     else if (action === "paste") await paste_entries(dir)
     else if (action === "download") await download_entries(nodes)
@@ -1246,7 +1254,7 @@ export async function move_folder_entries(dir: fs_node, paths: string[]): Promis
     const nodes: fs_node[] = []
     for (const path of paths) {
         const node = await resolve_node(path)
-        if (!node) throw new Error(text("files_failed"))
+        if (!node) throw sfx_error(text("files_failed"))
         if (!nodes.some(existing => existing.path === node.path)) nodes.push(node)
     }
     const roots = topmost(nodes)
@@ -1279,7 +1287,7 @@ function run_action(action: string, node: fs_node | null): void {
     }
     if (action === "upload") {
         const store = create_target()
-        if (!store || !can_create(store)) return note(text("files_unsupported"))
+        if (!store || !can_create(store)) return sfx("error"), note(text("files_unsupported"))
         clear_form()
         pick_files(store)
         return
@@ -1297,11 +1305,11 @@ function run_action(action: string, node: fs_node | null): void {
         finally { await refresh_permissions() }
     }
     if (action === "rename") {
-        if (nodes.some(item => !item.mount && !item.parent?.writable)) return note(text("files_unsupported"))
+        if (nodes.some(item => !item.mount && !item.parent?.writable)) return sfx("error"), note(text("files_unsupported"))
         show_form(text("files_name"), nodes.length === 1 ? node.name : "", [{ text: text("files_ok"), done: value => attempt(() => rename_entries(nodes, value)) }])
     } else if (action === "delete") {
         const roots = topmost(nodes)
-        if (roots.some(item => !item.mount && !item.parent?.writable)) return note(text("files_unsupported"))
+        if (roots.some(item => !item.mount && !item.parent?.writable)) return sfx("error"), note(text("files_unsupported"))
         show_form(`${text("files_confirm_delete")} ${roots.map(item => item.name).join(", ")}`, null, [{ text: text("files_delete"), done: () => attempt(async () => {
             for (const item of roots) {
                 if (item.mount) await forget_mount(item)
@@ -1316,6 +1324,7 @@ function run_action(action: string, node: fs_node | null): void {
     } else if (action === "copy" || action === "cut") {
         clipboard = topmost(nodes)
         clipboard_mode = action
+        sfx("copy")
         sync_buttons()
         note(`${text(action === "cut" ? "files_cut_ready" : "files_copied")}: ${nodes.length}`)
     } else if (action === "paste") {
@@ -1336,7 +1345,7 @@ async function move_entry(node: fs_node, dir: fs_node, name = node.name): Promis
     const from = node.parent
     if (!from) return
     if (dir.children === null) await load_children(dir)
-    if (exists_in(dir, name)) throw new Error(text("files_exists"))
+    if (exists_in(dir, name)) throw sfx_error(text("files_exists"))
     const handle = node.handle as file_handle | dir_handle
     const to = dir.handle as dir_handle
     try {
@@ -1355,7 +1364,7 @@ async function move_entry(node: fs_node, dir: fs_node, name = node.name): Promis
             await (from.handle as dir_handle).removeEntry(node.name, { recursive: true })
         }
     } catch {
-        throw new Error(text("files_failed"))
+        throw sfx_error(text("files_failed"))
     }
     const old_path = node.path
     const new_path = `${dir.path}/${name}`
@@ -1381,6 +1390,7 @@ async function move_entry(node: fs_node, dir: fs_node, name = node.name): Promis
         item.el.dataset.path = item.path
         refresh_tab(item)
     }
+    sfx("reorder")
 }
 
 function drop_head(event: Event): HTMLElement | null {

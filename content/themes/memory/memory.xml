@@ -1,4 +1,5 @@
 <theme name="memory" label="Memory" icon="[star]" color="#8aa5fb/#101a66" js="memory.js" background="memory" preload="Jasouza">
+    <style><![CDATA[ :root { --sfx-pack: dreamy; } ]]></style>
     <style src="memory.scss"/>
     <style src="../init/desk_fields.scss"/>
     <style src="../init/desk_collection.scss"/>

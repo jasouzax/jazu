@@ -91,6 +91,12 @@ To supply the original artwork from the XP VM:
 
 The repository uses **`content/themes/` (plural)**. Suggested descriptive names are `explorer-navigation-normal.bmp`, `explorer-navigation-hot.bmp`, `explorer-navigation-disabled.bmp`, `explorer-refresh.bmp`, and `download.ico`.
 
+## Sound effects
+
+Each theme picks a [UI SFX](https://uisfx.com) pack with `:root { --sfx-pack: <pack>; }` in its XML: `default` uses `mechanical`, `fresh` `cinematic`, `memory` `dreamy`, `vscodium` `studio`. A missing or unknown value keeps the previous pack (`mechanical` at first). `desk/site/sfx.ts` maps user actions to cues; sounds are synthesized in the browser (MIT code, CC0 audio), so there are no audio assets.
+
+Sound follows the theme menu's Sound/Mute radios. The default is `sfx.enabled_default` in `config.json` (off); a visitor's choice is stored as `jazu_sfx`. Cues only repeat visible feedback; actions with no DOM event announce a cue through `shared/sfx.ts`. Reward and commerce cues are unused: the site has no such actions.
+
 ## Existing themes
 
 | Theme | Notes |
