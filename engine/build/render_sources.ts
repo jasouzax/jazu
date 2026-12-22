@@ -14,11 +14,11 @@ export async function render_source_hash(model: site_model): Promise<string> {
         const files = Object.keys(result.metafile.inputs).map(file => resolve(source_root, file)).sort()
         const lock = join(source_root, "package-lock.json")
         if (existsSync(lock)) files.push(lock)
-        return sha256(files.map(file => `${file}\0${sources.hash(file)}`).join("\n"))
+        return sha256(files.map(file => `${file}\0${sources.hash(file)}`).join("\n") + (model.extensions?.hash ?? ""))
     } catch {
         // Future import forms must remain correct even when the optional dependency analysis cannot understand them.
         const lock = join(source_root, "package-lock.json")
         const trees = ["engine", "shared"].map(name => sources.tree(join(source_root, name)))
-        return sha256([...trees, existsSync(lock) ? sources.hash(lock) : ""].join("\n"))
+        return sha256([...trees, existsSync(lock) ? sources.hash(lock) : "", model.extensions?.hash ?? ""].join("\n"))
     }
 }

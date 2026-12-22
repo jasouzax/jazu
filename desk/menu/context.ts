@@ -11,6 +11,8 @@ import { selected_project } from "./projects.ts"
 const order: readonly string[] = menu_order
 export function menu_kind(path: string, name = ""): string {
     if (path === "site:pages") return "sites"
+    // Plugin menus are always available; only the People plugin takes the built-in People position.
+    if (path.startsWith("plugin:")) return path === "plugin:people" ? "people" : path
     if (path.startsWith("im:")) return "rooms"
     if (path === "desk:computes") return "computes"
     if (path.startsWith("file:")) return "files"

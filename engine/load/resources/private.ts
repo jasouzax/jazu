@@ -6,7 +6,7 @@ export function private_resources(content_dir: string, roots: xml_node[], hidden
     const visit = (node: xml_node, private_parent: boolean, confidential: boolean): void => {
         const private_node = private_parent || node.attrs.private === "true", protected_page = confidential || node.attrs.confidential === "true"
         const protected_window = protected_page && node.tag === "window" && !/^(?:image|audio|video)\//.test(node.attrs.type ?? "")
-        if (private_node || protected_window) for (const key of ["path", "media", "poster", "image", "profile", "cover", "photo", "audio", ...(node.tag === "fig" ? ["src"] : [])]) {
+        if (private_node || protected_window) for (const key of ["path", "media", "poster", "image", "profile", "cover", "photo", "audio", ...(node.tag === "fig" ? ["src"] : []), ...(node.tag === "plugin" ? ["client", "server"] : [])]) {
             const file = node.attrs[key] ? content_file(content_dir, node.attrs[key], node.file) : null
             if (file) hidden.add(realpathSync(file))
         }

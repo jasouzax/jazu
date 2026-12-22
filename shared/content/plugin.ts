@@ -31,6 +31,15 @@ export type plugin_info = {
     script_exports?: string[]
     options?: string
     cases?: plugin_case[]
+    // Extension plugins: a desk/page runtime, the page tags they add, and build- or server-side code that is never published.
+    private?: string
+    client?: string
+    client_sha256?: string
+    server?: string
+    build?: string
+    style?: string
+    layouts?: string
+    components?: string[]
 }
 
 export type plugin_case = {

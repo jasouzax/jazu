@@ -9,12 +9,14 @@ import { research_print_css } from "./print/research.ts"
 import { research_paper_css, research_screen_css } from "../../shared/research/style.ts"
 import { book_print_css } from "./print/book.ts"
 import { quotation_print_css } from "./print/quotation.ts"
+import { plugin_print_css } from "./print/plugin.ts"
 
 export function compile_print(model: site_model, node: xml_node, files: output_files, data_scss = ""): page_style {
     const name = `print-${short_hash(JSON.stringify([node.attrs, node.file]))}`, parts: string[] = []
     if ((node.attrs.layout ?? node.attrs.name) === "research") parts.push(research_print_css(node.attrs.size))
     if ((node.attrs.layout ?? node.attrs.name) === "book") parts.push(book_print_css(node.attrs.size))
     if ((node.attrs.layout ?? node.attrs.name) === "quotation") parts.push(quotation_print_css(node.attrs.size))
+    if (model.extensions?.prints.has(node.attrs.layout ?? node.attrs.name)) parts.push(plugin_print_css(node.attrs.size))
     for (const style of child_nodes(node, "style")) {
         const { css, base_dir } = compile_scss(model, node, style, data_scss)
         parts.push(rewrite_urls(css, base_dir, name, files, model))

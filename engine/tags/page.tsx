@@ -19,6 +19,7 @@ import { skeleton_css } from "../style/skeleton.ts"
 import { render_research_paper } from "./print/research.tsx"
 import { render_book } from "./print/book.tsx"
 import { render_quotation } from "./print/quotation.tsx"
+import { render_component, render_plugin_print } from "./component.tsx"
 import { relativize } from "./page/relative.ts"
 import { root_prefix, absolute_css_urls } from "../../shared/site_url.ts"
 
@@ -89,6 +90,7 @@ function main_content(ctx: render_ctx): { body: child; tabs: tab[]; has_desk: bo
     for (const node of ctx.page.node.children) {
         if (node.tag === "hero") parts.push(render_hero(ctx, node, node === ctx.page.node.children.find(child => child.tag === "hero") ? tabs[1]?.href.slice(1) ?? "" : ""))
         if (node.tag === "expertise" && ctx.expertise) parts.push(render_expertise(ctx, node, ctx.expertise))
+        if (ctx.model.extensions?.components.has(node.tag)) parts.push(render_component(ctx, node))
         if (node.tag === "desk") {
             for (const info of window_infos(ctx, node))
                 tabs.push({ href: `#window-${info.index}`, icon: info.icon, label: info.label })
@@ -100,6 +102,7 @@ function main_content(ctx: render_ctx): { body: child; tabs: tab[]; has_desk: bo
     parts.push(paper)
     parts.push(render_book(ctx))
     parts.push(render_quotation(ctx))
+    parts.push(render_plugin_print(ctx))
     return { body: parts, tabs, has_desk, print_default: paper ? "overview" : undefined }
 }
 function footer(ctx: render_ctx): child {

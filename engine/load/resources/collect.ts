@@ -55,7 +55,8 @@ export function collect_resources(model: site_model): void {
                     node.attrs.drawing = JSON.stringify(drawing)
                 } catch (error) { report_error(model.diag, where_of(node), error instanceof Error ? error.message : "Invalid figure drawing") }
             }
-            for (const key of ["media", "poster", "image", "profile", "cover", "photo", "audio"]) {
+            const component_files = model.extensions?.components.get(node.tag)?.fields.filter(field => field.type === "file").map(field => field.name) ?? []
+            for (const key of new Set(["media", "poster", "image", "profile", "cover", "photo", "audio", ...component_files])) {
                 if (node.attrs[key]) node.attrs[key] = publish(node, node.attrs[key], owner, false)
             }
             if (node.tag === "window" && page.node.attrs.confidential === "true" && !/^(?:image|audio|video)\//.test(node.attrs.type ?? "")) {

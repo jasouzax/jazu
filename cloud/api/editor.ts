@@ -7,6 +7,7 @@ import { resource_catalog } from "./resource_policy.ts"
 import { compute_actor } from "./node_access.ts"
 import { passkey_access } from "../../shared/node_access.ts"
 import { resource_rights } from "../../shared/resource_access.ts"
+import { is_owner_action } from "../../shared/content/editor.ts"
 
 export async function editor_route(request: Request, env: worker_env, upstream: typeof fetch = fetch): Promise<Response> {
     const session = await read_session(request, env)
@@ -26,6 +27,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
         const command = JSON.parse(body) as Record<string, unknown> | null
         if (!command || typeof command !== "object" || Array.isArray(command)) return api_error("invalid_request", "Command required", 400)
+        if (!owner && is_owner_action(command.action)) return api_error("not_found", "Not found", 404)
         delete command.resource
         delete command.editor_user; delete command.draft_grants
         command.editor_user = session.subject

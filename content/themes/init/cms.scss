@@ -1,0 +1,21 @@
+// Owner content manager; system colours keep it readable in every theme.
+.cms_dialog { width: min(60rem, 96vw); height: min(90dvh, 60rem); padding: 0; flex-direction: column; background: Canvas; color: CanvasText; border: 1px solid; border-radius: .5em; }
+.cms_dialog[open] { display: flex; }
+.cms_dialog::backdrop { background: rgb(0 0 0 / .6); }
+.cms_dialog > header, .cms_actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
+.cms_dialog > header { padding: .75em; border-bottom: 1px solid; }
+.cms_dialog > header strong { margin-inline-end: auto; }
+.cms_dialog > [role="status"] { margin: 0; padding: .25em .75em; min-height: 1.5em; white-space: pre-wrap; }
+.cms_body { flex: 1; overflow: auto; padding: .75em; }
+.cms_body > * { margin-block: .35em; max-width: 100%; }
+.cms_body ul { list-style: none; padding: 0; }
+.cms_body li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .75em; padding-block: .25em; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.cms_body small { opacity: .7; overflow-wrap: anywhere; }
+.cms_dialog button, .cms_dialog input, .cms_dialog select, .cms_dialog textarea { font: inherit; color: inherit; background: Canvas; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: .3em; padding: .25em .6em; }
+.cms_node { border-inline-start: 2px solid color-mix(in srgb, currentColor 30%, transparent); padding-inline-start: .75em; margin-block: .4em; }
+.cms_node > label { display: flex; gap: .5em; align-items: center; margin-block: .3em; }
+.cms_node > label > span { min-width: 7em; }
+.cms_node > label > input:not([type="checkbox"]), .cms_node > label > textarea { flex: 1; min-width: 0; }
+.cms_node textarea { min-height: 3em; }
+.cms_source { width: 100%; min-height: 55dvh; font-family: monospace !important; box-sizing: border-box; tab-size: 4; }
+@media print { .cms_dialog { display: none !important; } }

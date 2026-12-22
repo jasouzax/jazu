@@ -15,6 +15,7 @@ Per-tag rules (every attribute, child, and what the validator enforces):
 | `<blog>` | [blog.md](blog.md) | `/blogs/{id}` |
 | `<theme>` (`<font>`, `<sym>`, `<style>` …) | [theme.md](theme.md) | A selectable look (or the inline skeleton) |
 | `<plugin>` (`<case>`) | [plugin.md](plugin.md) | A desk capability |
+| `<plugin>` (`<component>`), uploads | [packages.md](packages.md) | Page elements, print layouts, services, installing without editing files |
 | `<print>` | [print.md](print.md) | A paper/PDF layout |
 
 The authoritative validator is `shared/content/schema.ts`. These pages describe it in prose; if they ever disagree, the validator wins (and the page should be fixed).

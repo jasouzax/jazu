@@ -18,6 +18,7 @@ import { collect_transitive_resources } from "./resources/transitive.ts"
 import { configured_resource } from "./resources.ts"
 import { project_declarations } from "../../shared/content/pipeline.ts"
 import { Source_Manifest } from "./manifest.ts"
+import { load_extensions, type Site_Extensions } from "./extensions.ts"
 
 export type page = {
     path: string
@@ -51,6 +52,7 @@ export type site_model = {
     build_date: Date
     mode: "production" | "development"
     sources?: Source_Manifest
+    extensions?: Site_Extensions
 }
 
 function list_xml(dir: string): string[] {
@@ -101,11 +103,12 @@ export function load_site(root: string, config: site_config, diag: diagnostics, 
     }
     const sources = model.sources = new Source_Manifest(root, force_parse, !!overlay)
     const files = new Set([...source_files(content_dir), ...(overlay?.keys() ?? [])])
-    for (const file of [...files].sort()) {
-        if (overlay?.get(file) === null) continue
-        const roots = overlay?.has(file) ? parse_xml(overlay.get(file)!, file) : sources.xml(file)
+    // Parse everything before validating: a plugin in any file may add the tags another file uses.
+    const parsed = [...files].sort().filter(file => overlay?.get(file) !== null).map(file => overlay?.has(file) ? parse_xml(overlay.get(file)!, file) : sources.xml(file))
+    model.extensions = load_extensions(content_dir, parsed.flat(), diag)
+    for (const roots of parsed) {
         model.private_resources = private_resources(content_dir, roots, model.private_resources)
-        validate_roots(roots, diag)
+        validate_roots(roots, diag, model.extensions)
         for (const node of roots) {
             walk_nodes(node, child => {
                 for (const name of ["text", "name", "info", "data"]) if (child.attrs[name]) {
