@@ -1,0 +1,187 @@
+/* The owner's content manager: every page, project, event and blog, resource files, and uploaded packages. */
+import { render_form, button, picker, type Cms_Schema } from "./cms_form.ts"
+import { upload_file, type Editor_Client } from "./upload.ts"
+import type { Cms_Entry, Cms_Listing, Content_Block, Editor_Command } from "../../shared/content/editor.ts"
+
+const words: Record<string, Record<string, string>> = {
+    en: { title: "Manage content", content: "Content", files: "Files", packages: "Packages", close: "Close", search: "Filter", new: "New entry", back: "Back", save: "Save", delete: "Delete", form: "Form", xml: "XML",
+        upload: "Upload", folder: "Folder", add_attribute: "Add attribute…", add_child: "Add element…", text: "Text", move_up: "Move up", remove: "Remove", mixed: "Text is mixed with elements here; edit it in the XML view.",
+        discard: "Discard unsaved changes?", confirm_delete: "Delete {name}?", saved: "Saved. Use Publish in the footer to update the website.", working: "Working…", binary: "This file is not editable text. Delete it and upload a new one to replace it.",
+        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file" },
+    ja: { title: "コンテンツ管理", content: "コンテンツ", files: "ファイル", packages: "パッケージ", close: "閉じる", search: "絞り込み", new: "新規作成", back: "戻る", save: "保存", delete: "削除", form: "フォーム", xml: "XML",
+        upload: "アップロード", folder: "フォルダー", add_attribute: "属性を追加…", add_child: "要素を追加…", text: "テキスト", move_up: "上へ", remove: "取り除く", mixed: "文章と要素が混在しています。XML表示で編集してください。",
+        discard: "未保存の変更を破棄しますか？", confirm_delete: "{name}を削除しますか？", saved: "保存しました。フッターの「公開」でサイトに反映します。", working: "処理中…", binary: "テキストとして編集できません。削除して新しいファイルをアップロードしてください。",
+        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル" },
+}
+const h = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => { const node = document.createElement(tag); node.textContent = text; return node }
+
+export function close_manager(): void { document.querySelector(".cms_dialog")?.remove() }
+
+export function open_manager(command: Editor_Client): void {
+    close_manager()
+    const language = document.documentElement.lang.startsWith("ja") ? "ja" : "en"
+    const t = (key: string) => words[language][key] ?? key
+    const send = (input: Omit<Editor_Command, "path" | "lang">) => command({ path: "/", lang: "en", ...input })
+    const dialog = h("dialog"), head = h("header"), body = h("div"), status = h("p")
+    let dirty = false, busy = false, schema: Cms_Schema | undefined
+    dialog.className = "cms_dialog"; body.className = "cms_body"; status.setAttribute("role", "status")
+    dialog.setAttribute("aria-label", t("title"))
+    const leave = () => !dirty || confirm(t("discard")) ? !(dirty = false) : false
+    const close = () => { if (!busy && leave()) dialog.remove() }
+    dialog.addEventListener("cancel", event => { event.preventDefault(); close() })
+    // Keys typed in the manager must not reach the desktop's shortcuts behind it.
+    dialog.addEventListener("keydown", event => event.stopPropagation())
+    head.append(h("strong", t("title")), ...(["content", "files", "packages"] as const).map(tab => button(t(tab), () => { if (leave()) void run(() => show[tab]()) })), button(t("close"), close))
+    dialog.append(head, status, body)
+    document.body.append(dialog); dialog.showModal()
+
+    async function run(task: () => Promise<void>): Promise<void> {
+        if (busy) return
+        busy = true; body.inert = true; status.textContent = t("working")
+        try { await task(); if (status.textContent === t("working")) status.textContent = "" }
+        catch (error) { status.textContent = error instanceof Error ? error.message : String(error) }
+        finally { busy = false; body.inert = false }
+    }
+    const listing = async (): Promise<Cms_Listing> => send({ action: "cms_list" })
+    async function store_upload(file: File, folder = "content/media"): Promise<string> {
+        const upload = await upload_file(command, file, done => status.textContent = `${t("upload")} ${Math.round(done * 100)}%`)
+        const clean = file.name.replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/^\.+/, "") || "file"
+        const dot = clean.lastIndexOf("."), stem = dot > 0 ? clean.slice(0, dot) : clean, extension = dot > 0 ? clean.slice(dot) : ""
+        const taken = new Set((await listing()).files.map(item => item.path.toLowerCase()))
+        let path = `${folder.replace(/\/+$/, "")}/${clean}`
+        for (let index = 2; taken.has(path.toLowerCase()); index++) path = `${folder.replace(/\/+$/, "")}/${stem}-${index}${extension}`
+        await send({ action: "file_write", file: path, upload })
+        status.textContent = t("saved")
+        return path.slice("content".length)
+    }
+
+    async function content_list(): Promise<void> {
+        const data = await listing(), list = h("ul"), search = h("input")
+        schema ??= await send({ action: "cms_schema" }) as Cms_Schema
+        search.type = "search"; search.placeholder = t("search"); search.setAttribute("aria-label", t("search"))
+        const draw = () => {
+            const needle = search.value.toLowerCase()
+            list.replaceChildren(...data.entries.filter(entry => `${entry.tag} ${entry.key} ${entry.name} ${entry.lang} ${entry.file}`.toLowerCase().includes(needle)).map(entry => {
+                const item = h("li"), open = button(`${entry.tag} · ${entry.name || entry.key} ${entry.lang ? `[${entry.lang}]` : ""}`, () => { void run(() => edit_entry(entry)) })
+                open.title = entry.file
+                item.append(open, h("small", entry.key)); return item
+            }))
+        }
+        search.addEventListener("input", draw); draw()
+        body.replaceChildren(picker(t("new"), schema.roots, tag => { void run(() => edit_entry(undefined, tag)) }), search, list)
+    }
+
+    function template(tag: string): Content_Block {
+        const lang = schema!.languages[0], today = new Date().toISOString().slice(0, 10)
+        const defaults: Record<string, string> = { path: "/new-page", id: `new-${tag}`, name: "", date: today, lang }
+        const attrs = Object.fromEntries([...new Set([...(schema!.rules[tag]?.required ?? []), "lang"])].map(key => [key, defaults[key] ?? ""]))
+        return { tag, attrs, text: "", children: [] }
+    }
+
+    async function edit_entry(entry?: Cms_Entry, tag?: string): Promise<void> {
+        schema = await send({ action: "cms_schema" }) as Cms_Schema
+        const source = entry ? await send({ action: "cms_read", file: entry.file, entry: entry.index }) as { revision: string, block: Content_Block, xml: string } : undefined
+        const block = source?.block ?? template(tag!)
+        const area = h("textarea"), view = h("div"), actions = h("div")
+        area.className = "cms_source"; area.spellcheck = false; area.setAttribute("aria-label", t("xml"))
+        actions.className = "cms_actions"
+        let raw = false
+        const changed = () => { dirty = true }
+        area.addEventListener("input", changed)
+        const form = () => { raw = false; view.replaceChildren(render_form({ schema: schema!, t, changed, upload: file => store_upload(file).catch(error => { status.textContent = error.message; throw error }) }, block)) }
+        const xml = () => {
+            // Unchanged entries show their source exactly; form edits are turned into XML for review.
+            area.value = !dirty && source ? source.xml : to_xml(block); raw = true; view.replaceChildren(area)
+        }
+        const form_button = button(t("form"), () => {
+            if (!raw) return
+            try { if (dirty) Object.assign(block, from_xml(area.value)); form() } catch (error) { status.textContent = (error as Error).message }
+        })
+        const save = button(t("save"), () => { void run(async () => {
+            await send({ action: "cms_write", ...(entry ? { file: entry.file, entry: entry.index, revision: source!.revision } : {}), ...(raw ? { xml: area.value } : { block }) })
+            dirty = false; await content_list(); status.textContent = t("saved")
+        }) })
+        const remove = button(t("delete"), () => { if (confirm(t("confirm_delete").replace("{name}", entry!.name || entry!.key))) void run(async () => {
+            await send({ action: "cms_write", file: entry!.file, entry: entry!.index, revision: source!.revision, remove: true })
+            dirty = false; await content_list(); status.textContent = t("saved")
+        }) })
+        remove.hidden = !entry
+        actions.append(button(t("back"), () => { if (leave()) void run(content_list) }), form_button, button(t("xml"), () => { if (!raw) xml() }), save, remove)
+        body.replaceChildren(actions, view)
+        form()
+    }
+
+    async function files_list(): Promise<void> {
+        const data = await listing(), list = h("ul"), search = h("input"), folder = h("input"), choose = h("input")
+        search.type = "search"; search.placeholder = t("search"); search.setAttribute("aria-label", t("search"))
+        folder.value = "content/media"; folder.setAttribute("aria-label", t("folder"))
+        choose.type = "file"; choose.multiple = true; choose.hidden = true
+        choose.addEventListener("change", () => { void run(async () => { for (const file of choose.files ?? []) await store_upload(file, folder.value); await files_list() }) })
+        const draw = () => list.replaceChildren(...data.files.filter(file => file.path.toLowerCase().includes(search.value.toLowerCase())).map(file => {
+            const item = h("li"); item.append(button(file.path, () => { void run(() => edit_file(file.path)) }), h("small", `${Math.ceil(file.size / 1024)} KB`)); return item
+        }))
+        search.addEventListener("input", draw); draw()
+        body.replaceChildren(folder, button(t("upload"), () => choose.click()), choose, button(t("new_file"), () => {
+            const name = prompt(t("new_file"), `${folder.value}/note.md`)
+            if (name) void run(() => edit_file(name, true))
+        }), search, list)
+    }
+
+    async function edit_file(path: string, create = false): Promise<void> {
+        const source = create ? { revision: "", text: "" } : await send({ action: "file_read", file: path }) as { revision: string, text?: string }
+        const actions = h("div"), area = h("textarea")
+        actions.className = "cms_actions"; area.className = "cms_source"; area.spellcheck = false; area.setAttribute("aria-label", path)
+        area.value = source.text ?? ""; area.addEventListener("input", () => { dirty = true })
+        const save = button(t("save"), () => { void run(async () => { await send({ action: "file_write", file: path, revision: source.revision, text: area.value }); dirty = false; await files_list(); status.textContent = t("saved") }) })
+        const remove = button(t("delete"), () => { if (confirm(t("confirm_delete").replace("{name}", path))) void run(async () => { await send({ action: "file_write", file: path, revision: source.revision, remove: true }); dirty = false; await files_list(); status.textContent = t("saved") }) })
+        save.hidden = source.text === undefined; remove.hidden = create
+        actions.append(button(t("back"), () => { if (leave()) void run(files_list) }), save, remove)
+        body.replaceChildren(actions, h("p", path), source.text === undefined ? h("p", t("binary")) : area)
+    }
+
+    async function package_list(): Promise<void> {
+        const data = await listing(), list = h("ul"), choose = h("input")
+        choose.type = "file"; choose.accept = ".zip,.xml"; choose.hidden = true
+        choose.addEventListener("change", () => {
+            const file = choose.files?.[0]
+            if (file) void run(async () => {
+                const upload = await upload_file(command, file)
+                status.textContent = t("working")
+                await send({ action: "package_install", upload, name: file.name })
+                schema = undefined; await package_list(); status.textContent = t("saved")
+            })
+        })
+        for (const unit of data.packages) {
+            const item = h("li")
+            item.append(h("span", `${unit.items.join(", ")}${unit.private ? ` (${t("private")})` : ""}`), h("small", unit.path), button(t("remove"), () => {
+                if (confirm(t("confirm_delete").replace("{name}", unit.items.join(", ")))) void run(async () => { await send({ action: "package_remove", package: unit.path }); schema = undefined; await package_list(); status.textContent = t("saved") })
+            }))
+            list.append(item)
+        }
+        body.replaceChildren(h("p", t("trust")), button(t("install"), () => choose.click()), choose, data.packages.length ? list : h("p", t("none")))
+    }
+    const show = { content: content_list, files: files_list, packages: package_list }
+    void run(content_list)
+}
+
+const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+export function to_xml(node: Content_Block): string {
+    const attrs = Object.entries(node.attrs).map(([key, value]) => ` ${key}="${escape(value)}"`).join("")
+    const parts = node.parts ?? [node.text, ...node.children.map((_, index) => index)]
+    const inner = parts.map(part => typeof part === "string" ? escape(part) : node.children[part] ? to_xml(node.children[part]) : "").join("")
+    return inner ? `<${node.tag}${attrs}>${inner}</${node.tag}>` : `<${node.tag}${attrs}/>`
+}
+function from_xml(source: string): Content_Block {
+    const document = new DOMParser().parseFromString(source, "application/xml")
+    if (document.querySelector("parsererror")) throw new Error("The XML cannot be shown as a form; keep editing it as XML")
+    const convert = (element: Element): Content_Block => {
+        const children: Content_Block[] = [], parts: (string | number)[] = []
+        let text = ""
+        for (const node of element.childNodes) {
+            if (node instanceof Element) { parts.push(children.length); children.push(convert(node)) }
+            else if (node.nodeType === 3 || node.nodeType === 4) { parts.push(node.nodeValue ?? ""); text += node.nodeValue ?? "" }
+        }
+        return { tag: element.tagName, attrs: Object.fromEntries([...element.attributes].map(attr => [attr.name, attr.value])), text, parts, children }
+    }
+    return convert(document.documentElement)
+}

@@ -104,6 +104,20 @@ export function parse_xml(source: string, file: string): xml_node[] {
     return wrapper.children[0].children
 }
 
+/** Byte ranges of the top-level elements, so one entry can change while the rest of its file stays exactly as written. */
+export function root_spans(source: string): { start: number, end: number }[] {
+    const spans: { start: number, end: number }[] = []
+    const markup = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!(?:[^<>\[]|\[[^\]]*\])*>|<(\/?)[\p{L}_:](?:"[^"]*"|'[^']*'|[^<>"'])*?(\/?)>/gu
+    let depth = 0, start = 0
+    for (let match = markup.exec(source); match; match = markup.exec(source)) {
+        if (match[1] === undefined) continue
+        if (match[1]) { if (--depth === 0) spans.push({ start, end: markup.lastIndex }) }
+        else if (match[2]) { if (depth === 0) spans.push({ start: match.index, end: markup.lastIndex }) }
+        else if (depth++ === 0) start = match.index
+    }
+    return spans
+}
+
 export function child_nodes(node: xml_node, tag: string): xml_node[] {
     return node.children.filter(child => child.tag === tag)
 }

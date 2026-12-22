@@ -55,3 +55,15 @@ Run `npx playwright test -c tests/research_editor.config.ts` for figure tools/sa
 The Overview isolates its stacking layers from the site menus. Wrapped running headers and point headings reserve the same height used by their sticky offsets; active forms release those sticky positions. Hidden block previews stay hidden even when their normal display rule is grid or flex. Front-matter insertion appears after keywords, with no insertion buttons on the header or abstract.
 
 Publication build results include the rebuilt/skipped page counts and compiler worker PID. The Worker distinguishes a timed-out origin request (504, `editor_timeout`) from an unreachable editor (503, `editor_offline`); neither error alone proves the build failed. `tests/src/action/serve/editor.test.ts` verifies real host login, cold builds and repeated Overview saves through Miniflare, the signed HTTP origin, private repeated saves, a single real publication commit and generated output, with a five-second limit on individual editor requests.
+
+## Content manager, packages and plugin services
+
+**Manage content** in the Sites tools opens `desk/site/cms_manager.ts`: entries (`page`, `project`, `event`, `blog`) as a form or XML, other files under `content/`, and [packages](../content/packages.md). All of its actions (`owner_actions` in `shared/content/editor.ts`) require the site owner and no research target; `cloud/api/editor.ts` and `src/server/editor/http.ts` enforce this again.
+
+Entry and file changes are private drafts, published by the footer's **Publish**. An entry write validates the whole site first and rewrites only the edited root, keeping the rest of the file byte for byte. New entries are stored in `content/cms/`. Package installs and removals apply at once, are checked against both the disk state and the author's drafts, roll back on failure, and leave a rebuild marker for Publish. Uploads travel in 256 KiB chunks through `.server/editor/uploads`.
+
+Publish commits only paths Git does not ignore, so ignored content is written and built without a commit.
+
+Verification: `node --import tsx --test tests/src/server/editor/content.test.ts`. Its two build tests need the compiled programs under `build/`.
+
+The Overview editor relies on the published `research-screen` stylesheet, and `Ctrl+P` relies on the print stylesheet of the Overview print menu. Every build emits both, even before the first project exists. A never-published page has no `index.json` listing them, so its draft preview resolves the page's stylesheets in memory and links those the last build already published.

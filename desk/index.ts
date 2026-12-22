@@ -24,6 +24,7 @@ import { init_overview } from "./menu/overview.ts"
 import { init_context_menus } from "./menu/context.ts"
 import { init_rooms } from "./menu/rooms.ts"
 import { init_people } from "./menu/people.ts"
+import { init_extensions } from "./plugin/extensions.ts"
 import { init_repository } from "./menu/repository.ts"
 import type { Desktop_Layout } from "./menu/windows/model.ts"
 import { retained_windows } from "../shared/desk/retention.ts"
@@ -141,6 +142,7 @@ let dispose_overview: (() => void) | null = null
 let dispose_context: (() => void) | null = null
 let dispose_rooms: (() => void) | null = null
 let dispose_people: (() => void) | null = null
+let dispose_extensions: (() => void) | null = null
 let dispose_repository: (() => void) | null = null
 
 const portrait = matchMedia("(orientation: portrait)")
@@ -509,6 +511,7 @@ export const window_hooks = {
 }
 
 function dispose(): void {
+    dispose_extensions?.(); dispose_extensions = null
     dispose_people?.(); dispose_people = null
     dispose_repository?.(); dispose_repository = null
     dispose_rooms?.(); dispose_rooms = null
@@ -1017,6 +1020,7 @@ export function init_desk(): void {
         ["sites", () => { dispose_sites = init_sites(desk) }],
         ["people", () => { dispose_people = init_people(desk) }],
         ["repository", () => { dispose_repository = init_repository(desk) }],
+        ["extensions", () => { dispose_extensions = init_extensions(desk) }],
         ["context", () => { dispose_context = init_context_menus(desk) }],
         ["rooms", () => { dispose_rooms = init_rooms(desk) }],
     ]

@@ -18,6 +18,7 @@ import { open_project, forget_projects, project_id } from "./projects.ts"
 import { valid_subdomain_id } from "../../shared/content/ids.ts"
 import { init_cms, saved_drafts } from "../site/cms.ts"
 import { terminal_hooks } from "../window/index.ts"
+import { open_manager, close_manager } from "../site/cms_manager.ts"
 
 const vocabulary: Record<string, Tag_Rule> = { hero: hero_rule, expertise: expertise_rule, skill: skill_rule, stack: stack_rule, action: action_rule, item: item_rule }
 const t = (key: string) => text(`site_${key}`)
@@ -161,7 +162,9 @@ export function init_sites(desk: HTMLElement): () => void {
         saving = true
         void (async () => { const address = current(), source = await command({ action: "read", ...address }); await command({ action: "delete", ...address, revision: source.revision }); dirty = false; saving = false; const url = new URL(location.href); url.pathname = url.pathname.slice(0, url.pathname.replace(/\/$/, "").lastIndexOf("/")) || "/"; await navigate(url, true) })().catch(report).finally(() => saving = false)
     })
-    const controls = option_group(t("menu"), edit_button, create_button, remove_button)
+    const manage_label = () => document.documentElement.lang.startsWith("ja") ? "コンテンツ管理" : "Manage content"
+    const manage_button = option_button(manage_label(), "folder", () => { if (owner) { const endpoint = editor_endpoint(); open_manager(input => command(input, false, endpoint)) } })
+    const controls = option_group(t("menu"), edit_button, create_button, remove_button, manage_button)
     const codebase_button = option_button(t("open_repository"), "folder_new", () => { void open_codebase().catch(report) }), run_button = option_button(t("project_run"), "window", () => { void open_codebase(true).catch(report) })
     const project_controls = option_group(t("project_codebase"), codebase_button, run_button)
     project_controls.hidden = true
@@ -174,7 +177,7 @@ export function init_sites(desk: HTMLElement): () => void {
         project_controls.querySelector(".desk_option_caption")!.textContent = t("project_codebase")
         for (const [button, key] of [[edit_button, "edit_page"], [create_button, "new_page"], [remove_button, "delete_page"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
         controls.querySelector(".desk_option_caption")!.textContent = t("menu")
-        if (!owner) { desk.querySelector(".desk_site_editor")?.remove(); dirty = false; forget_projects() }
+        if (!owner) { desk.querySelector(".desk_site_editor")?.remove(); close_manager(); dirty = false; forget_projects() }
         const site = desk.querySelector<HTMLElement>(".desk_site_map")
         const bar = site?.querySelector(".desk_site_tools")
         if (bar) {

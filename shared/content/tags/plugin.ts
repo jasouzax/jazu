@@ -2,7 +2,8 @@
 import type { Tag_Rule } from "../rule.ts"
 
 export const plugin_rule: Tag_Rule = {
-    attrs: ["id","name","icon","version","mime","path","mode","from","to","flow","wasm","sha256","script","options"],
+    attrs: ["id","name","icon","version","mime","path","mode","from","to","flow","wasm","sha256","script","options","private","client","server","build","style","layouts"],
     required: ["id","version"],
-    children: ["case"],
+    children: ["case","component"],
+    bools: ["private"],
 }

@@ -3,6 +3,7 @@ import type { Editor, Editor_Command } from "./index.ts"
 import { verify_origin } from "../../../shared/sign.ts"
 import { api_error } from "../../../shared/http.ts"
 import { Fs_Error } from "../../../shared/host/fs.ts"
+import { is_owner_action } from "../../../shared/content/editor.ts"
 
 export async function editor_transport(incoming: IncomingMessage, editor: Editor, secret: string, seen: Map<string, number>,projects:Record<string,unknown>={}): Promise<Response> {
     const purpose = incoming.headers["x-jazu-client"]
@@ -18,6 +19,7 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
     try {
         const input = await request.json() as Editor_Command
         if (typeof input.editor_user !== "string" || !input.editor_user || input.editor_user.length > 512) return api_error("forbidden", "Verified editor identity required; reload the page", 403)
+        if (is_owner_action(input.action) && (purpose !== "editor-owner" || input.target !== undefined)) return api_error("forbidden", "Only the site owner manages content, packages and plugins", 403)
         const private_action = ["drafts", "preview", "publish", "discard"].includes(input.action)
         if (private_action && input.action !== "discard") {
             const summary = editor.drafts.summary(editor.drafts.read(input.editor_user))
@@ -35,7 +37,7 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
         else if (purpose === "editor-owner") delete input.actor
         else if (input?.action !== "status" && !private_action && (input?.target !== "research" || typeof input.actor !== "string")) return api_error("forbidden", "Collaborators may only read and edit project research", 403)
         if (purpose !== "editor-owner" && private_action && typeof input.actor !== "string") return api_error("forbidden", "Collaborator identity required", 403)
-        const data = input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined,input.editor_user) : input?.action === "publish" || input?.target === "project" && ["create", "edit"].includes(input.action) ? editor.submit(input) : await editor.command(input)
+        const data = input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined,input.editor_user) : ["publish", "package_install", "package_remove"].includes(input?.action) || input?.target === "project" && ["create", "edit"].includes(input.action) ? editor.submit(input) : await editor.command(input)
         return Response.json({ data }, { headers: { "cache-control": "no-store" } })
     }
     catch (error) { return api_error(error instanceof Fs_Error ? error.code : "editor_failed", error instanceof Error ? error.message : "Content operation failed", 409) }

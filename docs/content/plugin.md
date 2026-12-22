@@ -1,6 +1,6 @@
 # `<plugin>`, `<case>`
 
-A desk capability: which window body handles which resource, optionally with a script or a WebAssembly module. Back to [content guide](README.md). The longer authoring reference lives next to the files: [`content/plugins/README.md`](../../content/plugins/README.md).
+A desk capability: which window body handles which resource, optionally with a script or a WebAssembly module. A plugin can also add page elements, print layouts, browser code and owner-only services; see [packages and site plugins](packages.md). Back to [content guide](README.md). The longer authoring reference lives next to the files: [`content/plugins/README.md`](../../content/plugins/README.md).
 
 ```xml
 <plugin id="code" name="Code" version="1.0.0">
@@ -9,7 +9,7 @@ A desk capability: which window body handles which resource, optionally with a s
 </plugin>
 ```
 
-Plugins may share one file, occupy separate files or live anywhere under `content/`; they are discovered by the root tag with no wrapper. Default plugins live in `content/plugins/plugins.xml`. Plugins only affect **desk runtime features**; they never change how pages are generated.
+Plugins may share one file, occupy separate files or live anywhere under `content/`; they are discovered by the root tag with no wrapper. Default plugins live in `content/plugins/plugins.xml`. `<case>` rules only affect **desk runtime features**. Pages change only through the `<component>`, `build`, `style` and `layouts` declarations described in [packages.md](packages.md).
 
 ## `<plugin>` attributes
 

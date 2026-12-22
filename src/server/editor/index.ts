@@ -1,6 +1,6 @@
 /** Owner content transactions. No Git remotes, deployment commands or branch changes. */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs"
-import { join, dirname } from "node:path"
+import { join, dirname, relative } from "node:path"
 import { execFileSync, execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { createHash, randomUUID } from "node:crypto"
@@ -15,25 +15,21 @@ import { Project_Codebases } from "./projects.ts"
 import { valid_subdomain_id } from "../../../shared/content/ids.ts"
 import { Editor_Drafts, type Draft_Set } from "./drafts.ts"
 import { draft_preview } from "./preview.ts"
+import { serialize_content, portable, check_block, escape_xml } from "./blocks.ts"
+import { cms_schema, cms_entries, cms_read, cms_files, splice_entry, editable_file, read_file, revision_of } from "./content.ts"
+import { list_packages, install_package, remove_package, type Package_Change } from "./packages.ts"
+import { content_path } from "./sources.ts"
+import { Plugin_Services } from "./plugins.ts"
+import { Uploads } from "./uploads.ts"
+import { load_model } from "./validate.ts"
+import { is_owner_action } from "../../../shared/content/editor.ts"
 
 import type { Content_Block, Editor_Command } from "../../../shared/content/editor.ts"
 export type { Content_Block, Editor_Command } from "../../../shared/content/editor.ts"
 const revision = (source: string) => createHash("sha256").update(source).digest("hex")
 const execute = promisify(execFile)
-const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\ufdd0/g, "&#91;")
-export function serialize_content(node: Content_Block): string {
-    const attrs = Object.entries(node.attrs).map(([key, value]) => ` ${key}="${escape(value)}"`).join("")
-    const parts = node.parts ?? [node.text, ...node.children.map((_, index) => index)]
-    const body = parts.map(part => typeof part === "string" ? escape(part) : node.children[part] ? serialize_content(node.children[part]) : "").join("")
-    return body ? `<${node.tag}${attrs}>${body}</${node.tag}>` : `<${node.tag}${attrs}/>`
-}
-function portable(node: xml_node): Content_Block { return { tag: node.tag, attrs: node.attrs, text: node.text, parts: node.parts, children: node.children.map(portable) } }
-function check_block(value: Content_Block, depth = 0): void {
-    if (depth > 24 || !value || typeof value !== "object" || !/^[a-z][a-z0-9_-]*$/.test(value.tag) || typeof value.text !== "string" || !value.attrs || Array.isArray(value.attrs) || !Array.isArray(value.children) || value.children.length > 512) throw new Error("Invalid content block")
-    for (const [name, text] of Object.entries(value.attrs)) if (!/^[a-z][a-z0-9_-]*$/.test(name) || typeof text !== "string") throw new Error("Invalid block attribute")
-    if (value.parts && (!Array.isArray(value.parts) || value.parts.some(part => typeof part !== "string" && (!Number.isInteger(part) || part < 0 || part >= value.children.length)))) throw new Error("Invalid block text")
-    for (const child of value.children) check_block(child, depth + 1)
-}
+const escape = escape_xml
+export { serialize_content }
 
 export class Editor {
     root: string
@@ -43,6 +39,8 @@ export class Editor {
     projects_enabled: boolean
     ready: Promise<unknown>
     drafts: Editor_Drafts
+    uploads: Uploads
+    plugins: Plugin_Services
     publishing = ""
     queue: Promise<unknown> = Promise.resolve()
     jobs = new Map<string, { job: string, state: string, result?: unknown, error?: string }>()
@@ -56,6 +54,8 @@ export class Editor {
         this.branch = this.git(["branch", "--show-current"]).trim()
         if (!this.branch) throw new Error("Editor requires a named Git branch")
         this.drafts = new Editor_Drafts(this.root, this.branch)
+        this.uploads = new Uploads(this.root)
+        this.plugins = new Plugin_Services(this.root)
         // Load the rendering vocabulary before HTTP readiness, rather than making the first owner read pay for TSX loading.
         this.ready = Promise.all([import("../../../engine/load/model.ts"), import("../../../engine/routes/model.ts")])
         void this.ready.catch(() => {})
@@ -107,6 +107,8 @@ export class Editor {
     }
     command(input: Editor_Command): Promise<unknown> {
         if (input?.action === "publish") return this.publish_drafts(input)
+        // Plugin services and upload chunks do not touch authored content, so a slow plugin never blocks saving.
+        if (["upload", "plugins", "plugin_client", "plugin"].includes(input?.action)) return this.services(input)
         const task = this.queue.catch(() => {}).then(async () => { await new Promise<void>(done => setImmediate(done)); return this.run(input) })
         this.queue = task; return task
     }
@@ -115,7 +117,8 @@ export class Editor {
         await this.ready
         this.modules ??= await import("../../../engine/load/model.ts")
         const user = this.user(input), draft = this.drafts.read(user)
-        if (input?.action === "drafts") return { ...this.drafts.summary(draft), publishing: this.publishing === user }
+        if (is_owner_action(input?.action)) return this.manage(input)
+        if (input?.action === "drafts") return { ...this.drafts.summary(draft, user), publishing: this.publishing === user }
         if (input?.action === "discard") { if (this.publishing === user) throw new Error("Publication is in progress"); this.require_recovered(user); return { draft: true, ...this.drafts.clear(user, input.revision || "") } }
         if (input?.action === "preview") { this.authorize_drafts(input, draft); return draft_preview(await this.model(input), this.out, input.path, input.lang) }
         if (input?.target === "project") return this.project(input)
@@ -164,10 +167,129 @@ export class Editor {
             page.children = page.children.flatMap(child => ["hero", "expertise"].includes(child.tag) ? parsed[index++] || [] : child)
             page.children.push(...parsed.slice(index)); page.parts = undefined
         }
-        const validation = new_diagnostics(); validate_roots(roots, validation); fail_on_errors(validation)
+        const validation = new_diagnostics(); validate_roots(roots, validation, model.extensions); fail_on_errors(validation)
         const updated = roots.map(node => serialize_content(portable(node))).join("\n\n") + "\n"
         if (target?.source === updated) return { unchanged: true }
         return this.save(input, file, roots.length ? updated : null)
+    }
+
+    private require_owner(input: Editor_Command): string {
+        if (input.actor !== undefined || input.resource || input.target !== undefined) throw new Error("Only the site owner manages content, packages and plugins")
+        return this.user(input)
+    }
+    async services(input: Editor_Command): Promise<unknown> {
+        const user = this.require_owner(input)
+        if (input.action === "upload") return this.uploads.add(user, input.upload, input.offset, input.data)
+        if (input.action === "plugins") return { plugins: this.plugins.list() }
+        if (input.action === "plugin_client") return this.plugins.client(input.plugin)
+        // A method may name an upload in params.upload; the service receives its private path, then it is discarded.
+        const upload = (input.params as { upload?: unknown } | null | undefined)?.upload
+        const uploads: Record<string, string> = typeof upload === "string" ? { [upload]: this.uploads.path(user, upload) } : {}
+        try { return { value: await this.plugins.call(input.plugin, input.method, input.params ?? null, user, uploads) } }
+        finally { if (typeof upload === "string") this.uploads.remove(user, upload) }
+    }
+    /** Schema-driven editing of every entry and resource file, and package installation. */
+    async manage(input: Editor_Command): Promise<unknown> {
+        const user = this.require_owner(input)
+        const draft = this.drafts.read(user)
+        const read = (name: string) => this.drafts.source(this.drafts.path(name), draft)
+        const names = () => this.sources(draft).map(file => relative(this.root, file).replaceAll("\\", "/"))
+        if (input.action === "cms_schema") {
+            const config = await load_config(this.root), model = await this.model(input)
+            return cms_schema(model.extensions, Object.keys(config.languages))
+        }
+        if (input.action === "cms_list") return { entries: cms_entries(this.root, read, names()), files: cms_files(this.root), packages: list_packages(this.root) }
+        if (input.action === "cms_read") {
+            const source = read(input.file || "")
+            if (source === null) throw new Error("This entry no longer exists; reload the list")
+            return cms_read(source, this.drafts.path(input.file!), input.entry ?? 0)
+        }
+        if (input.action === "file_read") return read_file(editable_file(this.root, input.file))
+        if (this.publishing) throw new Error("Publication is in progress; wait before changing content")
+        this.require_recovered(user)
+        if (input.action === "cms_write") return this.write_entry(input, user, draft)
+        if (input.action === "file_write") {
+            const file = editable_file(this.root, input.file), name = relative(this.root, file).replaceAll("\\", "/")
+            const current = existsSync(file) ? read_file(file).revision : ""
+            if (current !== (input.revision ?? "")) throw new Error(current && !input.revision ? "A file with this name already exists" : "This file changed; reload it before saving")
+            if (input.remove) rmSync(file)
+            else {
+                const bytes = input.upload !== undefined ? this.uploads.read(user, input.upload) : typeof input.text === "string" ? Buffer.from(input.text) : undefined
+                if (!bytes) throw new Error("File content is required")
+                mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes)
+                if (input.upload !== undefined) this.uploads.remove(user, input.upload)
+            }
+            await this.commit_content([name], `feat(content): ${input.remove ? "remove" : "update"} ${name}`)
+            return this.changed(user, { path: name })
+        }
+        let change: Package_Change
+        if (input.action === "package_install") {
+            change = await install_package(this.root, this.uploads.read(user, input.upload), input.name || "", this.drafts.overlay(draft))
+            this.uploads.remove(user, input.upload)
+        } else if (input.action === "package_remove") {
+            content_path(this.root, input.package)
+            change = await remove_package(this.root, input.package!, this.drafts.overlay(draft))
+        } else throw new Error("Unknown content command")
+        this.plugins.close()
+        await this.commit_content([...change.removed, ...change.written], `feat(content): ${input.action === "package_install" ? "install" : "remove"} package`)
+        return this.changed(user, { packages: list_packages(this.root) })
+    }
+    private changed(user: string, extra: object): object {
+        this.drafts.mark_rebuild(user)
+        return { draft: true, ...this.drafts.summary(this.drafts.read(user), user), ...extra }
+    }
+    private async write_entry(input: Editor_Command, user: string, draft: Draft_Set): Promise<unknown> {
+        let name = input.file, source: string | null = null
+        if (name !== undefined) {
+            source = this.drafts.source(this.drafts.path(name), draft)
+            if (source === null || input.revision !== revision_of(source)) throw new Error("This entry changed; reload it before saving")
+            if (!Number.isInteger(input.entry)) throw new Error("Entry number required")
+        } else {
+            if (input.remove) throw new Error("Nothing to delete")
+            name = `content/cms/entry-${randomUUID()}.xml`
+        }
+        const file = this.drafts.path(name)
+        const updated = splice_entry(source, file, input.file === undefined ? undefined : input.entry, input)
+        if (updated === source) return { unchanged: true }
+        // The whole site must still load with this draft, so a save can never leave Publish broken.
+        const overlay = this.drafts.overlay(draft)
+        overlay.set(file, updated)
+        await load_model(this.root, overlay)
+        const result = this.save(input, file, updated) as object
+        return { ...result, ...this.drafts.summary(this.drafts.read(user), user), file: name }
+    }
+
+    /** Commit what Git tracks. Ignored content (a private content/ folder) is simply kept on disk. */
+    async versioned(paths: string[]): Promise<string[]> {
+        const tracked = new Set<string>(), ignored = new Set<string>()
+        for (let at = 0; at < paths.length; at += 100) {
+            const part = paths.slice(at, at + 100)
+            for (const name of (await this.git_async(["ls-files", "-z", "--", ...part])).split("\0")) if (name) tracked.add(name)
+            const output = this.ignored(part)
+            for (const name of output.split("\0")) if (name) ignored.add(name)
+        }
+        return paths.filter(name => tracked.has(name) || existsSync(join(this.root, name)) && !ignored.has(name))
+    }
+    private ignored(paths: string[]): string {
+        // -z is only accepted with --stdin; exit status 1 means nothing is ignored.
+        try { return execFileSync("git", ["-C", this.root, "check-ignore", "-z", "--stdin"], { input: paths.join("\0") + "\0", encoding: "utf8", windowsHide: true, stdio: ["pipe", "pipe", "pipe"], timeout: 30000 }) }
+        catch (error) { if ((error as { status?: number }).status === 1) return ""; throw error }
+    }
+    private async with_pathspec(args: string[], paths: string[]): Promise<void> {
+        const list = join(this.root, ".server", "editor", `pathspec-${randomUUID()}`)
+        mkdirSync(dirname(list), { recursive: true })
+        writeFileSync(list, paths.join("\0"))
+        try { await this.git_async([...args, `--pathspec-from-file=${list}`, "--pathspec-file-nul"]) } finally { rmSync(list, { force: true }) }
+    }
+    private async staged(paths: string[]): Promise<boolean> {
+        for (let at = 0; at < paths.length; at += 100) if (await this.git_async(["diff", "--cached", "--name-only", "--", ...paths.slice(at, at + 100)])) return true
+        return false
+    }
+    async commit_content(paths: string[], message: string): Promise<void> {
+        const keep = await this.versioned([...new Set(paths)])
+        if (!keep.length) return
+        await this.with_pathspec(["add", "--all"], keep)
+        if (await this.staged(keep)) await this.with_pathspec(["commit", "--only", "-m", message], keep)
     }
 
     /** Projects create authored resources and independent codebases; Git mutations never run in this.root. */
@@ -205,7 +327,7 @@ export class Editor {
         this.publishing = user
         try {
             await this.ready; await this.queue.catch(() => {})
-            const draft = this.drafts.read(user), summary = this.drafts.summary(draft)
+            const draft = this.drafts.read(user), summary = this.drafts.summary(draft, user)
             if (draft.revision !== input.revision) throw new Error("Drafts changed; refresh before publishing")
             if (!summary.pending) return { draft: true, ...summary, unchanged: true }
             this.authorize_drafts(input, draft)
@@ -216,6 +338,7 @@ export class Editor {
                 this.check_sources(draft, true)
                 await this.swap_output()
                 for (const id of summary.projects) this.codebases.publish(id, user)
+                this.drafts.built(user)
                 const result = this.drafts.clear(user, draft.revision); rmSync(journal)
                 return { draft: true, ...result, commit: recovery.head, recovered: true }
             }
@@ -234,22 +357,26 @@ export class Editor {
                 try {
                     for (const name of paths) { this.write_source(name, draft.files[name].text); written.push(name) }
                     this.check_sources(draft, true)
-                    await this.git_async(["add", "--all", "--", ...paths]); staged = true
+                    const keep = await this.versioned(paths)
+                    if (keep.length) { await this.git_async(["add", "--all", "--", ...keep]); staged = true }
                     this.check_sources(draft, true)
-                    await this.git_async(["commit", "--only", "-m", "feat(content): publish website drafts", "--", ...paths]); committed = true
+                    if (keep.length && await this.staged(keep)) await this.git_async(["commit", "--only", "-m", "feat(content): publish website drafts", "--", ...keep])
+                    committed = true
                     const commit = await this.git_async(["rev-parse", "HEAD"])
                     writeFileSync(journal, JSON.stringify({ user, revision: draft.revision, head: commit }), { mode: 0o600 })
                     this.check_sources(draft, true)
                     await this.swap_output()
                     for (const id of summary.projects) this.codebases.publish(id, user)
+                    this.drafts.built(user)
                     const result = this.drafts.clear(user, draft.revision); rmSync(journal)
                     return { draft: true, ...result, commit, ...(build ? { build } : {}) }
                 } catch (error) {
                     if (!committed && await this.git_async(["rev-parse", "HEAD"]) === head) {
                         for (const name of written) if (this.drafts.source(this.drafts.path(name), { ...draft, files: {} }) === draft.files[name].text) this.write_source(name, draft.files[name].base)
                         if (staged) {
+                            const tracked_paths = await this.versioned(paths)
                             const own_index: string[] = []
-                            for (const name of paths) {
+                            for (const name of tracked_paths) {
                                 const indexed = await execute("git", ["-C", this.root, "show", `:${name}`], { encoding: "utf8", windowsHide: true, timeout: 30000 }).then(result => result.stdout, () => null)
                                 if (indexed === draft.files[name].text) own_index.push(name)
                             }
@@ -264,7 +391,7 @@ export class Editor {
         } finally { this.publishing = "" }
     }
     authorize_drafts(input: Editor_Command, draft: Draft_Set): void {
-        const summary = this.drafts.summary(draft)
+        const summary = this.drafts.summary(draft, this.user(input))
         if (input.actor && summary.owner) throw new Error("Only the owner may publish page or project drafts")
         for (const id of summary.projects) {
             if (input.draft_grants?.includes(id) || !input.actor) continue
@@ -327,7 +454,7 @@ export class Editor {
         const parsed = parse_xml(`<research>${serialized.join("\n")}</research>`, target.file)[0]
         research.children = parsed.children; research.parts = undefined; research.text = ""
         for (const child of research.children) child.parent = research
-        const validation = new_diagnostics(); validate_roots(target.roots, validation); fail_on_errors(validation)
+        const validation = new_diagnostics(); validate_roots(target.roots, validation, model.extensions); fail_on_errors(validation)
         const updated = target.roots.map(node => serialize_content(portable(node))).join("\n\n") + "\n"
         if (updated === target.source) return { unchanged: true }
         return this.save(input, target.file, updated, input.project)

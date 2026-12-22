@@ -13,6 +13,8 @@ import type { Tag_Rule } from "./rule.ts"
 import { action_rule } from "./tags/action.ts"
 import { blog_rule } from "./tags/blog.ts"
 import { case_rule } from "./tags/case.ts"
+import { component_rule } from "./tags/component.ts"
+import type { Extensions } from "./extensions.ts"
 import { desk_rule } from "./tags/desk.ts"
 import { edge_rule } from "./tags/edge.ts"
 import { entry_rule } from "./tags/entry.ts"
@@ -49,6 +51,7 @@ export const rules: Record<string, Tag_Rule> = {
     action: action_rule,
     blog: blog_rule,
     case: case_rule,
+    component: component_rule,
     desk: desk_rule,
     edge: edge_rule,
     entry: entry_rule,
@@ -82,7 +85,7 @@ export const rules: Record<string, Tag_Rule> = {
 }
 export const root_tags = ["page","theme","project","event","blog","print","plugin"]
 
-function check_node(node: xml_node, diag: diagnostics): void {
+function check_node(node: xml_node, diag: diagnostics, extensions?: Extensions): void {
     if (hero_html.has(node.tag)) {
         let ancestor = node.parent
         while (ancestor && hero_html.has(ancestor.tag)) ancestor = ancestor.parent
@@ -96,7 +99,7 @@ function check_node(node: xml_node, diag: diagnostics): void {
         }
     }
     const scoped = in_research(node) ? research_vocabulary[node.tag] : undefined
-    const rule = scoped ?? rules[node.tag]
+    const rule = scoped ?? rules[node.tag] ?? extensions?.rules[node.tag]
     if (!rule) {
         report_error(diag, where_of(node), `unknown element <${node.tag}>`)
         return
@@ -135,19 +138,26 @@ function check_node(node: xml_node, diag: diagnostics): void {
         if (node.attrs.host && !(plugin_hosts as readonly string[]).includes(node.attrs.host)) report_error(diag, where_of(node), `unknown plugin host "${node.attrs.host}"`)
         if (!node.attrs.host && !node.attrs.script && !node.parent?.attrs.script) report_error(diag, where_of(node), "case requires a host or script")
     }
+    const component = extensions?.components.get(node.tag)
+    if (component) for (const field of component.fields) if (["file", "url"].includes(field.type) && /^\s*(?:javascript|vbscript|data):/i.test(node.attrs[field.name] ?? "")) report_error(diag, where_of(node), `unsafe URI in ${field.name}`)
+    // A private plugin is served to the signed-in owner only, so it may not add anything to the published site.
+    if (node.tag === "plugin" && node.attrs.private === "true") {
+        const published = ["script", "wasm", "build", "style", "layouts", "from", "to"].filter(name => node.attrs[name] !== undefined)
+        if (published.length || node.children.length) report_error(diag, where_of(node), `a private plugin may only declare client and server, not ${[...published, ...node.children.map(child => `<${child.tag}>`)].join(", ")}`)
+    }
     for (const name of rule.bools ?? []) {
         const value = node.attrs[name]
         if (value !== undefined && value !== "true" && value !== "false") report_error(diag, where_of(node), `attribute "${name}" must be true or false`)
     }
     for (const child of node.children) {
-        if (!rule.children.includes(child.tag) && (scoped ? research_vocabulary[child.tag] || rules[child.tag] : rules[child.tag])) report_error(diag, where_of(child), `<${child.tag}> is not allowed inside <${node.tag}>`)
+        if (!rule.children.includes(child.tag) && !(node.tag === "page" && extensions?.top.has(child.tag)) && (scoped ? research_vocabulary[child.tag] || rules[child.tag] : rules[child.tag] || extensions?.rules[child.tag])) report_error(diag, where_of(child), `<${child.tag}> is not allowed inside <${node.tag}>`)
     }
 }
 
-export function validate_roots(roots: xml_node[], diag: diagnostics): void {
+export function validate_roots(roots: xml_node[], diag: diagnostics, extensions?: Extensions): void {
     for (const root of roots) {
         if (!root_tags.includes(root.tag)) report_error(diag, where_of(root), `root element must be one of ${root_tags.join(", ")}`)
-        walk_nodes(root, node => check_node(node, diag))
+        walk_nodes(root, node => check_node(node, diag, extensions))
     }
 }
 

@@ -45,7 +45,14 @@ export class Editor_Drafts {
         const name = relative(this.root, file).replaceAll("\\", "/")
         return data.files[name] ? data.files[name].text : existsSync(file) ? readFileSync(file, "utf8") : null
     }
-    summary(data: Draft_Set): Editor_Draft_Status { return { pending: Object.keys(data.files).length, revision: data.revision, projects: [...new Set(Object.values(data.files).flatMap(entry => entry.projects))], owner: Object.values(data.files).some(entry => entry.owner) } }
+    summary(data: Draft_Set, user?: string): Editor_Draft_Status {
+        const rebuild = user !== undefined && this.needs_rebuild(user)
+        return { pending: Object.keys(data.files).length + (rebuild ? 1 : 0), revision: data.revision, projects: [...new Set(Object.values(data.files).flatMap(entry => entry.projects))], owner: rebuild || Object.values(data.files).some(entry => entry.owner) }
+    }
+    /** Uploaded files and packages change content at once; this asks the next Publish to rebuild even without XML drafts. */
+    needs_rebuild(user: string): boolean { return existsSync(this.file(user) + ".rebuild") }
+    mark_rebuild(user: string): void { mkdirSync(this.directory, { recursive: true, mode: 0o700 }); writeFileSync(this.file(user) + ".rebuild", "", { mode: 0o600 }) }
+    built(user: string): void { rmSync(this.file(user) + ".rebuild", { force: true }) }
     save(user: string, file: string, text: string | null, project?: string, owner = false): Editor_Draft_Status {
         const data = this.read(user), name = relative(this.root, file).replaceAll("\\", "/")
         this.path(name)
@@ -53,7 +60,7 @@ export class Editor_Drafts {
         if (base === text) delete data.files[name]
         else data.files[name] = { base, text, projects: [...new Set([...(previous?.projects ?? []), ...(project ? [project] : [])])], owner: previous?.owner === true || !project || owner }
         data.revision = randomUUID(); this.write(user, data)
-        return this.summary(data)
+        return this.summary(data, user)
     }
     write(user: string, data: Draft_Set): void {
         const source = JSON.stringify(data)
@@ -68,6 +75,6 @@ export class Editor_Drafts {
         const data = this.read(user)
         if (data.revision !== revision) throw new Error("Drafts changed; refresh before retrying")
         this.write(user, { version: 1, branch: this.branch, revision: randomUUID(), files: {} })
-        return this.summary(this.read(user))
+        return this.summary(this.read(user), user)
     }
 }
