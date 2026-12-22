@@ -32,7 +32,7 @@ The header menus are rendered hidden (`engine/tags/page/head.tsx`). Every visito
 
 ## Input menu
 
-`gui` offers an on-screen US QWERTY keyboard and a numpad mouse (`src/gui/input/`). Ctrl+Alt+G opens a 3x3 grid: 1-9 zoom (numpad layout), 0 goes back, `.` left button, Enter right button, `*` middle button, `+`/`-` scroll down/up, Esc closes; it also closes after two idle seconds. In session mode both act on every X11 window through `xdotool`; otherwise only inside the JAZU window. Fcitx 5 or IBus appears in the menu when running.
+`gui` offers an on-screen US QWERTY keyboard, opened as a desk window with function keys and a character map (`desk/host/keyboard.ts`), and a numpad mouse (`src/gui/input/`). PrtSc saves the primary screen to Pictures and the clipboard. Ctrl+Alt+G opens a 3x3 grid: 1-9 zoom (numpad layout), 0 goes back, `.` left button, Enter right button, `*` middle button, `+`/`-` scroll down/up, Esc closes; it also closes after two idle seconds. In session mode both act on every X11 window through `xdotool`; otherwise only inside the JAZU window. Fcitx 5 or IBus appears in the menu when running.
 
 ## Placeholder local accounts
 

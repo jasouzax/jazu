@@ -15,10 +15,13 @@ export type Native_Battery = { percent: number, state: string, minutes?: number 
 export type Native_Drive = { path: string, name: string, size: string, mount: string, removable: boolean, detachable?: boolean }
 export type Native_Devices = { bluetooth: { powered: boolean, devices: { address: string, name: string, connected: boolean }[] } | null, usb: string[], drives: Native_Drive[] }
 export type Native_Session = { notices: { id: number, title: string, body: string }[], icons: { id: string, title: string, image?: string }[], error?: string }
-export type Native_Input = { keyboard: boolean, grid: boolean, methods: { id: string, name: string, active: boolean }[] }
+export type Native_Input = { grid: boolean, methods: { id: string, name: string, active: boolean }[] }
 export type Desktop_Request =
     | { op: "input" }
-    | { op: "input_set", keyboard?: boolean, grid?: boolean, method?: string }
+    | { op: "input_set", grid?: boolean, method?: string }
+    | { op: "input_focus" | "input_screenshot" }
+    | { op: "input_key", key: string, modifiers: string[] }
+    | { op: "input_text", text: string }
     | { op: "apps" | "battery" | "devices" | "session_state" }
     | { op: "launch", id: string }
     | { op: "power", action: "shutdown" | "reboot" }
@@ -55,9 +58,15 @@ export function parse_desktop_request(value: unknown): Desktop_Request {
     const raw = value as Record<string, any>
     const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
     switch (raw.op) {
-        case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": case "apps": case "battery": case "devices": case "session_state": case "input": return { op: raw.op }
+        case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": case "apps": case "battery": case "devices": case "session_state": case "input": case "input_focus": case "input_screenshot": return { op: raw.op }
         case "input_set":
-            if ((raw.keyboard === undefined || typeof raw.keyboard === "boolean") && (raw.grid === undefined || typeof raw.grid === "boolean") && (raw.method === undefined || typeof raw.method === "string" && raw.method.length <= 100)) return { op: raw.op, keyboard: raw.keyboard, grid: raw.grid, method: raw.method }
+            if ((raw.grid === undefined || typeof raw.grid === "boolean") && (raw.method === undefined || typeof raw.method === "string" && raw.method.length <= 100)) return { op: raw.op, grid: raw.grid, method: raw.method }
+            break
+        case "input_key":
+            if (typeof raw.key === "string" && /^(?:[ -~]|Backspace|Enter|Tab|Escape|Left|Right|Up|Down|Home|End|PageUp|PageDown|Insert|Delete|F(?:[1-9]|1[0-2]))$/.test(raw.key) && Array.isArray(raw.modifiers) && raw.modifiers.every((item: unknown) => ["shift", "control", "alt", "meta"].includes(item as string))) return { op: raw.op, key: raw.key, modifiers: raw.modifiers }
+            break
+        case "input_text":
+            if (typeof raw.text === "string" && [...raw.text].length === 1 && !/\p{C}/u.test(raw.text)) return { op: raw.op, text: raw.text }
             break
         case "launch":
             if (typeof raw.id === "string" && /^[\w.+-]{1,200}$/.test(raw.id)) return { op: raw.op, id: raw.id }
