@@ -47,3 +47,11 @@
 #head_window :is(#head_mini, #head_full, #head_exit):disabled { cursor: default; opacity: 1; }
 #head_window :is(#head_mini, #head_full, #head_exit) .list_drop_icon { transition: opacity .15s ease; }
 #head_window :is(#head_mini, #head_full, #head_exit):disabled .list_drop_icon { opacity: .65; }
+
+/* Small sideways strips (tab rows, chip rows, breadcrumbs, slider track) scroll by touch, wheel or their own controls and never show a
+   scrollbar. Shared here so every skin agrees: a skin's own ::-webkit-scrollbar paint must not bring a bar back on these. */
+#head_path, #head_tabs, #head_tray, .desk_side_tabs, .desk_wbox_head_breadcrumbs, .desk_wbox_tabs,
+.expertise_tabs, .expertise .th, .expertise .stackset_row, .expertise .expertise_track { scrollbar-width: none; }
+#head_path::-webkit-scrollbar, #head_tabs::-webkit-scrollbar, #head_tray::-webkit-scrollbar, .desk_side_tabs::-webkit-scrollbar,
+.desk_wbox_head_breadcrumbs::-webkit-scrollbar, .desk_wbox_tabs::-webkit-scrollbar, .expertise_tabs::-webkit-scrollbar,
+.expertise .th::-webkit-scrollbar, .expertise .stackset_row::-webkit-scrollbar, .expertise .expertise_track::-webkit-scrollbar { display: none; }

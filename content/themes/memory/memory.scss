@@ -1,6 +1,6 @@
 /* =====================================================================
    MEMORY THEME   (weirdcore / dreamcore / Windows XP / liminal / surreal)
-   Techniques: ransom notes, glitch, checkerboard.
+   Techniques: ransom notes, soft focus, film grain, checkerboard.
 
    Uses the inline shared layout and supplies its own skin. It does not import
    Default. The compiler scopes its selectors to data-theme="memory".
@@ -267,7 +267,7 @@
         user-select: none;
     }
 
-    /* film grain stays; add scanlines + a slow flicker */
+    /* film grain, plus a hazy photo-album edge that thickens as the page scrolls deeper */
     & body::after {
         pointer-events: none;
         opacity: .5;
@@ -280,8 +280,8 @@
         inset: 0;
         z-index: 98;
         pointer-events: none;
-        background: repeating-linear-gradient(0deg, rgba(10, 0, 70, .1) 0 1px, transparent 1px 3px);
-        opacity: calc(.35 + var(--m-p, 0) * .5);
+        background: radial-gradient(ellipse at 50% 46%, transparent 58%, rgba(255, 244, 252, .38) 88%, rgba(232, 214, 255, .55));
+        opacity: calc(.6 + var(--m-p, 0) * .4);
     }
 
     /* ----- the page is an XP window: title bar on top, taskbar below ----- */
@@ -772,25 +772,6 @@
         filter: drop-shadow(2px 3px 0 rgba(6, 14, 100, .42));
     }
 
-    & .landing_name::before {
-        /* glitch smear off the first letter */
-        content: "";
-        position: absolute;
-        left: -1.4rem;
-        top: .1em;
-        width: 2.6rem;
-        height: 1.1em;
-        pointer-events: none;
-        background:
-            linear-gradient(90deg, transparent, #fff) 0 8% / 100% 2px no-repeat,
-            linear-gradient(90deg, transparent, #2ff3ff) 10% 24% / 90% 3px no-repeat,
-            linear-gradient(90deg, transparent, #ff2bd6) 0 40% / 100% 2px no-repeat,
-            linear-gradient(90deg, transparent, #fff) 30% 55% / 70% 4px no-repeat,
-            linear-gradient(90deg, transparent, #fff35c) 5% 72% / 95% 2px no-repeat,
-            linear-gradient(90deg, transparent, #fff) 0 90% / 100% 3px no-repeat;
-        animation: m_smear 2.6s steps(1) infinite;
-    }
-
     & .m-rn {
         display: inline;
     }
@@ -825,8 +806,8 @@
     }
 
     & .landing_name:hover .m-l {
-        animation: m_jit .36s steps(2) infinite;
-        animation-delay: calc(var(--i) * -41ms);
+        animation: m_float 3.2s ease-in-out infinite;
+        animation-delay: calc(var(--i) * -190ms);
     }
 
     & .landing_job,
@@ -2591,53 +2572,20 @@
     }
 }
 
-@keyframes m_smear {
-
-    0%,
-    100% {
-        translate: 0 0;
-        opacity: .95;
-    }
-
-    20% {
-        translate: -5px 1px;
-        opacity: .5;
-    }
-
-    40% {
-        translate: 4px -2px;
-        opacity: 1;
-    }
-
-    60% {
-        translate: -9px 0;
-        opacity: .3;
-    }
-
-    80% {
-        translate: 2px 2px;
-        opacity: .8;
-    }
-}
-
-@keyframes m_jit {
-    0% {
-        translate: 0 var(--dy);
-    }
-
+@keyframes m_float {
     50% {
-        translate: .02em calc(var(--dy) - .03em);
-        rotate: calc(var(--rot) + 3deg);
+        translate: 0 calc(var(--dy) - .07em);
+        rotate: calc(var(--rot) * .4);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :root[data-theme="memory"] :is(.landing_name::before, .landing_greet::after, .m-l) {
+    :root[data-theme="memory"] :is(.landing_greet::after, .m-l) {
         animation: none !important;
     }
 }
 
-:root[data-theme="memory"]:has(#motion_pause:checked) :is(.landing_name::before, .landing_greet::after, .m-l) {
+:root[data-theme="memory"]:has(#motion_pause:checked) :is(.landing_greet::after, .m-l) {
     animation: none !important;
 }
 
@@ -3301,3 +3249,14 @@
 @include preferences.preferences;
 
 @include account.tray;
+
+/* The night sky in the artwork stays pale near the horizon: give the contact list the same backing as the intro text. */
+@include m_dark {
+    & #home .landing_contacts {
+        background: rgba(14, 8, 52, .66);
+        padding-inline: .6em;
+    }
+}
+
+// Day version of the backing: the checkerboard runs right under the contact rows on phones.
+:where(#home) .landing_contacts { background: rgba(255, 255, 255, .72); }

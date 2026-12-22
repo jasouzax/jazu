@@ -88,7 +88,7 @@ const S = {
   p: 0, pTarget: 0, tx: 0, ty: 0, px: 0, py: 0, time: 0, dark: false,
   hy: 0, vx: 0, tileW: 100, S: 100, hc: 3, zb: 1.4,
   spin: 0.6, spinV: 0.07, bodies: [], eyes: [], doors: [], balloons: [], parts: [],
-  glitch: null, nextGlitch: 3, floorT: 0, floorKey: '', ripple: 0, rippleT0: 0,
+  floorT: 0, floorKey: '', ripple: 0, rippleT0: 0,
   hover: null, note: 0, noteOverride: -1, lastMove: 0, pv: { x: 0, y: 0 },
 };
 let stillV = false;
@@ -126,13 +126,6 @@ function defsMarkup() {
 <radialGradient id="m-vig" cx=".5" cy=".5" r=".75">${st(.55, '#0a0030', 0)}${st(1, '#0a0030', .55)}</radialGradient>
 <pattern id="m-chk" width="48" height="48" patternUnits="userSpaceOnUse" patternTransform="rotate(9)"><rect width="48" height="48" fill="#f6f2ff"/><rect width="24" height="24" fill="#150f2e"/><rect x="24" y="24" width="24" height="24" fill="#150f2e"/></pattern>
 <pattern id="m-chk2" width="28" height="28" patternUnits="userSpaceOnUse"><rect width="28" height="28" fill="#f6f2ff"/><rect width="14" height="14" fill="#150f2e"/><rect x="14" y="14" width="14" height="14" fill="#150f2e"/></pattern>
-<filter id="m-glitch" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100" color-interpolation-filters="sRGB">
-<feTurbulence id="m-gt" type="fractalNoise" baseFrequency="0.0004 0.2" numOctaves="1" seed="3" result="n"/>
-<feDisplacementMap id="m-gd" in="SourceGraphic" in2="n" scale="30" xChannelSelector="R" yChannelSelector="G" result="d"/>
-<feColorMatrix in="d" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>
-<feColorMatrix in="d" values="0 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0" result="gb"/>
-<feOffset id="m-go" in="r" dx="8" dy="0" result="ro"/>
-<feBlend in="ro" in2="gb" mode="screen"/></filter>
 ${cloud('m-cloudA', [[-100, 10, 44], [-48, -14, 62], [14, -26, 72], [78, -8, 58], [124, 14, 42], [0, 16, 78], [-64, 22, 54], [62, 24, 56]])}
 ${cloud('m-cloudB', [[-70, 8, 40], [-18, -16, 56], [44, -8, 52], [92, 12, 38], [10, 18, 62]])}
 ${cloud('m-cloudC', [[-120, 14, 40], [-70, -10, 56], [-8, -30, 68], [54, -16, 60], [112, 4, 52], [150, 20, 36], [20, 20, 80], [-60, 24, 60]])}
@@ -307,13 +300,9 @@ function buildScene() {
   S.cBR = el('path', { fill: 'url(#m-chk2)' }, L.corners);
   S.cTL = el('path', { fill: 'url(#m-chk2)', opacity: 0 }, L.corners);
 
-  /* glitch bars + vignette (outside #m-scene so the filter does not touch them) */
-  S.bars = []; const bg = el('g', {}, svg); S.barG = bg;
-  const BC = ['#00f0ff', '#ff2bd6', '#fff35c', '#ffffff', '#ff3b3b', '#58ff7a'];
-  for (let i = 0; i < 9; i++) S.bars.push(el('rect', { fill: BC[i % BC.length], opacity: 0, height: 4 }, bg));
+  /* vignette + the soft light that blooms when something is remembered */
   S.vig = el('rect', { fill: 'url(#m-vig)', opacity: 0 }, svg);
   S.flash = el('rect', { fill: '#fff', opacity: 0 }, svg);
-  S.gt = svg.querySelector('#m-gt'); S.gd = svg.querySelector('#m-gd'); S.go = svg.querySelector('#m-go'); S.gf = svg.querySelector('#m-glitch');
   document.body.insertBefore(svg, document.body.firstChild);
 }
 
@@ -359,7 +348,7 @@ function buildGlobe() {
   gl.ringBack = el('g', {}, gl.g);
   gl.sea = el('circle', { fill: 'var(--m-sea-a)' }, gl.g);
   gl.cells = el('g', { 'shape-rendering': 'crispEdges' }, gl.g);
-  gl.buckets = ['sea-b', 'sea-m', 'land-a', 'land-m', 'land-b', 'gcloud', 'gx1', 'gx2'].map(n => el('path', { fill: n === 'gx1' ? '#2ff3ff' : n === 'gx2' ? '#ff3bd8' : `var(--m-${n})` }, gl.cells));
+  gl.buckets = ['sea-b', 'sea-m', 'land-a', 'land-m', 'land-b', 'gcloud', 'gx1', 'gx2'].map(n => el('path', { fill: n === 'gx1' ? '#cfeeff' : n === 'gx2' ? '#f6cfee' : `var(--m-${n})` }, gl.cells));
   gl.shade = el('circle', { fill: 'url(#m-sph)' }, gl.g);
   gl.rim = el('circle', { fill: 'none', stroke: '#fff', 'stroke-opacity': .55, 'stroke-width': 1.5 }, gl.g);
   gl.doorsG = el('g', {}, gl.g);
@@ -451,7 +440,6 @@ function measure() {
   S.S = S.tileW * S.zb;
   const svg = S.svg; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H);
   for (const r of [S.sky, S.haze, S.vig, S.flash]) { r.setAttribute('width', W); r.setAttribute('height', H); }
-  S.gf.setAttribute('width', W); S.gf.setAttribute('height', H);
   S.gl.r = S.portrait ? W * .42 : Math.min(W * .18, H * .33);
   buildCells(S.gl.r); ringUpdate(S.gl.r);
   for (const k of ['atmo']) S.gl[k].setAttribute('r', S.gl.r * 1.75);
@@ -582,32 +570,12 @@ function drawFloor(force) {
 }
 
 /* =====================================================================
-   GLITCH + PARTICLES
+   MEMORY LIGHT + PARTICLES
    ===================================================================== */
-function glitch(k = 1, dur = .28) {
+/* a touched thing brightens the scene for a moment, like a memory surfacing */
+function remember(k = 1) {
   if (still()) return;
-  S.glitch = { t0: S.time, dur, k, last: -1 };
-  S.scene.setAttribute('filter', 'url(#m-glitch)');
-}
-function updateGlitch() {
-  const G = S.glitch;
-  if (!G) return;
-  const t = (S.time - G.t0) / G.dur;
-  if (t >= 1) { S.glitch = null; S.scene.removeAttribute('filter'); S.bars.forEach(b => b.setAttribute('opacity', 0)); return; }
-  if (S.time - G.last > .05) {
-    G.last = S.time;
-    S.gt.setAttribute('seed', (Math.random() * 99) | 0);
-    S.gd.setAttribute('scale', fx(Math.random() * 40 * G.k * (1 - t * .6)));
-    S.go.setAttribute('dx', fx((Math.random() - .5) * 26 * G.k));
-    const n = 2 + ((Math.random() * 5) | 0);
-    S.bars.forEach((b, i) => {
-      if (i >= n) { b.setAttribute('opacity', 0); return; }
-      const w = 60 + Math.random() * S.W * .6;
-      b.setAttribute('x', fx(Math.random() * (S.W - w * .5))); b.setAttribute('width', fx(w));
-      b.setAttribute('y', fx(Math.random() * S.H)); b.setAttribute('height', fx(1 + Math.random() * 16));
-      b.setAttribute('opacity', fx((.25 + Math.random() * .4) * G.k * 100) / 100);
-    });
-  }
+  S.flashV = Math.max(S.flashV || 0, k * .2);
 }
 function burst(x, y, n = 16) {
   const cols = ['var(--m-balloon)', '#fff', '#2ff3ff', '#ff3bd8', '#fff35c'];
@@ -749,13 +717,9 @@ function step(dt, instant) {
   gl.spark.setAttribute('cx', fx(rxp)); gl.spark.setAttribute('cy', fx(ryp)); gl.sparkGlow.setAttribute('cx', fx(rxp)); gl.sparkGlow.setAttribute('cy', fx(ryp));
   /* doors */
   for (const d of S.doors) { if (Math.abs(d.open - d.target) > .002) { d.open += (d.target - d.open) * (instant ? 1 : Math.min(1, dt * 6)); drawDoor(d); } }
-  /* glitch scheduling */
-  if (!still()) {
-    S.nextGlitch -= dt; if (S.nextGlitch <= 0) { glitch(.35 + Math.random() * .5 + S.p * .5, .12 + Math.random() * .2); S.nextGlitch = (2.2 + Math.random() * 6) / (1 + S.p * 2.8); }
-    updateGlitch(); updateParts(dt);
-  }
-  /* flash on intro */
-  if (S.flashV > 0) { S.flashV = Math.max(0, S.flashV - dt * 1.6); S.flash.setAttribute('opacity', fx(S.flashV * 100) / 100); }
+  if (!still()) updateParts(dt);
+  /* the light fades slowly: intro and touches */
+  if (S.flashV > 0) { S.flashV = Math.max(0, S.flashV - dt * .9); S.flash.setAttribute('opacity', fx(S.flashV * 100) / 100); }
 }
 function balloonPhysics(b, dt) {
   if (b.pop) { b.respawn -= dt; if (b.respawn <= 0) { b.pop = 0; b.ox = (Math.random() - .5) * 60; b.oy = S.H * .7; b.vx = b.vy = 0; b.g.setAttribute('opacity', 1); } return; }
@@ -839,14 +803,14 @@ function onUp(e) {
 }
 function activate(h, x, y) {
   switch (h.kind) {
-    case 'balloon': h.pop = 1; h.respawn = 5 + Math.random() * 3; burst(h.sx - S.L.float.sx, h.sy - S.L.float.sy); confetti(h.sx, h.sy); glitch(.5, .15); h.g.setAttribute('opacity', 0); break;
-    case 'door': h.d.target = h.d.target > .5 ? 0 : 1; glitch(.3, .12); break;
-    case 'smiley': h.vrot = 14; h.mood = -1; glitch(.6, .2); break;
+    case 'balloon': h.pop = 1; h.respawn = 5 + Math.random() * 3; burst(h.sx - S.L.float.sx, h.sy - S.L.float.sy); confetti(h.sx, h.sy); remember(.5); h.g.setAttribute('opacity', 0); break;
+    case 'door': h.d.target = h.d.target > .5 ? 0 : 1; remember(.3); break;
+    case 'smiley': h.vrot = 14; h.mood = -1; remember(.6); break;
     case 'orb': S.orbEye.t0 = S.time - .01; h.vrot = (Math.random() - .5) * 20; h.vy = -160; break;
-    case 'note': S.noteOverride = (S.noteOverride < 0 ? (S.p < .4 ? 0 : S.p < .75 ? 1 : 2) : S.noteOverride) + 1; S.noteOverride %= 3; updateScene(true); glitch(.5, .2); break;
-    case 'skyeye': S.eyeBig.t0 = S.time; glitch(1, .35); S.flashV = .35; break;
-    case 'globe': S.spinV += 1.2; S.rippleAmp = 0; glitch(.6, .25); break;
-    default: h.vrot = (Math.random() - .5) * 12; h.vy = -120; glitch(.4, .15);
+    case 'note': S.noteOverride = (S.noteOverride < 0 ? (S.p < .4 ? 0 : S.p < .75 ? 1 : 2) : S.noteOverride) + 1; S.noteOverride %= 3; updateScene(true); remember(.5); break;
+    case 'skyeye': S.eyeBig.t0 = S.time; remember(1); S.flashV = .35; break;
+    case 'globe': S.spinV += 1.2; S.rippleAmp = 0; remember(.6); break;
+    default: h.vrot = (Math.random() - .5) * 12; h.vy = -120; remember(.4);
   }
 }
 function onFloor(e) { }
@@ -891,7 +855,7 @@ struct U {
   res: vec4<f32>,   // render w,h ; canvas w,h
   cam: vec4<f32>,   // x y z tanHalfFov
   ang: vec4<f32>,   // yaw pitch time p
-  ptr: vec4<f32>,   // pointer (screen units) , glitch , 0
+  ptr: vec4<f32>,   // pointer (screen units) , bloom , 0
   misc: vec4<f32>,  // dark spin ringAng blink
   look: vec4<f32>,  // iris look xy
   rip: vec4<f32>,   // pointer wake: floor x, z, amp, 0
@@ -1545,20 +1509,20 @@ fn h21(p: vec2<f32>) -> f32 { var q = fract(p * vec2<f32>(123.34, 456.21)); q +=
 fn fs(@builtin(position) fc: vec4<f32>) -> @location(0) vec4<f32> {
   let uv = fc.xy / u.res.zw;
   let g = u.ptr.z; let t = u.ang.z; let p = u.ang.w;
-  var off = vec2<f32>(0.0);
-  let tick = floor(t * 14.0);
-  let band = floor(uv.y * 30.0);
-  let rb = h21(vec2<f32>(band, tick));
-  if (rb > 1.0 - g * 0.55) { off.x += (h21(vec2<f32>(band, tick + 9.0)) - 0.5) * g * 0.24; }
-  let blk = floor(uv * vec2<f32>(6.0, 9.0));
-  if (h21(blk + vec2<f32>(tick, 3.0)) > 1.0 - g * 0.12) { off += (vec2<f32>(h21(blk + 1.0), h21(blk + 2.0)) - 0.5) * g * 0.1; }
-  off.x += sin(uv.y * 42.0 + t * 3.0) * 0.0007 * (0.15 + p * 1.6);
-  let ca = 0.0010 + g * 0.012 + p * 0.0014;
-  let uvv = uv + off;
-  var c = vec3<f32>(
-    textureSampleLevel(sceneTex, smp, uvv + vec2<f32>(ca, 0.0), 0.0).r,
-    textureSampleLevel(sceneTex, smp, uvv, 0.0).g,
-    textureSampleLevel(sceneTex, smp, uvv - vec2<f32>(ca, 0.0), 0.0).b);
+  /* dream bloom: a slow, soft halo around the bright parts, a little stronger while something is remembered */
+  let px = vec2<f32>(1.0, u.res.z / u.res.w) * (0.004 + p * 0.002);
+  var c = textureSampleLevel(sceneTex, smp, uv, 0.0).rgb;
+  var soft = vec3<f32>(0.0);
+  for (var i = 0; i < 8; i = i + 1) {
+    let a = f32(i) * 0.7853982;
+    let d = vec2<f32>(cos(a), sin(a)) * px;
+    soft += textureSampleLevel(sceneTex, smp, uv + d, 0.0).rgb + textureSampleLevel(sceneTex, smp, uv + d * 2.4, 0.0).rgb;
+  }
+  soft = soft / 16.0;
+  c = mix(c, 1.0 - (1.0 - c) * (1.0 - soft * soft), 0.34 + g * 0.3);
+  let edge = smoothstep(0.42, 0.78, distance(uv, vec2<f32>(0.5)));
+  c = mix(c, soft * vec3<f32>(1.02, 0.97, 1.05), edge * 0.7);
+  c += vec3<f32>(g * 0.12);
   /* corner checker patches (2D collage) */
   let H = u.res.w; let X = fc.x / H; let Y = (u.res.w - fc.y) / H;
   let nz = h21(vec2<f32>(floor(fc.y / 14.0), 1.0));
@@ -1575,7 +1539,7 @@ fn fs(@builtin(position) fc: vec4<f32>) -> @location(0) vec4<f32> {
     let cb = fract(floor(q.x) * 0.5 + floor(q.y) * 0.5) * 2.0;
     c = mix(vec3<f32>(0.08, 0.06, 0.16), vec3<f32>(0.97, 0.96, 1.0), cb);
   }
-  c += (h21(fc.xy + t) - 0.5) * 0.012;
+  c += (h21(fc.xy + floor(t * 8.0)) - 0.5) * 0.014;
   return vec4<f32>(c, 1.0);
 }
 `;
@@ -1584,7 +1548,7 @@ fn fs(@builtin(position) fc: vec4<f32>) -> @location(0) vec4<f32> {
    WEBGPU BACKGROUND  (a 3D ray-cast scene; falls back to the SVG scene)
    ===================================================================== */
 const NPAL = TOKENS.length;
-const G = { on: false, raf: 0, dev: null, p: 0, ps: 0, mx: 0, my: 0, yaw: 0, pit: 0, spin: .6, spinV: .07, ring: 0, t: 0, last: 0, glitch: 0, glitchDur: .25, nextGlitch: 3, blink: 1, nextBlink: 2, blinkT0: -9, rip: 0, ripX: 0, ripZ: -12, lookX: 0, lookY: 0, lastMove: 0, q: 1, ft: 0, fn: 0, doors: [0, 0, 0], doorT: [0, 0, 0], bal: [], note: 0, mood: 1, hover: null, dirty: false, L: 1, dpr: 1 };
+const G = { on: false, raf: 0, dev: null, p: 0, ps: 0, mx: 0, my: 0, yaw: 0, pit: 0, spin: .6, spinV: .07, ring: 0, t: 0, last: 0, bloom: 0, blink: 1, nextBlink: 2, blinkT0: -9, rip: 0, ripX: 0, ripZ: -12, lookX: 0, lookY: 0, lastMove: 0, q: 1, ft: 0, fn: 0, doors: [0, 0, 0], doorT: [0, 0, 0], bal: [], note: 0, mood: 1, hover: null, dirty: false, L: 1, dpr: 1 };
 Object.assign(G, {
   windA: .6, wph: 0, gust: .8, energy: 0, pPrev: 0,                 /* wind angle, wave phase, gust strength, scroll-stirred energy */
   rp: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, t0: -99, amp: 0 })), rpi: 0,   /* click ripples */
@@ -1690,7 +1654,7 @@ function gpuMeasure() {
   G.bgP = G.dev.createBindGroup({ layout: G.pipeP.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: G.ub } }, { binding: 1, resource: G.sceneTex.createView() }, { binding: 2, resource: G.dev.createSampler(gpuConfig().filter === 'nearest' ? { magFilter: 'nearest', minFilter: 'nearest' } : { magFilter: 'linear', minFilter: 'linear' }) }] });
   G.dirty = true;
 }
-function gpuKick(k, dur) { G.glitch = Math.max(G.glitch, k); G.glitchDur = dur; }
+function gpuKick(k) { G.bloom = Math.max(G.bloom, k); }
 function gpuScrollP() { return background_scroll().progress; }
 
 function gpuUpdate(dt) {
@@ -1705,8 +1669,7 @@ function gpuUpdate(dt) {
   if (!still) {
     G.spin += G.spinV * dt; G.spinV += ((.07 + p * .25) - G.spinV) * Math.min(1, dt * .7); G.ring += dt * .35;
     if (G.rip > 0) G.rip = Math.max(0, G.rip - dt * 1.4);
-    G.glitch = Math.max(0, G.glitch - dt / G.glitchDur);
-    G.nextGlitch -= dt; if (G.nextGlitch <= 0) { gpuKick(.35 + Math.random() * .5 + p * .5, .12 + Math.random() * .2); G.nextGlitch = (2.2 + Math.random() * 6) / (1 + p * 2.8); }
+    G.bloom = Math.max(0, G.bloom - dt * .7);
     if (t > G.nextBlink && t - G.blinkT0 > .3) { G.blinkT0 = t; G.nextBlink = t + 2.5 + Math.random() * 5; }
     const bt = (t - G.blinkT0) / .2; G.blink = bt < 1 ? 1 - Math.sin(bt * Math.PI) * .94 : 1;
   }
@@ -1745,7 +1708,7 @@ function gpuWrite() {
   set(0, [G.rw, G.rh, G.cv.width, G.cv.height]);
   set(4, [G.cam[0], G.cam[1], G.cam[2], TF]);
   set(8, [G.yaw, G.pit, G.t, p]);
-  set(12, [G.mx, G.my, G.glitch * G.glitch * (3 - 2 * G.glitch) * 1.0 + (G.glitch > 0 ? 0 : 0), 0]);
+  set(12, [G.mx, G.my, G.bloom * G.bloom * (3 - 2 * G.bloom), 0]);
   set(16, [S.dark ? 1 : 0, G.spin, G.ring, G.blink]);
   set(20, [G.lookX, G.lookY, G.L, 0]);
   set(24, [G.wkX, G.wkZ, G.wkAmp, 0]);
@@ -1833,11 +1796,11 @@ function gpuUp(e) {
   if (!G.down) return; G.down = false; const h = G.hit; G.hit = null; G.drag = null; root.classList.remove('m-dragging');
   if (Math.hypot(e.clientX - G.sx, e.clientY - G.sy) > 6) return;
   if (h) {
-    if (h.kind === 'balloon') { const b = G.bal[h.i], s = project(b.x, b.y, b.z); b.pop = 1; b.respawn = 5 + Math.random() * 3; b.w = 0; gpuKick(.5, .15); if (s) confetti(s[0], s[1]); }
-    else if (h.kind === 'mush') { G.mSqV = 4.5; G.mSpore = 0; G.blinkT0 = G.t - .01; gpuKick(.35, .12); gpuRipple(MUSH[0], MUSH[2] + .4, 1.2); }
-    else if (h.kind === 'door') { G.doorT[h.i] = G.doorT[h.i] > .5 ? 0 : 1; gpuKick(.3, .12); }
-    else if (h.kind === 'orb') { G.blinkT0 = G.t - .01; gpuKick(.4, .15); }
-    else if (h.kind === 'globe') { G.spinV += 1.2; gpuKick(.6, .25); }
+    if (h.kind === 'balloon') { const b = G.bal[h.i], s = project(b.x, b.y, b.z); b.pop = 1; b.respawn = 5 + Math.random() * 3; b.w = 0; gpuKick(.5); if (s) confetti(s[0], s[1]); }
+    else if (h.kind === 'mush') { G.mSqV = 4.5; G.mSpore = 0; G.blinkT0 = G.t - .01; gpuKick(.35); gpuRipple(MUSH[0], MUSH[2] + .4, 1.2); }
+    else if (h.kind === 'door') { G.doorT[h.i] = G.doorT[h.i] > .5 ? 0 : 1; gpuKick(.3); }
+    else if (h.kind === 'orb') { G.blinkT0 = G.t - .01; gpuKick(.4); }
+    else if (h.kind === 'globe') { G.spinV += 1.2; gpuKick(.6); }
   } else if (isBg(e.target)) {
     const f = floorAt(e.clientX, e.clientY); if (f) gpuRipple(f[0], f[1], 1);
   }
@@ -1891,7 +1854,7 @@ function enable() {
     addEventListener('pointerdown', gpuDown, o); addEventListener('pointerup', gpuUp, o); addEventListener('pointercancel', gpuUp, o);
     addEventListener('scroll', () => { if (stillV) gpuDirty(); }, { signal: S.ac.signal, passive: true });
     G.ps = gpuScrollP(); G.dt = 0; sync();
-    if (!stillV) { gpuKick(1, .5); for (let i = 1; i < 5; i++) setTimeout(() => G.on && gpuKick(1 - i * .15, .2), i * 170); }
+    if (!stillV) gpuKick(1);
   });
 }
 function startSVG() {
@@ -1906,7 +1869,7 @@ function startSVG() {
   S.velTimer = setInterval(trackVel, 40);
   S.p = background_scroll().progress;
   step(0, true); sync(); root.classList.add('m-ready');
-  if (!still()) { S.flashV = .7; for (let i = 0; i < 5; i++) setTimeout(() => S.on && glitch(1 - i * .15, .2), i * 170); }
+  if (!still()) S.flashV = .5;
 }
 function disable() {
   if (!S.on) return; S.on = false; S.gen = (S.gen || 0) + 1; root.classList.remove('m-on', 'm-ready', 'm-grab', 'm-dragging');
