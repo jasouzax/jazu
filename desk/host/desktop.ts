@@ -5,6 +5,7 @@ import { forget_host_computer, sync_host_computer } from "./computer.ts"
 import { start_host_agent, stop_host_agent } from "./agent.ts"
 import { set_views_ready } from "./views.ts"
 import { native_windows } from "./native_windows.ts"
+import { native_tray } from "./tray.ts"
 import { native_audio_controls } from "./audio.ts"
 import { native_text } from "./text.ts"
 import { message_origin, message_target } from "../site/root.ts"
@@ -17,6 +18,7 @@ let sync_queue: Promise<void> = Promise.resolve()
 let identity_revision = 0
 let stop_native_windows: (() => void) | null = null
 let stop_audio_controls: (() => void) | null = null
+let tray: ReturnType<typeof native_tray> | null = null
 // Every desk page of the desktop, not only /desk (embedded fixed desks and the personal server's own pages excluded)
 const local_desk = () => !!document.querySelector(".desk[data-runtime]:not([data-fixed])") && !is_server_page(location.pathname)
 const in_electron = () => /\bElectron\//.test(navigator.userAgent)
@@ -90,6 +92,8 @@ function native_panel(): HTMLElement {
 async function apply_desktop(): Promise<void> {
     if (!info) return
     const epoch = ++generation
+    // The session tray belongs to every page; SPA navigation replaces the header's children.
+    if (info.session && !tray?.element.isConnected) { tray?.dispose(); tray = native_tray(desktop_request) }
     if (!local_desk()) { leave_desktop(); return }
     // The native filesystem is the Host Computer, a compute of its own: the Shared Computer keeps the browser's filesystem.
     // It registers at once; selecting it waits for the desk's filesystem inside sync_host_computer
@@ -147,7 +151,7 @@ export function init_native_desktop(): void {
     document.addEventListener("jazu:auth", () => {
         if (!in_electron()) return
         identity_revision++; generation++
-        leave_desktop(); info = null
+        leave_desktop(); tray?.dispose(); tray = null; info = null
         load_info()
     })
     // The bridge answers without a hello, so the desktop does not depend on a handshake that may have happened before this page's script ran

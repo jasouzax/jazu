@@ -11,3 +11,21 @@
     input[type="number"] { width: 8rem; }
     [role="status"] { overflow-wrap: anywhere; }
 }
+
+// Session-mode header tray
+.desk_tray {
+    display: flex; gap: .25em; align-items: center;
+    details { position: relative; }
+    summary { cursor: pointer; list-style: none; padding: .25em .5em; white-space: nowrap; }
+    .desk_tray_menu {
+        position: absolute; inset-inline-end: 0; top: 100%; z-index: 1000; box-sizing: border-box;
+        width: min(20em, calc(100vw - 1em)); max-height: 70vh; overflow: auto; padding: .5em; text-align: start;
+        background: Canvas; color: CanvasText; border: 1px solid var(--line, GrayText); border-radius: .5em;
+        > button, fieldset > button { display: block; width: 100%; text-align: start; min-height: 2em; }
+    }
+    input[type="range"], input[type="password"] { box-sizing: border-box; width: 100%; }
+    .desk_tray_calendar {
+        display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; gap: .25em;
+        [aria-current="date"] { outline: 2px solid Highlight; border-radius: .25em; }
+    }
+}

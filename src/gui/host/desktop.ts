@@ -8,6 +8,8 @@ import { parse_desktop_request, type Desktop_Info } from "../../../shared/host/d
 import { create_host_fs, host_layout, type Host_Fs } from "../../../shared/host/computer.ts"
 import { Window_Manager, detect_wm } from "../wm.ts"
 import { Native_IO } from "../io.ts"
+import { command } from "../wm/command.ts"
+import { network_status, sound_status } from "../io/system.ts"
 
 export function desktop_service(window: BrowserWindow, host: Host_Fs = create_host_fs(host_layout(process.platform, process.env.JAZU_APP_ROOT)), agent = false): (request: unknown) => Promise<unknown> {
     const wm = process.platform === "linux" ? detect_wm() : null
@@ -22,7 +24,7 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
         event.preventDefault(); releasing_native = true
         void restore_native()?.finally(() => { if (!window.isDestroyed()) window.close() })
     })
-    const x11 = wm === "x11" || wm === "i3"
+    const x11 = wm === "x11" || wm === "i3" || wm === "bare"
     const own_window = (item: import("../../../shared/host/desktop.ts").Native_Window) => {
         if (!x11) return item.title === window.getTitle()
         const handle = window.getNativeWindowHandle(), id = item.handle ?? item.id
@@ -37,7 +39,7 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
             platform: process.platform, home, root: layout.kind === "directory" ? layout.root : "", user: userInfo().username, wm,
             audio: process.platform === "linux", audio_capture: process.platform === "linux",
             input: process.platform === "linux" && !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY || process.env.SWAYSOCK || process.env.HYPRLAND_INSTANCE_SIGNATURE),
-            layout: host.layout.kind, drives: computer ? await host.drives() : [], hostname: hostname(), shell: process.platform === "win32" ? "cmd" : "shell", views: true, agent
+            layout: host.layout.kind, drives: computer ? await host.drives() : [], hostname: hostname(), shell: process.platform === "win32" ? "cmd" : "shell", views: true, agent, session: wm === "bare"
         }
     }
     return async (value: unknown) => {
@@ -49,6 +51,18 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
             case "clipboard_read": return { text: await clipboard.readText() }
             case "clipboard_write": await clipboard.writeText(request.text); return {}
             case "volume": return io.volume(request.level, request.muted)
+            case "network": return network_status(command)
+            case "network_wifi": await command("nmcli", ["radio", "wifi", request.enabled ? "on" : "off"]); return {}
+            case "network_up": await command("nmcli", ["--wait", "12", "connection", "up", "uuid", request.uuid], 13000); return {}
+            case "network_join": await command("nmcli", ["--wait", "12", "device", "wifi", "connect", request.ssid, ...(request.password ? ["password", request.password] : [])], 13000); return {}
+            case "sound": return sound_status(command)
+            case "sound_set": {
+                const node = request.target === "output" ? "@DEFAULT_AUDIO_SINK@" : "@DEFAULT_AUDIO_SOURCE@"
+                if (request.device !== undefined) await command("wpctl", ["set-default", String(request.device)])
+                if (request.level !== undefined) await command("wpctl", ["set-volume", node, String(request.level)])
+                if (request.muted !== undefined) await command("wpctl", ["set-mute", node, request.muted ? "1" : "0"])
+                return {}
+            }
             case "key": await io.key(request.key); return {}
             case "audio_start":
                 if (process.platform !== "linux") throw new Error("Native audio capture requires PipeWire on Linux")

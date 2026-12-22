@@ -4,9 +4,12 @@ import type { Host_Drive } from "./computer.ts"
 export type { Host_Drive } from "./computer.ts"
 export type Native_Rect = { x: number, y: number, width: number, height: number }
 export type Native_Window = Native_Rect & { id: string, title: string, app: string, handle?: string, client?: { x: number, y: number } }
-export type Wm_Backend = "i3" | "sway" | "hyprland" | "x11"
+export type Wm_Backend = "i3" | "sway" | "hyprland" | "x11" | "bare"
 export type Native_Audio_Start = { id: string, source: "system" | "microphone", sample_rate: 48000, channels: 2, sample_format: "s16le" }
 export type Native_Audio_Chunk = { id: string, data: string, ended: boolean, error?: string }
+export type Native_Network = { wifi: boolean, devices: { device: string, type: string, state: string, connection: string }[], saved: { name: string, uuid: string, type: string }[], access_points: { ssid: string, signal: number, secure: boolean, active: boolean }[] }
+export type Native_Sound_Device = { id: number, name: string, active: boolean, level: number, muted: boolean }
+export type Native_Sound = { outputs: Native_Sound_Device[], inputs: Native_Sound_Device[] }
 export type Desktop_Request =
     | { op: "info" }
     | { op: "fs", request: Fs_Request }
@@ -20,19 +23,37 @@ export type Desktop_Request =
     | { op: "focus" | "window_close", id: string }
     | { op: "volume", level?: number, muted?: boolean }
     | { op: "key", key: string }
+    | { op: "network" }
+    | { op: "network_wifi", enabled: boolean }
+    | { op: "network_up", uuid: string }
+    | { op: "network_join", ssid: string, password?: string }
+    | { op: "sound" }
+    | { op: "sound_set", target: "output" | "input", level?: number, muted?: boolean, device?: number }
     | { op: "audio_start", source: "system" | "microphone" }
     | { op: "audio_read", id: string }
     | { op: "audio_stop", id?: string }
 export type Desktop_Info = { platform: string, home: string, root: string, user: string, wm: Wm_Backend | null, audio: boolean, input: boolean, audio_capture?: boolean,
     // The Host Computer: "computer" lists drives at "/" (Windows), "directory" is one tree; shell is what terminals start; agent says scripts and sites can run here
-    layout?: "computer" | "directory", drives?: Host_Drive[], hostname?: string, shell?: string, agent?: boolean, views?: boolean }
+    layout?: "computer" | "directory", drives?: Host_Drive[], hostname?: string, shell?: string, agent?: boolean, views?: boolean, session?: boolean }
 
 export function parse_desktop_request(value: unknown): Desktop_Request {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid desktop request")
     const raw = value as Record<string, any>
     const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
     switch (raw.op) {
-        case "info": case "windows": case "clipboard_read": case "drives": return { op: raw.op }
+        case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": return { op: raw.op }
+        case "network_wifi":
+            if (typeof raw.enabled === "boolean") return { op: raw.op, enabled: raw.enabled }
+            break
+        case "network_up":
+            if (typeof raw.uuid === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(raw.uuid)) return { op: raw.op, uuid: raw.uuid }
+            break
+        case "network_join":
+            if (typeof raw.ssid === "string" && /^(?!-)[^\0\r\n]{1,32}$/.test(raw.ssid) && (raw.password === undefined || typeof raw.password === "string" && /^[^\0\r\n]{5,64}$/.test(raw.password))) return { op: raw.op, ssid: raw.ssid, password: raw.password }
+            break
+        case "sound_set":
+            if ((raw.target === "output" || raw.target === "input") && (raw.level === undefined || typeof raw.level === "number" && raw.level >= 0 && raw.level <= 1) && (raw.muted === undefined || typeof raw.muted === "boolean") && (raw.device === undefined || whole(raw.device, 1, 1000000))) return { op: raw.op, target: raw.target, level: raw.level, muted: raw.muted, device: raw.device }
+            break
         case "audio_start":
             if (raw.source === "system" || raw.source === "microphone") return { op: raw.op, source: raw.source }
             break
