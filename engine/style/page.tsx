@@ -36,8 +36,9 @@ export function page_style_text(page: page): string {
 export function emit_page_styles(model: site_model, files: output_files, data_scss = ""): Map<page, page_style[]> {
     const result = new Map<page, page_style[]>()
     const prints = new Map<xml_node, page_style>()
-    // Always emitted: a draft of the first project must find the Overview stylesheet in the published output.
+    // Always emitted: a draft of the first project must find the Overview screen and print stylesheets in the published output.
     compile_research_screen(files)
+    for (const print of model.prints.filter(node => node.attrs.print === "overview")) prints.set(print, compile_print(model, print, files, data_scss))
     for (const page of model.pages) {
         const styles: page_style[] = []
         if (page.node.children.some(node => node.tag === "desk" && node.children.some(child => child.tag === "scene"))) {

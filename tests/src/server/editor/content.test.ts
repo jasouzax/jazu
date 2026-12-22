@@ -156,14 +156,17 @@ test("archives with traversal or hidden paths are refused", () => {
     assert.throws(() => unzip(Buffer.from("not a zip at all, just text padding here")), /Not a ZIP/)
 })
 
-test("a project that was never published is previewed with the Overview stylesheet", { timeout: 120000 }, async () => {
+test("a project that was never published is previewed with the Overview and research print stylesheets", { timeout: 120000 }, async () => {
     const f = fixture()
     try {
+        writeFileSync(join(f.root, "content", "print.xml"), '<print name="research" lang="*" layout="research" size="a4" print="overview"/>')
         const editor = new Editor(f.root, async () => {})
         await build_site({ root: f.root, out: join(f.root, "dist"), mode: "production", force: true, build_date: new Date(), only_check: false })
         await run(editor, { action: "cms_write", xml: '<project id="draft" name="Draft" date="2026" lang="en"><research/></project>' })
         const preview = await run(editor, { action: "preview", path: "/projects/draft" })
         const sheet = preview.payload.styles.find((style: any) => style.href.includes("research-screen"))
         assert(sheet && existsSync(join(f.root, "dist", sheet.href)))
+        const print = preview.payload.styles.find((style: any) => style.media === "print")
+        assert(print && existsSync(join(f.root, "dist", print.href)), "Ctrl+P on a draft needs the research paper layout")
     } finally { f.cleanup() }
 })
