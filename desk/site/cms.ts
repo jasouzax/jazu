@@ -1,3 +1,4 @@
+import { confirm_box } from "./cms_fields.ts"
 import { text } from "../index.ts"
 import { account_key, get_auth } from "../work/sign.ts"
 import { site_page_path } from "./root.ts"
@@ -64,7 +65,9 @@ async function reload_public(): Promise<void> {
     await navigate(url, false)
 }
 async function perform(action: "publish" | "discard"): Promise<void> {
-    if (busy || action === "discard" && !confirm(t("discard_drafts_confirm"))) return
+    if (busy) return
+    const cancel = document.documentElement.lang.startsWith("ja") ? "キャンセル" : "Cancel"
+    if (action === "discard" && (!await confirm_box(t("discard_drafts_confirm"), t("discard_drafts"), cancel) || busy)) return
     const user = identity
     busy = true; message = t(action === "publish" ? "publishing" : "saving"); paint()
     try {

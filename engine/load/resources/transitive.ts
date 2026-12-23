@@ -10,7 +10,7 @@ export function collect_transitive_resources(model: site_model): void {
     const documents = new Set([".md", ".markdown", ".html", ".htm", ".css", ".svg"])
     const private_path = (path: string) => path.split(/[\\/]/).some(part => part.startsWith(".") || ["user_data", "node_modules"].includes(part) || /\.(?:onion|tfstate|tfvars|tfplan)$/.test(part))
     const scan = (url: string, source: string, depth: number, text?: string, type?: string): void => {
-        const key = `${url}\0${realpathSync(source)}`, extension = type ?? extname(source).toLowerCase()
+        const key = `${url}\0${text !== undefined && !existsSync(source) ? source : realpathSync(source)}`, extension = type ?? extname(source).toLowerCase()
         if (visited.has(key) || !documents.has(extension)) return
         if (depth > 32 || visited.size >= 4096 || (text !== undefined ? Buffer.byteLength(text) : statSync(source).size) > 4 * 1024 * 1024) { report_error(model.diag, source, "resource discovery exceeds the document size or traversal limit"); return }
         visited.add(key)

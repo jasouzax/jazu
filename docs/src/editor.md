@@ -67,3 +67,19 @@ Publish commits only paths Git does not ignore, so ignored content is written an
 Verification: `node --import tsx --test tests/src/server/editor/content.test.ts`. Its two build tests need the compiled programs under `build/`.
 
 The Overview editor relies on the published `research-screen` stylesheet, and `Ctrl+P` relies on the print stylesheet of the Overview print menu. Every build emits both, even before the first project exists. A never-published page has no `index.json` listing them, so its draft preview resolves the page's stylesheets in memory and links those the last build already published.
+
+The entry form shows readable field names, marks required fields with `*` and reports empty ones beside the field. **Save and preview** (pages, projects and blogs) saves a private draft and opens it.
+
+A new entry asks for its title and suggests the address; projects and blogs also get a Markdown file, written on first save (files are saved at once, not as drafts). **Add translation** copies an entry and its Markdown into another language.
+
+Markdown files open beside a live preview, also from **Edit text** on a saved entry. Relative images may not show in the preview.
+
+**Choose file** on a file field lists the files already in `content/` that suit it.
+
+**Packages → New feature page** installs a starter plugin in `content/packages/` (at once, not as a draft) and opens a draft page that uses it. Edit its scripts under **Files**; to change `plugin.xml`, upload a package with the same id.
+
+**Files** also lists the files inside installed packages (not their XML). Saving one checks that scripts parse and the site still builds; otherwise the previous file is kept.
+
+The **Site** tab changes the site name, address, default theme and owner details in `config.json`. The file changes at once (the old one is kept if the site no longer builds); Publish updates the website.
+
+The content list marks entries with unpublished changes as **Draft**.
