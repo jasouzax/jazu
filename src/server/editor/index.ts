@@ -13,7 +13,7 @@ import { snapshot_output } from "./output.ts"
 import { editor_build, type Editor_Build_Result } from "./build.ts"
 import { Project_Codebases } from "./projects.ts"
 import { project_settings } from "./project_settings.ts"
-import { project_view } from "./project_view.ts"
+import { project_view, private_projects } from "./project_view.ts"
 import { public_authors } from "../../../shared/content/project_authors.ts"
 import { valid_subdomain_id } from "../../../shared/content/ids.ts"
 import { Editor_Drafts, type Draft_Set } from "./drafts.ts"
@@ -125,6 +125,7 @@ export class Editor {
         if (input?.action === "discard") { if (this.publishing === user) throw new Error("Publication is in progress"); this.require_recovered(user); return { draft: true, ...this.drafts.clear(user, input.revision || "") } }
         if (input?.action === "preview") { this.authorize_drafts(input, draft); return draft_preview(await this.model(input), this.out, input.path, input.lang) }
         if (input?.target === "project" && input.action === "view") return project_view(this, input)
+        if (input?.target === "project" && input.action === "list" && !input.actor) return private_projects(this, input)
         if (input?.target === "project") return this.project(input)
         if (input?.target === "research") return this.research(input)
         if (!input || !["read", "edit", "create", "delete"].includes(input.action) || typeof input.path !== "string" || !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(input.path) || !/^[a-zA-Z0-9-]{2,20}$/.test(input.lang)) throw new Error("Invalid page command")

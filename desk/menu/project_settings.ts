@@ -59,3 +59,18 @@ export async function project_settings_form(options: Project_Settings_Options): 
     })
     return form
 }
+
+/** The owner's way back into private projects, which have no page on the built site. */
+export async function private_project_list(options: { lang: string, command(input: Editor_Command): Promise<unknown>, text(key: string): string, choose(id: string): void }): Promise<HTMLElement> {
+    const { projects } = await options.command({ target: "project", action: "list", path: "/projects", lang: options.lang }) as { projects: { id: string, name: string }[] }
+    const box = document.createElement("div"), heading = document.createElement("h2")
+    box.className = "desk_site_editor"; box.dataset.privateProjects = ""; heading.textContent = options.text("site_project_private_list"); heading.tabIndex = -1; box.append(heading)
+    if (!projects.length) { const empty = document.createElement("p"); empty.textContent = options.text("site_project_private_none"); box.append(empty) }
+    for (const project of projects) {
+        const button = document.createElement("button"), link = document.createElement("a"), row = document.createElement("p")
+        button.type = "button"; button.textContent = `${project.name} (${project.id})`; button.addEventListener("click", () => options.choose(project.id))
+        link.href = `/projects/${project.id}`; link.target = "_blank"; link.rel = "noopener"; link.textContent = options.text("site_project_open")
+        row.append(button, " ", link); box.append(row)
+    }
+    return box
+}

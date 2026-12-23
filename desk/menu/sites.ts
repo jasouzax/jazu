@@ -16,7 +16,7 @@ import type { Tag_Rule } from "../../shared/content/rule.ts"
 import type { Content_Block, Editor_Command, Editor_Page } from "../../shared/content/editor.ts"
 import { open_project, forget_projects, project_id } from "./projects.ts"
 import { valid_subdomain_id } from "../../shared/content/ids.ts"
-import { project_settings_form } from "./project_settings.ts"
+import { project_settings_form, private_project_list } from "./project_settings.ts"
 import { init_cms, saved_drafts } from "../site/cms.ts"
 import { terminal_hooks } from "../window/index.ts"
 import { open_manager, close_manager } from "../site/cms_manager.ts"
@@ -170,12 +170,15 @@ export function init_sites(desk: HTMLElement): () => void {
     const settings_button = option_button(t("project_settings"), "edit", () => { void open_settings().catch(report) })
     const project_controls = option_group(t("project_codebase"), codebase_button, run_button, settings_button)
     project_controls.hidden = true
-    tools.append(controls, project_controls, status)
+    const private_button = option_button(t("project_private_list"), "edit", () => { void open_private().catch(report) })
+    private_button.hidden = true
+    tools.append(controls, project_controls, private_button, status)
     const release = mount_options(panel, tools)
     function paint() {
         controls.hidden = !owner
         project_controls.hidden = !owner || !project_id(desk)
-        for (const [button, key] of [[codebase_button, "open_repository"], [run_button, "project_run"], [settings_button, "project_settings"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
+        private_button.hidden = !owner || !/\/projects\/?$/.test(location.pathname)
+        for (const [button, key] of [[codebase_button, "open_repository"], [run_button, "project_run"], [settings_button, "project_settings"], [private_button, "project_private_list"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
         project_controls.querySelector(".desk_option_caption")!.textContent = t("project_codebase")
         for (const [button, key] of [[edit_button, "edit_page"], [create_button, "new_page"], [remove_button, "delete_page"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
         controls.querySelector(".desk_option_caption")!.textContent = t("menu")
@@ -195,13 +198,24 @@ export function init_sites(desk: HTMLElement): () => void {
             else link.removeAttribute("aria-current")
         }
     }
-    async function open_settings(): Promise<void> {
-        const id = project_id(desk), address = current(), site = desk.querySelector<HTMLElement>(".desk_site_map")!
+    async function open_private(): Promise<void> {
+        const address = current(), site = desk.querySelector<HTMLElement>(".desk_site_map")!
+        if (!owner || saving || dirty && !window.confirm(t("discard"))) return
+        const endpoint = editor_endpoint(true)
+        const list = await private_project_list({ lang: address.lang, command: input => command(input, false, endpoint), text, choose: id => { void open_settings(id).catch(report) } })
+        if (signal.aborted) return
+        dirty = false; site.querySelector(".desk_site_editor")?.remove(); site.prepend(list)
+        const toggle = desk.querySelector<HTMLDetailsElement>('.desk_side_tabs_drop[data-path="site:pages"]'); if (toggle) toggle.open = true
+        document.dispatchEvent(new Event("jazu:site-selected"))
+        list.scrollIntoView(); list.querySelector("h2")!.focus()
+    }
+    async function open_settings(chosen?: string): Promise<void> {
+        const id = chosen ?? project_id(desk), address = current(), site = desk.querySelector<HTMLElement>(".desk_site_map")!
         if (!owner || saving || !id || dirty && !window.confirm(t("discard"))) return
         const endpoint = editor_endpoint(true)
         const leave = async (listing: boolean) => { const url = new URL(location.href); if (listing) url.pathname = address.prefix + "/projects"; status.textContent = t("saved"); await navigate(url, true) }
         const form = await project_settings_form({ id, lang: address.lang, command: input => command(input, false, endpoint), text, dirty: value => dirty = value, saved: visibility => { void leave(visibility === "private").catch(report) }, removed: () => { void leave(true).catch(report) } })
-        if (signal.aborted || id !== project_id(desk)) return
+        if (signal.aborted || !chosen && id !== project_id(desk)) return
         dirty = false; site.querySelector(".desk_site_editor")?.remove(); site.prepend(form)
         const toggle = desk.querySelector<HTMLDetailsElement>('.desk_side_tabs_drop[data-path="site:pages"]'); if (toggle) toggle.open = true
         document.dispatchEvent(new Event("jazu:site-selected"))

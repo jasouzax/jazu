@@ -49,3 +49,16 @@ test("is labelled in Japanese", async ({ page }) => {
     await expect(page.getByLabel("プロジェクト名")).toHaveValue("Demo")
     await expect(page.getByRole("button", { name: "プロジェクトを削除" })).toBeVisible()
 })
+
+test("lists private projects so their settings stay reachable", async ({ page }) => {
+    await open(page)
+    await page.evaluate(() => { document.body.replaceChildren(); return (window as any).open_private() })
+    await expect(page.getByText("No private projects yet.")).toBeVisible()
+    await open(page)
+    await page.getByLabel("Visibility").selectOption("private")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect.poll(() => events(page)).toContain("saved:private")
+    await page.evaluate(() => (window as any).open_private())
+    await page.getByRole("button", { name: "Demo (demo)" }).click()
+    expect(await events(page)).toContain("chose:demo")
+})

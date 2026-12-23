@@ -61,6 +61,9 @@ test("only members and the owner receive a private project", async () => {
         assert.equal(await get("/projects/open", member), null)
         assert.equal(await get("/projects/missing", member), null)
         assert.equal(await get("/projects/secret/files", member), null)
+        const list = { target: "project" as const, action: "list" as const, path: "/projects", lang: "en" }
+        assert.deepEqual(await editor.command(list), { projects: [{ id: "secret", name: "Secret <plan>" }] })
+        await assert.rejects(editor.command({ ...list, actor: "friend@gmail.com" }))
 
         // Through the whole Worker: the static host has no such page, and only a member gets more than its 404.
         const real = globalThis.fetch

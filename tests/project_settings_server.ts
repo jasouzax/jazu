@@ -19,10 +19,11 @@ function reset(): void {
     editor = new Editor(root, async () => {})
 }
 const source = `
-import { project_settings_form } from "./desk/menu/project_settings.ts"
+import { project_settings_form, private_project_list } from "./desk/menu/project_settings.ts"
 const text = JSON.parse(document.getElementById("text").textContent)
 const command = async input => { const response = await fetch("/editor", { method: "POST", body: JSON.stringify(input) }); const value = await response.json(); if (!response.ok) throw new Error(value.error); return value.data }
 window.events = []
+window.open_private = async () => document.body.append(await private_project_list({ lang: "en", command, text: key => text.en[key] ?? key, choose: id => window.events.push("chose:" + id) }))
 window.open_form = async lang => document.body.append(await project_settings_form({ id: "demo", lang, command, text: key => text[lang][key] ?? key, dirty: value => window.events.push("dirty:" + value), saved: value => window.events.push("saved:" + value), removed: () => window.events.push("removed") }))
 `
 const bundle = buildSync({ stdin: { contents: source, resolveDir: process.cwd() }, bundle: true, write: false, format: "esm" }).outputFiles[0].text

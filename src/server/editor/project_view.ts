@@ -33,3 +33,15 @@ export async function project_view(editor: Editor, input: Editor_Command): Promi
         { lookup: () => undefined, label: key => labels[key] ?? key, lang }, "research-view"))
     return { html: `<!doctype html><html lang="${escape_xml(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape_xml(project.attrs.name)}</title><style>body{margin:0 auto;max-width:52rem;padding:1.5rem;font:16px/1.5 serif}${research_paper_css}${research_screen_css}</style></head><body><main class="research_view">${paper}</main></body></html>` }
 }
+
+/** Private projects have no page to open them from, so the owner gets their names here. Owner drafts count. */
+export async function private_projects(editor: Editor, input: Editor_Command): Promise<{ projects: { id: string, name: string }[] }> {
+    const config = await load_config(editor.root), draft = editor.drafts.read(editor.user(input)), found = new Map<string, string>()
+    for (const file of editor.sources(draft)) {
+        for (const node of parse_xml(editor.drafts.source(file, draft)!, file)) {
+            if (node.tag !== "project" || node.attrs.private !== "true") continue
+            if (!found.has(node.attrs.id) || (node.attrs.lang || config.default_language) === input.lang) found.set(node.attrs.id, node.attrs.name)
+        }
+    }
+    return { projects: [...found].map(([id, name]) => ({ id, name })).sort((left, right) => left.id.localeCompare(right.id)) }
+}
