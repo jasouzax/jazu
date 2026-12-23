@@ -7,6 +7,7 @@ import * as path from 'path';
 import { setTimeout as sleep } from 'timers/promises';
 import { resilient_selectors } from './selector.ts';
 import { snapshot_profile } from '../../../shared/host/profile_snapshot.ts';
+import { downloads_for, history_for } from './records_hub.ts';
 
 // App configuration
 // Anchored to the app folder (not __dirname) so compiling into dist/ does not move the data
@@ -470,6 +471,7 @@ export class Web extends EventEmitter {
                 state,
             };
             owner.#finished_downloads.push(result);
+            owner.#record_download(result);
             owner.emit('download', result);
         });
     }
@@ -758,6 +760,11 @@ export class Web extends EventEmitter {
         return browser_window;
     }
 
+    // The user data directory of this window: the computer's directory, or the default one (records live beside the browser data)
+    #data_dir(): string { return path.resolve(this.#options.user_data ?? Web.default_user_data ?? profile); }
+    #record_visit(url: string, title: string): void { history_for(this.#data_dir()).visit(url, title).catch(error => this.emit('record_error', error)); }
+    #record_download(result: download_result): void { downloads_for(this.#data_dir()).add(result).catch(error => this.emit('record_error', error)); }
+
     async #open(): Promise<void> {
         await Web.#app_ready;
         const compute_session = Web.computer_session ? await Web.computer_session(this.#options.computer, this.#options.parent_computer) : undefined;
@@ -828,8 +835,11 @@ export class Web extends EventEmitter {
             this.#record_error({ code, description, url });
         });
         contents.on('did-navigate', (_event, url, status, description) => {
+            this.#record_visit(url, '');
             if (status >= 400) this.#record_error({ code: status, description, url });
         });
+        // The title arrives after the navigation; a repeat of the same URL only updates the title of the newest entry
+        contents.on('page-title-updated', (_event, title) => this.#record_visit(contents.getURL(), title));
         contents.on('console-message', (event: object, ...legacy: unknown[]) => {
             // Electron 35 moved the positional arguments into the event object
             const legacy_details = { level: legacy[0], message: legacy[1], lineNumber: legacy[2], sourceId: legacy[3] };
