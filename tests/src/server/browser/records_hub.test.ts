@@ -20,3 +20,10 @@ test("a visit from one spelling of the directory is visible through the other", 
     assert.equal((await history_for(relative).list()).length, 1)
     assert.equal(JSON.parse(await readFile(path.join(dir, "history.json"), "utf8")).length, 1)
 })
+
+test("extensions are kept per directory as well", async () => {
+    const { extensions_for } = await import("../../../../src/server/browser/records_hub.ts")
+    const dir = await mkdtemp(path.join(tmpdir(), "jazu-hub-"))
+    assert.equal(extensions_for(dir), extensions_for(path.join(dir, ".")))
+    assert.notEqual(extensions_for(dir), extensions_for(await mkdtemp(path.join(tmpdir(), "jazu-hub-"))))
+})

@@ -7,7 +7,8 @@ import * as path from 'path';
 import { setTimeout as sleep } from 'timers/promises';
 import { resilient_selectors } from './selector.ts';
 import { snapshot_profile } from '../../../shared/host/profile_snapshot.ts';
-import { downloads_for, history_for } from './records_hub.ts';
+import { downloads_for, extensions_for, history_for } from './records_hub.ts';
+import { sync_extensions } from './extension_host.ts';
 
 // App configuration
 // Anchored to the app folder (not __dirname) so compiling into dist/ does not move the data
@@ -857,6 +858,8 @@ export class Web extends EventEmitter {
             this.emit('close');
         });
         if (this.#options.user_agent) contents.setUserAgent(this.#options.user_agent);
+        // Electron forgets loaded extensions on every start: the enabled records of this directory are loaded before the first page
+        await sync_extensions(contents.session.extensions, await extensions_for(this.#data_dir()).enabled_paths(), (folder, error) => this.emit('extension_error', { folder, error })).catch(error => this.emit('extension_error', { folder: this.#data_dir(), error }));
         this.#navigate(this.#options.url);
     }
 

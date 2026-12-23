@@ -11,9 +11,11 @@
 import * as path from "node:path"
 import { History_Store } from "./history.ts"
 import { Download_Store } from "./downloads.ts"
+import { Extension_Store } from "./extensions.ts"
 
 const histories = new Map<string, History_Store>()
 const downloads = new Map<string, Download_Store>()
+const extensions = new Map<string, Extension_Store>()
 
 export function history_for(user_data: string): History_Store {
     const key = path.resolve(user_data)
@@ -26,5 +28,12 @@ export function downloads_for(user_data: string): Download_Store {
     const key = path.resolve(user_data)
     let store = downloads.get(key)
     if (!store) { store = new Download_Store(key); downloads.set(key, store) }
+    return store
+}
+
+export function extensions_for(user_data: string): Extension_Store {
+    const key = path.resolve(user_data)
+    let store = extensions.get(key)
+    if (!store) { store = new Extension_Store(key); extensions.set(key, store) }
     return store
 }
