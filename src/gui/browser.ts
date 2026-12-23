@@ -1,11 +1,13 @@
 /* Browser pages get their own persistent session and no native host bridge. The toolbar owns only navigation. */
 import { app, BrowserWindow, WebContentsView, ipcMain, session, dialog } from "electron"
 import { join } from "node:path"
-import { rm } from "node:fs/promises"
+import { readFile, rm } from "node:fs/promises"
 import { browser_address } from "./browser/address.ts"
 import { browser_text } from "./browser/text.ts"
 import { profile_pattern } from "../../shared/host/views.ts"
 import { snapshot_profile, forget_snapshot } from "../../shared/host/profile_snapshot.ts"
+import { sync_extensions } from "../../shared/host/extension_sync.ts"
+import { enabled_extension_paths } from "../../shared/host/extension_records.ts"
 
 const toolbar_html = (labels: ReturnType<typeof browser_text>) => `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"><title>${labels.title}</title><style>
 *{box-sizing:border-box}body{margin:0;background:#202329;color:#f4f5f7;font:14px system-ui}form{display:flex;gap:6px;padding:6px;height:44px}button,input{font:inherit;border:1px solid #606773;border-radius:5px;background:#30353e;color:inherit;padding:4px 10px}button:disabled{opacity:.4}input{flex:1;min-width:0}#status{height:22px;padding:0 10px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style><form><button type="button" data-action="back" aria-label="${labels.back}">←</button><button type="button" data-action="forward" aria-label="${labels.forward}">→</button><button type="button" data-action="reload" aria-label="${labels.reload}">↻</button><input id="address" aria-label="${labels.address}" placeholder="${labels.placeholder}" autocomplete="off"><button type="submit">${labels.go}</button></form><div id="status" role="status"></div>`
@@ -57,6 +59,15 @@ export async function forget_browser_profile(name: string): Promise<void> {
     await rm(target + ".parent", { force: true })
 }
 
+// Extensions installed into the workspace browser profile are loaded before its first page: Electron forgets them on every start.
+async function load_extensions(profile: Electron.Session): Promise<void> {
+    const file = join(app.getPath("userData"), "Partitions", "workspace-browser", "extensions.json")
+    let text: string
+    try { text = await readFile(file, "utf8") }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error }
+    await sync_extensions(profile.extensions, enabled_extension_paths(text), (folder, error) => console.warn("Could not load extension", folder, error))
+}
+
 export function open_browser(value: string, directory: string): BrowserWindow {
     const labels=browser_text(app.getLocale()), toolbar=`data:text/html;charset=utf-8,${encodeURIComponent(toolbar_html(labels))}`
     const address = browser_address(value, true), profile = browser_profile()
@@ -95,6 +106,6 @@ export function open_browser(value: string, directory: string): BrowserWindow {
     view.webContents.on("will-navigate",guard);view.webContents.on("will-redirect",guard)
     view.webContents.setWindowOpenHandler(({url})=>{try{open_browser(url,directory)}catch{}return {action:"deny"}})
     window.once("closed",()=>{ipcMain.removeListener("jazu-browser-command",receive);if(!view.webContents.isDestroyed())view.webContents.close({waitForBeforeUnload:false})})
-    void window.loadURL(toolbar).then(()=>navigate(address)).catch(()=>{})
+    void window.loadURL(toolbar).then(()=>load_extensions(profile).catch(error=>console.warn("Could not read the extensions of this profile",error))).then(()=>navigate(address)).catch(()=>{})
     return window
 }

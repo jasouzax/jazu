@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'timers/promises';
 import { resilient_selectors } from './selector.ts';
 import { snapshot_profile } from '../../../shared/host/profile_snapshot.ts';
 import { downloads_for, extensions_for, history_for } from './records_hub.ts';
-import { sync_extensions } from './extension_host.ts';
+import { sync_extensions } from '../../../shared/host/extension_sync.ts';
 
 // App configuration
 // Anchored to the app folder (not __dirname) so compiling into dist/ does not move the data

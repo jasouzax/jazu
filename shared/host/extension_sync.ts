@@ -8,6 +8,7 @@
  *   The records are the source of truth: every extension loaded into a session belongs to its directory's store.
  *   A failed load is reported with its folder; the other extensions still load.
  *   Compared by resolved folder path, so reopening a directory never loads an extension twice.
+ *   Shared by the server's browser windows (src/server/browser/web.ts) and the desktop's browser (src/gui/browser.ts).
  */
 import * as path from "node:path"
 

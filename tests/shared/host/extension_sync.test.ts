@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { sync_extensions, type Extension_Api, type Loaded_Extension } from "../../../../src/server/browser/extension_host.ts"
+import { sync_extensions, type Extension_Api, type Loaded_Extension } from "../../../shared/host/extension_sync.ts"
 
 function fake(initial: Loaded_Extension[] = [], failing: string[] = []) {
     const loaded = [...initial]
