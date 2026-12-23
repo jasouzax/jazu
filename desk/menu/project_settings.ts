@@ -1,0 +1,59 @@
+/** The owner's project settings and deletion form. Transport and strings are injected so it runs in any host. */
+import { project_visibilities, type Project_Settings, type Project_Settings_State } from "../../shared/content/project_settings.ts"
+import type { Editor_Command } from "../../shared/content/editor.ts"
+
+export type Project_Settings_Options = {
+    id: string, lang: string,
+    command(input: Editor_Command): Promise<unknown>,
+    text(key: string): string,
+    dirty(value: boolean): void,
+    saved(visibility: Project_Settings["visibility"]): void,
+    removed(): void,
+}
+export async function project_settings_form(options: Project_Settings_Options): Promise<HTMLFormElement> {
+    const { text } = options, request = { target: "project" as const, project: options.id, path: `/projects/${options.id}`, lang: options.lang }
+    const state = await options.command({ ...request, action: "settings" }) as Project_Settings_State
+    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = "") => { const node = document.createElement(tag); node.textContent = value; return node }
+    const form = el("form"), heading = el("h2", text("site_project_settings")), status = el("p"), actions = el("div")
+    form.className = "desk_site_editor"; form.dataset.projectSettings = ""; heading.tabIndex = -1
+    status.className = "desk_site_editor_status"; status.setAttribute("role", "status"); actions.className = "desk_site_editor_actions"
+    const labelled = <T extends HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(key: string, control: T, value: string): T => {
+        const label = el("label", text(key)); control.value = value; label.append(control); form.append(label); return control
+    }
+    form.append(heading)
+    const name = labelled("site_project_name", el("input"), state.name)
+    const description = labelled("site_project_description", el("textarea"), state.description)
+    const date = labelled("site_project_date", el("input"), state.date)
+    const select = el("select")
+    for (const level of project_visibilities) { const option = el("option", text(`site_project_${level}`)); option.value = level; select.append(option) }
+    const visibility = labelled("site_project_visibility", select, state.visibility)
+    const collaborators = labelled("site_project_collaborators", el("textarea"), state.collaborators.join("\n"))
+    form.append(el("p", text("site_project_collaborators_hint")), el("p", text("site_project_languages")))
+    name.required = date.required = true; name.maxLength = 512; date.maxLength = 64
+    const save = el("button", text("site_save")), cancel = el("button", text("site_cancel")), remove = el("button", text("site_project_delete"))
+    save.type = "submit"; cancel.type = remove.type = "button"
+    actions.append(save, cancel, remove, status); form.append(actions)
+    let changed = false
+    const mark = (value: boolean) => { changed = value; options.dirty(value) }
+    form.addEventListener("input", () => mark(true))
+    const run = async (task: () => Promise<void>) => {
+        form.inert = true; status.textContent = text("site_saving")
+        try { await task() }
+        catch (error) { status.textContent = error instanceof Error ? error.message : String(error) }
+        finally { form.inert = false }
+    }
+    cancel.addEventListener("click", () => { if (!changed || window.confirm(text("site_discard"))) { mark(false); form.remove() } })
+    remove.addEventListener("click", () => {
+        if (!window.confirm(text("site_project_remove_confirm"))) return
+        void run(async () => { await options.command({ ...request, action: "delete", revision: state.revision }); mark(false); form.remove(); options.removed() })
+    })
+    form.addEventListener("submit", event => {
+        event.preventDefault()
+        const settings: Project_Settings = {
+            name: name.value, description: description.value, date: date.value, visibility: visibility.value as Project_Settings["visibility"],
+            collaborators: collaborators.value.split(/[\s,]+/).filter(Boolean),
+        }
+        void run(async () => { await options.command({ ...request, action: "edit", revision: state.revision, settings }); mark(false); form.remove(); options.saved(settings.visibility) })
+    })
+    return form
+}
