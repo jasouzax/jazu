@@ -1,6 +1,7 @@
 /* The owner's content manager: every page, project, event and blog, resource files, and uploaded packages. */
 import { render_form, button, picker, type Cms_Schema } from "./cms_form.ts"
 import { check_required, confirm_box } from "./cms_fields.ts"
+import { plugin_tag, starter_files, zip_files } from "./cms_plugin.ts"
 import { files_for, pick_file } from "./cms_pick.ts"
 import { markdown_dialog, markdown_pane } from "./cms_markdown.ts"
 import { content_target, new_entry, translate_entry, type Starter } from "./cms_templates.ts"
@@ -13,11 +14,11 @@ const words: Record<string, Record<string, string>> = {
     en: { title: "Manage content", content: "Content", files: "Files", packages: "Packages", close: "Close", search: "Filter", new: "New entry", back: "Back", save: "Save", delete: "Delete", form: "Form", xml: "XML",
         upload: "Upload", folder: "Folder", add_attribute: "Add attribute…", add_child: "Add element…", text: "Text", move_up: "Move up", remove: "Remove", mixed: "Text is mixed with elements here; edit it in the XML view.",
         discard: "Discard unsaved changes?", confirm_delete: "Delete {name}?", saved: "Saved. Use Publish in the footer to update the website.", working: "Working…", binary: "This file is not editable text. Delete it and upload a new one to replace it.",
-        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file", preview: "Save and preview", required: "This field is required.", cancel: "Cancel", ok: "Continue", path_hint: "A path inside content/", title_label: "Title", title_hint: "Used to name the address and starter file. You can change it later.", translate: "Add translation", edit_text: "Edit text", preview_pane: "Text preview", text_note: "Text files are saved at once, not as drafts.", file_saved: "File saved.", choose: "Choose file" },
+        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file", preview: "Save and preview", required: "This field is required.", cancel: "Cancel", ok: "Continue", path_hint: "A path inside content/", title_label: "Title", title_hint: "Used to name the address and starter file. You can change it later.", translate: "Add translation", edit_text: "Edit text", preview_pane: "Text preview", text_note: "Text files are saved at once, not as drafts.", file_saved: "File saved.", choose: "Choose file", feature: "New feature page", feature_hint: "Installs a starter plugin at once, then opens a draft page that uses it." },
     ja: { title: "コンテンツ管理", content: "コンテンツ", files: "ファイル", packages: "パッケージ", close: "閉じる", search: "絞り込み", new: "新規作成", back: "戻る", save: "保存", delete: "削除", form: "フォーム", xml: "XML",
         upload: "アップロード", folder: "フォルダー", add_attribute: "属性を追加…", add_child: "要素を追加…", text: "テキスト", move_up: "上へ", remove: "取り除く", mixed: "文章と要素が混在しています。XML表示で編集してください。",
         discard: "未保存の変更を破棄しますか？", confirm_delete: "{name}を削除しますか？", saved: "保存しました。フッターの「公開」でサイトに反映します。", working: "処理中…", binary: "テキストとして編集できません。削除して新しいファイルをアップロードしてください。",
-        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル", preview: "保存してプレビュー", required: "必須項目です。", cancel: "キャンセル", ok: "続行", path_hint: "content/内のパス", title_label: "タイトル", title_hint: "アドレスと最初のファイル名に使います。後で変更できます。", translate: "翻訳を追加", edit_text: "本文を編集", preview_pane: "本文のプレビュー", text_note: "テキストファイルは下書きではなく、すぐに保存されます。", file_saved: "ファイルを保存しました。", choose: "ファイルを選択" },
+        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル", preview: "保存してプレビュー", required: "必須項目です。", cancel: "キャンセル", ok: "続行", path_hint: "content/内のパス", title_label: "タイトル", title_hint: "アドレスと最初のファイル名に使います。後で変更できます。", translate: "翻訳を追加", edit_text: "本文を編集", preview_pane: "本文のプレビュー", text_note: "テキストファイルは下書きではなく、すぐに保存されます。", file_saved: "ファイルを保存しました。", choose: "ファイルを選択", feature: "機能ページを新規作成", feature_hint: "雛形プラグインをすぐに導入し、それを使う下書きページを開きます。" },
 }
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => { const node = document.createElement(tag); node.textContent = text; return node }
 
@@ -193,7 +194,21 @@ export function open_manager(command: Editor_Client): void {
             }))
             list.append(item)
         }
-        body.replaceChildren(h("p", t("trust")), button(t("install"), () => choose.click()), choose, data.packages.length ? list : h("p", t("none")))
+        body.replaceChildren(h("p", t("trust")), button(t("install"), () => choose.click()), choose, button(t("feature"), () => { void feature_page(data) }), data.packages.length ? list : h("p", t("none")))
+    }
+    async function feature_page(data: Cms_Listing): Promise<void> {
+        const title = await ask_value({ title: t("feature"), label: t("title_label"), hint: t("feature_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), validate: () => null })
+        if (!title) return
+        await run(async () => {
+            schema = await send({ action: "cms_schema" }) as Cms_Schema
+            const tag = plugin_tag(title, data.packages.flatMap(unit => unit.items), Object.keys(schema.components))
+            const upload = await upload_file(command, new Blob([zip_files(starter_files(tag))]))
+            await send({ action: "package_install", upload, name: `${tag}.zip` })
+            const draft = new_entry("page", title, schema.languages[0], new Date().toISOString().slice(0, 10), schema.rules.page?.required ?? [], new Set(data.entries.map(entry => entry.key)))
+            draft.block.children.push({ tag, attrs: { title }, text: "", children: [] })
+            // The busy guard above is released before the editor takes over.
+            setTimeout(() => { void run(() => edit_entry(undefined, draft)) })
+        })
     }
     const show = { content: content_list, files: files_list, packages: package_list }
     void run(content_list)

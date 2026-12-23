@@ -75,3 +75,5 @@ A new entry asks for its title and suggests the address; projects and blogs also
 Markdown files open beside a live preview, also from **Edit text** on a saved entry. Relative images may not show in the preview.
 
 **Choose file** on a file field lists the files already in `content/` that suit it.
+
+**Packages → New feature page** installs a starter plugin in `content/packages/` (at once, not as a draft) and opens a draft page that uses it. The manager cannot edit package files; change the plugin by uploading a package with the same id.
