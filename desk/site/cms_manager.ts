@@ -1,5 +1,8 @@
 /* The owner's content manager: every page, project, event and blog, resource files, and uploaded packages. */
 import { render_form, button, picker, type Cms_Schema } from "./cms_form.ts"
+import { check_required, confirm_box } from "./cms_fields.ts"
+import { ask_value } from "./dialog.ts"
+import { navigate } from "./spa.ts"
 import { upload_file, type Editor_Client } from "./upload.ts"
 import type { Cms_Entry, Cms_Listing, Content_Block, Editor_Command } from "../../shared/content/editor.ts"
 
@@ -7,11 +10,11 @@ const words: Record<string, Record<string, string>> = {
     en: { title: "Manage content", content: "Content", files: "Files", packages: "Packages", close: "Close", search: "Filter", new: "New entry", back: "Back", save: "Save", delete: "Delete", form: "Form", xml: "XML",
         upload: "Upload", folder: "Folder", add_attribute: "Add attribute…", add_child: "Add element…", text: "Text", move_up: "Move up", remove: "Remove", mixed: "Text is mixed with elements here; edit it in the XML view.",
         discard: "Discard unsaved changes?", confirm_delete: "Delete {name}?", saved: "Saved. Use Publish in the footer to update the website.", working: "Working…", binary: "This file is not editable text. Delete it and upload a new one to replace it.",
-        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file" },
+        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file", preview: "Save and preview", required: "This field is required.", cancel: "Cancel", ok: "Continue", path_hint: "A path inside content/" },
     ja: { title: "コンテンツ管理", content: "コンテンツ", files: "ファイル", packages: "パッケージ", close: "閉じる", search: "絞り込み", new: "新規作成", back: "戻る", save: "保存", delete: "削除", form: "フォーム", xml: "XML",
         upload: "アップロード", folder: "フォルダー", add_attribute: "属性を追加…", add_child: "要素を追加…", text: "テキスト", move_up: "上へ", remove: "取り除く", mixed: "文章と要素が混在しています。XML表示で編集してください。",
         discard: "未保存の変更を破棄しますか？", confirm_delete: "{name}を削除しますか？", saved: "保存しました。フッターの「公開」でサイトに反映します。", working: "処理中…", binary: "テキストとして編集できません。削除して新しいファイルをアップロードしてください。",
-        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル" },
+        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル", preview: "保存してプレビュー", required: "必須項目です。", cancel: "キャンセル", ok: "続行", path_hint: "content/内のパス" },
 }
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => { const node = document.createElement(tag); node.textContent = text; return node }
 
@@ -26,12 +29,13 @@ export function open_manager(command: Editor_Client): void {
     let dirty = false, busy = false, schema: Cms_Schema | undefined
     dialog.className = "cms_dialog"; body.className = "cms_body"; status.setAttribute("role", "status")
     dialog.setAttribute("aria-label", t("title"))
-    const leave = () => !dirty || confirm(t("discard")) ? !(dirty = false) : false
-    const close = () => { if (!busy && leave()) dialog.remove() }
-    dialog.addEventListener("cancel", event => { event.preventDefault(); close() })
+    const sure = (message: string) => confirm_box(message, t("ok"), t("cancel"))
+    const leave = async () => { if (dirty && !await sure(t("discard"))) return false; dirty = false; return true }
+    const close = async () => { if (!busy && await leave()) dialog.remove() }
+    dialog.addEventListener("cancel", event => { event.preventDefault(); void close() })
     // Keys typed in the manager must not reach the desktop's shortcuts behind it.
     dialog.addEventListener("keydown", event => event.stopPropagation())
-    head.append(h("strong", t("title")), ...(["content", "files", "packages"] as const).map(tab => button(t(tab), () => { if (leave()) void run(() => show[tab]()) })), button(t("close"), close))
+    head.append(h("strong", t("title")), ...(["content", "files", "packages"] as const).map(tab => button(t(tab), () => { void leave().then(yes => { if (yes) void run(() => show[tab]()) }) })), button(t("close"), close))
     dialog.append(head, status, body)
     document.body.append(dialog); dialog.showModal()
 
@@ -97,16 +101,26 @@ export function open_manager(command: Editor_Client): void {
             if (!raw) return
             try { if (dirty) Object.assign(block, from_xml(area.value)); form() } catch (error) { status.textContent = (error as Error).message }
         })
-        const save = button(t("save"), () => { void run(async () => {
+        const store = async (): Promise<boolean> => {
+            if (!raw && !check_required(view, t("required"))) return false
             await send({ action: "cms_write", ...(entry ? { file: entry.file, entry: entry.index, revision: source!.revision } : {}), ...(raw ? { xml: area.value } : { block }) })
-            dirty = false; await content_list(); status.textContent = t("saved")
+            dirty = false; return true
+        }
+        const save = button(t("save"), () => { void run(async () => { if (await store()) { await content_list(); status.textContent = t("saved") } }) })
+        const preview = button(t("preview"), () => { void run(async () => {
+            const value = raw ? from_xml(area.value) : block, id = encodeURIComponent(value.attrs.id ?? "")
+            const path = value.tag === "page" ? value.attrs.path : `/${value.tag}s/${id}`
+            if (!await store()) return
+            const prefix = document.querySelector<HTMLElement>(".desk_site_map")?.dataset.sitePrefix || ""
+            dialog.remove(); await navigate(new URL(prefix + path, location.href), false)
         }) })
-        const remove = button(t("delete"), () => { if (confirm(t("confirm_delete").replace("{name}", entry!.name || entry!.key))) void run(async () => {
+        preview.hidden = !["page", "project", "blog"].includes(block.tag)
+        const remove = button(t("delete"), () => { void sure(t("confirm_delete").replace("{name}", entry!.name || entry!.key)).then(yes => { if (yes) void run(async () => {
             await send({ action: "cms_write", file: entry!.file, entry: entry!.index, revision: source!.revision, remove: true })
             dirty = false; await content_list(); status.textContent = t("saved")
-        }) })
+        }) }) })
         remove.hidden = !entry
-        actions.append(button(t("back"), () => { if (leave()) void run(content_list) }), form_button, button(t("xml"), () => { if (!raw) xml() }), save, remove)
+        actions.append(button(t("back"), () => { void leave().then(yes => { if (yes) void run(content_list) }) }), form_button, button(t("xml"), () => { if (!raw) xml() }), save, preview, remove)
         body.replaceChildren(actions, view)
         form()
     }
@@ -122,8 +136,8 @@ export function open_manager(command: Editor_Client): void {
         }))
         search.addEventListener("input", draw); draw()
         body.replaceChildren(folder, button(t("upload"), () => choose.click()), choose, button(t("new_file"), () => {
-            const name = prompt(t("new_file"), `${folder.value}/note.md`)
-            if (name) void run(() => edit_file(name, true))
+            void ask_value({ title: t("new_file"), label: t("files"), hint: t("path_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), initial: `${folder.value}/note.md`, validate: value => value.startsWith("content/") ? null : t("path_hint") })
+                .then(name => { if (name) void run(() => edit_file(name, true)) })
         }), search, list)
     }
 
@@ -133,9 +147,9 @@ export function open_manager(command: Editor_Client): void {
         actions.className = "cms_actions"; area.className = "cms_source"; area.spellcheck = false; area.setAttribute("aria-label", path)
         area.value = source.text ?? ""; area.addEventListener("input", () => { dirty = true })
         const save = button(t("save"), () => { void run(async () => { await send({ action: "file_write", file: path, revision: source.revision, text: area.value }); dirty = false; await files_list(); status.textContent = t("saved") }) })
-        const remove = button(t("delete"), () => { if (confirm(t("confirm_delete").replace("{name}", path))) void run(async () => { await send({ action: "file_write", file: path, revision: source.revision, remove: true }); dirty = false; await files_list(); status.textContent = t("saved") }) })
+        const remove = button(t("delete"), () => { void sure(t("confirm_delete").replace("{name}", path)).then(yes => { if (yes) void run(async () => { await send({ action: "file_write", file: path, revision: source.revision, remove: true }); dirty = false; await files_list(); status.textContent = t("saved") }) }) })
         save.hidden = source.text === undefined; remove.hidden = create
-        actions.append(button(t("back"), () => { if (leave()) void run(files_list) }), save, remove)
+        actions.append(button(t("back"), () => { void leave().then(yes => { if (yes) void run(files_list) }) }), save, remove)
         body.replaceChildren(actions, h("p", path), source.text === undefined ? h("p", t("binary")) : area)
     }
 
@@ -154,7 +168,7 @@ export function open_manager(command: Editor_Client): void {
         for (const unit of data.packages) {
             const item = h("li")
             item.append(h("span", `${unit.items.join(", ")}${unit.private ? ` (${t("private")})` : ""}`), h("small", unit.path), button(t("remove"), () => {
-                if (confirm(t("confirm_delete").replace("{name}", unit.items.join(", ")))) void run(async () => { await send({ action: "package_remove", package: unit.path }); schema = undefined; await package_list(); status.textContent = t("saved") })
+                void sure(t("confirm_delete").replace("{name}", unit.items.join(", "))).then(yes => { if (yes) void run(async () => { await send({ action: "package_remove", package: unit.path }); schema = undefined; await package_list(); status.textContent = t("saved") }) })
             }))
             list.append(item)
         }

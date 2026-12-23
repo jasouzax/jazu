@@ -13,9 +13,15 @@
 .cms_body small { opacity: .7; overflow-wrap: anywhere; }
 .cms_dialog button, .cms_dialog input, .cms_dialog select, .cms_dialog textarea { font: inherit; color: inherit; background: Canvas; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: .3em; padding: .25em .6em; }
 .cms_node { border-inline-start: 2px solid color-mix(in srgb, currentColor 30%, transparent); padding-inline-start: .75em; margin-block: .4em; }
-.cms_node > label { display: flex; gap: .5em; align-items: center; margin-block: .3em; }
+.cms_node > label { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; margin-block: .3em; }
 .cms_node > label > span { min-width: 7em; }
 .cms_node > label > input:not([type="checkbox"]), .cms_node > label > textarea { flex: 1; min-width: 0; }
+.cms_help, .cms_error { flex-basis: 100%; }
+.cms_error:empty { display: none; }
+.cms_dialog [aria-invalid="true"] { border-width: 2px; border-color: #c62828; }
+.cms_confirm { max-width: min(26rem, 92vw); background: Canvas; color: CanvasText; border: 1px solid; border-radius: .5em; }
+.cms_confirm::backdrop { background: rgb(0 0 0 / .4); }
+.cms_confirm .cms_actions { justify-content: end; }
 .cms_node textarea { min-height: 3em; }
 .cms_source { width: 100%; min-height: 55dvh; font-family: monospace !important; box-sizing: border-box; tab-size: 4; }
 @media print { .cms_dialog { display: none !important; } }

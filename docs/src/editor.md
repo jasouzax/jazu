@@ -67,3 +67,5 @@ Publish commits only paths Git does not ignore, so ignored content is written an
 Verification: `node --import tsx --test tests/src/server/editor/content.test.ts`. Its two build tests need the compiled programs under `build/`.
 
 The Overview editor relies on the published `research-screen` stylesheet, and `Ctrl+P` relies on the print stylesheet of the Overview print menu. Every build emits both, even before the first project exists. A never-published page has no `index.json` listing them, so its draft preview resolves the page's stylesheets in memory and links those the last build already published.
+
+The entry form shows readable field names, marks required fields with `*` and reports empty ones beside the field. **Save and preview** (pages, projects and blogs) saves a private draft and opens it.

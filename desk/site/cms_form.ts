@@ -1,4 +1,5 @@
 /* A form over one content entry, generated from the tag vocabulary so every built-in and plugin tag is editable. */
+import { field_text } from "./cms_fields.ts"
 import type { Content_Block } from "../../shared/content/editor.ts"
 
 export type Cms_Schema = {
@@ -26,17 +27,26 @@ export function render_form(host: Form_Host, block: Content_Block): HTMLElement 
         change()
     }
     function field(node: Content_Block, key: string, type: string): HTMLElement {
-        const label = h("label"), name = h("span", key)
-        label.append(name)
+        const info = field_text(key, document.documentElement.lang.startsWith("ja"))
+        const label = h("label"), name = h("span", info.label)
+        label.append(name); label.title = key
         if (type === "bool") {
             const input = h("input"); input.type = "checkbox"; input.checked = node.attrs[key] === "true"
             input.addEventListener("change", () => { node.attrs[key] = String(input.checked); host.changed() })
             label.append(input); return label
         }
         const input = type === "long" ? h("textarea") : h("input")
-        input.value = node.attrs[key] ?? ""
-        input.addEventListener("input", () => { node.attrs[key] = input.value; host.changed() })
-        label.append(input)
+        const value = node.attrs[key] ?? ""
+        // Native pickers only when they can hold the authored value without losing it.
+        if (input instanceof HTMLInputElement && key === "date" && /^(\d{4}-\d{2}-\d{2})?$/.test(value)) input.type = "date"
+        const choices = key === "lang" ? [...new Set([...host.schema.languages, value])] : undefined
+        const control = choices ? h("select") : input
+        if (choices) control.append(...choices.map(item => new Option(item || "—", item)))
+        control.value = value
+        control.addEventListener("input", () => { node.attrs[key] = control.value; host.changed(); control.removeAttribute("aria-invalid"); error.textContent = "" })
+        const error = h("small"); error.className = "cms_error"; error.setAttribute("role", "alert")
+        label.append(control)
+        if (host.schema.rules[node.tag]?.required.includes(key)) { control.setAttribute("required", ""); name.textContent += " *" }
         if (type === "file") {
             const picker = h("input"); picker.type = "file"; picker.hidden = true
             picker.addEventListener("change", () => {
@@ -45,6 +55,8 @@ export function render_form(host: Form_Host, block: Content_Block): HTMLElement 
             })
             label.append(button(host.t("upload"), () => picker.click()), picker)
         }
+        if (info.help) { const help = h("small", info.help); help.className = "cms_help"; label.append(help) }
+        label.append(error)
         return label
     }
     function node_view(node: Content_Block, parent: { node: Content_Block, index: number } | null, markup: boolean): HTMLElement {
