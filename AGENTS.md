@@ -57,3 +57,5 @@ Canonical destinations and reuse points follow. Confirm exports/callers in curre
 ## Notes & tips
 
 Add durable discoveries to the owning guide, not this file. [Implementation notes](docs/src/implementation-notes.md) route detailed constraints by subsystem; [developer index](docs/src/README.md) links the full guides. [README.md](README.md) owns run/deploy commands, [docs/README.md](docs/README.md) owns process/placeholders, and [COMPONENTS.md](COMPONENTS.md) owns product intent. Correct stale guidance instead of appending contradictions; keep logs and test counts in Git/chat.
+
+- **Temporarily unindexed tool pages:** generated `/desk/` pages outside `verified_tools` in `engine/load/desk_tools.ts` are `noindex` (`TEMPORARY-CHECKPOINT`). Add a slug only after its page handles a real file in a browser; [COMPONENTS.md](COMPONENTS.md) "Tool routes" lists what is missing.
