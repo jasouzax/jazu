@@ -234,3 +234,11 @@ Equation editing takes LaTeX code directly and shows the rendered result while t
 The site owner can send `target: "project"` editor commands: `settings` reads a project's name, description, date, visibility, collaborators and revision; `edit` with `settings` saves them; `delete` removes the project. `edit` and `delete` require the revision that `settings` returned. Both are private drafts until **Publish**.
 
 Name, description and date change only the requested language. Visibility and collaborators change every language. Deletion removes every language's entry and keeps the project's codebase, so its ID cannot yet be used for a new project after publication. In the browser, open a project and choose **Project settings** in Sites (`desk/menu/project_settings.ts`; test with `npx playwright test -c tests/project_settings.config.ts`). The server side is `src/server/editor/project_settings.ts`.
+
+## Authors
+
+Research titles list `authors` (usernames). Without it they list the collaborators who have an account on the site's domain. Other email addresses are never shown.
+
+## Private projects
+
+A private project is not in the built site. With the Editor node running, the Worker serves a read-only page at `/projects/{id}` to the owner and to collaborators signed in with the listed address: a site-domain address requires a JAZU sign-in, any other address a Google sign-in. Everyone else gets the same response as for a missing project. Images from the research that are not already published do not load on this page. See `cloud/router/project_private.ts` and `src/server/editor/project_view.ts`.
