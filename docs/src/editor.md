@@ -81,3 +81,5 @@ Markdown files open beside a live preview, also from **Edit text** on a saved en
 **Files** also lists the files inside installed packages (not their XML). Saving one checks that scripts parse and the site still builds; otherwise the previous file is kept.
 
 The **Site** tab changes the site name, address, default theme and owner details in `config.json`. They are saved at once, and the old file is kept if the site no longer builds.
+
+The content list marks entries with unpublished changes as **Draft**.

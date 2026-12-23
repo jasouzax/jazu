@@ -4,7 +4,7 @@ export type Content_Block = { tag: string, attrs: Record<string, string>, text: 
 export const owner_actions = ["cms_schema", "cms_list", "cms_read", "cms_write", "file_read", "file_write", "upload", "package_install", "package_remove", "settings_read", "settings_write", "plugins", "plugin_client", "plugin"] as const
 export type Owner_Action = typeof owner_actions[number]
 export const is_owner_action = (action: unknown): action is Owner_Action => (owner_actions as readonly unknown[]).includes(action)
-export type Cms_Entry = { file: string, index: number, tag: string, key: string, name: string, lang: string }
+export type Cms_Entry = { file: string, index: number, tag: string, key: string, name: string, lang: string, draft?: boolean }
 export type Cms_Package = { path: string, items: string[], private: boolean }
 export type Cms_Listing = { entries: Cms_Entry[], files: { path: string, size: number }[], packages: Cms_Package[] }
 export type Editor_Command = { file?: string, entry?: number, block?: Content_Block, xml?: string, remove?: boolean, text?: string, upload?: string, offset?: number, data?: string, package?: string, plugin?: string, method?: string, params?: unknown, action: "read" | "edit" | "create" | "delete" | "status" | "files" | "drafts" | "preview" | "publish" | "discard" | Owner_Action, target?: "research" | "project", project?: string, actor?: string, editor_user?: string, draft_grants?: string[], resource?:{project:string,subject:string,read:boolean,write:boolean}, path: string, lang: string, operation?: string, revision?: string, name?: string, info?: string, blocks?: Content_Block[], request?: import("../protocol/wire.ts").Fs_Request, git?: Project_Git_Command }

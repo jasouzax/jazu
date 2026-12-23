@@ -199,7 +199,7 @@ export class Editor {
             const config = await load_config(this.root), model = await this.model(input)
             return cms_schema(model.extensions, Object.keys(config.languages))
         }
-        if (input.action === "cms_list") return { entries: cms_entries(this.root, read, names()), files: cms_files(this.root), packages: list_packages(this.root) }
+        if (input.action === "cms_list") return { entries: cms_entries(this.root, read, names()).map(entry => entry.file in draft.files ? { ...entry, draft: true } : entry), files: cms_files(this.root), packages: list_packages(this.root) }
         if (input.action === "cms_read") {
             const source = read(input.file || "")
             if (source === null) throw new Error("This entry no longer exists; reload the list")

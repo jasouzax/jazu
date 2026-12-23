@@ -29,8 +29,11 @@ test("create, translate, publish, add a feature page and change settings", { tim
             for (const starter of entry.starters) await send({ action: "file_write", file: starter.file, text: starter.text })
             await send({ action: "cms_write", block: entry.block })
         }
+        const drafted = (await send({ action: "cms_list" })).entries.find((item: any) => item.key === "new-blog")
+        assert.equal(drafted?.draft, true, "an unpublished entry is listed and marked")
         await publish()
         const listed = await send({ action: "cms_list" })
+        assert.equal(listed.entries.find((item: any) => item.key === "new-blog").draft, undefined)
         const blog = listed.entries.find((item: any) => item.key === "new-blog")
         assert(blog, "the new blog is listed")
 
