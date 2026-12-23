@@ -15,6 +15,8 @@ import { randomUUID } from "node:crypto"
 import { promises as fs } from "node:fs"
 import * as path from "node:path"
 import { Record_File } from "./records.ts"
+import { unpack_crx } from "./crx.ts"
+import { rm } from "node:fs/promises"
 
 export type Extension_Manifest = { name: string, version: string, manifest_version: 3 }
 export type Extension_Record = Extension_Manifest & { id: string, path: string, enabled: boolean, installed: number }
@@ -40,10 +42,24 @@ export async function read_manifest(folder: string): Promise<Extension_Manifest>
 }
 
 export class Extension_Store {
+    readonly #directory: string
     readonly #records: Record_File<Extension_Record>
 
     constructor(directory: string) {
+        this.#directory = directory
         this.#records = new Record_File(directory, "extensions.json", is_record, Number.POSITIVE_INFINITY)
+    }
+
+    // Unpacks a .crx into this directory's extensions folder, then records it like any unpacked folder. A failed install leaves no folder behind.
+    async add_packed(bytes: Buffer, now = Date.now()): Promise<Extension_Record> {
+        const folder = path.join(this.#directory, "extensions", randomUUID())
+        try {
+            await unpack_crx(bytes, folder)
+            return await this.add_unpacked(folder, now)
+        } catch (error) {
+            await rm(folder, { recursive: true, force: true })
+            throw error
+        }
     }
 
     async add_unpacked(folder: string, now = Date.now()): Promise<Extension_Record> {
