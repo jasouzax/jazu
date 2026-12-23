@@ -1,6 +1,7 @@
 /* The owner's content manager: every page, project, event and blog, resource files, and uploaded packages. */
 import { render_form, button, picker, type Cms_Schema } from "./cms_form.ts"
 import { check_required, confirm_box } from "./cms_fields.ts"
+import { new_entry, translate_entry, type Starter } from "./cms_templates.ts"
 import { ask_value } from "./dialog.ts"
 import { navigate } from "./spa.ts"
 import { upload_file, type Editor_Client } from "./upload.ts"
@@ -10,11 +11,11 @@ const words: Record<string, Record<string, string>> = {
     en: { title: "Manage content", content: "Content", files: "Files", packages: "Packages", close: "Close", search: "Filter", new: "New entry", back: "Back", save: "Save", delete: "Delete", form: "Form", xml: "XML",
         upload: "Upload", folder: "Folder", add_attribute: "Add attribute…", add_child: "Add element…", text: "Text", move_up: "Move up", remove: "Remove", mixed: "Text is mixed with elements here; edit it in the XML view.",
         discard: "Discard unsaved changes?", confirm_delete: "Delete {name}?", saved: "Saved. Use Publish in the footer to update the website.", working: "Working…", binary: "This file is not editable text. Delete it and upload a new one to replace it.",
-        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file", preview: "Save and preview", required: "This field is required.", cancel: "Cancel", ok: "Continue", path_hint: "A path inside content/" },
+        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file", preview: "Save and preview", required: "This field is required.", cancel: "Cancel", ok: "Continue", path_hint: "A path inside content/", title_label: "Title", title_hint: "Used to name the address and starter file. You can change it later.", translate: "Add translation" },
     ja: { title: "コンテンツ管理", content: "コンテンツ", files: "ファイル", packages: "パッケージ", close: "閉じる", search: "絞り込み", new: "新規作成", back: "戻る", save: "保存", delete: "削除", form: "フォーム", xml: "XML",
         upload: "アップロード", folder: "フォルダー", add_attribute: "属性を追加…", add_child: "要素を追加…", text: "テキスト", move_up: "上へ", remove: "取り除く", mixed: "文章と要素が混在しています。XML表示で編集してください。",
         discard: "未保存の変更を破棄しますか？", confirm_delete: "{name}を削除しますか？", saved: "保存しました。フッターの「公開」でサイトに反映します。", working: "処理中…", binary: "テキストとして編集できません。削除して新しいファイルをアップロードしてください。",
-        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル", preview: "保存してプレビュー", required: "必須項目です。", cancel: "キャンセル", ok: "続行", path_hint: "content/内のパス" },
+        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル", preview: "保存してプレビュー", required: "必須項目です。", cancel: "キャンセル", ok: "続行", path_hint: "content/内のパス", title_label: "タイトル", title_hint: "アドレスと最初のファイル名に使います。後で変更できます。", translate: "翻訳を追加" },
 }
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => { const node = document.createElement(tag); node.textContent = text; return node }
 
@@ -72,24 +73,35 @@ export function open_manager(command: Editor_Client): void {
             }))
         }
         search.addEventListener("input", draw); draw()
-        body.replaceChildren(picker(t("new"), schema.roots, tag => { void run(() => edit_entry(undefined, tag)) }), search, list)
+        body.replaceChildren(picker(t("new"), schema.roots, tag => { void create(tag, data) }), search, list)
     }
 
-    function template(tag: string): Content_Block {
-        const lang = schema!.languages[0], today = new Date().toISOString().slice(0, 10)
-        const defaults: Record<string, string> = { path: "/new-page", id: `new-${tag}`, name: "", date: today, lang }
-        const attrs = Object.fromEntries([...new Set([...(schema!.rules[tag]?.required ?? []), "lang"])].map(key => [key, defaults[key] ?? ""]))
-        return { tag, attrs, text: "", children: [] }
+    async function create(tag: string, data: Cms_Listing): Promise<void> {
+        const title = await ask_value({ title: t("new"), label: t("title_label"), hint: t("title_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), validate: () => null })
+        if (!title) { await run(content_list); return }
+        const draft = new_entry(tag, title, schema!.languages[0], new Date().toISOString().slice(0, 10), schema!.rules[tag]?.required ?? [], new Set(data.entries.map(entry => entry.key)))
+        await run(() => edit_entry(undefined, draft))
+    }
+    /** Writes the files a new entry points to; existing files are kept as they are. */
+    async function write_starters(starters: Starter[], value: Content_Block): Promise<void> {
+        const taken = new Set((await listing()).files.map(item => item.path)), used = JSON.stringify(value)
+        for (const starter of starters) {
+            const tail = starter.file.slice(starter.file.lastIndexOf("/", starter.file.lastIndexOf("/") - 1) + 1)
+            if (taken.has(starter.file) || !used.includes(tail)) continue
+            const text = starter.from ? (await send({ action: "file_read", file: starter.from }) as { text?: string }).text : starter.text
+            await send({ action: "file_write", file: starter.file, text: text ?? "" })
+        }
     }
 
-    async function edit_entry(entry?: Cms_Entry, tag?: string): Promise<void> {
+    async function edit_entry(entry?: Cms_Entry, draft?: { block: Content_Block, starters: Starter[] }): Promise<void> {
         schema = await send({ action: "cms_schema" }) as Cms_Schema
         const source = entry ? await send({ action: "cms_read", file: entry.file, entry: entry.index }) as { revision: string, block: Content_Block, xml: string } : undefined
-        const block = source?.block ?? template(tag!)
+        const block = source?.block ?? draft!.block
         const area = h("textarea"), view = h("div"), actions = h("div")
         area.className = "cms_source"; area.spellcheck = false; area.setAttribute("aria-label", t("xml"))
         actions.className = "cms_actions"
         let raw = false
+        dirty = !!draft
         const changed = () => { dirty = true }
         area.addEventListener("input", changed)
         const form = () => { raw = false; view.replaceChildren(render_form({ schema: schema!, t, changed, upload: file => store_upload(file).catch(error => { status.textContent = error.message; throw error }) }, block)) }
@@ -103,6 +115,8 @@ export function open_manager(command: Editor_Client): void {
         })
         const store = async (): Promise<boolean> => {
             if (!raw && !check_required(view, t("required"))) return false
+            if (draft) await write_starters(draft.starters, raw ? from_xml(area.value) : block)
+            if (draft) await write_starters(draft.starters, raw ? from_xml(area.value) : block)
             await send({ action: "cms_write", ...(entry ? { file: entry.file, entry: entry.index, revision: source!.revision } : {}), ...(raw ? { xml: area.value } : { block }) })
             dirty = false; return true
         }
@@ -112,7 +126,8 @@ export function open_manager(command: Editor_Client): void {
             const path = value.tag === "page" ? value.attrs.path : `/${value.tag}s/${id}`
             if (!await store()) return
             const prefix = document.querySelector<HTMLElement>(".desk_site_map")?.dataset.sitePrefix || ""
-            dialog.remove(); await navigate(new URL(prefix + path, location.href), false)
+            const lang = value.attrs.lang, localized = lang && lang !== schema!.languages[0] ? `/${lang}` : ""
+            dialog.remove(); await navigate(new URL(prefix + localized + path, location.href), false)
         }) })
         preview.hidden = !["page", "project", "blog"].includes(block.tag)
         const remove = button(t("delete"), () => { void sure(t("confirm_delete").replace("{name}", entry!.name || entry!.key)).then(yes => { if (yes) void run(async () => {
@@ -120,7 +135,11 @@ export function open_manager(command: Editor_Client): void {
             dirty = false; await content_list(); status.textContent = t("saved")
         }) }) })
         remove.hidden = !entry
-        actions.append(button(t("back"), () => { void leave().then(yes => { if (yes) void run(content_list) }) }), form_button, button(t("xml"), () => { if (!raw) xml() }), save, preview, remove)
+        const others = entry ? (await listing()).entries.filter(item => item.tag === entry.tag && item.key === entry.key).map(item => item.lang || schema!.languages[0]) : []
+        const missing = entry ? schema.languages.filter(lang => !others.includes(lang)) : []
+        const translate = picker(t("translate"), missing, lang => { void leave().then(yes => { if (yes) void run(() => edit_entry(undefined, translate_entry(block, entry!.file, lang))); else translate.value = "" }) })
+        translate.hidden = !missing.length
+        actions.append(button(t("back"), () => { void leave().then(yes => { if (yes) void run(content_list) }) }), form_button, button(t("xml"), () => { if (!raw) xml() }), save, preview, translate, remove)
         body.replaceChildren(actions, view)
         form()
     }
