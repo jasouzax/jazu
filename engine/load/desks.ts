@@ -13,7 +13,6 @@ export function expand_desks(model: site_model): void {
             const path = `/desk/${slug}`
             if (model.pages.some(page => page.lang === base.lang && page.path === path)) return
             const source = base.node, windows = window_attrs ? window_attrs.map(attrs => element("window", attrs, source)) : [element("window", {}, source), element("window", { split: "1", type: mime, view: "true", ...(attrs.editor ? { edit: "true" } : {}) }, source)]
-            if (slug === "pdf-merge") windows.splice(1, 0, element("window", {}, source))
             if (slug === "network") windows.splice(1)
             if (!attrs.environment && slug !== "network") for (const window of windows) window.attrs.files = "true"
             const text = tool_text(base.lang, slug) ?? { name, info: `${name} with local browser tools.` }, noindex = base.noindex || !verified_tools.has(slug)
@@ -34,7 +33,10 @@ export function expand_desks(model: site_model): void {
                 add(`${kind}-${operation}`, `${kind} ${operation}`, kind === "image" && operation === "compress" ? "image/webp" : mime, ["editor", "trimmer"].includes(operation) ? { editor: "true" } : {})
             }
         }
-        for (const operation of ["merge", "split", "rotate", "compress"]) add(`pdf-${operation}`, `PDF ${operation}`, "application/pdf")
+        for (const operation of ["merge", "split", "rotate", "compress"]) {
+            const input = { files: "true", accept: tool_accept("pdf", "application/pdf") }, output = { files: "true", split: "1", type: "application/pdf", view: "true" }
+            add(`pdf-${operation}`, `PDF ${operation}`, "application/pdf", {}, operation === "merge" ? [input, { files: "true", accept: input.accept }, output] : [input, output])
+        }
         add("python", "Python", "", { environment: "python" })
         add("c", "C", "", { environment: "c" })
         add("network", "Network", "", { network: "true" })
