@@ -12,6 +12,7 @@ import { inside, output_directory } from "../../../shared/paths.ts"
 import { snapshot_output } from "./output.ts"
 import { editor_build, type Editor_Build_Result } from "./build.ts"
 import { Project_Codebases } from "./projects.ts"
+import { project_settings } from "./project_settings.ts"
 import { valid_subdomain_id } from "../../../shared/content/ids.ts"
 import { Editor_Drafts, type Draft_Set } from "./drafts.ts"
 import { draft_preview } from "./preview.ts"
@@ -295,9 +296,10 @@ export class Editor {
     /** Projects create authored resources and independent codebases; Git mutations never run in this.root. */
     async project(input: Editor_Command): Promise<unknown> {
         if (!this.projects_enabled) throw new Error("Project codebases require the repo and editor roles on the same node")
-        if (!valid_subdomain_id(input.project || "") || !["read", "create", "edit", "files"].includes(input.action) || input.actor || input.resource) throw new Error("Invalid owner project command")
+        if (!valid_subdomain_id(input.project || "") || !["read", "create", "edit", "files", "settings", "delete"].includes(input.action) || input.actor || input.resource) throw new Error("Invalid owner project command")
         const id = input.project!
         const user = this.user(input)
+        if (input.action === "settings" || input.action === "delete" || input.action === "edit" && input.settings) return project_settings(this, input)
         if (input.action === "read") return this.codebases.read(id, user)
         if (input.action === "files") return this.codebases.files(id, input.request!, user)
         if (input.action === "edit") return this.codebases.change(id, input.git!, input.revision, user)
