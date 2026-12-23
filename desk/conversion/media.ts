@@ -50,7 +50,9 @@ export function media_args(extension: string, options: Options): string[] {
         if (brightness !== 0 || contrast !== 1 || saturation !== 1) filters.push(`eq=brightness=${brightness}:contrast=${contrast}:saturation=${saturation}`)
         if (filters.length) args.push("-vf", filters.join(","))
         if (extension === "gif") args.push("-an", "-loop", "0")
-        else if (extension === "webm") args.push("-c:v", "libvpx-vp9", "-crf", String(crf), "-b:v", "0", "-c:a", "libopus")
+        // VP8: the VP9 encoder crashes the single-threaded WASM build. libvpx accepts CRF 4 and up,
+        // and encodes a transparent GIF only without alternate reference frames.
+        else if (extension === "webm") args.push("-c:v", "libvpx", "-crf", String(Math.max(4, crf)), "-b:v", "4M", "-deadline", "realtime", "-cpu-used", "4", "-auto-alt-ref", "0", "-c:a", "libopus")
         else args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(crf), "-pix_fmt", "yuv420p", "-c:a", "aac")
     }
     return [...args, "-threads", "1", `output.${extension}`]

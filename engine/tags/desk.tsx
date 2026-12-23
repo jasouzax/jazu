@@ -247,7 +247,7 @@ export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: chil
         "data-auto": !site_content && is_true(desk.attrs.auto) ? "" : undefined,
         "data-fixed": !site_content && (is_true(desk.attrs.fixed) || scenes) ? "" : undefined,
         "data-runtime": runtime ? "" : undefined,
-        "data-map-initial": map_only || site_content ? "" : undefined,
+        "data-map-initial": map_only || (site_content && (!ctx.page.path.startsWith("/desk/") || desk.attrs.network)) ? "" : undefined,
         "data-site-desk": site_content ? "" : undefined
     }
     const side = (
