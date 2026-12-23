@@ -1,6 +1,7 @@
 import { profile_of, views_client, views_ready } from "../host/views.ts"
 import { saved_computes, save_compute, forget_compute, computer_directory, computer_overlay_storage, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
 import { overlay_directory } from "../fs/overlay.ts"
+import { restore_each } from "./computes/restore.ts"
 import { get_auth } from "../work/sign.ts"
 import { virtual_network, load_network, save_network, validate_router, normalize_hostname, can_hold_address, type Router } from "./computes/network.ts"
 import { account_identity } from "../fs/account.ts"
@@ -23,31 +24,32 @@ let initialized: Promise<void> = Promise.resolve()
 export function computes_initialized(): Promise<void> { return initialized }
 let selected = "vfs", picked = "vfs", changed = () => {}, serial: Promise<void> = Promise.resolve()
 async function restore_computes(): Promise<void> {
-    for (const saved of await saved_computes()) {
-        if (computes.has(saved.id)) continue
-        if (saved.kind === "wasm") {
-            if (saved.parent) {
-                const root = await child_root(saved)
-                computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(root), removable: true, parent: saved.parent, saved })
-                continue
-            }
-            const handle = await computer_directory(saved.id, saved.name)
-            const bin = computes.get("vfs")?.root.children?.find(node => node.name === "bin")?.handle as dir_handle | undefined
-            if (bin) handle.mount("bin", bin)
-            computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(handle), removable: true, saved })
-        } else {
-            // Older records with no mount field used /mnt; keep those existing attachments stable.
-            saved.mount_point ||= "/mnt"
-            const compute: Compute = { id: saved.id, name: saved.name, kind: "filesystem", root: filesystem_node(memory_directory(saved.name)), removable: true, saved, connection: saved.handle }
-            compute.root = filesystem_node(filesystem_view(compute))
-            if (saved.kind === "drive") compute.connect = async () => {
-                if ((await get_auth()).user?.email !== saved.email) throw new Error(`Sign in as ${saved.email} to reconnect this Drive folder`)
-                return drive_directory(saved.folder!)
-            }
-            computes.set(saved.id, compute)
-        }
-    }
+    await restore_each(await saved_computes(), restore_saved, (message, error) => console.error(message, error))
     network()
+}
+async function restore_saved(saved: Saved_Compute): Promise<void> {
+    if (computes.has(saved.id)) return
+    if (saved.kind === "wasm") {
+        if (saved.parent) {
+            const root = await child_root(saved)
+            computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(root), removable: true, parent: saved.parent, saved })
+            return
+        }
+        const handle = await computer_directory(saved.id, saved.name)
+        const bin = computes.get("vfs")?.root.children?.find(node => node.name === "bin")?.handle as dir_handle | undefined
+        if (bin) handle.mount("bin", bin)
+        computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(handle), removable: true, saved })
+    } else {
+        // Older records with no mount field used /mnt; keep those existing attachments stable.
+        saved.mount_point ||= "/mnt"
+        const compute: Compute = { id: saved.id, name: saved.name, kind: "filesystem", root: filesystem_node(memory_directory(saved.name)), removable: true, saved, connection: saved.handle }
+        compute.root = filesystem_node(filesystem_view(compute))
+        if (saved.kind === "drive") compute.connect = async () => {
+            if ((await get_auth()).user?.email !== saved.email) throw new Error(`Sign in as ${saved.email} to reconnect this Drive folder`)
+            return drive_directory(saved.folder!)
+        }
+        computes.set(saved.id, compute)
+    }
 }
 async function child_root(saved: Saved_Compute): Promise<dir_handle> {
     const storage = await computer_overlay_storage(saved.id)
