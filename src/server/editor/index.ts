@@ -13,6 +13,7 @@ import { snapshot_output } from "./output.ts"
 import { editor_build, type Editor_Build_Result } from "./build.ts"
 import { Project_Codebases } from "./projects.ts"
 import { project_settings } from "./project_settings.ts"
+import { public_authors } from "../../../shared/content/project_authors.ts"
 import { valid_subdomain_id } from "../../../shared/content/ids.ts"
 import { Editor_Drafts, type Draft_Set } from "./drafts.ts"
 import { draft_preview } from "./preview.ts"
@@ -447,7 +448,7 @@ export class Editor {
         const research = target.project.children.find(node => node.tag === "research")
         if (!research) return refuse("This project has no research section")
         const current = () => research.children.map(node => serialize_content(portable(node)))
-        if (input.action === "read") return { editable: input.resource?.write??true, revision: revision(target.source), name: target.project.attrs.name, blocks: research.children.map(portable) }
+        if (input.action === "read") return { editable: input.resource?.write??true, revision: revision(target.source), name: target.project.attrs.name, authors: public_authors(target.project.attrs, new URL(config.base_url).hostname), blocks: research.children.map(portable) }
         if (input.action !== "edit" || !Array.isArray(input.blocks) || input.blocks.length > 512) throw new Error("Invalid research command")
         if (input.revision !== revision(target.source)) throw new Error("This project changed; reload it before saving")
         for (const block of input.blocks) { check_block(block); if (!["header", "abstract", "keywords", "point"].includes(block.tag)) throw new Error("Only header, abstract, keywords and point blocks can be edited") }

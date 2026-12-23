@@ -6,6 +6,8 @@ export const research_paper_css = `
 .research_paper a { color: inherit; text-decoration: none; }
 .research_paper_head { text-align: center; margin: 0 0 1em; }
 .research_paper_head h1 { font: bold 24pt/1.15 "Times New Roman", Times, "Nimbus Roman", "Liberation Serif", serif; margin: 0; }
+.research_paper_authors { font-size: 11pt; margin: .6em 0 0; }
+.research_paper p.research_paper_authors { text-indent: 0; }
 .research_paper_abstract p, .research_paper_keywords { font-weight: bold; text-indent: 0; margin: 0 0 .5em; }
 .research_paper_keywords { margin-bottom: 1em; }
 .research_paper_heading { font-weight: normal; margin: 1.2em 0 .6em; font-size: 10pt; line-height: 12pt; break-after: avoid; }

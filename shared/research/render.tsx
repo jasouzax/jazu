@@ -194,7 +194,7 @@ export function render_paper(source: paper_source, env: paper_env, anchor = "res
     const result = (
         <article class="research_paper" lang={env.lang} aria-labelledby={title_id} data-paper={source.id}>
             {env.print ? null : running}
-            <header class="research_paper_head"><h1 id={title_id}>{source.name}</h1></header>
+            <header class="research_paper_head"><h1 id={title_id}>{source.name}</h1>{source.authors?.length ? <p class="research_paper_authors">{source.authors.join(", ")}</p> : null}</header>
             {abstract_text?.length ? mark(ctx, String(root.children.indexOf(abstract!)), <section class="research_paper_abstract" aria-label={env.label("site_paper_abstract")}><p><b><i>{env.label("site_paper_abstract")}—</i> {abstract_text.map((text, index) => [index ? " " : "", text])}</b></p></section>) : null}
             {keywords && plain_text(keywords) ? mark(ctx, String(root.children.indexOf(keywords)), <p class="research_paper_keywords"><b><i>{env.label("site_paper_keywords")}—</i> {plain_text(keywords)}</b></p>) : null}
             <div class="research_paper_body">{top_points(root, ctx, state)}{contents(ctx)}</div>

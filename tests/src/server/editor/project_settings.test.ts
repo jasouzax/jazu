@@ -32,7 +32,7 @@ function fixture(ignore_content = false) {
     const publish = (revision: string) => editor.command({ action: "publish", path: "/", lang: "en", revision }) as Promise<any>
     return { root, file, git, editor, run, read, publish, source: () => readFileSync(file, "utf8"), cleanup: () => rmSync(root, { recursive: true, force: true }) }
 }
-const value = { name: "Renamed", description: "About it", date: "2026-03-04", visibility: "private" as const, collaborators: ["A@Example.com", "a@example.com", "b@example.com"] }
+const value = { name: "Renamed", description: "About it", date: "2026-03-04", visibility: "private" as const, collaborators: ["A@Example.com", "a@example.com", "b@example.com"], authors: ["Jane Doe"] }
 
 test("settings apply visibility to every language and stay private until Publish", async () => {
     const f = fixture()

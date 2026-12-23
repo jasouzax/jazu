@@ -14,7 +14,7 @@ import { register_navigation_guard } from "../site/navigation.ts"
 import { structured_field, structured_block } from "./overview_fields.ts"
 import { figure_drawing } from "../../shared/research/drawing.ts"
 
-type live = { project: string, lang: string, name: string, revision: string, blocks: Content_Block[], dirty: boolean }
+type live = { project: string, lang: string, name: string, authors?: string[], revision: string, blocks: Content_Block[], dirty: boolean }
 const t = (key: string) => text(`site_overview_${key}`)
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", value = "") => { const node = document.createElement(tag); if (className) node.className = className; if (value) node.textContent = value; return node }
 const button = (label: string, className: string, action: () => void, title = label) => { const node = el("button", className, label); node.type = "button"; node.title = node.ariaLabel = title; node.addEventListener("click", action); return node }
@@ -206,7 +206,7 @@ export function init_overview(desk: HTMLElement): () => void {
         for (const tag of ["header", "abstract", "keywords"] as const) if (!doc.blocks.some(block => block.tag === tag)) bar.append(button(`+ ${t(tag)}`, "desk_overview_tool", () => ensure(tag)))
         if (!doc.blocks.some(block => block.tag === "point")) bar.append(button(`+ ${t("point")}`, "desk_overview_tool", () => change(() => { doc!.blocks.push(xml_blocks(templates.point)[0]) })))
         bar.append(status, discard, save); status.textContent = doc.dirty ? text("unsaved") : t("saved")
-        const paper = to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks), env(), "research-live")) as HTMLElement
+        const paper = to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), env(), "research-live")) as HTMLElement
         if (!preview) decorate(paper)
         host.replaceChildren(bar, el("div", "research_view research_view_live"))
         toolbar_size.disconnect(); toolbar_size.observe(bar)
@@ -226,7 +226,7 @@ export function init_overview(desk: HTMLElement): () => void {
             const result = await command({ action: "read", target: "research", project, lang, path: "/" }) as Editor_Research
             if (mine !== token || !visible) return
             if (!result.editable || !result.blocks || !result.revision) { doc = undefined; editing = false; availability("unavailable"); mount_static(); return }
-            doc = { project, lang, name: result.name ?? project, revision: result.revision, blocks: result.blocks, dirty: false }; saved = JSON.stringify(doc.blocks); undo.length = redo.length = 0; availability("ready"); editing ? render() : mount_static()
+            doc = { project, lang, name: result.name ?? project, authors: result.authors, revision: result.revision, blocks: result.blocks, dirty: false }; saved = JSON.stringify(doc.blocks); undo.length = redo.length = 0; availability("ready"); editing ? render() : mount_static()
         } catch { if (mine === token) { doc = undefined; editing = false; availability("unavailable"); mount_static() } }
         finally { if (mine === token) loading = false }
     }
@@ -246,7 +246,7 @@ export function init_overview(desk: HTMLElement): () => void {
         toolbar_size.disconnect(); host.style.removeProperty("--rv-offset")
         if (doc) {
             const paper = el("div", "research_view")
-            paper.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks), env(), "research-view")))
+            paper.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), env(), "research-view")))
             host.replaceChildren(edit_tools, paper)
         } else if (view) host.replaceChildren(edit_tools, view)
         host.scrollTop = keep
@@ -281,7 +281,7 @@ export function init_overview(desk: HTMLElement): () => void {
         document.documentElement.dataset.printMenu = "overview"
         if (!doc) return
         const container = el("div", "research_print research_print_live"), main = document.querySelector("main")
-        container.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks), { lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true, print: true }, "research-print")))
+        container.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), { lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true, print: true }, "research-print")))
         for (const mark of container.querySelectorAll("[data-block]")) mark.removeAttribute("data-block")
         main?.append(container); printing = container
     }, { signal })

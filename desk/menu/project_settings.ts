@@ -28,7 +28,9 @@ export async function project_settings_form(options: Project_Settings_Options): 
     for (const level of project_visibilities) { const option = el("option", text(`site_project_${level}`)); option.value = level; select.append(option) }
     const visibility = labelled("site_project_visibility", select, state.visibility)
     const collaborators = labelled("site_project_collaborators", el("textarea"), state.collaborators.join("\n"))
-    form.append(el("p", text("site_project_collaborators_hint")), el("p", text("site_project_languages")))
+    form.append(el("p", text("site_project_collaborators_hint")))
+    const authors = labelled("site_project_authors", el("textarea"), state.authors.join("\n"))
+    form.append(el("p", text("site_project_authors_hint")), el("p", text("site_project_languages")))
     name.required = date.required = true; name.maxLength = 512; date.maxLength = 64
     const save = el("button", text("site_save")), cancel = el("button", text("site_cancel")), remove = el("button", text("site_project_delete"))
     save.type = "submit"; cancel.type = remove.type = "button"
@@ -51,7 +53,7 @@ export async function project_settings_form(options: Project_Settings_Options): 
         event.preventDefault()
         const settings: Project_Settings = {
             name: name.value, description: description.value, date: date.value, visibility: visibility.value as Project_Settings["visibility"],
-            collaborators: collaborators.value.split(/[\s,]+/).filter(Boolean),
+            collaborators: collaborators.value.split(/[\s,]+/).filter(Boolean), authors: authors.value.split(/[\n,]+/).map(item => item.trim()).filter(Boolean),
         }
         void run(async () => { await options.command({ ...request, action: "edit", revision: state.revision, settings }); mark(false); form.remove(); options.saved(settings.visibility) })
     })

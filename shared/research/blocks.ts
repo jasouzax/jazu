@@ -30,7 +30,7 @@ export const templates: Record<block_kind, string> = {
     ol: '<ol name="List"><li>Item</li></ol>',
 }
 /** A renderable paper from blocks received from the editor. */
-export function blocks_source(id: string, name: string, blocks: Content_Block[]): paper_source {
+export function blocks_source(id: string, name: string, blocks: Content_Block[], authors?: string[]): paper_source {
     const node = parse_xml(`<research>${blocks.map(block_xml).join("")}</research>`, "live.xml")[0]
-    return { id, name, private: true, node }
+    return { id, name, private: true, node, authors }
 }

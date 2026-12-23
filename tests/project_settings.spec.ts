@@ -13,11 +13,13 @@ test("saves settings and shows what was saved", async ({ page }) => {
     await page.getByLabel("Project name").fill("Renamed")
     await page.getByLabel("Visibility").selectOption("private")
     await page.getByLabel("Collaborator emails").fill("A@Example.com, b@example.com")
+    await page.getByLabel("Authors (shown publicly)").fill("Jane Doe")
     await page.getByRole("button", { name: "Save" }).click()
     await expect.poll(() => events(page)).toContain("saved:private")
     await page.evaluate(() => (window as any).open_form("en"))
     await expect(page.getByLabel("Project name")).toHaveValue("Renamed")
     await expect(page.getByLabel("Collaborator emails")).toHaveValue("a@example.com\nb@example.com")
+    await expect(page.getByLabel("Authors (shown publicly)")).toHaveValue("Jane Doe")
 })
 
 test("keeps the form and explains a rejected value", async ({ page }) => {
