@@ -73,3 +73,5 @@ The entry form shows readable field names, marks required fields with `*` and re
 A new entry asks for its title and suggests the address; projects and blogs also get a Markdown file, written on first save (files are saved at once, not as drafts). **Add translation** copies an entry and its Markdown into another language.
 
 Markdown files open beside a live preview, also from **Edit text** on a saved entry. Relative images may not show in the preview.
+
+**Choose file** on a file field lists the files already in `content/` that suit it.

@@ -8,7 +8,7 @@ export type Cms_Schema = {
     roots: string[]
     languages: string[]
 }
-export type Form_Host = { schema: Cms_Schema, t(key: string): string, changed(): void, upload(file: File): Promise<string>, edit?(value: string): void }
+export type Form_Host = { schema: Cms_Schema, t(key: string): string, changed(): void, upload(file: File): Promise<string>, edit?(value: string): void, choose(key: string): Promise<string | null> }
 
 const file_attrs = new Set(["media", "poster", "image", "profile", "cover", "photo", "audio", "src"])
 const long_attrs = new Set(["info", "description", "data"])
@@ -54,6 +54,7 @@ export function render_form(host: Form_Host, block: Content_Block): HTMLElement 
                 if (file) void host.upload(file).then(path => { input.value = node.attrs[key] = path; host.changed() }).catch(() => { picker.value = "" })
             })
             label.append(button(host.t("upload"), () => picker.click()), picker)
+            label.append(button(host.t("choose"), () => { void host.choose(key).then(path => { if (path !== null) { control.value = path; control.dispatchEvent(new Event("input")) } }) }))
         }
         if (host.edit && /\.md$/i.test(value) && !/^[a-z][a-z0-9+.-]*:/i.test(value)) label.append(button(host.t("edit_text"), () => host.edit!(control.value)))
         if (info.help) { const help = h("small", info.help); help.className = "cms_help"; label.append(help) }
