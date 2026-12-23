@@ -11,7 +11,7 @@
  *   The desk UI and the API both go through these functions, so the rule is written once.
  */
 import type { Compute_Actor, Node_Access } from "../../../shared/node_access.ts"
-import { browser_page_allowed, parse_browser_page, type browser_page_action } from "./pages.ts"
+import { browser_page_allowed, browser_page_names, parse_browser_page, type browser_page_action, type browser_page_name } from "./pages.ts"
 import { history_for, downloads_for, extensions_for, extensions_changed } from "./records_hub.ts"
 import type { History_Entry } from "./history.ts"
 import type { Download_Entry } from "./downloads.ts"
@@ -23,6 +23,7 @@ export type Page_Result =
     | { ok: true, page: "history", entries: History_Entry[] }
     | { ok: true, page: "downloads", entries: Download_Entry[] }
     | { ok: true, page: "extensions", entries: Extension_Record[] }
+    | { ok: true, page: "index", pages: readonly browser_page_name[] }
 
 export type Page_Change =
     | { kind: "history_remove", id: string }
@@ -40,6 +41,7 @@ export async function read_browser_page(url: string, user_data: string, access: 
     const parsed = parse_browser_page(url)
     if (!parsed) return { ok: false, reason: "not_a_browser_page" }
     if (!browser_page_allowed(access.policy, access.actor, "view")) return { ok: false, reason: "forbidden" }
+    if (parsed.page === "index") return { ok: true, page: "index", pages: browser_page_names }
     if (parsed.page === "history") return { ok: true, page: "history", entries: await history_for(user_data).list(query || parsed.query) }
     if (parsed.page === "downloads") return { ok: true, page: "downloads", entries: await downloads_for(user_data).list() }
     return { ok: true, page: "extensions", entries: await extensions_for(user_data).list() }

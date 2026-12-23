@@ -41,8 +41,8 @@ test("the owner removes a history entry, clears history and forgets a download r
     assert.deepEqual(await history_for(user_data).list(), [])
     await downloads_for(user_data).add({ path: "/d/a.txt", filename: "a.txt", url: "https://example.com/a.txt", mime_type: "text/plain", size: 1, state: "completed" }, 1)
     const downloads = await read_browser_page("browser://downloads", user_data, owner)
-    assert.ok(downloads.ok && downloads.entries.length === 1)
-    await change_browser_page({ kind: "download_remove", id: downloads.ok ? downloads.entries[0].id : "" }, user_data, owner)
+    assert.ok(downloads.ok && downloads.page === "downloads" && downloads.entries.length === 1)
+    await change_browser_page({ kind: "download_remove", id: downloads.ok && downloads.page === "downloads" ? downloads.entries[0].id : "" }, user_data, owner)
     assert.deepEqual(await downloads_for(user_data).list(), [])
 })
 
@@ -72,4 +72,12 @@ test("a change to an extension tells the open windows of its directory; a read d
     await change_browser_page({ kind: "extension_enabled", id: record.id, enabled: false }, user_data, owner)
     off()
     assert.deepEqual(told, [path.resolve(user_data)])
+})
+
+test("the index of browser:/// lists the pages for a viewer who may view the site", async () => {
+    const user_data = await dir()
+    const index = await read_browser_page("browser:///", user_data, owner)
+    assert.ok(index.ok && index.page === "index")
+    assert.deepEqual(index.ok && index.page === "index" ? [...index.pages] : [], ["history", "downloads", "extensions"])
+    assert.deepEqual(await read_browser_page("browser:///", user_data, stranger), { ok: false, reason: "forbidden" })
 })

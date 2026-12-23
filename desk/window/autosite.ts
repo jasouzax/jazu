@@ -31,7 +31,8 @@ import { override_navigation, sync_navigation, type Live_Navigation } from "../a
 import { window_audio_enabled } from "../action/volume.ts"
 import { window_volume, remote_audio_state } from "../action/volume.ts"
 import { Click_Counter, copy_shortcut, key_events, modifiers, mouse_button, page_point, wheel_pixels } from "../server/input.ts"
-import { host_window_id_of, is_site_url, site_address, site_key, site_url_of, window_id_of } from "../server/windows.ts"
+import { host_window_id_of, is_site_url, site_address, site_url_of, window_id_of } from "../server/windows.ts"
+import { new_window_key, window_site_key } from "./autosite_key.ts"
 import type { Input_Event, Window_Info } from "../../shared/protocol/wire.ts"
 import { fit_signature } from "./autosite_fit.ts"
 
@@ -42,16 +43,19 @@ let active_feed: desk_window | null = null
 
 type Source = { kind: "window", id: number } | { kind: "site", key: string, url: string } | { kind: "error", message: string }
 
+const window_keys = new WeakMap<object, string>()
+
 async function resolve_source(item: desk_window): Promise<Source> {
     const path = item.path.trim()
     const compute = compute_of(item, selected_compute)
-    const key = (url: string) => compute_parent(compute) ? `${profile_of(compute)}.${site_key(url)}` : site_key(url)
+    // One key per window item (kept on the item), so windows on the same URL never share a browser
+    const key = () => { let window_key = window_keys.get(item); if (!window_key) { window_key = new_window_key(); window_keys.set(item, window_key) } return window_site_key(window_key, compute_parent(compute) ? profile_of(compute) : undefined) }
     const id = window_id_of(path) ?? host_window_id_of(path)
     if (id !== null) return { kind: "window", id }
-    if (is_site_url(path)) return { kind: "site", key: key(path), url: path }
+    if (is_site_url(path)) return { kind: "site", key: key(), url: path }
     if (item.file) {
         const url = site_url_of(await item.file.text())
-        if (url) return { kind: "site", key: key(url), url }
+        if (url) return { kind: "site", key: key(), url }
         return { kind: "error", message: text("server_site_invalid") }
     }
     return { kind: "error", message: text("server_site_invalid") }
@@ -160,8 +164,8 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
     const draw_state = (): void => {
         const shown = picture()
         if (shown) { delete feed.dataset.state; return }
+        // The last frame stays on screen (no blank flash while a window is resized or updated); only the label changes
         feed.dataset.state = !link.connected || !link.online ? text("server_offline") : !seen_window && source.kind === "site" ? text("server_site_connecting") : text("server_site_gone")
-        canvas.hidden = true
     }
     const sync = (): void => {
         const window_info = info()

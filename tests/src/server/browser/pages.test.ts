@@ -2,14 +2,16 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { browser_page_allowed, parse_browser_page } from "../../../../src/server/browser/pages.ts"
 
-test("only the three internal pages are recognised, with an optional search", () => {
+test("browser:/// names the browser's own pages; chrome is an alias; the first form is still read", () => {
+    assert.deepEqual(parse_browser_page("browser:///extensions"), { page: "extensions", query: "" })
+    assert.deepEqual(parse_browser_page("browser://chrome/extensions"), { page: "extensions", query: "" })
+    assert.deepEqual(parse_browser_page("browser:///history?q=example"), { page: "history", query: "example" })
     assert.deepEqual(parse_browser_page("browser://history"), { page: "history", query: "" })
-    assert.deepEqual(parse_browser_page("browser://downloads/"), { page: "downloads", query: "" })
-    assert.deepEqual(parse_browser_page("browser://history?q=example"), { page: "history", query: "example" })
-    assert.deepEqual(parse_browser_page("browser://extensions"), { page: "extensions", query: "" })
-    assert.equal(parse_browser_page("browser://settings"), null)
-    assert.equal(parse_browser_page("browser://history/extra"), null)
-    assert.equal(parse_browser_page("https://history"), null)
+    assert.deepEqual(parse_browser_page("browser:///"), { page: "index", query: "" })
+    assert.deepEqual(parse_browser_page("browser://chrome"), { page: "index", query: "" })
+    assert.equal(parse_browser_page("browser:///settings"), null)
+    assert.equal(parse_browser_page("browser:///history/extra"), null)
+    assert.equal(parse_browser_page("https:///history"), null)
     assert.equal(parse_browser_page("not a url"), null)
 })
 

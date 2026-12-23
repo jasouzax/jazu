@@ -425,7 +425,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             if (fs.saved?.grouping === "computers") { const list = item.querySelector<HTMLElement>(":scope > details > .desk_side_item_sub")!; for (const id of fs.saved.computers || []) { const compute = computes.get(id); if (compute) { const li = document.createElement("li"); li.append(compute_entry(compute)); list.append(li) } }; item.querySelector("details")!.open = true }
             nodes.push(item)
         }
-        for (const compute of computes.values()) if (compute.kind !== "filesystem" && !(compute.saved?.parent && computes.has(compute.saved.parent)) && !grouped.has(compute.id) && !virtual_network.clients[compute.id]) nodes.push(compute_entry(compute))
+        for (const compute of computes.values()) if (compute.kind !== "filesystem" && !compute.parent && !grouped.has(compute.id) && !virtual_network.clients[compute.id]) nodes.push(compute_entry(compute))
         entries.replaceChildren(...nodes)
     }
     changed = draw; create.disabled = filesystem.disabled = true
