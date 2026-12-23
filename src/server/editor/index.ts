@@ -17,7 +17,7 @@ import { Editor_Drafts, type Draft_Set } from "./drafts.ts"
 import { draft_preview } from "./preview.ts"
 import { serialize_content, portable, check_block, escape_xml } from "./blocks.ts"
 import { cms_schema, cms_entries, cms_read, cms_files, splice_entry, editable_file, read_file, revision_of } from "./content.ts"
-import { list_packages, install_package, remove_package, type Package_Change } from "./packages.ts"
+import { list_packages, install_package, remove_package, write_checked, type Package_Change } from "./packages.ts"
 import { content_path } from "./sources.ts"
 import { Plugin_Services } from "./plugins.ts"
 import { Uploads } from "./uploads.ts"
@@ -212,13 +212,15 @@ export class Editor {
             const file = editable_file(this.root, input.file), name = relative(this.root, file).replaceAll("\\", "/")
             const current = existsSync(file) ? read_file(file).revision : ""
             if (current !== (input.revision ?? "")) throw new Error(current && !input.revision ? "A file with this name already exists" : "This file changed; reload it before saving")
-            if (input.remove) rmSync(file)
-            else {
-                const bytes = input.upload !== undefined ? this.uploads.read(user, input.upload) : typeof input.text === "string" ? Buffer.from(input.text) : undefined
-                if (!bytes) throw new Error("File content is required")
-                mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes)
-                if (input.upload !== undefined) this.uploads.remove(user, input.upload)
-            }
+            await write_checked(this.root, name, this.drafts.overlay(draft), () => {
+                if (input.remove) rmSync(file)
+                else {
+                    const bytes = input.upload !== undefined ? this.uploads.read(user, input.upload) : typeof input.text === "string" ? Buffer.from(input.text) : undefined
+                    if (!bytes) throw new Error("File content is required")
+                    mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes)
+                }
+            })
+            if (!input.remove && input.upload !== undefined) this.uploads.remove(user, input.upload)
             await this.commit_content([name], `feat(content): ${input.remove ? "remove" : "update"} ${name}`)
             return this.changed(user, { path: name })
         }

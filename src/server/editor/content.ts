@@ -61,16 +61,14 @@ export function splice_entry(source: string | null, file: string, index: number 
 }
 
 export function cms_files(root: string): { path: string, size: number }[] {
-    const units = package_units(root).units
     return content_tree(root)
-        .filter(name => !name.endsWith(".xml") && !units.some(unit => unit.directory && name.startsWith(unit.path + "/")))
+        .filter(name => !name.endsWith(".xml"))
         .slice(0, 5000).map(path => ({ path, size: statSync(join(root, path)).size }))
 }
 
 export function editable_file(root: string, name: unknown): string {
-    const file = content_path(root, name), path = relative(root, file).replaceAll("\\", "/")
+    const file = content_path(root, name)
     if (extname(file).toLowerCase() === ".xml") throw new Error("Edit XML through its content entry")
-    if (package_units(root).units.some(unit => unit.directory && path.startsWith(unit.path + "/"))) throw new Error("This file belongs to a package; upload a new version of the package")
     return file
 }
 

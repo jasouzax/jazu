@@ -76,4 +76,6 @@ Markdown files open beside a live preview, also from **Edit text** on a saved en
 
 **Choose file** on a file field lists the files already in `content/` that suit it.
 
-**Packages → New feature page** installs a starter plugin in `content/packages/` (at once, not as a draft) and opens a draft page that uses it. The manager cannot edit package files; change the plugin by uploading a package with the same id.
+**Packages → New feature page** installs a starter plugin in `content/packages/` (at once, not as a draft) and opens a draft page that uses it. Edit its scripts under **Files**; to change `plugin.xml`, upload a package with the same id.
+
+**Files** also lists the files inside installed packages (not their XML). Saving one checks that scripts parse and the site still builds; otherwise the previous file is kept.

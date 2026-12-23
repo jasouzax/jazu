@@ -1,6 +1,7 @@
 /** Install, replace and remove uploaded plugins, themes and print layouts. A change that no longer builds is rolled back. */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, cpSync } from "node:fs"
 import { join, dirname } from "node:path"
+import { transformSync } from "esbuild"
 import { randomUUID } from "node:crypto"
 import { parse_xml } from "../../../shared/content/xml.ts"
 import { package_units, package_key, package_tags, content_path, type Unit } from "./sources.ts"
@@ -84,4 +85,20 @@ export async function remove_package(root: string, path: string, drafts: Readonl
     const unit = package_units(root).units.find(unit => unit.path === path)
     if (!unit) throw new Error("Unknown package")
     return transaction(root, [unit], new Map(), "content/packages/none", drafts)
+}
+
+/** Writes or deletes one file. A package's file is put back if its script or the site no longer builds. */
+export async function write_checked(root: string, name: string, drafts: ReadonlyMap<string, string | null>, write: () => void): Promise<void> {
+    if (!package_units(root).units.some(unit => unit.directory && name.startsWith(unit.path + "/"))) return write()
+    const file = join(root, name), before = existsSync(file) ? readFileSync(file) : null
+    try {
+        write()
+        const script = /\.[cm]?([jt])s$/i.exec(name)
+        if (script && existsSync(file)) transformSync(readFileSync(file, "utf8"), { loader: script[1].toLowerCase() === "t" ? "ts" : "js" })
+        await validate_site(root, new Map())
+        if (drafts.size) await validate_site(root, drafts)
+    } catch (error) {
+        if (before) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, before) } else rmSync(file, { force: true })
+        throw error
+    }
 }
