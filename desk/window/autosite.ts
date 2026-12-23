@@ -33,6 +33,7 @@ import { window_volume, remote_audio_state } from "../action/volume.ts"
 import { Click_Counter, copy_shortcut, key_events, modifiers, mouse_button, page_point, wheel_pixels } from "../server/input.ts"
 import { host_window_id_of, is_site_url, site_address, site_key, site_url_of, window_id_of } from "../server/windows.ts"
 import type { Input_Event, Window_Info } from "../../shared/protocol/wire.ts"
+import { fit_signature } from "./autosite_fit.ts"
 
 export const site_mime = "application/auto-site"
 const fit_debounce_ms = 150
@@ -177,6 +178,8 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
         if (window_info?.devtools) tools_requested = false
         draw_state()
         watch()
+        // A page that appears at the size of the page before it still needs its fit: the signature names the page
+        apply_fit()
         const shown = picture()
         if (shown && (canvas.width !== shown.width || canvas.height !== shown.height)) { canvas.width = shown.width; canvas.height = shown.height; touch.refresh() }
         if (source.kind === "site" && !window_info && link.connected && link.online && !asked_open) { asked_open = true; open_site() }
@@ -193,7 +196,7 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
         if (!shown) return
         const width = Math.floor(feed.clientWidth), height = Math.floor(feed.clientHeight)
         const size = width >= min_fit_px && height >= min_fit_px ? { width, height } : null
-        const signature = size ? `${size.width}x${size.height}` : "default"
+        const signature = fit_signature(shown.id, size)
         if (signature === last_fit) return
         last_fit = signature
         link.send({ t: "window_resize", id: shown.id, size })

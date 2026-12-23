@@ -8,12 +8,28 @@ import { build_gui } from "../gui/build.ts"
 import type { flags } from "../cli/config.ts"
 import { electron_command } from "../cli/electron.ts"
 import { local_accounts } from "./serve/accounts.ts"
-import { serve_command } from "./serve.ts"
+import { serve_command, type Serve_Handle } from "./serve.ts"
+import { save_origin_port, saved_origin_port } from "./gui_origin.ts"
+
+// The desktop keeps its port between starts (see gui_origin.ts). A busy saved port falls back to a new one, with a warning.
+async function desktop_server(root: string, flags: flags): Promise<Serve_Handle> {
+    const saved = await saved_origin_port(root)
+    const start = (port: string) => serve_command(root, { ...flags, static: false, editor: true, host: "127.0.0.1", port }, { native: true })
+    let server: Serve_Handle
+    try { server = await start(saved) }
+    catch (error) {
+        if (saved === "0") throw error
+        console.warn(`[gui] saved port ${saved} is not available (${error instanceof Error ? error.message : String(error)}); the desktop starts on a new address, so computers saved under the old one are not shown`)
+        server = await start("0")
+    }
+    await save_origin_port(root, new URL(server.url).port)
+    return server
+}
 
 export async function gui_command(root: string, flags: flags, args: string[], ready: () => void = () => {}): Promise<void> {
     console.log("Preparing local desktop runtime")
     const directory = await build_gui(root)
-    const secure_server = !flags.serve_url ? await serve_command(root, { ...flags, static: false, editor: true, host: "127.0.0.1", port: "0" }, { native: true }) : undefined
+    const secure_server = !flags.serve_url ? await desktop_server(root, flags) : undefined
     const origin = flags.serve_url ? String(flags.serve_url) : secure_server!.url.origin
     const env: NodeJS.ProcessEnv = { ...process.env, JAZU_GUI_PROCESS: "1", JAZU_GUI_RUNTIME: directory, JAZU_APP_URL: `${origin}/` }
     if (flags.login || local_accounts().length) env.JAZU_GUI_ACCOUNT_LOGIN = "1"
