@@ -22,6 +22,8 @@ export function mask_from_cidr(prefix: number): string {
     if (!Number.isInteger(prefix) || prefix < 0 || prefix > 30) throw new Error("Use a contiguous subnet mask with client addresses")
     return ip_text(prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0)
 }
+// Only top-level computers hold an address. A child computer reaches the network through its parent, and a real machine is never a client.
+export function can_hold_address(compute: { kind: string, real?: boolean, parent?: string }): boolean { return compute.kind !== "filesystem" && !compute.real && !compute.parent }
 export const network_address = (ip: string, mask: string) => ip_text((ipv4(ip) & ipv4(mask)) >>> 0)
 export const broadcast_address = (ip: string, mask: string) => ip_text(((ipv4(ip) & ipv4(mask)) | ~ipv4(mask)) >>> 0)
 export function normalize_hostname(id: string, name?: string): string {

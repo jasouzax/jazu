@@ -31,26 +31,35 @@ import { override_navigation, sync_navigation, type Live_Navigation } from "../a
 import { window_audio_enabled } from "../action/volume.ts"
 import { window_volume, remote_audio_state } from "../action/volume.ts"
 import { Click_Counter, copy_shortcut, key_events, modifiers, mouse_button, page_point, wheel_pixels } from "../server/input.ts"
-import { host_window_id_of, is_site_url, site_address, site_key, site_url_of, window_id_of } from "../server/windows.ts"
+import { host_window_id_of, is_site_url, site_address, site_url_of, window_id_of } from "../server/windows.ts"
+import { new_window_key, window_site_key } from "./autosite_key.ts"
+import { browser_page_element } from "./browser_page.ts"
+import { parse_browser_page, type browser_page_target } from "../../shared/browser/page_url.ts"
 import type { Input_Event, Window_Info } from "../../shared/protocol/wire.ts"
+import { fit_signature } from "./autosite_fit.ts"
 
 export const site_mime = "application/auto-site"
 const fit_debounce_ms = 150
 const min_fit_px = 100
 let active_feed: desk_window | null = null
 
-type Source = { kind: "window", id: number } | { kind: "site", key: string, url: string } | { kind: "error", message: string }
+type Source = { kind: "window", id: number } | { kind: "site", key: string, url: string } | { kind: "browser", page: browser_page_target } | { kind: "error", message: string }
+
+const window_keys = new WeakMap<object, string>()
 
 async function resolve_source(item: desk_window): Promise<Source> {
     const path = item.path.trim()
     const compute = compute_of(item, selected_compute)
-    const key = (url: string) => compute_parent(compute) ? `${profile_of(compute)}.${site_key(url)}` : site_key(url)
+    // One key per window item (kept on the item), so windows on the same URL never share a browser
+    const key = () => { let window_key = window_keys.get(item); if (!window_key) { window_key = new_window_key(); window_keys.set(item, window_key) } return window_site_key(window_key, compute_parent(compute) ? profile_of(compute) : undefined) }
     const id = window_id_of(path) ?? host_window_id_of(path)
     if (id !== null) return { kind: "window", id }
-    if (is_site_url(path)) return { kind: "site", key: key(path), url: path }
+    const browser_page = parse_browser_page(path)
+    if (browser_page) return { kind: "browser", page: browser_page.page }
+    if (is_site_url(path)) return { kind: "site", key: key(), url: path }
     if (item.file) {
         const url = site_url_of(await item.file.text())
-        if (url) return { kind: "site", key: key(url), url }
+        if (url) return { kind: "site", key: key(), url }
         return { kind: "error", message: text("server_site_invalid") }
     }
     return { kind: "error", message: text("server_site_invalid") }
@@ -69,6 +78,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         const root = make("div", "server_site")
         void resolve_source(item).then(source => {
             if (signal.aborted) return
+            if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url))); return }
             if (source.kind !== "site") { root.append(make("p", "server_site_note", source.kind === "error" ? source.message : text("server_offline"))); return }
             const frame = document.createElement("iframe")
             frame.title = source.url; frame.src = source.url; frame.style.cssText = "width:100%;height:100%;border:0;flex:1"
@@ -89,6 +99,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         if (signal.aborted) return
         if (source.kind === "error") { note.textContent = source.message; return }
         note.remove()
+        if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url))); return }
         // A site is the desktop's own Chromium placed in this window (no stream, no proxy), in the profile of the computer it was opened from
         if (native && source.kind === "site" && item.mode !== "edit") { root.append(native_site(item, signal, source.url, native.profile, native.parent_profile)); return }
         if (!agent) { root.append(note); note.textContent = text("server_offline"); return }
@@ -106,7 +117,7 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
     let last_fit = ""
 
     // ---- the window this view shows: a given id, or the site's window once the Pi has opened it
-    const owner_id = (): number | null => source.kind === "window" ? (store.picture(source.id)?.owner.id ?? source.id) : (store.of_site(source.key)?.id ?? null)
+    const owner_id = (): number | null => source.kind === "window" ? (store.picture(source.id)?.owner.id ?? source.id) : source.kind === "site" ? (store.of_site(source.key)?.id ?? null) : null
     const info = (): Window_Info | undefined => { const id = owner_id(); return id === null ? undefined : store.get(id) }
     const picture = () => {
         if (item.mode === "edit") { const tools = info()?.devtools; return tools ? store.picture(tools.id) : undefined }
@@ -159,8 +170,8 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
     const draw_state = (): void => {
         const shown = picture()
         if (shown) { delete feed.dataset.state; return }
+        // The last frame stays on screen (no blank flash while a window is resized or updated); only the label changes
         feed.dataset.state = !link.connected || !link.online ? text("server_offline") : !seen_window && source.kind === "site" ? text("server_site_connecting") : text("server_site_gone")
-        canvas.hidden = true
     }
     const sync = (): void => {
         const window_info = info()
@@ -177,6 +188,8 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
         if (window_info?.devtools) tools_requested = false
         draw_state()
         watch()
+        // A page that appears at the size of the page before it still needs its fit: the signature names the page
+        apply_fit()
         const shown = picture()
         if (shown && (canvas.width !== shown.width || canvas.height !== shown.height)) { canvas.width = shown.width; canvas.height = shown.height; touch.refresh() }
         if (source.kind === "site" && !window_info && link.connected && link.online && !asked_open) { asked_open = true; open_site() }
@@ -193,7 +206,7 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
         if (!shown) return
         const width = Math.floor(feed.clientWidth), height = Math.floor(feed.clientHeight)
         const size = width >= min_fit_px && height >= min_fit_px ? { width, height } : null
-        const signature = size ? `${size.width}x${size.height}` : "default"
+        const signature = fit_signature(shown.id, size)
         if (signature === last_fit) return
         last_fit = signature
         link.send({ t: "window_resize", id: shown.id, size })
@@ -356,10 +369,23 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
 }
 
 // An empty source for the window of an http(s):// address or a script's window: the item becomes a file-less application/auto-site window
+// The browser's own pages (browser:///) belong to no site: the window shows them itself
+function show_browser_page(item: desk_window, url: string): void {
+    process_hooks.release(item)
+    item.file = null; item.save = null; item.pid = null; item.error = ""
+    item.path = url
+    item.name = url
+    item.mime = site_mime
+    item.candidates = [site_mime]
+    item.mode = "view"
+    render_window(item)
+}
+
 export function init_site_sources(): void {
     if (uri_handlers.some(handler => (handler as { site?: boolean }).site)) return
     const handler = async (item: desk_window, uri: string): Promise<boolean> => {
         let trimmed = uri.trim()
+        if (parse_browser_page(trimmed)) { show_browser_page(item, trimmed); return true }
         // On the Host Computer an address typed into a window (google.com or https://...) is a live site of the desktop's own browser
         const typed = native_profile_of(selected_compute()) ? site_address(trimmed) : null
         if (typed) trimmed = typed

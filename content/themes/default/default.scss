@@ -6585,8 +6585,14 @@ body::after {
 }
 
 .server_site_canvas {
+    // Fills the panel: a page wider than the panel is scaled to it, not cropped. The background is the panel's, not white,
+    // so the moment the canvas is resized (its pixels clear) no white flash shows.
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     display: block;
-    background: #fff;
+    background: var(--panel);
     border-radius: 3px;
     box-shadow: 0 0 0 1px var(--line);
     cursor: default;

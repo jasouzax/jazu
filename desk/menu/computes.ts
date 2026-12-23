@@ -1,8 +1,9 @@
 import { profile_of, views_client, views_ready } from "../host/views.ts"
 import { saved_computes, save_compute, forget_compute, computer_directory, computer_overlay_storage, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
 import { overlay_directory } from "../fs/overlay.ts"
+import { restore_each } from "./computes/restore.ts"
 import { get_auth } from "../work/sign.ts"
-import { virtual_network, load_network, save_network, validate_router, normalize_hostname, type Router } from "./computes/network.ts"
+import { virtual_network, load_network, save_network, validate_router, normalize_hostname, can_hold_address, type Router } from "./computes/network.ts"
 import { account_identity } from "../fs/account.ts"
 import { outlined_field } from "./outlined.ts"
 import { kernel, kill } from "../kernel/process.ts"
@@ -23,31 +24,32 @@ let initialized: Promise<void> = Promise.resolve()
 export function computes_initialized(): Promise<void> { return initialized }
 let selected = "vfs", picked = "vfs", changed = () => {}, serial: Promise<void> = Promise.resolve()
 async function restore_computes(): Promise<void> {
-    for (const saved of await saved_computes()) {
-        if (computes.has(saved.id)) continue
-        if (saved.kind === "wasm") {
-            if (saved.parent) {
-                const root = await child_root(saved)
-                computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(root), removable: true, parent: saved.parent, saved })
-                continue
-            }
-            const handle = await computer_directory(saved.id, saved.name)
-            const bin = computes.get("vfs")?.root.children?.find(node => node.name === "bin")?.handle as dir_handle | undefined
-            if (bin) handle.mount("bin", bin)
-            computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(handle), removable: true, saved })
-        } else {
-            // Older records with no mount field used /mnt; keep those existing attachments stable.
-            saved.mount_point ||= "/mnt"
-            const compute: Compute = { id: saved.id, name: saved.name, kind: "filesystem", root: filesystem_node(memory_directory(saved.name)), removable: true, saved, connection: saved.handle }
-            compute.root = filesystem_node(filesystem_view(compute))
-            if (saved.kind === "drive") compute.connect = async () => {
-                if ((await get_auth()).user?.email !== saved.email) throw new Error(`Sign in as ${saved.email} to reconnect this Drive folder`)
-                return drive_directory(saved.folder!)
-            }
-            computes.set(saved.id, compute)
-        }
-    }
+    await restore_each(await saved_computes(), restore_saved, (message, error) => console.error(message, error))
     network()
+}
+async function restore_saved(saved: Saved_Compute): Promise<void> {
+    if (computes.has(saved.id)) return
+    if (saved.kind === "wasm") {
+        if (saved.parent) {
+            const root = await child_root(saved)
+            computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(root), removable: true, parent: saved.parent, saved })
+            return
+        }
+        const handle = await computer_directory(saved.id, saved.name)
+        const bin = computes.get("vfs")?.root.children?.find(node => node.name === "bin")?.handle as dir_handle | undefined
+        if (bin) handle.mount("bin", bin)
+        computes.set(saved.id, { id: saved.id, name: saved.name, kind: "wasm", root: filesystem_node(handle), removable: true, saved })
+    } else {
+        // Older records with no mount field used /mnt; keep those existing attachments stable.
+        saved.mount_point ||= "/mnt"
+        const compute: Compute = { id: saved.id, name: saved.name, kind: "filesystem", root: filesystem_node(memory_directory(saved.name)), removable: true, saved, connection: saved.handle }
+        compute.root = filesystem_node(filesystem_view(compute))
+        if (saved.kind === "drive") compute.connect = async () => {
+            if ((await get_auth()).user?.email !== saved.email) throw new Error(`Sign in as ${saved.email} to reconnect this Drive folder`)
+            return drive_directory(saved.folder!)
+        }
+        computes.set(saved.id, compute)
+    }
 }
 async function child_root(saved: Saved_Compute): Promise<dir_handle> {
     const storage = await computer_overlay_storage(saved.id)
@@ -121,9 +123,9 @@ export function register_compute(id: string, name: string, handle: dir_handle, k
 function network(): void {
     load_network()
     let updated = false
-    // A real machine (the Host Computer) is not a client of the virtual LAN: drop a stale address saved by an earlier session
-    for (const compute of computes.values()) if (compute.real && virtual_network.clients[compute.id]) { delete virtual_network.clients[compute.id]; updated = true }
-    for (const compute of computes.values()) if (compute.kind !== "filesystem" && !compute.real && !virtual_network.clients[compute.id]) {
+    // A real machine (the Host Computer) and a child computer are not clients of the virtual LAN: drop a stale address saved by an earlier session
+    for (const compute of computes.values()) if (!can_hold_address(compute) && virtual_network.clients[compute.id]) { delete virtual_network.clients[compute.id]; updated = true }
+    for (const compute of computes.values()) if (can_hold_address(compute) && !virtual_network.clients[compute.id]) {
         try { virtual_network.connect(compute.id, virtual_network.routers[0].id); updated = true } catch { /* Full subnet: keep the computer available for manual connection. */ }
     }
     if (updated) save_network()
@@ -238,7 +240,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             await save_compute(saved); computes.set(id, { id, name, kind: "wasm", root: filesystem_node(handle), removable: true, saved, parent: parent?.id, home: parent?.home })
             if (parent && views_ready() && computer_ancestor(id) === "host-computer") views_client().fork(profile_of(id)!, profile_of(parent.id) ?? "host-computer")
             const parent_router = virtual_network.routers.find(router => `router:${router.id}` === picked)
-            if (parent_router) { virtual_network.connect(id, parent_router.id); save_network() }
+            if (parent_router && !parent) { virtual_network.connect(id, parent_router.id); save_network() }
             renaming = id; network(); await select_compute(id)
         })().catch(report)
     })
@@ -378,7 +380,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
                 info.textContent = `Persistent file overlay of ${computes.get(compute.saved.parent)?.name || compute.saved.parent}. Native terminals run on the parent machine.`
                 item.body.append(info)
             }
-            if (compute.real) { const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = compute.detail || "Real machine"; item.body.append(info) }
+            if (compute.real || compute.parent) { const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = compute.real ? compute.detail || "Real machine" : "Reaches the network through its parent computer"; item.body.append(info) }
             else {
                 const client = virtual_network.clients[compute.id], info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = client?.ip || "Disconnected"; item.body.append(info)
                 const form = document.createElement("form"), ip = document.createElement("input")
@@ -423,7 +425,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             if (fs.saved?.grouping === "computers") { const list = item.querySelector<HTMLElement>(":scope > details > .desk_side_item_sub")!; for (const id of fs.saved.computers || []) { const compute = computes.get(id); if (compute) { const li = document.createElement("li"); li.append(compute_entry(compute)); list.append(li) } }; item.querySelector("details")!.open = true }
             nodes.push(item)
         }
-        for (const compute of computes.values()) if (compute.kind !== "filesystem" && !(compute.saved?.parent && computes.has(compute.saved.parent)) && !grouped.has(compute.id) && !virtual_network.clients[compute.id]) nodes.push(compute_entry(compute))
+        for (const compute of computes.values()) if (compute.kind !== "filesystem" && !compute.parent && !grouped.has(compute.id) && !virtual_network.clients[compute.id]) nodes.push(compute_entry(compute))
         entries.replaceChildren(...nodes)
     }
     changed = draw; create.disabled = filesystem.disabled = true
@@ -460,6 +462,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
                 if (from && from !== to && moved.saved) { moved.saved.computers = (moved.saved.computers || []).filter(member => member !== from); await persist(moved) }
                 await sync_mounts(); draw()
             } else {
+                if (moved.parent) { draw(); return }
                 if (to) virtual_network.connect(id, to); else delete virtual_network.clients[id]
                 save_network(); network(); draw()
             }

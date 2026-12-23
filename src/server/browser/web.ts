@@ -7,6 +7,8 @@ import * as path from 'path';
 import { setTimeout as sleep } from 'timers/promises';
 import { resilient_selectors } from './selector.ts';
 import { snapshot_profile } from '../../../shared/host/profile_snapshot.ts';
+import { downloads_for, extensions_for, history_for, on_extensions_changed } from './records_hub.ts';
+import { sync_extensions } from '../../../shared/host/extension_sync.ts';
 
 // App configuration
 // Anchored to the app folder (not __dirname) so compiling into dist/ does not move the data
@@ -403,6 +405,17 @@ export class Web extends EventEmitter {
     // One promise replaces the old `ready` flag + `pending` queue
     static #app_ready = app.whenReady();
     static #pages = new Set<Web>();
+    // Brings the extensions of every open window of one directory in line with its records (after an enable, disable or removal)
+    static async sync_extensions(user_data: string): Promise<void> {
+        const directory = path.resolve(user_data);
+        const enabled = await extensions_for(directory).enabled_paths();
+        for (const page of Web.#pages) {
+            if (page.#data_dir() !== directory) continue;
+            const contents = page.#window?.webContents;
+            if (!contents || contents.isDestroyed()) continue;
+            await sync_extensions(contents.session.extensions, enabled, (folder, error) => page.emit('extension_error', { folder, error }));
+        }
+    }
     // Closed by the user (not through close()), so macOS `activate` may reopen them
     static #orphans = new Set<Web>();
     // webRequest allows one listener per session, so a shared session needs one dispatcher
@@ -470,6 +483,7 @@ export class Web extends EventEmitter {
                 state,
             };
             owner.#finished_downloads.push(result);
+            owner.#record_download(result);
             owner.emit('download', result);
         });
     }
@@ -758,6 +772,11 @@ export class Web extends EventEmitter {
         return browser_window;
     }
 
+    // The user data directory of this window: the computer's directory, or the default one (records live beside the browser data)
+    #data_dir(): string { return path.resolve(this.#options.user_data ?? Web.default_user_data ?? profile); }
+    #record_visit(url: string, title: string): void { history_for(this.#data_dir()).visit(url, title).catch(error => this.emit('record_error', error)); }
+    #record_download(result: download_result): void { downloads_for(this.#data_dir()).add(result).catch(error => this.emit('record_error', error)); }
+
     async #open(): Promise<void> {
         await Web.#app_ready;
         const compute_session = Web.computer_session ? await Web.computer_session(this.#options.computer, this.#options.parent_computer) : undefined;
@@ -828,8 +847,11 @@ export class Web extends EventEmitter {
             this.#record_error({ code, description, url });
         });
         contents.on('did-navigate', (_event, url, status, description) => {
+            this.#record_visit(url, '');
             if (status >= 400) this.#record_error({ code: status, description, url });
         });
+        // The title arrives after the navigation; a repeat of the same URL only updates the title of the newest entry
+        contents.on('page-title-updated', (_event, title) => this.#record_visit(contents.getURL(), title));
         contents.on('console-message', (event: object, ...legacy: unknown[]) => {
             // Electron 35 moved the positional arguments into the event object
             const legacy_details = { level: legacy[0], message: legacy[1], lineNumber: legacy[2], sourceId: legacy[3] };
@@ -847,6 +869,8 @@ export class Web extends EventEmitter {
             this.emit('close');
         });
         if (this.#options.user_agent) contents.setUserAgent(this.#options.user_agent);
+        // Electron forgets loaded extensions on every start: the enabled records of this directory are loaded before the first page
+        await sync_extensions(contents.session.extensions, await extensions_for(this.#data_dir()).enabled_paths(), (folder, error) => this.emit('extension_error', { folder, error })).catch(error => this.emit('extension_error', { folder: this.#data_dir(), error }));
         this.#navigate(this.#options.url);
     }
 
@@ -1184,3 +1208,6 @@ export class Query<result = void> implements PromiseLike<result> {
         return count;
     }
 }
+
+// Windows already open update their extensions as soon as the records change, not only at their next start
+on_extensions_changed(user_data => { void Web.sync_extensions(user_data).catch(error => console.warn('Could not update open windows for changed extensions', error)); });
