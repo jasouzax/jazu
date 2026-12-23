@@ -7,7 +7,7 @@ import * as path from 'path';
 import { setTimeout as sleep } from 'timers/promises';
 import { resilient_selectors } from './selector.ts';
 import { snapshot_profile } from '../../../shared/host/profile_snapshot.ts';
-import { downloads_for, extensions_for, history_for } from './records_hub.ts';
+import { downloads_for, extensions_for, history_for, on_extensions_changed } from './records_hub.ts';
 import { sync_extensions } from '../../../shared/host/extension_sync.ts';
 
 // App configuration
@@ -405,6 +405,17 @@ export class Web extends EventEmitter {
     // One promise replaces the old `ready` flag + `pending` queue
     static #app_ready = app.whenReady();
     static #pages = new Set<Web>();
+    // Brings the extensions of every open window of one directory in line with its records (after an enable, disable or removal)
+    static async sync_extensions(user_data: string): Promise<void> {
+        const directory = path.resolve(user_data);
+        const enabled = await extensions_for(directory).enabled_paths();
+        for (const page of Web.#pages) {
+            if (page.#data_dir() !== directory) continue;
+            const contents = page.#window?.webContents;
+            if (!contents || contents.isDestroyed()) continue;
+            await sync_extensions(contents.session.extensions, enabled, (folder, error) => page.emit('extension_error', { folder, error }));
+        }
+    }
     // Closed by the user (not through close()), so macOS `activate` may reopen them
     static #orphans = new Set<Web>();
     // webRequest allows one listener per session, so a shared session needs one dispatcher
@@ -1197,3 +1208,6 @@ export class Query<result = void> implements PromiseLike<result> {
         return count;
     }
 }
+
+// Windows already open update their extensions as soon as the records change, not only at their next start
+on_extensions_changed(user_data => { void Web.sync_extensions(user_data).catch(error => console.warn('Could not update open windows for changed extensions', error)); });

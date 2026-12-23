@@ -57,3 +57,19 @@ test("managing extensions needs control: the stranger and the guest are refused"
     await change_browser_page({ kind: "extension_enabled", id: record.id, enabled: false }, user_data, owner)
     assert.equal((await extensions_for(user_data).list())[0].enabled, false)
 })
+
+test("a change to an extension tells the open windows of its directory; a read does not", async () => {
+    const { on_extensions_changed } = await import("../../../../src/server/browser/records_hub.ts")
+    const user_data = await dir()
+    const folder = await mkdtemp(path.join(tmpdir(), "jazu-ext-src-"))
+    const { writeFile } = await import("node:fs/promises")
+    await writeFile(path.join(folder, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "N", version: "1" }))
+    const record = await extensions_for(user_data).add_unpacked(folder)
+    const told: string[] = []
+    const off = on_extensions_changed(directory => told.push(directory))
+    await read_browser_page("browser://extensions", user_data, owner)
+    assert.deepEqual(told, [])
+    await change_browser_page({ kind: "extension_enabled", id: record.id, enabled: false }, user_data, owner)
+    off()
+    assert.deepEqual(told, [path.resolve(user_data)])
+})

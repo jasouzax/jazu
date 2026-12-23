@@ -12,7 +12,7 @@
  */
 import type { Compute_Actor, Node_Access } from "../../../shared/node_access.ts"
 import { browser_page_allowed, parse_browser_page, type browser_page_action } from "./pages.ts"
-import { history_for, downloads_for, extensions_for } from "./records_hub.ts"
+import { history_for, downloads_for, extensions_for, extensions_changed } from "./records_hub.ts"
 import type { History_Entry } from "./history.ts"
 import type { Download_Entry } from "./downloads.ts"
 import type { Extension_Record } from "./extensions.ts"
@@ -50,6 +50,7 @@ export async function change_browser_page(change: Page_Change, user_data: string
     if (change.kind === "history_remove") return history_for(user_data).remove(change.id)
     if (change.kind === "history_clear") return history_for(user_data).clear()
     if (change.kind === "download_remove") return downloads_for(user_data).remove(change.id)
-    if (change.kind === "extension_enabled") return extensions_for(user_data).set_enabled(change.id, change.enabled)
-    return extensions_for(user_data).remove(change.id)
+    if (change.kind === "extension_enabled") await extensions_for(user_data).set_enabled(change.id, change.enabled)
+    else await extensions_for(user_data).remove(change.id)
+    extensions_changed(user_data)
 }

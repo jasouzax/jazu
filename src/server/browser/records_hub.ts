@@ -37,3 +37,17 @@ export function extensions_for(user_data: string): Extension_Store {
     if (!store) { store = new Extension_Store(key); extensions.set(key, store) }
     return store
 }
+
+// Called after an extension of a directory is enabled, disabled or removed; open windows of that directory catch up
+type Extensions_Listener = (user_data: string) => void
+const extension_listeners = new Set<Extensions_Listener>()
+
+export function on_extensions_changed(listener: Extensions_Listener): () => void {
+    extension_listeners.add(listener)
+    return () => { extension_listeners.delete(listener) }
+}
+
+export function extensions_changed(user_data: string): void {
+    const directory = path.resolve(user_data)
+    for (const listener of extension_listeners) listener(directory)
+}
