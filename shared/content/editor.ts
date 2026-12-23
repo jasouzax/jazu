@@ -1,7 +1,7 @@
 /** Source-authored blocks exchanged with the owner editor. */
 export type Content_Block = { tag: string, attrs: Record<string, string>, text: string, parts?: (string | number)[], children: Content_Block[] }
 /** Actions reserved for the site owner: content management, packages and plugin services. */
-export const owner_actions = ["cms_schema", "cms_list", "cms_read", "cms_write", "file_read", "file_write", "upload", "package_install", "package_remove", "plugins", "plugin_client", "plugin"] as const
+export const owner_actions = ["cms_schema", "cms_list", "cms_read", "cms_write", "file_read", "file_write", "upload", "package_install", "package_remove", "settings_read", "settings_write", "plugins", "plugin_client", "plugin"] as const
 export type Owner_Action = typeof owner_actions[number]
 export const is_owner_action = (action: unknown): action is Owner_Action => (owner_actions as readonly unknown[]).includes(action)
 export type Cms_Entry = { file: string, index: number, tag: string, key: string, name: string, lang: string }

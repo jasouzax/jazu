@@ -79,3 +79,5 @@ Markdown files open beside a live preview, also from **Edit text** on a saved en
 **Packages → New feature page** installs a starter plugin in `content/packages/` (at once, not as a draft) and opens a draft page that uses it. Edit its scripts under **Files**; to change `plugin.xml`, upload a package with the same id.
 
 **Files** also lists the files inside installed packages (not their XML). Saving one checks that scripts parse and the site still builds; otherwise the previous file is kept.
+
+The **Site** tab changes the site name, address, default theme and owner details in `config.json`. They are saved at once, and the old file is kept if the site no longer builds.

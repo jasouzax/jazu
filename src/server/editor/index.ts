@@ -16,6 +16,7 @@ import { valid_subdomain_id } from "../../../shared/content/ids.ts"
 import { Editor_Drafts, type Draft_Set } from "./drafts.ts"
 import { draft_preview } from "./preview.ts"
 import { serialize_content, portable, check_block, escape_xml } from "./blocks.ts"
+import { read_settings, write_settings } from "./settings.ts"
 import { cms_schema, cms_entries, cms_read, cms_files, splice_entry, editable_file, read_file, revision_of } from "./content.ts"
 import { list_packages, install_package, remove_package, write_checked, type Package_Change } from "./packages.ts"
 import { content_path } from "./sources.ts"
@@ -205,7 +206,13 @@ export class Editor {
             return cms_read(source, this.drafts.path(input.file!), input.entry ?? 0)
         }
         if (input.action === "file_read") return read_file(editable_file(this.root, input.file))
+        if (input.action === "settings_read") return read_settings(this.root)
         if (this.publishing) throw new Error("Publication is in progress; wait before changing content")
+        if (input.action === "settings_write") {
+            await write_settings(this.root, input.revision, input.text, this.drafts.overlay(draft))
+            await this.commit_content(["config.json"], "chore(config): update site settings")
+            return this.changed(user, { path: "config.json" })
+        }
         this.require_recovered(user)
         if (input.action === "cms_write") return this.write_entry(input, user, draft)
         if (input.action === "file_write") {
