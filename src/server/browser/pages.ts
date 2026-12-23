@@ -19,7 +19,11 @@ export type browser_page_action = "view" | "delete" | "manage"
 const level_order: Record<Compute_Access, number> = { read: 1, write: 2, control: 3 }
 const required: Record<browser_page_action, Compute_Access> = { view: "read", delete: "write", manage: "control" }
 
-export function browser_page_allowed(policy: Node_Access | undefined, actor: Compute_Actor | null, action: browser_page_action): boolean {
-    const level = compute_access(policy, actor)
+// Checks an action against a level already decided elsewhere (the hub decides it for a request, the node checks it again)
+export function level_allows(level: Compute_Access | null, action: browser_page_action): boolean {
     return level !== null && level_order[level] >= level_order[required[action]]
+}
+
+export function browser_page_allowed(policy: Node_Access | undefined, actor: Compute_Actor | null, action: browser_page_action): boolean {
+    return level_allows(compute_access(policy, actor), action)
 }
