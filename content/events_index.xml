@@ -1,6 +1,0 @@
-<page path="/events" name="Events" info="Experience, education, certifications and competitions." icon="[file]" lang="en">
-    <hero name="Events" info="Experience, education, certifications and competitions."/>
-</page>
-<page path="/events" name="イベント" info="職歴、学歴、資格、大会の記録。" icon="[file]" lang="ja">
-    <hero name="イベント" info="職歴、学歴、資格、大会の記録。"/>
-</page>

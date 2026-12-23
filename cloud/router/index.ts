@@ -1,5 +1,6 @@
 /* Coordinate host, repository, API and static asset routing; fail closed on invalid requests. */
 import { catalog_projects, host_route } from "./host.ts"
+import { private_project_route } from "./project_private.ts"
 import { static_object } from "./assets.ts"
 import { api_route } from "./api.ts"
 import { valid_subdomain_id } from "../../shared/content/ids.ts"
@@ -89,6 +90,7 @@ export async function route(request: Request, env: worker_env, upstream: fetcher
         if (request.headers.has(name)) headers.set(name, request.headers.get(name)!)
     }
     const response = await upstream(new Request(target, { method: dynamic_page && request.method === "HEAD" ? "GET" : request.method, headers, redirect: "manual" }))
+    if (response.status === 404) { const member = await private_project_route(request, env, upstream); if (member) return member }
     return host_login_page(request, dynamic_page ? await render_server_page(request, response, env.SERVER_HUB) : response, env)
 }
 

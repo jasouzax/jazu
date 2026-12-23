@@ -12,6 +12,9 @@ import { inside, output_directory } from "../../../shared/paths.ts"
 import { snapshot_output } from "./output.ts"
 import { editor_build, type Editor_Build_Result } from "./build.ts"
 import { Project_Codebases } from "./projects.ts"
+import { project_settings } from "./project_settings.ts"
+import { project_view, private_projects } from "./project_view.ts"
+import { public_authors } from "../../../shared/content/project_authors.ts"
 import { valid_subdomain_id } from "../../../shared/content/ids.ts"
 import { Editor_Drafts, type Draft_Set } from "./drafts.ts"
 import { draft_preview } from "./preview.ts"
@@ -122,6 +125,8 @@ export class Editor {
         if (input?.action === "drafts") return { ...this.drafts.summary(draft, user), publishing: this.publishing === user }
         if (input?.action === "discard") { if (this.publishing === user) throw new Error("Publication is in progress"); this.require_recovered(user); return { draft: true, ...this.drafts.clear(user, input.revision || "") } }
         if (input?.action === "preview") { this.authorize_drafts(input, draft); return draft_preview(await this.model(input), this.out, input.path, input.lang) }
+        if (input?.target === "project" && input.action === "view") return project_view(this, input)
+        if (input?.target === "project" && input.action === "list" && !input.actor) return private_projects(this, input)
         if (input?.target === "project") return this.project(input)
         if (input?.target === "research") return this.research(input)
         if (!input || !["read", "edit", "create", "delete"].includes(input.action) || typeof input.path !== "string" || !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(input.path) || !/^[a-zA-Z0-9-]{2,20}$/.test(input.lang)) throw new Error("Invalid page command")
@@ -304,9 +309,10 @@ export class Editor {
     /** Projects create authored resources and independent codebases; Git mutations never run in this.root. */
     async project(input: Editor_Command): Promise<unknown> {
         if (!this.projects_enabled) throw new Error("Project codebases require the repo and editor roles on the same node")
-        if (!valid_subdomain_id(input.project || "") || !["read", "create", "edit", "files"].includes(input.action) || input.actor || input.resource) throw new Error("Invalid owner project command")
+        if (!valid_subdomain_id(input.project || "") || !["read", "create", "edit", "files", "settings", "delete"].includes(input.action) || input.actor || input.resource) throw new Error("Invalid owner project command")
         const id = input.project!
         const user = this.user(input)
+        if (input.action === "settings" || input.action === "delete" || input.action === "edit" && input.settings) return project_settings(this, input)
         if (input.action === "read") return this.codebases.read(id, user)
         if (input.action === "files") return this.codebases.files(id, input.request!, user)
         if (input.action === "edit") return this.codebases.change(id, input.git!, input.revision, user)
@@ -454,7 +460,7 @@ export class Editor {
         const research = target.project.children.find(node => node.tag === "research")
         if (!research) return refuse("This project has no research section")
         const current = () => research.children.map(node => serialize_content(portable(node)))
-        if (input.action === "read") return { editable: input.resource?.write??true, revision: revision(target.source), name: target.project.attrs.name, blocks: research.children.map(portable) }
+        if (input.action === "read") return { editable: input.resource?.write??true, revision: revision(target.source), name: target.project.attrs.name, authors: public_authors(target.project.attrs, new URL(config.base_url).hostname), blocks: research.children.map(portable) }
         if (input.action !== "edit" || !Array.isArray(input.blocks) || input.blocks.length > 512) throw new Error("Invalid research command")
         if (input.revision !== revision(target.source)) throw new Error("This project changed; reload it before saving")
         for (const block of input.blocks) { check_block(block); if (!["header", "abstract", "keywords", "point"].includes(block.tag)) throw new Error("Only header, abstract, keywords and point blocks can be edited") }

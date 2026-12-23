@@ -7,7 +7,7 @@ import { is_owner_action } from "../../../shared/content/editor.ts"
 
 export async function editor_transport(incoming: IncomingMessage, editor: Editor, secret: string, seen: Map<string, number>,projects:Record<string,unknown>={}): Promise<Response> {
     const purpose = incoming.headers["x-jazu-client"]
-    if (incoming.method !== "POST" || !["editor-owner","editor-collaborator","editor-resource"].includes(String(purpose))) return api_error("unauthorized", "Signed owner or collaborator command required", 401)
+    if (incoming.method !== "POST" || !["editor-owner","editor-collaborator","editor-resource","editor-member"].includes(String(purpose))) return api_error("unauthorized", "Signed owner or collaborator command required", 401)
     const chunks: Buffer[] = []; let size = 0
     incoming.setTimeout(15000, () => incoming.destroy())
     for await (const part of incoming) { size += part.length; if (size > 512 * 1024) return api_error("body_too_large", "Page content exceeds 512 KiB", 413); chunks.push(part) }
@@ -34,7 +34,10 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
             if(input.action==="read"?!input.resource.read:input.action==="edit"?!input.resource.write:!input.resource.read&&!input.resource.write)return api_error("forbidden","Project operation not granted",403)
             delete input.actor
         }
-        else if (purpose === "editor-owner") delete input.actor
+        else if (purpose === "editor-member") {
+            if (input.action !== "view" || input.target !== "project" || typeof input.viewer?.email !== "string" || typeof input.viewer.account !== "boolean") return api_error("forbidden", "Members may only view their projects", 403)
+        }
+        else if (purpose === "editor-owner") { delete input.actor; delete input.viewer }
         else if (input?.action !== "status" && !private_action && (input?.target !== "research" || typeof input.actor !== "string")) return api_error("forbidden", "Collaborators may only read and edit project research", 403)
         if (purpose !== "editor-owner" && private_action && typeof input.actor !== "string") return api_error("forbidden", "Collaborator identity required", 403)
         const data = input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined,input.editor_user) : ["publish", "package_install", "package_remove"].includes(input?.action) || input?.target === "project" && ["create", "edit"].includes(input.action) ? editor.submit(input) : await editor.command(input)

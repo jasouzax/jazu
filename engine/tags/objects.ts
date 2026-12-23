@@ -54,7 +54,7 @@ export function expand_objects(model: site_model): void {
             auto: "true",
             ...(object.tag === "project" ? { cwd: `/srv/projects/${id}` } : {}),
         }, object, children)
-        const { repo: _server_repo, collaborators: _server_collaborators, ...public_attrs } = object.attrs
+        const { repo: _server_repo, collaborators: _server_collaborators, authors: _authored_names, ...public_attrs } = object.attrs
         const node = element("page", { ...public_attrs, info, path }, object, [desk])
         model.pages.push(page_of(model, node))
     }

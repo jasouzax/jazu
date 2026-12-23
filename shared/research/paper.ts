@@ -3,7 +3,7 @@
 import type { xml_node } from "../content/xml.ts"
 import { block_equation, research_prefixes, type research_kind } from "../content/research_body.ts"
 
-export type paper_source = { id: string, name: string, private: boolean, node: xml_node }
+export type paper_source = { id: string, name: string, private: boolean, node: xml_node, authors?: string[] }
 export type paper_entry = { id: string, kind: research_kind, number: string, prefix: string, labeled: boolean, name: string, node: xml_node, items: Map<string, string> }
 export type paper = { source: paper_source, entries: paper_entry[], by_id: Map<string, paper_entry>, notes: paper_entry[], warnings: string[] }
 export type paper_lookup = (project_id: string) => paper_source | undefined
