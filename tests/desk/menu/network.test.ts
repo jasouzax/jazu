@@ -11,6 +11,7 @@ import {
     broadcast_address,
     mac_for,
     normalize_hostname,
+    can_hold_address,
 } from "../../../desk/menu/computes/network.ts"
 test("virtual LAN allocates unique usable addresses and isolates routers", () => {
     const network = new Virtual_Network()
@@ -58,4 +59,12 @@ test("routing, subnet math, and router lifecycle helpers", () => {
     assert.equal(network.resolve_route("c2", "192.168.1.1").kind, "unreachable")
     network.remove_router(r2.id)
     assert.equal(network.clients.c3.router, "router-1")
+})
+
+test("only top-level virtual computers hold an address", () => {
+    assert.equal(can_hold_address({ kind: "wasm" }), true)
+    assert.equal(can_hold_address({ kind: "wasm", parent: "host-computer" }), false)
+    assert.equal(can_hold_address({ kind: "wasm", parent: "c1" }), false)
+    assert.equal(can_hold_address({ kind: "server", real: true }), false)
+    assert.equal(can_hold_address({ kind: "filesystem" }), false)
 })
