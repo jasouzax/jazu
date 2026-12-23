@@ -35,3 +35,20 @@ export function browser_page_url(page: browser_page_target): string {
 export function browser_index_links(): { name: browser_page_name, url: string }[] {
     return browser_page_names.map(name => ({ name, url: browser_page_url(name) }))
 }
+
+// Paths of the browser page API: the desk asks the hub for a page's data, or for a change, about one computer.
+// A missing node means the personal server.
+function browser_api_params(computer: string, node?: string, query = ""): URLSearchParams {
+    const params = new URLSearchParams({ computer })
+    if (node) params.set("node", node)
+    if (query) params.set("q", query)
+    return params
+}
+
+export function browser_api_path(page: browser_page_target, computer: string, node?: string, query = ""): string {
+    return `/api/_/browser/pages/${page}?${browser_api_params(computer, node, query)}`
+}
+
+export function browser_change_path(computer: string, node?: string): string {
+    return `/api/_/browser/change?${browser_api_params(computer, node)}`
+}

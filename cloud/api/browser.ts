@@ -20,13 +20,13 @@ export async function browser_route(request: Request, env: worker_env, upstream:
     const url = new URL(request.url)
     const session = await read_session(request, env)
     const computer = url.searchParams.get("computer") ?? ""
-    const node = url.searchParams.get("node") ?? ""
+    const node = url.searchParams.get("node")
     if (!computer_name.test(computer)) return api_error("invalid_computer", "Invalid computer", 400)
-    if (!node_name.test(node)) return api_error("invalid_node", "Invalid browser node", 400)
+    if (node !== null && !node_name.test(node)) return api_error("invalid_node", "Invalid browser node", 400)
     const level = permitted_node(env, computer, compute_actor(session, env))
     if (!level) return api_error("not_found", "Not found", 404)
     if (!env.ORIGIN_HMAC_SECRET) return api_error("browser_offline", "Browser signing is unavailable", 503)
-    const origin = node_origin(env, node)
+    const origin = node_origin(env, node ?? undefined)
     if (!origin) return api_error("browser_offline", "Browser node is unavailable", 503)
 
     let body: Record<string, unknown>
