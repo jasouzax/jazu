@@ -1,7 +1,8 @@
 /* The owner's content manager: every page, project, event and blog, resource files, and uploaded packages. */
 import { render_form, button, picker, type Cms_Schema } from "./cms_form.ts"
 import { check_required, confirm_box } from "./cms_fields.ts"
-import { new_entry, translate_entry, type Starter } from "./cms_templates.ts"
+import { markdown_dialog, markdown_pane } from "./cms_markdown.ts"
+import { content_target, new_entry, translate_entry, type Starter } from "./cms_templates.ts"
 import { ask_value } from "./dialog.ts"
 import { navigate } from "./spa.ts"
 import { upload_file, type Editor_Client } from "./upload.ts"
@@ -11,11 +12,11 @@ const words: Record<string, Record<string, string>> = {
     en: { title: "Manage content", content: "Content", files: "Files", packages: "Packages", close: "Close", search: "Filter", new: "New entry", back: "Back", save: "Save", delete: "Delete", form: "Form", xml: "XML",
         upload: "Upload", folder: "Folder", add_attribute: "Add attribute…", add_child: "Add element…", text: "Text", move_up: "Move up", remove: "Remove", mixed: "Text is mixed with elements here; edit it in the XML view.",
         discard: "Discard unsaved changes?", confirm_delete: "Delete {name}?", saved: "Saved. Use Publish in the footer to update the website.", working: "Working…", binary: "This file is not editable text. Delete it and upload a new one to replace it.",
-        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file", preview: "Save and preview", required: "This field is required.", cancel: "Cancel", ok: "Continue", path_hint: "A path inside content/", title_label: "Title", title_hint: "Used to name the address and starter file. You can change it later.", translate: "Add translation" },
+        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file", preview: "Save and preview", required: "This field is required.", cancel: "Cancel", ok: "Continue", path_hint: "A path inside content/", title_label: "Title", title_hint: "Used to name the address and starter file. You can change it later.", translate: "Add translation", edit_text: "Edit text", preview_pane: "Text preview", text_note: "Text files are saved at once, not as drafts.", file_saved: "File saved." },
     ja: { title: "コンテンツ管理", content: "コンテンツ", files: "ファイル", packages: "パッケージ", close: "閉じる", search: "絞り込み", new: "新規作成", back: "戻る", save: "保存", delete: "削除", form: "フォーム", xml: "XML",
         upload: "アップロード", folder: "フォルダー", add_attribute: "属性を追加…", add_child: "要素を追加…", text: "テキスト", move_up: "上へ", remove: "取り除く", mixed: "文章と要素が混在しています。XML表示で編集してください。",
         discard: "未保存の変更を破棄しますか？", confirm_delete: "{name}を削除しますか？", saved: "保存しました。フッターの「公開」でサイトに反映します。", working: "処理中…", binary: "テキストとして編集できません。削除して新しいファイルをアップロードしてください。",
-        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル", preview: "保存してプレビュー", required: "必須項目です。", cancel: "キャンセル", ok: "続行", path_hint: "content/内のパス", title_label: "タイトル", title_hint: "アドレスと最初のファイル名に使います。後で変更できます。", translate: "翻訳を追加" },
+        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル", preview: "保存してプレビュー", required: "必須項目です。", cancel: "キャンセル", ok: "続行", path_hint: "content/内のパス", title_label: "タイトル", title_hint: "アドレスと最初のファイル名に使います。後で変更できます。", translate: "翻訳を追加", edit_text: "本文を編集", preview_pane: "本文のプレビュー", text_note: "テキストファイルは下書きではなく、すぐに保存されます。", file_saved: "ファイルを保存しました。" },
 }
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => { const node = document.createElement(tag); node.textContent = text; return node }
 
@@ -104,7 +105,7 @@ export function open_manager(command: Editor_Client): void {
         dirty = !!draft
         const changed = () => { dirty = true }
         area.addEventListener("input", changed)
-        const form = () => { raw = false; view.replaceChildren(render_form({ schema: schema!, t, changed, upload: file => store_upload(file).catch(error => { status.textContent = error.message; throw error }) }, block)) }
+        const form = () => { raw = false; view.replaceChildren(render_form({ schema: schema!, t, changed, edit: entry ? value => { void run(() => markdown_dialog(command, `content/${content_target(value, entry.file)}`, t)) } : undefined, upload: file => store_upload(file).catch(error => { status.textContent = error.message; throw error }) }, block)) }
         const xml = () => {
             // Unchanged entries show their source exactly; form edits are turned into XML for review.
             area.value = !dirty && source ? source.xml : to_xml(block); raw = true; view.replaceChildren(area)
@@ -169,7 +170,7 @@ export function open_manager(command: Editor_Client): void {
         const remove = button(t("delete"), () => { void sure(t("confirm_delete").replace("{name}", path)).then(yes => { if (yes) void run(async () => { await send({ action: "file_write", file: path, revision: source.revision, remove: true }); dirty = false; await files_list(); status.textContent = t("saved") }) }) })
         save.hidden = source.text === undefined; remove.hidden = create
         actions.append(button(t("back"), () => { void leave().then(yes => { if (yes) void run(files_list) }) }), save, remove)
-        body.replaceChildren(actions, h("p", path), source.text === undefined ? h("p", t("binary")) : area)
+        body.replaceChildren(actions, h("p", path), source.text === undefined ? h("p", t("binary")) : /\.(md|markdown)$/i.test(path) ? markdown_pane(area, t("preview_pane")) : area)
     }
 
     async function package_list(): Promise<void> {

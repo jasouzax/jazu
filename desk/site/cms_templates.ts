@@ -20,18 +20,21 @@ export function new_entry(tag: string, title: string, lang: string, today: strin
     return { block: { tag, attrs, text: "", children }, starters: children.length ? [{ file: `content/cms/${path}`, text: `# ${title}\n` }] : [] }
 }
 
+/** Resolves a link written in an entry to its path inside the site folder, without a leading slash. */
+export function content_target(value: string, file: string): string {
+    const parts = value.startsWith("/") ? [] : file.slice(0, file.lastIndexOf("/")).split("/").slice(1)
+    for (const part of value.split("/")) if (part === "..") parts.pop(); else if (part && part !== ".") parts.push(part)
+    return parts.join("/")
+}
 const file_keys = new Set(["media", "poster", "image", "profile", "cover", "photo", "audio", "src", "path"])
 /** Copies an entry for another language: links stay valid from content/cms/, and Markdown gets its own copy. */
 export function translate_entry(source: Content_Block, file: string, lang: string): { block: Content_Block, starters: Starter[] } {
     const block = structuredClone(source), starters: Starter[] = []
-    const folder = file.slice(0, file.lastIndexOf("/")).split("/").slice(1)
     const visit = (node: Content_Block, root: boolean) => {
         for (const [key, value] of Object.entries(node.attrs)) {
             // A root `path` is the page address, not a file.
             if (!file_keys.has(key) || root && key === "path" || !/\.[a-z0-9]{1,8}$/i.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) continue
-            const parts = value.startsWith("/") ? [] : [...folder]
-            for (const part of value.split("/")) if (part === "..") parts.pop(); else if (part && part !== ".") parts.push(part)
-            let target = parts.join("/")
+            let target = content_target(value, file)
             if (/\.md$/i.test(target)) {
                 const from = `content/${target}`
                 target = `${target.slice(0, -3).replace(/\.[a-z]{2}(-[A-Z]{2})?$/, "")}.${lang}.md`

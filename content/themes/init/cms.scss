@@ -16,6 +16,10 @@
 .cms_node > label { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; margin-block: .3em; }
 .cms_node > label > span { min-width: 7em; }
 .cms_node > label > input:not([type="checkbox"]), .cms_node > label > textarea { flex: 1; min-width: 0; }
+.cms_markdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: .75em; }
+.cms_preview { max-height: 65dvh; overflow: auto; overflow-wrap: anywhere; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .3em; padding: .5em .75em; }
+.cms_preview img { max-width: 100%; }
+.cms_text_dialog > .cms_markdown { flex: 1; overflow: auto; padding: .75em; }
 .cms_help, .cms_error { flex-basis: 100%; }
 .cms_error:empty { display: none; }
 .cms_dialog [aria-invalid="true"] { border-width: 2px; border-color: #c62828; }
