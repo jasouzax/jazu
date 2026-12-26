@@ -6,14 +6,17 @@ import { createRequire } from "node:module"
 import { resolve, join } from "node:path"
 import { once } from "node:events"
 import { createServer } from "node:http"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { build_gui } from "../../../src/gui/build.ts"
 import { pathToFileURL } from "node:url"
 
-test("local browser navigates and retains its profile without receiving the desktop bridge",{timeout:60000},async()=>{
+test("local browser navigates, manages compute-scoped pages and retains its profile without receiving the desktop bridge",{timeout:90000},async()=>{
     const root=process.cwd(),profile=await mkdtemp(join(tmpdir(),"jazu-browser-")),require=createRequire(resolve(root,"package.json"))
-    const remote=createServer((request,response)=>{response.setHeader("content-type","text/html");response.end(`<title>Local web fixture</title><h1>${request.url==="/second"?"Second":"First"}</h1>`)})
+    const remote=createServer((request,response)=>{
+        if (request.url === "/download") { response.setHeader("content-disposition", 'attachment; filename="probe.txt"'); response.end("native download"); return }
+        response.setHeader("content-type","text/html");response.end(`<title>Local web fixture</title><h1>${request.url==="/second"?"Second":"First"}</h1>`)
+    })
     remote.listen(0,"127.0.0.1");await once(remote,"listening")
     const origin=`http://127.0.0.1:${(remote.address() as {port:number}).port}`
     const desk=createServer((_request,response)=>{response.setHeader("content-type","text/html");response.end(`<title>Local workspace</title><a id="open" href="${origin}/" target="_blank">Open</a>`)})
@@ -37,6 +40,74 @@ test("local browser navigates and retains its profile without receiving the desk
         await toolbar.locator("#address").fill(origin+"/second");await toolbar.locator("#address").press("Enter");await wait_url(origin+"/second")
         await toolbar.locator('[data-action="back"]').click();await wait_url(origin+"/")
         await toolbar.locator("#address").fill("file:///C:/private");await toolbar.locator("#address").press("Enter");await toolbar.locator("#status").filter({hasText:/HTTP/}).waitFor();assert.equal(await remote_value("location.href"),origin+"/")
+        const internal_value = (expression: string) => app!.evaluate(async ({ webContents }, expression) => {
+            const contents = webContents.getAllWebContents().find(item => item.getURL().startsWith("browser:"))
+            return contents ? contents.executeJavaScript(expression) : null
+        }, expression)
+        const wait_internal = async (expression: string) => {
+            for (let attempt = 0; attempt < 200; attempt++) {
+                if (await internal_value(expression)) return
+                await new Promise(resolve => setTimeout(resolve, 25))
+            }
+            throw new Error(`Internal page did not reach expected state: ${expression}; ${await internal_value("document.body.innerText")}`)
+        }
+        const navigate = async (url: string) => { await toolbar.locator("#address").fill(url); await toolbar.locator("#address").press("Enter") }
+        // Use source text for the renderer helper so TSX's function-name annotation is not serialized into another runtime.
+        const desktop = (request: unknown) => workspace.evaluate(`new Promise((resolve, reject) => {
+            const id = 123456
+            const timer = setTimeout(() => { window.removeEventListener("message", receive); reject(new Error("Desktop browser request timed out")) }, 10000)
+            const receive = event => {
+                const reply = event.data?.message
+                if (event.data?.direction !== "to_page" || reply?.type !== "desktop_result" || reply.id !== id) return
+                clearTimeout(timer); window.removeEventListener("message", receive)
+                if (reply.error) reject(new Error(reply.error.message)); else resolve(reply.result)
+            }
+            window.addEventListener("message", receive)
+            window.postMessage({ channel: "jazu-host", direction: "to_host", message: { type: "desktop", id, request: ${JSON.stringify(request)} } }, location.origin)
+        })`)
+        await navigate("browser://history")
+        await wait_internal("document.querySelectorAll('li').length >= 2")
+        assert.match(await internal_value("document.body.innerText"), /Local web fixture/)
+        const other = await desktop({ op: "browser_read", profile: "isolated", page: "history" }) as { entries: unknown[] }
+        assert.deepEqual(other.entries, [])
+        await internal_value("document.querySelector('input[type=search]').value='no-such-visit'; document.querySelector('input[type=search]').dispatchEvent(new Event('input')); true")
+        await wait_internal("document.querySelector('[role=status]').textContent === 'No records yet.'")
+        await toolbar.locator('[data-action="back"]').click(); await wait_url(origin + "/")
+        await app.evaluate(({ webContents }, { origin, destination }) => {
+            const contents = webContents.getAllWebContents().find(item => item.getURL().startsWith(origin))!
+            return new Promise<void>(resolve => {
+                contents.session.once("will-download", (_event, item) => { item.setSavePath(destination); item.once("done", () => resolve()) })
+                contents.downloadURL(origin + "/download")
+            })
+        }, { origin, destination: join(profile, "probe.txt") })
+        await navigate("browser://downloads")
+        await wait_internal("document.body.innerText.includes('probe.txt (completed)')")
+        await internal_value("[...document.querySelectorAll('button')].find(button=>button.textContent==='Remove').click(); true")
+        await wait_internal("document.querySelector('[role=status]').textContent === 'No records yet.'")
+        assert.equal(await readFile(join(profile, "probe.txt"), "utf8"), "native download")
+        const extension = join(profile, "fixture-extension")
+        await mkdir(extension)
+        await writeFile(join(extension, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "Native fixture", version: "1.0", content_scripts: [{ matches: ["http://127.0.0.1/*"], js: ["content.js"] }] }))
+        await writeFile(join(extension, "content.js"), "document.documentElement.dataset.nativeExtension = 'loaded'")
+        await app.evaluate(({ dialog }, extension) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [extension] }) }, extension)
+        await navigate("browser://extensions")
+        await wait_internal("document.body.innerText.includes('Load unpacked extension')")
+        await internal_value("[...document.querySelectorAll('button')].find(button=>button.textContent==='Load unpacked extension').click(); true")
+        await wait_internal("document.querySelector('li')?.textContent.includes('Native fixture')")
+        await navigate(origin + "/second"); await wait_url(origin + "/second")
+        for (let attempt = 0; attempt < 100 && await remote_value("document.documentElement.dataset.nativeExtension") !== "loaded"; attempt++) await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(await remote_value("document.documentElement.dataset.nativeExtension"), "loaded")
+        await navigate("browser://extensions")
+        await wait_internal("document.querySelector('input[type=checkbox]')?.checked === true")
+        await internal_value("document.querySelector('input[type=checkbox]').click(); true")
+        await wait_internal("document.querySelector('input[type=checkbox]')?.checked === false && !document.querySelector('input[type=checkbox]').disabled")
+        await navigate(origin + "/"); await wait_url(origin + "/")
+        assert.equal(await remote_value("document.documentElement.dataset.nativeExtension"), undefined)
+        await navigate("browser://extensions")
+        await wait_internal("document.querySelector('li')?.textContent.includes('Native fixture')")
+        await internal_value("[...document.querySelectorAll('button')].find(button=>button.textContent==='Remove').click(); true")
+        await wait_internal("document.querySelector('[role=status]').textContent === 'No records yet.'")
+        await navigate(origin + "/"); await wait_url(origin + "/")
         const closed=toolbar.waitForEvent("close");await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows().find(window=>window.webContents.getURL().startsWith("data:"))?.close()});await closed
         const reopened=app.waitForEvent("window");await workspace.locator("#open").click();const second=await reopened;await second.locator("#address").waitFor();await wait_url(origin+"/")
         assert.equal(await remote_value("localStorage.getItem('local-workspace')"),"persistent")

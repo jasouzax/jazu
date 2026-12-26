@@ -34,6 +34,7 @@ CMS continuation: [implementation status, verification and remaining failures](c
 The [implementation audit](implementation-audit.md) records validation evidence and remaining component gaps. `[?]` means implemented and awaiting human acceptance; `[/]` means incomplete; `[!]` is reserved for human-only blockers, as clarified in `COMPONENTS.md`. Historical `[x]` marks below are preserved.
 
 - [?] Dependency bootstrap and self-contained extension packaging (`node src/main.ts inst`, `ext`).
+- [/] Native compute browser pages: history, finished downloads and unpacked Manifest V3 management use the compute's Chromium profile; active-download controls, bookmarks/settings and remote browser-page API integration remain open. See [native browser behavior](../src/gui.md).
 - [?] Fixed desk layouts reuse existing windows and preserve navigation history.
 - [/] Windows menu supports split hierarchy, hiding, comparison drops and persistent browser-local document groups; live-resource desktop snapshots remain open.
 - [?] Map node placement persists per page/menu, with pointer and Shift+arrow movement.

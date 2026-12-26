@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 export async function build_gui(root: string): Promise<string> {
     const directory = join(root, ".cache/gui"), source = fileURLToPath(new URL("../../", import.meta.url))
     mkdirSync(directory, { recursive: true })
-    for (const [entry, name] of [["src/gui/main.ts", "main"], ["src/gui/host/preload.ts", "preload"], ["src/gui/browser/preload.ts", "browser"], ["shared/host/main.ts", "host"], ["src/server/browser/local.ts", "automation"]]) await build({ entryPoints: [join(source, entry)], outfile: join(directory, `${name}.cjs`), bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], logLevel: "error" })
+    for (const [entry, name] of [["src/gui/main.ts", "main"], ["src/gui/host/preload.ts", "preload"], ["src/gui/browser/preload.ts", "browser"], ["src/gui/browser/page.ts", "browser-page"], ["shared/host/main.ts", "host"], ["src/server/browser/local.ts", "automation"]]) await build({ entryPoints: [join(source, entry)], outfile: join(directory, `${name}.cjs`), bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], logLevel: "error" })
     // Host Computer automation: the audio helper pages sit in assets/ next to the bundle
     mkdirSync(join(directory, "assets"), { recursive: true })
     for (const asset of ["audio_preload.js", "audio_capture.html"]) copyFileSync(join(source, "src/server/assets", asset), join(directory, "assets", asset))

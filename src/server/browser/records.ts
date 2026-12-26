@@ -2,7 +2,7 @@
  * JSON record file in a user data directory: the shared persistence for browser history and downloads.
  *
  * Entities
- *   Record_File   reads its list once, then rewrites the whole file atomically after every change
+ *   Record_File   serializes reads and changes, then rewrites the whole file atomically after every change
  *
  * Limits
  *   A file that cannot be read or parsed, or holds an invalid record, throws instead of being replaced,
@@ -25,19 +25,30 @@ export class Record_File<T> {
     }
 
     async all(): Promise<T[]> {
-        this.#items ??= await this.#read()
-        return [...this.#items]
+        return this.#enqueue(async () => {
+            this.#items ??= await this.#read()
+            return structuredClone(this.#items)
+        })
     }
 
     // `change` receives a copy and returns the new list; the saved list is trimmed to the limit
     async update(change: (items: T[]) => T[]): Promise<T[]> {
-        const items = (await this.all()).slice()
-        const next = change(items).slice(-this.#limit)
-        const run = this.#saving.then(() => this.#write(next))
-        this.#saving = run.catch(() => {})
-        await run
-        this.#items = next
-        return [...next]
+        return this.#enqueue(async () => {
+            this.#items ??= await this.#read()
+            const next = structuredClone(change(structuredClone(this.#items)).slice(-this.#limit))
+            if (!next.every(this.#valid)) throw new Error(`${this.#file} holds an invalid record`)
+            await this.#write(next)
+            this.#items = next
+            return structuredClone(next)
+        })
+    }
+
+    // Queue the entire read/modify/write transaction, so overlapping visits cannot write stale snapshots.
+    // A failed operation is still rejected to its caller; subsequent operations may retry against the last confirmed list.
+    #enqueue<Value>(operation: () => Promise<Value>): Promise<Value> {
+        const run = this.#saving.then(operation)
+        this.#saving = run.then(() => {}, () => {})
+        return run
     }
 
     async #read(): Promise<T[]> {

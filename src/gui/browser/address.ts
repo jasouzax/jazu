@@ -1,8 +1,13 @@
-/* Only normal web navigation enters local browser windows; native desktop privileges never follow it. */
+/* Valid internal pages and normal web navigation enter browser windows; native desktop privileges never follow them. */
+import { parse_browser_page } from "../../../shared/browser/page_url.ts"
 export function browser_address(value: string, blank = false): string {
     const raw = value.trim()
     if (blank && (!raw || raw === "about:blank")) return "about:blank"
     if (!raw || /[\x00-\x1f]/.test(raw)) throw new Error("Enter an HTTP or HTTPS address")
+    if (/^browser:/i.test(raw) && parse_browser_page(raw)) {
+        const internal = new URL(raw)
+        if (!internal.username && !internal.password && !internal.port) return internal.href
+    }
     const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : /^(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(raw) ? `http://${raw}` : `https://${raw}`
     let url: URL
     try { url = new URL(address) } catch { throw new Error("Enter an HTTP or HTTPS address") }

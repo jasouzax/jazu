@@ -812,6 +812,8 @@ export class Web extends EventEmitter {
             },
         });
         const contents = browser_window.webContents;
+        // Injected GUI sessions may live elsewhere than default_user_data. Keep their canonical path after contents closes too.
+        this.#options.user_data = contents.session.storagePath ?? this.#options.user_data;
         const contents_id = contents.id;
         this.#window = browser_window;
         this.#parked_from = null;

@@ -1,6 +1,9 @@
 /* Native desktop RPC contract. The Electron main process validates every operation before OS access. */
 import type { Fs_Request } from "../protocol/wire.ts"
 import type { Host_Drive } from "./computer.ts"
+import { parse_browser_change, type Browser_Request } from "../browser/data.ts"
+import { browser_page_names } from "../browser/page_url.ts"
+import { profile_pattern } from "./views.ts"
 export type { Host_Drive } from "./computer.ts"
 export type Native_Rect = { x: number, y: number, width: number, height: number }
 export type Native_Window = Native_Rect & { id: string, title: string, app: string, handle?: string, client?: { x: number, y: number } }
@@ -17,6 +20,7 @@ export type Native_Devices = { bluetooth: { powered: boolean, devices: { address
 export type Native_Session = { notices: { id: number, title: string, body: string }[], icons: { id: string, title: string, image?: string }[], error?: string }
 export type Native_Input = { grid: boolean, methods: { id: string, name: string, active: boolean }[] }
 export type Desktop_Request =
+    | Browser_Request
     | { op: "input" }
     | { op: "input_set", grid?: boolean, method?: string }
     | { op: "input_focus" | "input_screenshot" }
@@ -58,6 +62,18 @@ export function parse_desktop_request(value: unknown): Desktop_Request {
     const raw = value as Record<string, any>
     const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
     switch (raw.op) {
+        case "browser_read": case "browser_change": case "browser_install": {
+            if (raw.profile !== undefined && (typeof raw.profile !== "string" || !profile_pattern.test(raw.profile))) break
+            if (raw.parent_profile !== undefined && (typeof raw.parent_profile !== "string" || !profile_pattern.test(raw.parent_profile) || !raw.profile)) break
+            const context = { profile: raw.profile, parent_profile: raw.parent_profile }
+            if (raw.op === "browser_install") return { op: raw.op, ...context }
+            if (raw.op === "browser_change") {
+                const change = parse_browser_change(raw.change)
+                if (change) return { op: raw.op, ...context, change }
+            }
+            if (raw.op === "browser_read" && (raw.page === "index" || browser_page_names.includes(raw.page)) && (raw.query === undefined || typeof raw.query === "string" && raw.query.length <= 200)) return { op: raw.op, ...context, page: raw.page, query: raw.query }
+            break
+        }
         case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": case "apps": case "battery": case "devices": case "session_state": case "input": case "input_focus": case "input_screenshot": return { op: raw.op }
         case "input_set":
             if ((raw.grid === undefined || typeof raw.grid === "boolean") && (raw.method === undefined || typeof raw.method === "string" && raw.method.length <= 100)) return { op: raw.op, grid: raw.grid, method: raw.method }

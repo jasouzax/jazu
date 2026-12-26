@@ -8,6 +8,8 @@ test("local browser navigation accepts web addresses and rejects native or execu
     assert.equal(browser_address("example.com:8443/path"),"https://example.com:8443/path")
     assert.equal(browser_address("localhost:8080/desk"),"http://localhost:8080/desk")
     assert.equal(browser_address("about:blank",true),"about:blank")
+    for (const address of ["browser://history", "browser://downloads", "browser://extensions", "browser:///history?q=hello"]) assert.equal(browser_address(address), address)
+    for (const address of ["browser://settings", "browser://history/extra", "browser://user:secret@history", "browser://history:80"]) assert.throws(() => browser_address(address))
     for(const address of ["file:///C:/private","javascript:alert(1)","data:text/html,hello","https://user:password@example.com","https://example.com\n/path",""])assert.throws(()=>browser_address(address))
 })
 test("browser controls and permissions have matching English and Japanese strings",()=>{

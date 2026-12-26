@@ -35,8 +35,19 @@ export function x11_injector(run: Command): Injector {
 export function page_injector(window: BrowserWindow): Injector & { page(): void } {
     let focused: WebContents = window.webContents
     // Only embedded views claim the keyboard by taking focus; the page says itself when it was clicked.
-    const track = (contents: WebContents) => contents.on("focus", () => { if (contents !== window.webContents && contents.getType() !== "window" && contents.getTitle() !== "JAZU input") focused = contents })
-    app.on("web-contents-created", (_event, contents) => track(contents))
+    const tracked = new Map<WebContents, () => void>()
+    const track = (_event: Electron.Event, contents: WebContents) => {
+        const focus = () => { if (!window.isDestroyed() && !contents.isDestroyed() && contents !== window.webContents && contents.getType() !== "window" && contents.getTitle() !== "JAZU input") focused = contents }
+        tracked.set(contents, focus)
+        contents.on("focus", focus)
+        contents.once("destroyed", () => tracked.delete(contents))
+    }
+    app.on("web-contents-created", track)
+    window.once("closed", () => {
+        app.removeListener("web-contents-created", track)
+        for (const [contents, focus] of tracked) if (!contents.isDestroyed()) contents.removeListener("focus", focus)
+        tracked.clear()
+    })
     const target = (at: Point) => {
         const area = window.getContentBounds(), x = at.x - area.x, y = at.y - area.y
         for (const child of [...window.contentView.children].reverse()) {

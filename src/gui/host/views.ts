@@ -12,7 +12,7 @@
  */
 import { WebContentsView, type BrowserWindow } from "electron"
 import { browser_address } from "../browser/address.ts"
-import { browser_profile, forget_browser_profile, inherit_browser_profile } from "../browser.ts"
+import { browser_profile, forget_browser_profile, inherit_browser_profile, browser_preload, observe_browser } from "../browser.ts"
 import { max_profiles, max_views, parse_view_request, type View_Reply, type View_Request } from "../../../shared/host/views.ts"
 
 const hide_wait_ms = 250
@@ -48,7 +48,8 @@ export function host_views(window: BrowserWindow): Host_Views {
         }
         let address: string
         try { address = browser_address(url, true) } catch (error) { send({ type: "view_error", id, message: error instanceof Error ? error.message : String(error) }); return }
-        const view = new WebContentsView({ webPreferences: { session: browser_profile(profile), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
+        const view = new WebContentsView({ webPreferences: { session: browser_profile(profile), preload: browser_preload(), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
+        const ready = observe_browser(view.webContents).catch(error => send({ type: "view_error", id, message: String(error) }))
         const entry: Entry = { view, visible: false, profile }
         views.set(id, entry)
         view.setVisible(false)
@@ -61,7 +62,7 @@ export function host_views(window: BrowserWindow): Host_Views {
         contents.setWindowOpenHandler(({ url: target }) => { try { send({ type: "view_popup", id, url: browser_address(target) }) } catch { /* not a web address */ } return { action: "deny" } })
         contents.on("focus", () => send({ type: "view_focus", id }))
         contents.on("render-process-gone", () => send({ type: "view_error", id, message: "The page crashed" }))
-        void contents.loadURL(address).catch(() => publish(id, entry))
+        void ready.then(() => { if (!contents.isDestroyed()) return contents.loadURL(address) }).catch(() => publish(id, entry))
     }
     function bounds(id: number, entry: Entry, x: number, y: number, width: number, height: number): void {
         const zoom = window.webContents.getZoomFactor(), area = window.getContentBounds()

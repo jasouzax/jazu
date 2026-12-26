@@ -17,6 +17,7 @@ import { history_for, downloads_for, extensions_for, extensions_changed } from "
 import type { History_Entry } from "./history.ts"
 import type { Download_Entry } from "./downloads.ts"
 import type { Extension_Record } from "./extensions.ts"
+import type { Browser_Change } from "../../../shared/browser/data.ts"
 
 export type Access = { policy: Node_Access | undefined, actor: Compute_Actor | null } | { level: Compute_Access | null }
 export type Page_Result =
@@ -26,12 +27,7 @@ export type Page_Result =
     | { ok: true, page: "extensions", entries: Extension_Record[] }
     | { ok: true, page: "index", pages: readonly browser_page_name[] }
 
-export type Page_Change =
-    | { kind: "history_remove", id: string }
-    | { kind: "history_clear" }
-    | { kind: "download_remove", id: string }
-    | { kind: "extension_enabled", id: string, enabled: boolean }
-    | { kind: "extension_remove", id: string }
+export type Page_Change = Browser_Change
 
 const change_action: Record<Page_Change["kind"], browser_page_action> = {
     history_remove: "delete", history_clear: "delete", download_remove: "delete",

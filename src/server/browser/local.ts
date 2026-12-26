@@ -23,6 +23,7 @@ import { Window_Registry } from "./windows.ts"
 import { read_text } from "../terminal/fs_channel.ts"
 import { parse_host_frame, type Host_Automation, type Host_Automation_Options, type Host_Output } from "../../../shared/host/agent.ts"
 import type { Agent_Message, Routed } from "../../../shared/protocol/wire.ts"
+export { create_browser_records } from "./native.ts"
 
 class Local_Link implements Link_Port {
     output: Host_Output | null = null

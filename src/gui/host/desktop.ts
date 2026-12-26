@@ -14,6 +14,7 @@ import { list_apps, launch_app } from "../io/apps.ts"
 import { battery_status, power, devices_status, bluetooth, drive } from "../io/devices.ts"
 import { session_bridge } from "../io/bridge.ts"
 import { input_service } from "../input/index.ts"
+import { browser_request } from "../browser.ts"
 
 export function desktop_service(window: BrowserWindow, host: Host_Fs = create_host_fs(host_layout(process.platform, process.env.JAZU_APP_ROOT)), agent = false, bridge_script?: string): (request: unknown) => Promise<unknown> {
     const wm = process.platform === "linux" ? detect_wm() : null
@@ -53,6 +54,7 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
         const request = parse_desktop_request(value)
         if (wm !== "bare" && /^(apps|launch|power|devices|bluetooth|drive|session|network)/.test(request.op)) throw new Error("Available only when JAZU is the desktop")
         switch (request.op) {
+            case "browser_read": case "browser_change": case "browser_install": return browser_request(request, window)
             case "input": return input?.state()
             case "input_set": await input?.set(request); return {}
             case "input_focus": input?.focus_page(); return {}

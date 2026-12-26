@@ -22,6 +22,7 @@ These are the features being worked on **right now**. Click one for its status l
 - **Themes** — move legacy background trees to the shared fixed-canvas/slots contract → [feat/themes.md](feat/themes.md)
 - **Plugins** — publish script/WASM manifests, verify bytes before execution, move built-in viewers to declared plugins → [feat/plugins.md](feat/plugins.md)
 - **Desk** — map toggle/pan/zoom, destination picker on Save, plugin flow graph → [feat/desk.md](feat/desk.md)
+- **Browser** — native compute browser pages and extension management, followed by active downloads, bookmarks/settings and remote page APIs → [src/gui.md](src/gui.md)
 - **Cloud** — validate Terraform against a real account and import existing resources → [feat/cloud.md](feat/cloud.md)
 
 *(Chosen from the unchecked items that already have some checked work; edit freely.)*

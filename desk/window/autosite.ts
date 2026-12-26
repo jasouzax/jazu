@@ -34,6 +34,7 @@ import { Click_Counter, copy_shortcut, key_events, modifiers, mouse_button, page
 import { host_window_id_of, is_site_url, site_address, site_url_of, window_id_of } from "../server/windows.ts"
 import { new_window_key, window_site_key } from "./autosite_key.ts"
 import { browser_page_element } from "./browser_page.ts"
+import { native_browser_data } from "./browser_data.ts"
 import { parse_browser_page, type browser_page_target } from "../../shared/browser/page_url.ts"
 import type { Input_Event, Window_Info } from "../../shared/protocol/wire.ts"
 import { fit_signature } from "./autosite_fit.ts"
@@ -43,7 +44,7 @@ const fit_debounce_ms = 150
 const min_fit_px = 100
 let active_feed: desk_window | null = null
 
-type Source = { kind: "window", id: number } | { kind: "site", key: string, url: string } | { kind: "browser", page: browser_page_target } | { kind: "error", message: string }
+type Source = { kind: "window", id: number } | { kind: "site", key: string, url: string } | { kind: "browser", page: browser_page_target, query: string } | { kind: "error", message: string }
 
 const window_keys = new WeakMap<object, string>()
 
@@ -55,7 +56,7 @@ async function resolve_source(item: desk_window): Promise<Source> {
     const id = window_id_of(path) ?? host_window_id_of(path)
     if (id !== null) return { kind: "window", id }
     const browser_page = parse_browser_page(path)
-    if (browser_page) return { kind: "browser", page: browser_page.page }
+    if (browser_page) return { kind: "browser", page: browser_page.page, query: browser_page.query }
     if (is_site_url(path)) return { kind: "site", key: key(), url: path }
     if (item.file) {
         const url = site_url_of(await item.file.text())
@@ -78,7 +79,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         const root = make("div", "server_site")
         void resolve_source(item).then(source => {
             if (signal.aborted) return
-            if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url))); return }
+            if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url), undefined, source.query, signal)); return }
             if (source.kind !== "site") { root.append(make("p", "server_site_note", source.kind === "error" ? source.message : text("server_offline"))); return }
             const frame = document.createElement("iframe")
             frame.title = source.url; frame.src = source.url; frame.style.cssText = "width:100%;height:100%;border:0;flex:1"
@@ -99,7 +100,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         if (signal.aborted) return
         if (source.kind === "error") { note.textContent = source.message; return }
         note.remove()
-        if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url))); return }
+        if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url), native ? native_browser_data(native.profile, native.parent_profile) : undefined, source.query, signal)); return }
         // A site is the desktop's own Chromium placed in this window (no stream, no proxy), in the profile of the computer it was opened from
         if (native && source.kind === "site" && item.mode !== "edit") { root.append(native_site(item, signal, source.url, native.profile, native.parent_profile)); return }
         if (!agent) { root.append(note); note.textContent = text("server_offline"); return }
@@ -371,6 +372,7 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
 // An empty source for the window of an http(s):// address or a script's window: the item becomes a file-less application/auto-site window
 // The browser's own pages (browser:///) belong to no site: the window shows them itself
 function show_browser_page(item: desk_window, url: string): void {
+    const compute = compute_of(item, selected_compute)
     process_hooks.release(item)
     item.file = null; item.save = null; item.pid = null; item.error = ""
     item.path = url
@@ -378,6 +380,7 @@ function show_browser_page(item: desk_window, url: string): void {
     item.mime = site_mime
     item.candidates = [site_mime]
     item.mode = "view"
+    compute_of(item, () => compute)
     render_window(item)
 }
 

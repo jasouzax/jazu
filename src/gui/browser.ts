@@ -1,13 +1,57 @@
-/* Browser pages get their own persistent session and no native host bridge. The toolbar owns only navigation. */
-import { app, BrowserWindow, WebContentsView, ipcMain, session, dialog } from "electron"
+/* Compute-owned native browser profiles, navigation and internal-page IPC.
+ * The injected BROWSER bundle owns records and extensions. Web content stays sandboxed without a desktop host bridge;
+ * internal-page IPC is pinned to recognized main frames and always uses the sender's own session. */
+import { app, BrowserWindow, WebContentsView, ipcMain, session, dialog, protocol } from "electron"
 import { join } from "node:path"
-import { readFile, rm } from "node:fs/promises"
+import { rm } from "node:fs/promises"
 import { browser_address } from "./browser/address.ts"
 import { browser_text } from "./browser/text.ts"
 import { profile_pattern } from "../../shared/host/views.ts"
 import { snapshot_profile, forget_snapshot } from "../../shared/host/profile_snapshot.ts"
-import { sync_extensions } from "../../shared/host/extension_sync.ts"
-import { enabled_extension_paths } from "../../shared/host/extension_records.ts"
+import { init_browser_records, browser_records } from "./browser/records.ts"
+import { parse_desktop_request } from "../../shared/host/desktop.ts"
+import type { Browser_Request } from "../../shared/browser/data.ts"
+import { parse_browser_page } from "../../shared/browser/page_url.ts"
+
+protocol.registerSchemesAsPrivileged([{ scheme: "browser", privileges: { secure: true } }])
+const internal_html = "<!doctype html><meta charset=utf-8><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'\"><style>body{font:16px system-ui;margin:24px}button,input{font:inherit;margin:4px}li{margin:12px 0}</style><main></main>"
+let browser_directory: string | undefined
+const browser_contents = new WeakSet<Electron.WebContents>()
+
+export function init_browser(directory: string): void {
+    if (browser_directory) return
+    init_browser_records(directory)
+    browser_directory = directory
+    ipcMain.handle("jazu-browser-page", async (event, value: unknown) => {
+        if (!browser_contents.has(event.sender) || event.senderFrame !== event.sender.mainFrame || !parse_browser_page(event.senderFrame.url)) throw new Error("Browser page access denied")
+        const request = parse_desktop_request(value)
+        if (request.op !== "browser_read" && request.op !== "browser_change" && request.op !== "browser_install") throw new Error("Invalid browser page operation")
+        // An internal page always operates on its own session; renderer-supplied profile selectors have no authority here.
+        return browser_request(request, BrowserWindow.fromWebContents(event.sender) ?? undefined, event.sender.session)
+    })
+}
+
+export function observe_browser(contents: Electron.WebContents): Promise<void> {
+    browser_contents.add(contents)
+    return browser_records().observe(contents)
+}
+
+export async function browser_request(request: Browser_Request, owner?: BrowserWindow, current?: Electron.Session): Promise<unknown> {
+    if (!current && request.profile && request.parent_profile) await inherit_browser_profile(request.profile, request.parent_profile)
+    const profile = current ?? browser_profile(request.profile)
+    const records = browser_records()
+    if (request.op === "browser_read") return records.read(profile, request.page, request.query)
+    if (request.op === "browser_change") { await records.change(profile, request.change); return {} }
+    const options: Electron.OpenDialogOptions = { properties: ["openDirectory"] }
+    const picked = await (owner ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options))
+    if (!picked.canceled && picked.filePaths[0]) await records.install(profile, picked.filePaths[0])
+    return {}
+}
+
+export function browser_preload(): string {
+    if (!browser_directory) throw new Error("The browser runtime has not been initialized")
+    return join(browser_directory, "browser-page.cjs")
+}
 
 const toolbar_html = (labels: ReturnType<typeof browser_text>) => `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"><title>${labels.title}</title><style>
 *{box-sizing:border-box}body{margin:0;background:#202329;color:#f4f5f7;font:14px system-ui}form{display:flex;gap:6px;padding:6px;height:44px}button,input{font:inherit;border:1px solid #606773;border-radius:5px;background:#30353e;color:inherit;padding:4px 10px}button:disabled{opacity:.4}input{flex:1;min-width:0}#status{height:22px;padding:0 10px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style><form><button type="button" data-action="back" aria-label="${labels.back}">←</button><button type="button" data-action="forward" aria-label="${labels.forward}">→</button><button type="button" data-action="reload" aria-label="${labels.reload}">↻</button><input id="address" aria-label="${labels.address}" placeholder="${labels.placeholder}" autocomplete="off"><button type="submit">${labels.go}</button></form><div id="status" role="status"></div>`
@@ -17,9 +61,11 @@ const configured = new WeakSet<Electron.Session>()
 // The persistent profile of a browser surface, with its permission prompts. Without a name it is the desktop's browser profile
 // (Ctrl+N windows and the Host Computer); a name is one computer's own profile, sharing nothing with any other.
 export function browser_profile(name?: string): Electron.Session {
+    if (name !== undefined && !profile_pattern.test(name)) throw new Error("Invalid browser profile")
     const labels = browser_text(app.getLocale()), profile = session.fromPartition(name ? `persist:computer-${name}` : "persist:workspace-browser")
     if (!configured.has(profile)) {
         configured.add(profile)
+        profile.protocol.handle("browser", request => parse_browser_page(request.url) ? new Response(internal_html, { headers: { "content-type": "text/html; charset=utf-8" } }) : new Response("Unknown browser page", { status: 404 }))
         profile.setPermissionRequestHandler((contents, permission, callback, details) => {
             if (!["media", "notifications", "clipboard-sanitized-write"].includes(permission)) {callback(false);return}
             let origin: string
@@ -50,6 +96,7 @@ export async function forget_browser_profile(name: string): Promise<void> {
     if (!profile_pattern.test(name)) throw new Error("Invalid browser profile")
     await forks.get(name)?.catch(() => {})
     const profile = session.fromPartition(`persist:computer-${name}`)
+    if (browser_directory) await browser_records().clear(profile)
     await profile.clearStorageData()
     await profile.clearCache()
     await profile.clearAuthCache()
@@ -59,20 +106,13 @@ export async function forget_browser_profile(name: string): Promise<void> {
     await rm(target + ".parent", { force: true })
 }
 
-// Extensions installed into the workspace browser profile are loaded before its first page: Electron forgets them on every start.
-async function load_extensions(profile: Electron.Session): Promise<void> {
-    const file = join(app.getPath("userData"), "Partitions", "workspace-browser", "extensions.json")
-    let text: string
-    try { text = await readFile(file, "utf8") }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error }
-    await sync_extensions(profile.extensions, enabled_extension_paths(text), (folder, error) => console.warn("Could not load extension", folder, error))
-}
-
 export function open_browser(value: string, directory: string): BrowserWindow {
+    init_browser(directory)
     const labels=browser_text(app.getLocale()), toolbar=`data:text/html;charset=utf-8,${encodeURIComponent(toolbar_html(labels))}`
     const address = browser_address(value, true), profile = browser_profile()
     const window = new BrowserWindow({width:1280,height:900,title:labels.title,autoHideMenuBar:true,webPreferences:{preload:join(directory,"browser.cjs"),sandbox:true,contextIsolation:true,nodeIntegration:false}})
-    const view = new WebContentsView({webPreferences:{session:profile,sandbox:true,contextIsolation:true,nodeIntegration:false}})
+    const view = new WebContentsView({webPreferences:{session:profile,preload:browser_preload(),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+    const ready = observe_browser(view.webContents).catch(error => console.error("Could not restore browser extensions", error))
     window.contentView.addChildView(view)
     const resize = () => {const bounds=window.getContentBounds();view.setBounds({x:0,y:height,width:Math.max(1,bounds.width),height:Math.max(1,bounds.height-height)})}
     window.on("resize",resize);resize()
@@ -106,6 +146,6 @@ export function open_browser(value: string, directory: string): BrowserWindow {
     view.webContents.on("will-navigate",guard);view.webContents.on("will-redirect",guard)
     view.webContents.setWindowOpenHandler(({url})=>{try{open_browser(url,directory)}catch{}return {action:"deny"}})
     window.once("closed",()=>{ipcMain.removeListener("jazu-browser-command",receive);if(!view.webContents.isDestroyed())view.webContents.close({waitForBeforeUnload:false})})
-    void window.loadURL(toolbar).then(()=>load_extensions(profile).catch(error=>console.warn("Could not read the extensions of this profile",error))).then(()=>navigate(address)).catch(()=>{})
+    void window.loadURL(toolbar).then(()=>ready).then(()=>{if(!window.isDestroyed())navigate(address)}).catch(error=>console.error("Could not open browser window", error))
     return window
 }

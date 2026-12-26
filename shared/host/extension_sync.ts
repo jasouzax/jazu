@@ -20,7 +20,16 @@ export type Extension_Api = {
 }
 export type Sync_Result = { loaded: string[], unloaded: string[], failed: string[] }
 
-export async function sync_extensions(api: Extension_Api, enabled: string[], report: (folder: string, error: unknown) => void): Promise<Sync_Result> {
+const pending = new WeakMap<Extension_Api, Promise<unknown>>()
+// Native views and automation may share one session. Serialize reconciliation so a late load cannot undo a disable.
+export function sync_extensions(api: Extension_Api, enabled: string[], report: (folder: string, error: unknown) => void): Promise<Sync_Result> {
+    const previous = pending.get(api) ?? Promise.resolve()
+    const job = previous.then(() => reconcile_extensions(api, enabled, report))
+    pending.set(api, job.then(() => {}, () => {}))
+    return job
+}
+
+async function reconcile_extensions(api: Extension_Api, enabled: string[], report: (folder: string, error: unknown) => void): Promise<Sync_Result> {
     const wanted = new Set(enabled.map(folder => path.resolve(folder)))
     const result: Sync_Result = { loaded: [], unloaded: [], failed: [] }
     for (const extension of api.getAllExtensions()) {

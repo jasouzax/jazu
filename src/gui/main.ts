@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { mkdirSync } from "node:fs"
 import { attach_host } from "./host/ipc.ts"
 import { X509Certificate } from "node:crypto"
-import { open_browser } from "./browser.ts"
+import { open_browser, init_browser } from "./browser.ts"
 import { browser_text } from "./browser/text.ts"
 import { host_login_required } from "../../shared/host/login.ts"
 import { load_desktop } from "./load.ts"
@@ -23,6 +23,7 @@ export async function start_gui(address: string, directory: string): Promise<voi
     // Hidden script windows of the Host Computer must keep rendering on Windows
     if (process.platform === "win32") app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion")
     await app.whenReady()
+    init_browser(directory)
     const session = await detect_session()
     if (session) process.env.JAZU_GUI_SESSION = "1"
     else delete process.env.JAZU_GUI_SESSION
