@@ -10,6 +10,8 @@ import { native_audio_controls } from "./audio.ts"
 import { native_text } from "./text.ts"
 import { message_origin, message_target } from "../site/root.ts"
 import { is_server_page } from "../server/text.ts"
+import { new_window } from "../index.ts"
+import { open_source } from "../window/index.ts"
 
 const pending = new Map<number, { resolve: (value: any) => void, reject: (error: Error) => void, timer: number }>()
 let next_id = 1, initialized = false, info: Desktop_Info | null = null, starting = false
@@ -138,6 +140,7 @@ export function init_native_desktop(): void {
     window.addEventListener("message", event => {
         if (event.source !== window || event.origin !== message_origin() || event.data?.channel !== "jazu-host" || event.data.direction !== "to_page") return
         const message = event.data.message
+        if (message?.type === "browser_open" && typeof message.url === "string") { const item = new_window(); if (item) void open_source(item, message.url); return }
         if (message?.type === "desktop_result") {
             const current = pending.get(message.id)
             if (!current) return

@@ -18,7 +18,7 @@ export function attach_host(window: BrowserWindow, origin: string, directory: st
         if (computer && parent) await inherit_browser_profile(computer, parent)
         return browser_profile(computer)
     })
-    const views = host_views(window)
+    const views = host_views(window, files)
     const desktop = desktop_service(window, files, has_automation(directory), join(directory, "bridge.py"))
     const required = process.env.JAZU_GUI_ACCOUNT_LOGIN === "1" || host_login_required(Boolean(process.versions.electron), process.geteuid?.())
     // Share only an in-flight lookup so overlapping input frames resume in arrival order.

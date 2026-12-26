@@ -40,6 +40,7 @@ export type desk_data = {
 }
 
 export type desk_window = {
+    transient?: { body: HTMLElement, close(): void }
     preset?: boolean
     interacted?: boolean
     native?: { id: string, body: HTMLElement, focus(): void, close(): Promise<void>, closing?: boolean }
@@ -115,6 +116,7 @@ let row_weights: number[] = []
 // the layout custom, and then windows that come and go are only taken out of or appended to it.
 let rows: desk_window[][] = []
 let custom = false
+let focus_released = false
 export function capture_layout(): Desktop_Layout {
     // a group is saved under the lowest id among its members, so the key always names a window that is in the snapshot
     const lowest = new Map<number, number>()
@@ -287,7 +289,7 @@ export function fix_focus(): void {
     const list = state.windows.filter(is_live)
     if (state.maximized && !list.includes(state.maximized)) state.maximized = null
     // A minimized window keeps the focus (so the menu's Minimize brings it back); only a window that is gone loses it.
-    if (!state.focused || state.focused.hidden || !state.windows.includes(state.focused)) state.focused = state.maximized ?? list[list.length - 1] ?? null
+    if (!focus_released && (!state.focused || state.focused.hidden || !state.windows.includes(state.focused))) state.focused = state.maximized ?? list[list.length - 1] ?? null
 }
 
 function apply_template(columns: number, rows: number): void {
@@ -430,7 +432,8 @@ export function arrange(): void {
 // ---- windows ----------------------------------------------------------------------------------------------------------------------
 
 export function focus_window(item: desk_window | null): void {
-    if (!item) return
+    if (!item) { focus_released = true; state.focused = null; state.maximized = null; arrange(); return }
+    focus_released = false
     show_windows()
     const was_hidden = Boolean(item.hidden)
     item.hidden = false
@@ -486,6 +489,7 @@ export function new_window(existing?: HTMLElement, parent: desk_window | null = 
         state.windows.splice(state.windows.indexOf(parent) + 1, 0, item)
     } else state.windows.push(item)
     state.focused = item
+    focus_released = false
     window_hooks.created(item)
     arrange()
     return item
@@ -924,6 +928,10 @@ export function close_window(item: desk_window | null): void {
         void item.native.close().then(() => { delete item.native; close_window(item) }).catch(error => { if (item.native) item.native.closing = false; item.el.dispatchEvent(new CustomEvent("jazu:native:error", { detail: error })) })
         return
     }
+    const transient = item.transient
+    delete item.transient
+    transient?.close()
+    if (!state.windows.includes(item)) return
     group_hooks.closing(item)
     const index = state.windows.indexOf(item)
     window_hooks.closed(item)

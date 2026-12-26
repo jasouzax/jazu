@@ -5,7 +5,7 @@
  *   host_views   one per desktop window; owns the WebContentsViews that auto-site windows on the host show
  * Responsibilities
  *   Each view is plain Chromium on the persistent browser profile: no proxy, no frame streaming, no desktop bridge, sandboxed.
- *   Only http(s) addresses load; links that open a new window are handed to the page, which opens another desk window.
+ *   HTTP(S) and recognized internal browser pages load; popup links are handed to the desk rather than an OS browser window.
  *   A page load, a closed window or a closed desk window removes every view, so none outlives the page that placed it.
  * Limits
  *   At most max_views at a time; rectangles are clamped to the window and scaled by its zoom factor.
@@ -14,17 +14,20 @@ import { WebContentsView, type BrowserWindow } from "electron"
 import { browser_address } from "../browser/address.ts"
 import { browser_profile, forget_browser_profile, inherit_browser_profile, browser_preload, observe_browser } from "../browser.ts"
 import { max_profiles, max_views, parse_view_request, type View_Reply, type View_Request } from "../../../shared/host/views.ts"
+import type { Host_Fs } from "../../../shared/host/computer.ts"
+import { browser_interactions } from "../browser/interactions.ts"
 
 const hide_wait_ms = 250
-type Entry = { view: WebContentsView, visible: boolean, profile?: string }
+type Entry = { view: WebContentsView, session: Electron.Session, visible: boolean, profile?: string, interactions: ReturnType<typeof browser_interactions> }
 export type Host_Views = { receive(message: unknown): boolean, detach(): void, dispose(): void }
 
-export function host_views(window: BrowserWindow): Host_Views {
+export function host_views(window: BrowserWindow, host: Host_Fs): Host_Views {
     const views = new Map<number, Entry>()
     const profiles = new Set<string>()
     const pending = new Map<number, View_Request[]>()
     const opening_profiles = new Map<number, string>()
-    const send = (reply: View_Reply) => { if (!window.isDestroyed()) window.webContents.send("jazu-host", reply) }
+    const download_sessions = new Map<Electron.Session, (event: Electron.Event, item: Electron.DownloadItem, source: Electron.WebContents) => void>()
+    const send = (reply: View_Reply) => { if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send("jazu-host", reply) }
     const alive = (entry: Entry | undefined): entry is Entry => !!entry && !entry.view.webContents.isDestroyed()
 
     function publish(id: number, entry: Entry): void {
@@ -36,6 +39,12 @@ export function host_views(window: BrowserWindow): Host_Views {
         const entry = views.get(id)
         if (!entry) return
         views.delete(id)
+        if (![...views.values()].some(other => other.session === entry.session)) {
+            const listener = download_sessions.get(entry.session)
+            if (listener) entry.session.removeListener("will-download", listener)
+            download_sessions.delete(entry.session)
+        }
+        entry.interactions.close()
         try { window.contentView.removeChildView(entry.view) } catch { /* the window is already closing */ }
         if (!entry.view.webContents.isDestroyed()) entry.view.webContents.close({ waitForBeforeUnload: false })
     }
@@ -48,21 +57,35 @@ export function host_views(window: BrowserWindow): Host_Views {
         }
         let address: string
         try { address = browser_address(url, true) } catch (error) { send({ type: "view_error", id, message: error instanceof Error ? error.message : String(error) }); return }
-        const view = new WebContentsView({ webPreferences: { session: browser_profile(profile), preload: browser_preload(), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
-        const ready = observe_browser(view.webContents).catch(error => send({ type: "view_error", id, message: String(error) }))
-        const entry: Entry = { view, visible: false, profile }
+        // TEMPORARY-CHECKPOINT: Chromium 156 cannot intercept File System Access pickers; remove when native picker callbacks can use the desk; track docs/src/gui.md "Picker compatibility".
+        const profile_session = browser_profile(profile)
+        const view = new WebContentsView({ webPreferences: { session: profile_session, preload: browser_preload(), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, disableBlinkFeatures: "FileSystemAccessLocal" } })
+        const interactions = browser_interactions(view.webContents, id, host, send, () => view.setVisible(false), () => { view.setVisible(true); view.webContents.focus() }, (x, y) => { const bounds = view.getBounds(), zoom = window.webContents.getZoomFactor(); return { x: (bounds.x + x) / zoom, y: (bounds.y + y) / zoom } })
+        const ready = Promise.all([observe_browser(view.webContents), interactions.ready])
+        const entry: Entry = { view, session: profile_session, visible: false, profile, interactions }
         views.set(id, entry)
         view.setVisible(false)
         view.setBounds({ x: 0, y: 0, width: 1, height: 1 })
         window.contentView.addChildView(view)
         const contents = view.webContents
+        if (!download_sessions.has(profile_session)) {
+            const download = (_event: Electron.Event, item: Electron.DownloadItem, source: Electron.WebContents) => {
+                const entry = [...views].find(([, entry]) => entry.view.webContents === source)
+                if (!entry) return
+                // A target=_blank attachment never commits a document. Close only its empty desk tile, after the transfer finishes.
+                item.once("done", () => { if (views.get(entry[0]) === entry[1] && !source.isDestroyed() && ["", "about:blank"].includes(source.getURL())) send({ type: "view_download", id: entry[0] }) })
+            }
+            profile_session.on("will-download", download)
+            download_sessions.set(profile_session, download)
+        }
         for (const event of ["did-navigate", "did-navigate-in-page", "did-start-loading", "did-stop-loading", "page-title-updated"] as const) contents.on(event as "did-navigate", () => publish(id, entry))
         const guard = (event: Electron.Event, next: string) => { try { browser_address(next) } catch { event.preventDefault() } }
         contents.on("will-navigate", guard); contents.on("will-redirect", guard)
         contents.setWindowOpenHandler(({ url: target }) => { try { send({ type: "view_popup", id, url: browser_address(target) }) } catch { /* not a web address */ } return { action: "deny" } })
         contents.on("focus", () => send({ type: "view_focus", id }))
         contents.on("render-process-gone", () => send({ type: "view_error", id, message: "The page crashed" }))
-        void ready.then(() => { if (!contents.isDestroyed()) return contents.loadURL(address) }).catch(() => publish(id, entry))
+        // Page.enable needs a renderer. Initialize a blank document before waiting for interception, then load untrusted content.
+        void Promise.all([contents.loadURL("about:blank"), ready]).then(() => { if (!contents.isDestroyed()) return contents.loadURL(address) }).catch(error => send({ type: "view_error", id, message: String(error) }))
     }
     function bounds(id: number, entry: Entry, x: number, y: number, width: number, height: number): void {
         const zoom = window.webContents.getZoomFactor(), area = window.getContentBounds()
@@ -122,6 +145,7 @@ export function host_views(window: BrowserWindow): Host_Views {
             const entry = views.get(request.id)
             if (!alive(entry)) { if (request.op !== "close") send({ type: "view_gone", id: request.id }); return true }
             const contents = entry.view.webContents
+            if (request.op === "dialog" || request.op === "pick" || request.op === "context") { void entry.interactions.receive(request).catch(error => send({ type: "view_error", id: request.id, message: String(error) })); return true }
             switch (request.op) {
                 case "bounds": bounds(request.id, entry, request.x, request.y, request.width, request.height); break
                 case "show": entry.visible = true; entry.view.setVisible(true); break

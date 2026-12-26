@@ -3,6 +3,7 @@ import type { desk_window } from "../index.ts"
 import { state, text } from "../index.ts"
 import { document_of } from "../plugin/flow.ts"
 import { head_part } from "../window/head.ts"
+const in_gui = () => typeof navigator !== "undefined" && /\bElectron\//.test(navigator.userAgent)
 const pending = new WeakSet<desk_window>()
 function downloadable(item: desk_window): boolean {
     const collection = item.folder_view && !item.path && item.collection_index == null
@@ -10,10 +11,10 @@ function downloadable(item: desk_window): boolean {
 }
 export function sync_download(item: desk_window): void {
     const button = head_part<HTMLButtonElement>(item, ".desk_wbox_head_download")
-    if (button) button.disabled = !downloadable(item) || pending.has(item)
+    if (button) { button.hidden = in_gui(); button.disabled = in_gui() || !downloadable(item) || pending.has(item) }
 }
 export async function download_window(item: desk_window): Promise<void> {
-    if (!downloadable(item) || pending.has(item)) return
+    if (in_gui() || !downloadable(item) || pending.has(item)) return
     pending.add(item); sync_download(item)
     try {
         const file = item.commit ? await item.commit() : item.file || document_of(item).file

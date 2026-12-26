@@ -113,8 +113,9 @@ export type Agent_Deps = { selected: () => string, ancestor?: (id: string) => st
 
 const stamps = new WeakMap<object, { path: string, compute: string }>()
 // The computer a file was opened from: decided when it is first shown, so changing the selected computer later does not move a window
-export function compute_of(item: { path: string }, selected: () => string): string {
+export function compute_of(item: { path: string }, selected: () => string, owner?: string): string {
     const path = item.path.trim()
+    if (owner) { stamps.set(item, { path, compute: owner }); return owner }
     if (path.startsWith("host:window:")) return host_compute_id
     const stamp = stamps.get(item)
     if (stamp?.path === path) return stamp.compute

@@ -69,7 +69,7 @@ function node_directory(node: fs_node): dir_handle {
 export function compute_parent(id: string): string | undefined { return computes.get(id)?.parent }
 export function computer_ancestor(id: string): string {
     const seen = new Set<string>()
-    while (computes.get(id)?.saved?.parent && !seen.has(id)) { seen.add(id); id = computes.get(id)!.saved!.parent! }
+    while (computes.get(id)?.parent && !seen.has(id)) { seen.add(id); id = computes.get(id)!.parent! }
     return id
 }
 export function selected_compute(): string { return selected }

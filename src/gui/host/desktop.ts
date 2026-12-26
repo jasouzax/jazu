@@ -54,7 +54,13 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
         const request = parse_desktop_request(value)
         if (wm !== "bare" && /^(apps|launch|power|devices|bluetooth|drive|session|network)/.test(request.op)) throw new Error("Available only when JAZU is the desktop")
         switch (request.op) {
-            case "browser_read": case "browser_change": case "browser_install": return browser_request(request, window)
+            case "browser_read": case "browser_change": return browser_request(request)
+            case "browser_install": {
+                if (!request.folder) throw new Error("Select an extension folder")
+                const result = await host.fs({ op: "stat", path: request.folder })
+                if (result.op !== "stat" || result.stat.kind !== "dir") throw new Error("Select an extension folder")
+                return browser_request({ ...request, folder: host.native(request.folder) })
+            }
             case "input": return input?.state()
             case "input_set": await input?.set(request); return {}
             case "input_focus": input?.focus_page(); return {}

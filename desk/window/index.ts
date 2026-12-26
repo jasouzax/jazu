@@ -338,6 +338,12 @@ function body_for(item: desk_window): void {
 }
 
 export function render_window(item: desk_window): void {
+    if (item.transient) {
+        renders.get(item)?.abort(); process_hooks.release_body(item)
+        set_body(item, item.transient.body); refresh_tab(item)
+        for (const node of item.el.querySelectorAll<HTMLElement>(".desk_wbox_head_mime, .desk_wbox_head_mode, .desk_wbox_head_save, .desk_wbox_head_download, .desk_wbox_head_address")) node.hidden = true
+        return
+    }
     if (item.native) {
         renders.get(item)?.abort(); process_hooks.release_body(item)
         set_body(item, item.native.body); refresh_tab(item)

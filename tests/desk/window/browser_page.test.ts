@@ -49,3 +49,24 @@ test("failed extension changes restore the checkbox and report an error without 
         assert.equal(root.querySelector('[role="status"]')?.textContent, "Write refused")
     } finally { if (original) Object.defineProperty(globalThis, "document", original); else Reflect.deleteProperty(globalThis, "document") }
 })
+
+test("history clearing waits for one confirmation and ignores cancelled or disposed requests", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "document"), { document, Event } = parseHTML('<html lang="en"><body></body></html>')
+    Object.defineProperty(globalThis, "document", { value: document, configurable: true })
+    try {
+        const controller = new AbortController(), confirmations: ((allow: boolean) => void)[] = []
+        let changes = 0
+        const root = browser_page_element("history", () => {}, {
+            read: async () => history("Kept visit"),
+            change: async () => { changes++ },
+            confirm: () => new Promise(resolve => confirmations.push(resolve)),
+        }, "", controller.signal)
+        await flush()
+        const clear = [...root.querySelectorAll("button")].find(button => button.textContent === "Clear browsing history")!
+        clear.dispatchEvent(new Event("click")); clear.dispatchEvent(new Event("click"))
+        assert.equal(confirmations.length, 1); assert.equal(changes, 0)
+        confirmations[0](false); await flush(); assert.equal(changes, 0)
+        clear.dispatchEvent(new Event("click")); confirmations[1](true); await flush(); assert.equal(changes, 1)
+        clear.dispatchEvent(new Event("click")); controller.abort(); confirmations[2](true); await flush(); assert.equal(changes, 1)
+    } finally { if (original) Object.defineProperty(globalThis, "document", original); else Reflect.deleteProperty(globalThis, "document") }
+})

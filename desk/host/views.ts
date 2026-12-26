@@ -27,6 +27,7 @@ export class Views_Client {
     bounds(id: number, x: number, y: number, width: number, height: number): void { this.#post({ type: "view", op: "bounds", id, x, y, width, height }) }
     navigate(id: number, url: string): void { this.#post({ type: "view", op: "navigate", id, url }) }
     command(id: number, op: "show" | "hide" | "back" | "forward" | "reload" | "stop" | "focus"): void { this.#post({ type: "view", op, id }) }
+    respond(request: Extract<View_Request, { op: "context" | "dialog" | "pick" }>): void { this.#post(request) }
     // A deleted computer: its browser profile is erased and its views close
     forget(profile: string): void { this.#post({ type: "view", op: "forget", profile }) }
     fork(profile: string, parent_profile: string): void { this.#post({ type: "view", op: "fork", profile, parent_profile }) }

@@ -19,6 +19,16 @@
   },
   "languages": {
     "en": {
+      "browser_context_menu": "Browser menu",
+      "browser_dialog_title": "Website message",
+      "browser_select_file": "Select files to upload",
+      "browser_select_folder": "Select a folder",
+      "browser_reload": "Reload",
+      "browser_select_all": "Select all",
+      "browser_open_link": "Open link in new window",
+      "browser_copy_link": "Copy link address",
+      "browser_download": "Save link or image",
+      "browser_selected": "Selected",
       "dialog_close": "Close",
       "dialog_required": "Enter a value to continue.",
       "save_no_folders": "No subfolders. You can save in this folder.",
@@ -807,6 +817,16 @@
       "site_overview_table_cell": "Cell {row}, {column}"
     },
     "ja": {
+      "browser_context_menu": "ブラウザーメニュー",
+      "browser_dialog_title": "ウェブサイトのメッセージ",
+      "browser_select_file": "アップロードするファイルを選択",
+      "browser_select_folder": "フォルダーを選択",
+      "browser_reload": "再読み込み",
+      "browser_select_all": "すべて選択",
+      "browser_open_link": "新しいウィンドウでリンクを開く",
+      "browser_copy_link": "リンクのアドレスをコピー",
+      "browser_download": "リンクまたは画像を保存",
+      "browser_selected": "選択済み",
       "dialog_close": "閉じる",
       "dialog_required": "値を入力してください。",
       "save_no_folders": "サブフォルダーはありません。このフォルダーに保存できます。",

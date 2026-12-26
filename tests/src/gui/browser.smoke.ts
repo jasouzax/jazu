@@ -1,4 +1,4 @@
-/* Real Electron local-browser acceptance; no personal server or public network is used. */
+/* Real embedded Electron browser regression. The website, uploads, extension and downloads are isolated local fixtures. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { _electron } from "playwright"
@@ -9,111 +9,159 @@ import { createServer } from "node:http"
 import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { build_gui } from "../../../src/gui/build.ts"
-import { pathToFileURL } from "node:url"
+import { static_serve_command } from "../../../src/action/serve/static.ts"
 
-test("local browser navigates, manages compute-scoped pages and retains its profile without receiving the desktop bridge",{timeout:90000},async()=>{
-    const root=process.cwd(),profile=await mkdtemp(join(tmpdir(),"jazu-browser-")),require=createRequire(resolve(root,"package.json"))
-    const remote=createServer((request,response)=>{
+test("GUI browsers stay embedded across compute profiles, dialogs, pickers, menus and downloads", { timeout: 180000 }, async () => {
+    const root = process.cwd(), fixture = await mkdtemp(join(tmpdir(), "jazu-embedded-browser-")), require = createRequire(resolve(root, "package.json"))
+    await mkdir(join(fixture, "downloads")); await mkdir(join(fixture, "upload-folder")); await mkdir(join(fixture, "fixture-extension"))
+    await writeFile(join(fixture, "upload.txt"), "upload bytes")
+    await writeFile(join(fixture, "upload-folder", "nested.txt"), "folder bytes")
+    await writeFile(join(fixture, "fixture-extension", "manifest.json"), JSON.stringify({ manifest_version: 3, name: "Embedded fixture", version: "1.0", content_scripts: [{ matches: ["http://localhost/*"], js: ["content.js"] }] }))
+    await writeFile(join(fixture, "fixture-extension", "content.js"), "document.documentElement.dataset.extension = 'loaded'")
+    const remote = createServer((request, response) => {
         if (request.url === "/download") { response.setHeader("content-disposition", 'attachment; filename="probe.txt"'); response.end("native download"); return }
-        response.setHeader("content-type","text/html");response.end(`<title>Local web fixture</title><h1>${request.url==="/second"?"Second":"First"}</h1>`)
+        response.setHeader("content-type", "text/html")
+        response.end(`<title>Embedded fixture</title><h1>${request.url}</h1><a id="link" href="/second">Second</a><a id="download" href="/download" target="_blank">Download</a><input id="upload" type="file" multiple><input id="folder" type="file" webkitdirectory><script>for(const id of ['upload','folder'])document.getElementById(id).onchange=e=>document.documentElement.dataset[id]=[...e.target.files].map(f=>f.name).join(',')</script>`)
     })
-    remote.listen(0,"127.0.0.1");await once(remote,"listening")
-    const origin=`http://127.0.0.1:${(remote.address() as {port:number}).port}`
-    const desk=createServer((_request,response)=>{response.setHeader("content-type","text/html");response.end(`<title>Local workspace</title><a id="open" href="${origin}/" target="_blank">Open</a>`)})
-    desk.listen(0,"127.0.0.1");await once(desk,"listening")
-    const runtime=process.env.JAZU_NATIVE_APP?join(resolve(process.env.JAZU_NATIVE_APP),process.platform==="darwin"?"runtime/jazu-runtime.app/Contents":"runtime"):undefined
-    const source=runtime?join(runtime,process.platform==="darwin"?"Resources/app":"resources/app"):root
-    const installed_build=runtime?(await import(pathToFileURL(join(source,"src/gui/build.ts")).href)).build_gui:build_gui
-    const directory=await installed_build(profile),env:NodeJS.ProcessEnv={...process.env,JAZU_GUI_PROCESS:"1",JAZU_GUI_RUNTIME:directory,JAZU_GUI_PROFILE:profile,JAZU_APP_ROOT:profile,JAZU_APP_URL:`http://127.0.0.1:${(desk.address() as {port:number}).port}/desk`}
-    delete env.ELECTRON_RUN_AS_NODE
-    let app:Awaited<ReturnType<typeof _electron.launch>>|undefined
-    try{
-        app=await _electron.launch({executablePath:runtime?join(runtime,process.platform==="darwin"?"MacOS/jazu-runtime":process.platform==="win32"?"jazu-runtime.exe":"jazu-runtime"):require("electron"),args:[resolve(source,"src/main.ts")],env:Object.fromEntries(Object.entries(env).filter((item):item is [string,string]=>item[1]!==undefined))})
-        const workspace=await app.firstWindow();await workspace.locator("#open").waitFor()
-        const browser_open=app.waitForEvent("window");await workspace.locator("#open").click();const toolbar=await browser_open;await toolbar.locator("#address").waitFor()
-        const remote_value=async(expression:string)=>app!.evaluate(async({webContents},{origin,expression})=>{const page=webContents.getAllWebContents().find(page=>page.getURL().startsWith(origin));return page?await page.executeJavaScript(expression):null},{origin,expression})
-        const wait_url=async(url:string)=>{for(let i=0;i<200;i++){if(await remote_value("location.href")===url)return;await new Promise(resolve=>setTimeout(resolve,25))}throw Error("Browser did not navigate")}
-        await wait_url(origin+"/")
-        assert.equal(await remote_value("typeof window.require"),"undefined")
-        assert.equal(await remote_value("new Promise(resolve=>{let bridged=false;window.addEventListener('message',event=>{if(event.data?.direction==='to_page')bridged=true});window.postMessage({channel:'jazu-host',direction:'to_host',message:{type:'hello'}},location.origin);setTimeout(()=>resolve(bridged),100)})"),false)
-        await remote_value("localStorage.setItem('local-workspace','persistent');true")
-        await toolbar.locator("#address").fill(origin+"/second");await toolbar.locator("#address").press("Enter");await wait_url(origin+"/second")
-        await toolbar.locator('[data-action="back"]').click();await wait_url(origin+"/")
-        await toolbar.locator("#address").fill("file:///C:/private");await toolbar.locator("#address").press("Enter");await toolbar.locator("#status").filter({hasText:/HTTP/}).waitFor();assert.equal(await remote_value("location.href"),origin+"/")
-        const internal_value = (expression: string) => app!.evaluate(async ({ webContents }, expression) => {
-            const contents = webContents.getAllWebContents().find(item => item.getURL().startsWith("browser:"))
-            return contents ? contents.executeJavaScript(expression) : null
-        }, expression)
-        const wait_internal = async (expression: string) => {
-            for (let attempt = 0; attempt < 200; attempt++) {
-                if (await internal_value(expression)) return
-                await new Promise(resolve => setTimeout(resolve, 25))
-            }
-            throw new Error(`Internal page did not reach expected state: ${expression}; ${await internal_value("document.body.innerText")}`)
+    remote.listen(0, "127.0.0.1"); await once(remote, "listening")
+    const port = (remote.address() as { port: number }).port, origin = `http://localhost:${port}`
+    const server = await static_serve_command(root, { host: "127.0.0.1", port: "0" })
+    if (!server.listening) await once(server, "listening")
+    const directory = await build_gui(root), address = `http://127.0.0.1:${(server.address() as { port: number }).port}/desk/`
+    const env: NodeJS.ProcessEnv = { ...process.env, JAZU_GUI_PROCESS: "1", JAZU_GUI_RUNTIME: directory, JAZU_GUI_PROFILE: join(fixture, "profile"), JAZU_APP_ROOT: fixture, JAZU_APP_URL: address }
+    delete env.ELECTRON_RUN_AS_NODE; delete env.JAZU_PROCESS_WORKER
+    let app: Awaited<ReturnType<typeof _electron.launch>> | undefined
+    try {
+        app = await _electron.launch({ executablePath: require("electron"), args: [resolve(root, "src/main.ts"), "--disable-gpu"], env: Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => pair[1] !== undefined)) })
+        const page = await app.firstWindow()
+        await page.waitForFunction(() => (window as any).jazu_computes_snapshot?.selected === "host-computer")
+        await page.waitForFunction(() => !document.querySelector("#main-content")?.hasAttribute("inert"))
+        await app.evaluate(({ app }, path) => app.setPath("downloads", path), join(fixture, "downloads"))
+        const open = async (url: string) => {
+            const count = await page.locator(".desk_wbox").count()
+            await app!.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0].webContents.send("jazu-host", { type: "browser_open", url }), url)
+            await page.waitForFunction(count => document.querySelectorAll(".desk_wbox").length > count, count)
+            const id = await page.locator(".desk_wbox").last().getAttribute("data-window")
+            return page.locator(`.desk_wbox[data-window="${id}"]`)
         }
-        const navigate = async (url: string) => { await toolbar.locator("#address").fill(url); await toolbar.locator("#address").press("Enter") }
-        // Use source text for the renderer helper so TSX's function-name annotation is not serialized into another runtime.
-        const desktop = (request: unknown) => workspace.evaluate(`new Promise((resolve, reject) => {
-            const id = 123456
-            const timer = setTimeout(() => { window.removeEventListener("message", receive); reject(new Error("Desktop browser request timed out")) }, 10000)
-            const receive = event => {
-                const reply = event.data?.message
-                if (event.data?.direction !== "to_page" || reply?.type !== "desktop_result" || reply.id !== id) return
-                clearTimeout(timer); window.removeEventListener("message", receive)
-                if (reply.error) reject(new Error(reply.error.message)); else resolve(reply.result)
-            }
-            window.addEventListener("message", receive)
-            window.postMessage({ channel: "jazu-host", direction: "to_host", message: { type: "desktop", id, request: ${JSON.stringify(request)} } }, location.origin)
-        })`)
-        await navigate("browser://history")
-        await wait_internal("document.querySelectorAll('li').length >= 2")
-        assert.match(await internal_value("document.body.innerText"), /Local web fixture/)
-        const other = await desktop({ op: "browser_read", profile: "isolated", page: "history" }) as { entries: unknown[] }
-        assert.deepEqual(other.entries, [])
-        await internal_value("document.querySelector('input[type=search]').value='no-such-visit'; document.querySelector('input[type=search]').dispatchEvent(new Event('input')); true")
-        await wait_internal("document.querySelector('[role=status]').textContent === 'No records yet.'")
-        await toolbar.locator('[data-action="back"]').click(); await wait_url(origin + "/")
-        await app.evaluate(({ webContents }, { origin, destination }) => {
-            const contents = webContents.getAllWebContents().find(item => item.getURL().startsWith(origin))!
-            return new Promise<void>(resolve => {
-                contents.session.once("will-download", (_event, item) => { item.setSavePath(destination); item.once("done", () => resolve()) })
-                contents.downloadURL(origin + "/download")
-            })
-        }, { origin, destination: join(profile, "probe.txt") })
-        await navigate("browser://downloads")
-        await wait_internal("document.body.innerText.includes('probe.txt (completed)')")
-        await internal_value("[...document.querySelectorAll('button')].find(button=>button.textContent==='Remove').click(); true")
-        await wait_internal("document.querySelector('[role=status]').textContent === 'No records yet.'")
-        assert.equal(await readFile(join(profile, "probe.txt"), "utf8"), "native download")
-        const extension = join(profile, "fixture-extension")
-        await mkdir(extension)
-        await writeFile(join(extension, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "Native fixture", version: "1.0", content_scripts: [{ matches: ["http://127.0.0.1/*"], js: ["content.js"] }] }))
-        await writeFile(join(extension, "content.js"), "document.documentElement.dataset.nativeExtension = 'loaded'")
-        await app.evaluate(({ dialog }, extension) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [extension] }) }, extension)
-        await navigate("browser://extensions")
-        await wait_internal("document.body.innerText.includes('Load unpacked extension')")
-        await internal_value("[...document.querySelectorAll('button')].find(button=>button.textContent==='Load unpacked extension').click(); true")
-        await wait_internal("document.querySelector('li')?.textContent.includes('Native fixture')")
-        await navigate(origin + "/second"); await wait_url(origin + "/second")
-        for (let attempt = 0; attempt < 100 && await remote_value("document.documentElement.dataset.nativeExtension") !== "loaded"; attempt++) await new Promise(resolve => setTimeout(resolve, 25))
-        assert.equal(await remote_value("document.documentElement.dataset.nativeExtension"), "loaded")
-        await navigate("browser://extensions")
-        await wait_internal("document.querySelector('input[type=checkbox]')?.checked === true")
-        await internal_value("document.querySelector('input[type=checkbox]').click(); true")
-        await wait_internal("document.querySelector('input[type=checkbox]')?.checked === false && !document.querySelector('input[type=checkbox]').disabled")
-        await navigate(origin + "/"); await wait_url(origin + "/")
-        assert.equal(await remote_value("document.documentElement.dataset.nativeExtension"), undefined)
-        await navigate("browser://extensions")
-        await wait_internal("document.querySelector('li')?.textContent.includes('Native fixture')")
-        await internal_value("[...document.querySelectorAll('button')].find(button=>button.textContent==='Remove').click(); true")
-        await wait_internal("document.querySelector('[role=status]').textContent === 'No records yet.'")
-        await navigate(origin + "/"); await wait_url(origin + "/")
-        const closed=toolbar.waitForEvent("close");await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows().find(window=>window.webContents.getURL().startsWith("data:"))?.close()});await closed
-        const reopened=app.waitForEvent("window");await workspace.locator("#open").click();const second=await reopened;await second.locator("#address").waitFor();await wait_url(origin+"/")
-        assert.equal(await remote_value("localStorage.getItem('local-workspace')"),"persistent")
-        assert.equal(await workspace.title(),"Local workspace")
-        const empty_open=app.waitForEvent("window");const accelerator=await app.evaluate(({Menu})=>{const item=Menu.getApplicationMenu()!.getMenuItemById("workspace-new-browser")!;item.click(item,undefined,{} as Electron.KeyboardEvent);return item.accelerator});assert.equal(accelerator,"CmdOrCtrl+N");const empty=await empty_open;await empty.locator("#address").waitFor();assert.equal(await empty.locator("#address").inputValue(),"")
-    }finally{
-        await app?.close();await new Promise<void>(resolve=>{desk.close(()=>resolve());desk.closeAllConnections()});await new Promise<void>(resolve=>{remote.close(()=>resolve());remote.closeAllConnections()});await rm(profile,{recursive:true,force:true})
+        const value = (expression: string, child = false) => app!.evaluate(async ({ webContents }, { origin, expression, child }) => {
+            const contents = webContents.getAllWebContents().find(item => item.getURL().startsWith(origin) && item.session.storagePath!.includes("computer-") === child)
+            return contents ? contents.executeJavaScript(expression, true) : null
+        }, { origin, expression, child })
+        const wait_value = async (expression: string, expected: unknown, child = false) => {
+            for (let index = 0; index < 200; index++) { if (await value(expression, child) === expected) return; await new Promise(resolve => setTimeout(resolve, 25)) }
+            throw new Error(`Browser value did not settle: ${expression}; files=${JSON.stringify(await value("[...document.querySelector('#folder').files].map(f=>({name:f.name,path:f.webkitRelativePath}))",child))}; dialogs=${await page.locator('dialog[open]').allTextContents()}; states=${JSON.stringify(await page.locator('.server_site_view').evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.state)))}; contents=${JSON.stringify(await app!.evaluate(({ webContents }) => webContents.getAllWebContents().map(item => ({ url: item.getURL(), profile: item.session.storagePath }))))}`)
+        }
+        const host = await open(`localhost:${port}/`)
+        await host.locator(".server_site_native").waitFor(); await wait_value("location.href", origin + "/")
+        assert.equal(await value("typeof window.require"), "undefined")
+        assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
+        await value("localStorage.setItem('compute','host'); true")
+        await page.locator("#head_menu").evaluate(node => node.setAttribute("open", ""))
+        await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()
+        await page.locator('[data-options-for="desk:computes"]').getByRole("button", { name: "Compute", exact: true }).click()
+        await page.locator(".desk_item_rename").fill("Browser Child"); await page.locator(".desk_item_rename").press("Enter")
+        const child_id = await page.evaluate(() => (window as any).jazu_computes_snapshot.selected)
+        assert.notEqual(child_id, "host-computer")
+        await page.locator("#head_menu").evaluate(node => node.removeAttribute("open"))
+        const child = await open(`localhost:${port}/child`)
+        await child.locator(".server_site_native").waitFor(); await wait_value("location.pathname", "/child", true)
+        assert.equal(await value("localStorage.getItem('compute')", true), "host")
+        await value("localStorage.setItem('compute','child'); true", true)
+        assert.equal(await value("localStorage.getItem('compute')"), "host")
+        await app.evaluate(({ webContents }, origin) => webContents.getAllWebContents().find(item => item.getURL().startsWith(origin) && !item.session.storagePath!.includes("computer-"))!.focus(), origin)
+        await page.waitForFunction(() => (window as any).jazu_computes_snapshot.selected === "host-computer")
+        await page.locator("#head_menu").evaluate(node => node.setAttribute("open", ""))
+        await page.locator(`[data-compute-id="${child_id}"] > details > summary`).click()
+        await page.waitForFunction(id => (window as any).jazu_computes_snapshot.selected === id, child_id)
+        await page.locator("#head_menu").evaluate(node => node.removeAttribute("open"))
+        assert(await child.evaluate(node => node.classList.contains("is_focus")))
+        await page.locator("#head_menu").evaluate(node => node.setAttribute("open", ""))
+        await page.locator('[data-compute-id="vfs"] > details > summary').click()
+        await page.waitForFunction(() => (window as any).jazu_computes_snapshot.selected === "vfs")
+        assert.equal(await child.evaluate(node => node.classList.contains("is_focus")), false)
+        assert.equal(await host.evaluate(node => node.classList.contains("is_focus")), false)
+        await page.locator(`[data-compute-id="${child_id}"] > details > summary`).click()
+        await page.waitForFunction(id => (window as any).jazu_computes_snapshot.selected === id, child_id)
+        await page.locator("#head_menu").evaluate(node => node.removeAttribute("open"))
+        assert(await child.evaluate(node => node.classList.contains("is_focus")))
+        await wait_value("document.hasFocus()", true, true)
+        await child.locator(".desk_wbox_head_path").fill("browser:///"); await child.locator(".desk_wbox_head_path").press("Enter")
+        await child.locator(".server_browser_page").waitFor()
+        await child.getByRole("button", { name: "History: browser:///history", exact: true }).click()
+        await child.getByText("Embedded fixture", { exact: false }).first().waitFor()
+        assert.equal(await child.getByText("This page needs a connection", { exact: false }).count(), 0)
+        assert.equal(await page.locator(".desk_wbox_head_download:visible").count(), 0)
+        await child.locator(".desk_wbox_head_path").fill(`localhost:${port}/child`); await child.locator(".desk_wbox_head_path").press("Enter")
+        await wait_value("location.pathname", "/child", true)
+        assert.equal(await value("typeof window.showDirectoryPicker", true), "undefined")
+        assert.equal(await value("typeof navigator.storage.getDirectory", true), "function")
+        const alert = value("alert('Embedded alert'); true", true)
+        await page.locator("dialog[data-browser-dialog]").getByText("Embedded alert").waitFor()
+        await page.locator("dialog[data-browser-dialog]").getByRole("button", { name: "OK", exact: true }).click(); await alert
+        const prompt = value("window.promptResult=prompt('Embedded prompt','initial'); true", true)
+        await page.locator("dialog[data-browser-dialog] input").fill("typed value")
+        await page.locator("dialog[data-browser-dialog]").getByRole("button", { name: "OK", exact: true }).click(); await prompt
+        assert.equal(await value("window.promptResult", true), "typed value")
+        const confirm = value("window.confirmResult=confirm('Embedded confirm'); true", true)
+        await page.locator("dialog[data-browser-dialog]").getByRole("button", { name: "Cancel", exact: true }).click(); await confirm
+        assert.equal(await value("window.confirmResult", true), false)
+        await value("document.querySelector('#upload').click(); true", true)
+        const picker = page.locator('.desk_wbox[data-transient="true"]')
+        await picker.locator('[data-path="/upload.txt"] .desk_folder_tile').click()
+        await picker.getByRole("button", { name: "OK", exact: true }).click()
+        await wait_value("document.documentElement.dataset.upload", "upload.txt", true)
+        assert.equal(await value("document.querySelector('#upload').files[0].text()", true), "upload bytes")
+        await value("document.querySelector('#upload').click(); true", true)
+        await picker.getByRole("button", { name: "Cancel", exact: true }).click()
+        assert.equal(await value("document.querySelector('#upload').files[0].name", true), "upload.txt")
+        await value("document.querySelector('#folder').click(); true", true)
+        await picker.locator('[data-path="/upload-folder"] .desk_folder_tile').click()
+        await picker.locator('.desk_save_location').getByText('/upload-folder', { exact: true }).waitFor()
+        await picker.getByRole("button", { name: "OK", exact: true }).click()
+        await wait_value("document.documentElement.dataset.folder", "nested.txt", true)
+        assert.equal(await value("document.querySelector('#folder').files[0].webkitRelativePath", true), "upload-folder/nested.txt")
+        assert.equal(await value("document.querySelector('#folder').files[0].text()", true), "folder bytes")
+        await page.waitForTimeout(100)
+        await app.evaluate(async ({ webContents, BrowserWindow }, origin) => {
+            const contents = webContents.getAllWebContents().find(item => item.getURL().startsWith(origin) && item.session.storagePath!.includes("computer-"))!
+            BrowserWindow.getAllWindows()[0].focus(); contents.focus()
+            const point = await contents.executeJavaScript("(()=>{const r=document.querySelector('#link').getBoundingClientRect(); return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()")
+            await contents.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", button: "right", clickCount: 1, ...point })
+            await contents.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", button: "right", clickCount: 1, ...point })
+        }, origin)
+        const menu = page.getByRole("menu", { name: "Browser menu", exact: true })
+        await menu.getByRole("menuitem", { name: "Open link in new window", exact: true }).waitFor()
+        await value("window.reloadProbe=true; true", true)
+        await menu.getByRole("menuitem", { name: "Reload", exact: true }).click(); await menu.waitFor({ state: "detached" })
+        await wait_value("window.reloadProbe", undefined, true)
+        const windows_before_download = await page.locator(".desk_wbox").count()
+        await value("document.querySelector('#download').click(); true", true)
+        for (let attempt = 0; attempt < 200; attempt++) { try { if (await readFile(join(fixture, "downloads/probe.txt"), "utf8") === "native download") break } catch {}; await new Promise(resolve => setTimeout(resolve, 25)) }
+        assert.equal(await readFile(join(fixture, "downloads/probe.txt"), "utf8"), "native download")
+        await page.waitForFunction(count => document.querySelectorAll(".desk_wbox").length === count, windows_before_download)
+        assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
+        await child.locator(".desk_wbox_head_path").fill("browser:///extensions"); await child.locator(".desk_wbox_head_path").press("Enter")
+        await child.getByRole("button", { name: "Load unpacked extension", exact: true }).click()
+        await picker.locator('[data-path="/fixture-extension"] .desk_folder_tile').click()
+        await picker.locator('.desk_save_location').getByText('/fixture-extension', { exact: true }).waitFor()
+        await picker.getByRole("button", { name: "OK", exact: true }).click()
+        await child.getByRole("checkbox", { name: "Enabled: Embedded fixture", exact: true }).waitFor()
+        await child.locator(".desk_wbox_head_path").fill(`localhost:${port}/child`); await child.locator(".desk_wbox_head_path").press("Enter")
+        await wait_value("document.documentElement.dataset.extension", "loaded", true)
+        assert.equal(await value("document.documentElement.dataset.extension"), undefined)
+        await child.locator(".desk_wbox_head_path").fill("browser:///extensions"); await child.locator(".desk_wbox_head_path").press("Enter")
+        await child.getByRole("checkbox", { name: "Enabled: Embedded fixture", exact: true }).uncheck()
+        await page.waitForFunction(id => { const input = document.querySelector<HTMLInputElement>(`.desk_wbox[data-window="${id}"] input[type="checkbox"]`); return input && !input.disabled && !input.checked }, await child.getAttribute("data-window"))
+        await child.locator(".desk_wbox_head_path").fill(`localhost:${port}/child`); await child.locator(".desk_wbox_head_path").press("Enter")
+        await wait_value("document.documentElement.dataset.extension", undefined, true)
+        await child.locator(".desk_wbox_head_path").fill("browser:///extensions"); await child.locator(".desk_wbox_head_path").press("Enter")
+        await child.getByRole("button", { name: "Remove", exact: true }).click()
+        await child.getByRole("checkbox", { name: "Enabled: Embedded fixture", exact: true }).waitFor({ state: "detached" })
+    } finally {
+        await app?.close()
+        await new Promise<void>(done => { server.close(() => done()); server.closeAllConnections() })
+        await new Promise<void>(done => { remote.close(() => done()); remote.closeAllConnections() })
+        await rm(fixture, { recursive: true, force: true })
     }
 })

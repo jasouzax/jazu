@@ -26,7 +26,7 @@ type tile_state = {
     name: HTMLElement, signature: string, generation: number, started: boolean, urls: Set<string>,
 }
 
-export function folder_body(item: desk_window, signal: AbortSignal): HTMLElement {
+export function folder_body(item: desk_window, signal: AbortSignal, picker?: { resolve(path: string): Promise<fs_node | null>, open(node: fs_node): void }): HTMLElement {
     const body = document.createElement("div"); body.className = "desk_wbox_body_folder"
     const status = document.createElement("p"); status.className = "desk_folder_status"; status.setAttribute("role", "status")
     const grid = document.createElement("ul"); grid.className = "desk_folder_grid"; grid.setAttribute("aria-label", text("folder_contents"))
@@ -148,13 +148,13 @@ export function folder_body(item: desk_window, signal: AbortSignal): HTMLElement
         const name = document.createElement("span"); name.className = "desk_folder_name"
         frame.append(icon); tile.append(frame, name); row.append(tile)
         const entry: tile_state = { node, row, tile, frame, icon, name, signature: "", generation: 0, started: false, urls: new Set() }
-        tile.addEventListener("click", event => { if (event.detail <= 1) void open_source(item, `file://${entry.node.path}`) })
+        tile.addEventListener("click", event => { if (event.detail <= 1) { if (picker) picker.open(entry.node); else void open_source(item, `file://${entry.node.path}`) } })
         return entry
     }
     const refresh = async () => {
         const current = ++revision
         try {
-            const dir = await resolve(path_of())
+            const dir = await (picker?.resolve ?? resolve)(path_of())
             if (!dir || dir.kind !== "dir") throw new Error(text("folder_not_found"))
             await load_children(dir); await check_permissions([dir])
             if (signal.aborted || current !== revision) return
@@ -171,7 +171,7 @@ export function folder_body(item: desk_window, signal: AbortSignal): HTMLElement
                 if (entry.name.textContent !== node.name) entry.name.textContent = node.name
                 entry.tile.title = node.name
                 entry.tile.disabled = node.kind === "dir" ? !can_browse(node) : !can_read(node)
-                entry.tile.draggable = !entry.tile.disabled
+                entry.tile.draggable = !picker && !entry.tile.disabled
                 if (entry.row !== cursor) grid.insertBefore(entry.row, cursor)
                 cursor = entry.row.nextElementSibling
                 if (entry.started) schedule(entry)
@@ -188,8 +188,10 @@ export function folder_body(item: desk_window, signal: AbortSignal): HTMLElement
     }
     status.textContent = text("folder_loading")
     const entry_at = (target: Element) => tiles.get(target.closest<HTMLElement>(".desk_folder_entry")?.dataset.path ?? "")?.node ?? null
-    close_context = bind_folder_context(item, body, status, signal)
-    bind_folder_drag(item, body, status, () => directory, entry_at, signal)
+    if (!picker) {
+        close_context = bind_folder_context(item, body, status, signal)
+        bind_folder_drag(item, body, status, () => directory, entry_at, signal)
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     const changed = (event: Event) => {
         const { path, listing } = (event as CustomEvent<{ path: string, listing?: boolean }>).detail

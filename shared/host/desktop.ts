@@ -66,7 +66,7 @@ export function parse_desktop_request(value: unknown): Desktop_Request {
             if (raw.profile !== undefined && (typeof raw.profile !== "string" || !profile_pattern.test(raw.profile))) break
             if (raw.parent_profile !== undefined && (typeof raw.parent_profile !== "string" || !profile_pattern.test(raw.parent_profile) || !raw.profile)) break
             const context = { profile: raw.profile, parent_profile: raw.parent_profile }
-            if (raw.op === "browser_install") return { op: raw.op, ...context }
+            if (raw.op === "browser_install" && (raw.folder === undefined || typeof raw.folder === "string" && raw.folder.startsWith("/") && raw.folder.length <= 4096 && !raw.folder.includes("\0"))) return { op: raw.op, ...context, folder: raw.folder }
             if (raw.op === "browser_change") {
                 const change = parse_browser_change(raw.change)
                 if (change) return { op: raw.op, ...context, change }

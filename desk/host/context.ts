@@ -6,11 +6,10 @@
  *   native_profile   whether a site opens as a native browser view in the desktop, and in which browser profile
  * Responsibilities
  *   Host computers use native Chromium views inside Electron and streamed windows through the hosting service.
- *   Their scripts and sites share the same compute profile. Virtual computers use browser iframes.
+ *   Their scripts and sites share the same compute profile. Other virtual computers use browser iframes.
  */
 import { owner_link, owner_windows } from "../server/owner.ts"
-import { compute_is_real, selected_compute, computer_ancestor, compute_parent } from "../menu/computes.ts"
-import { virtual_network } from "../menu/computes/network.ts"
+import { selected_compute, computer_ancestor, compute_parent } from "../menu/computes.ts"
 import { compute_of, pick_agent, type Agent_Context } from "./agent.ts"
 import { profile_of, views_ready } from "./views.ts"
 
@@ -25,7 +24,7 @@ export function native_profile_of(compute: string): Native_Profile | null {
     const ancestor = computer_ancestor(compute)
     if (ancestor === "personal-server" || ancestor.startsWith("server-")) return null
     if (ancestor !== "host-computer" && !ancestor.startsWith("host-computer:")) return null
-    if (!compute_is_real(compute) && !virtual_network.internet(compute)) return null
+    // Child computers deliberately have no virtual-LAN lease. Their host's native browser remains available.
     const parent = compute_parent(compute)
     return { profile: profile_of(compute), ...(parent ? { parent_profile: profile_of(parent) ?? "host-computer" } : {}) }
 }

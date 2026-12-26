@@ -1,15 +1,17 @@
 /* Native browser views use the BROWSER runtime's stores, keyed by the actual Chromium session directory.
  * The GUI loads this adapter from its automation bundle; it never imports a server component directly. */
 import type { Session, WebContents } from "electron"
-import type { Native_Browser_Records } from "../../../shared/browser/data.ts"
+import type { Native_Browser_Records, Native_Browser_Options } from "../../../shared/browser/data.ts"
+import { download_path } from "./downloads.ts"
 import { browser_page_url } from "../../../shared/browser/page_url.ts"
 import { sync_extensions } from "../../../shared/host/extension_sync.ts"
 import { read_browser_page, change_browser_page } from "./page_data.ts"
 import { downloads_for, extensions_for, history_for } from "./records_hub.ts"
 
-export function create_browser_records(): Native_Browser_Records {
+export function create_browser_records(options: Native_Browser_Options = {}): Native_Browser_Records {
     const observed = new WeakSet<WebContents>()
     const sessions = new WeakMap<Session, Promise<void>>()
+    const pending_downloads = new Set<string>()
     const directory = (profile: Session) => {
         if (!profile.storagePath) throw new Error("Browser records need a persistent profile")
         return profile.storagePath
@@ -25,7 +27,13 @@ export function create_browser_records(): Native_Browser_Records {
             profile.on("will-download", (_event, item, source) => {
                 // Automation Web windows already record their downloads; this adapter owns native views only.
                 if (!source || !observed.has(source)) return
+                let target: string | undefined
+                if (options.download_directory) {
+                    try { target = download_path(options.download_directory(), item.getFilename(), pending_downloads); item.setSavePath(target) }
+                    catch (error) { if (target) pending_downloads.delete(target); item.cancel(); console.error("Could not choose browser download destination", error); return }
+                }
                 item.once("done", (_done, state) => {
+                    if (target) pending_downloads.delete(target)
                     void downloads_for(directory(profile)).add({ path: item.getSavePath(), filename: item.getFilename(), url: item.getURL(), mime_type: item.getMimeType(), size: item.getReceivedBytes(), state })
                         .catch(error => console.error("Could not save browser download", error))
                 })

@@ -4,7 +4,8 @@ import { join } from "node:path"
 import { mkdirSync } from "node:fs"
 import { attach_host } from "./host/ipc.ts"
 import { X509Certificate } from "node:crypto"
-import { open_browser, init_browser } from "./browser.ts"
+import { init_browser } from "./browser.ts"
+import { browser_address } from "./browser/address.ts"
 import { browser_text } from "./browser/text.ts"
 import { host_login_required } from "../../shared/host/login.ts"
 import { load_desktop } from "./load.ts"
@@ -45,8 +46,13 @@ export async function start_gui(address: string, directory: string): Promise<voi
     attach_host(window, url.origin, directory)
     if (session) app.once("will-quit", follow_pointer())
     const labels=browser_text(app.getLocale())
-    Menu.setApplicationMenu(Menu.buildFromTemplate([{label:labels.workspace,submenu:[{id:"workspace-new-browser",label:labels.new_window,accelerator:"CmdOrCtrl+N",click:()=>open_browser("about:blank",directory)},{type:"separator"},{role:"close"}]},{role:"editMenu"},{role:"viewMenu"}]))
-    window.webContents.on("before-input-event",(event,input)=>{if(input.type==="keyDown"&&(input.control||input.meta)&&input.key.toLowerCase()==="n"){event.preventDefault();open_browser("about:blank",directory)}})
+    const open = (value: string) => {
+        let address: string
+        try { address = browser_address(value, true) } catch { return /* executable and native-file links are not browser addresses */ }
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send("jazu-host", { type: "browser_open", url: address })
+    }
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{label:labels.workspace,submenu:[{id:"workspace-new-browser",label:labels.new_window,accelerator:"CmdOrCtrl+N",click:()=>open("browser:///")},{type:"separator"},{role:"close"}]},{role:"editMenu"},{role:"viewMenu"}]))
+    window.webContents.on("before-input-event",(event,input)=>{if(input.type==="keyDown"&&(input.control||input.meta)&&input.key.toLowerCase()==="n"){event.preventDefault();open("browser:///")}})
     if (process.env.JAZU_GUI_DEBUG === "1") {
         // Only when asked for with `gui debug` or `-gb`: developer tools dock inside this window (no extra window), F12 or Ctrl+Shift+I toggles them
         window.webContents.openDevTools({ mode: "right" })
@@ -54,8 +60,8 @@ export async function start_gui(address: string, directory: string): Promise<voi
             if (input.type === "keyDown" && (input.key === "F12" || ((input.control || input.meta) && input.shift && input.key.toLowerCase() === "i"))) { event.preventDefault(); window.webContents.toggleDevTools() }
         })
     }
-    window.webContents.setWindowOpenHandler(({ url: target }) => { try {open_browser(target,directory)}catch{}return { action: "deny" } })
-    window.webContents.on("will-navigate", (event, target) => { if (new URL(target).origin !== url.origin) {event.preventDefault();try{open_browser(target,directory)}catch{}} })
+    window.webContents.setWindowOpenHandler(({ url: target }) => { open(target); return { action: "deny" } })
+    window.webContents.on("will-navigate", (event, target) => { if (new URL(target).origin !== url.origin) {event.preventDefault();open(target)} })
     window.webContents.on("will-redirect", (event, target) => { if (new URL(target).origin !== url.origin) event.preventDefault() })
     window.webContents.on("will-attach-webview", event => event.preventDefault())
     window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) => callback(contents === window.webContents && details.isMainFrame && new URL(details.requestingUrl).origin === url.origin && ["media", "clipboard-sanitized-write"].includes(permission)))

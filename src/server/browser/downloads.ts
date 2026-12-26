@@ -10,6 +10,21 @@
 import { randomUUID } from "node:crypto"
 import type { download_result } from "./web.ts"
 import { Record_File } from "./records.ts"
+import { existsSync, mkdirSync } from "node:fs"
+import * as path from "node:path"
+
+// Shared native/automation naming: concurrent downloads reserve distinct destinations and existing files stay intact.
+export function download_path(directory: string, filename: string, pending: Set<string>): string {
+    directory = path.resolve(directory); mkdirSync(directory, { recursive: true })
+    let safe = path.basename(filename).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/, "") || "download"
+    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safe)) safe = `_${safe}`
+    const parsed = path.parse(safe)
+    const reserved = (target: string) => process.platform === "win32" ? [...pending].some(value => value.toLowerCase() === target.toLowerCase()) : pending.has(target)
+    let copy = 0, target = path.join(directory, parsed.base)
+    while (existsSync(target) || reserved(target)) target = path.join(directory, `${parsed.name} (${++copy})${parsed.ext}`)
+    pending.add(target)
+    return target
+}
 
 export type Download_Entry = download_result & { id: string, finished: number }
 

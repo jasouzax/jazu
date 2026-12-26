@@ -95,7 +95,8 @@ export function site_address(value: string): string | null {
     else if (!/^[a-z][a-z\d+.-]*:\/\//i.test(text) && !text.startsWith("/")) {
         const name = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+([a-z]{2,})(?::\d{1,5})?(?:[/?#]\S*)?$/i.exec(text)
         const bare = /^[^/?#]*$/.test(text.replace(/:\d{1,5}$/, ""))
-        if ((name && !(bare && file_endings.has(name[1].toLowerCase()))) || /^localhost(?::\d{1,5})?(?:[/?#]\S*)?$/i.test(text)) candidate = `https://${text}`
+        if (/^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?(?:[/?#]\S*)?$/i.test(text)) candidate = `http://${text}`
+        else if (name && !(bare && file_endings.has(name[1].toLowerCase()))) candidate = `https://${text}`
     }
     if (!candidate || !is_site_url(candidate)) return null
     try { if (new URL(candidate).origin === location.origin) return null } catch { return null }

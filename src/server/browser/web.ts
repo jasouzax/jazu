@@ -1,7 +1,7 @@
 import { app, BrowserWindow, session as electron_session } from 'electron';
 import type { DownloadItem, Session, WebContents } from 'electron';
 import { EventEmitter } from 'events';
-import { existsSync, mkdirSync } from 'fs';
+import { mkdirSync } from 'fs';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { setTimeout as sleep } from 'timers/promises';
@@ -9,6 +9,7 @@ import { resilient_selectors } from './selector.ts';
 import { snapshot_profile } from '../../../shared/host/profile_snapshot.ts';
 import { downloads_for, extensions_for, history_for, on_extensions_changed } from './records_hub.ts';
 import { sync_extensions } from '../../../shared/host/extension_sync.ts';
+import { download_path } from './downloads.ts';
 
 // App configuration
 // Anchored to the app folder (not __dirname) so compiling into dist/ does not move the data
@@ -460,17 +461,7 @@ export class Web extends EventEmitter {
     static #route_download(item: DownloadItem, source: WebContents): void {
         const owner = Web.#by_contents_id.get(source.id);
         if (!owner) return;
-        const directory = path.resolve(owner.#options.download_dir);
-        mkdirSync(directory, { recursive: true });
-        const parsed = path.parse(path.basename(item.getFilename()));
-        let copy = 0;
-        let target = path.join(directory, parsed.base);
-        // Two downloads of one name can run at once, and neither file exists on disk until it is done
-        while (existsSync(target) || owner.#pending_downloads.has(target)) {
-            copy++;
-            target = path.join(directory, `${parsed.name} (${copy})${parsed.ext}`);
-        }
-        owner.#pending_downloads.add(target);
+        const target = download_path(owner.#options.download_dir, item.getFilename(), owner.#pending_downloads);
         item.setSavePath(target);
         item.once('done', (_event, state) => {
             owner.#pending_downloads.delete(target);

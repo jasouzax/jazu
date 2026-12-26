@@ -7,16 +7,23 @@
  *   parse_view_request  validates every field before anything reaches Electron
  * Responsibilities
  *   The page owns the layout: it measures the placeholder element and sends its rectangle in CSS pixels; Electron applies the zoom factor.
- *   A native view always paints above the page, so the page shows it only while its desk window is the focused one and asks for a picture when it hides it.
+ *   Native views paint above the page. Menus, dialogs and covered/minimized desk windows hide them temporarily and retain a picture.
  * Limits
- *   Addresses are plain web addresses only (http/https); a view never receives the desktop bridge and shares the Ctrl+N browser's profile.
+ *   Addresses are HTTP(S) or recognized internal browser pages. Each compute owns its profile; views never receive the desktop bridge.
  */
 export const max_views = 16
 export const max_view_address = 8192
 export const max_profiles = 64
 export const profile_pattern = /^[a-z0-9][a-z0-9_-]{0,63}$/
+export const browser_context_actions = ["back", "forward", "reload", "copy", "cut", "paste", "selectAll", "open_link", "copy_link", "download", "dismiss"] as const
+export type Browser_Context_Action = typeof browser_context_actions[number]
+export type Browser_Context = { x: number, y: number, back: boolean, forward: boolean, copy: boolean, cut: boolean, paste: boolean, editable: boolean, link: string, media: string }
+export type Browser_Dialog = { kind: "alert" | "confirm" | "prompt" | "beforeunload" | "permission", origin: string, message: string, initial?: string }
 
 export type View_Request =
+    | { type: "view", op: "context", id: number, token: number, action: Browser_Context_Action }
+    | { type: "view", op: "dialog", id: number, token: number, accept: boolean, value?: string }
+    | { type: "view", op: "pick", id: number, token: number, paths: string[] | null }
     // `profile` names the browser profile (cookies, logins, storage) of a computer; none is the desktop's own browser profile
     | { type: "view", op: "open", id: number, url: string, profile?: string, parent_profile?: string }
     | { type: "view", op: "navigate", id: number, url: string }
@@ -27,8 +34,12 @@ export type View_Request =
     | { type: "view", op: "show" | "hide" | "back" | "forward" | "reload" | "stop" | "close" | "focus", id: number }
 
 export type View_Reply =
+    | { type: "view_cancel", id: number, token: number }
+    | { type: "view_context", id: number, token: number, context: Browser_Context }
+    | { type: "view_dialog", id: number, token: number, dialog: Browser_Dialog }
+    | { type: "view_picker", id: number, token: number, directory: boolean, multiple: boolean }
     | { type: "view_state", id: number, url: string, title: string, loading: boolean, back: boolean, forward: boolean }
-    | { type: "view_focus" | "view_gone", id: number }
+    | { type: "view_focus" | "view_gone" | "view_download", id: number }
     | { type: "view_popup", id: number, url: string }
     | { type: "view_snapshot", id: number, image: string }
     | { type: "view_error", id: number, message: string }
@@ -44,6 +55,14 @@ export function parse_view_request(value: unknown): View_Request | null {
     if (raw.op === "fork") return typeof raw.profile === "string" && profile_pattern.test(raw.profile) && typeof raw.parent_profile === "string" && profile_pattern.test(raw.parent_profile) && raw.parent_profile !== raw.profile ? { type: "view", op: "fork", profile: raw.profile, parent_profile: raw.parent_profile } : null
     const id = raw.id
     if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 1_000_000_000) return null
+    if (["context", "dialog", "pick"].includes(raw.op)) {
+        if (!Number.isSafeInteger(raw.token) || Number(raw.token) < 1) return null
+        const token = Number(raw.token)
+        if (raw.op === "context" && browser_context_actions.includes(raw.action as Browser_Context_Action)) return { type: "view", op: "context", id, token, action: raw.action as Browser_Context_Action }
+        if (raw.op === "dialog" && typeof raw.accept === "boolean" && (raw.value === undefined || typeof raw.value === "string" && raw.value.length <= 16384)) return { type: "view", op: "dialog", id, token, accept: raw.accept, value: raw.value as string | undefined }
+        if (raw.op === "pick" && (raw.paths === null || Array.isArray(raw.paths) && raw.paths.length <= 128 && raw.paths.every(path => typeof path === "string" && path.startsWith("/") && path.length <= 4096 && !/[\x00-\x1f]/.test(path)))) return { type: "view", op: "pick", id, token, paths: raw.paths as string[] | null }
+        return null
+    }
     if (raw.op === "open" || raw.op === "navigate") {
         if (typeof raw.url !== "string" || raw.url.length === 0 || raw.url.length > max_view_address) return null
         if (raw.op === "navigate") return { type: "view", op: "navigate", id, url: raw.url }

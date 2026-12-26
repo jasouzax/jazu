@@ -17,11 +17,12 @@ export type Browser_Data = {
     read(page: browser_page_target, query?: string): Promise<Browser_Page_Result>
     change(change: Browser_Change): Promise<void>
     install?(): Promise<void>
+    confirm?(message: string): Promise<boolean>
 }
 export type Browser_Request = ({ profile?: string, parent_profile?: string } & (
     | { op: "browser_read", page: browser_page_target, query?: string }
     | { op: "browser_change", change: Browser_Change }
-    | { op: "browser_install" }
+    | { op: "browser_install", folder?: string }
 ))
 export interface Native_Browser_Records {
     observe(contents: WebContents): Promise<void>
@@ -30,6 +31,7 @@ export interface Native_Browser_Records {
     install(profile: Session, folder: string): Promise<void>
     clear(profile: Session): Promise<void>
 }
+export type Native_Browser_Options = { download_directory?: () => string }
 
 export function parse_browser_change(value: unknown): Browser_Change | null {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null

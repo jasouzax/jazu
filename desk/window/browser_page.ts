@@ -86,7 +86,7 @@ export function browser_page_element(page: browser_page_target, open: (url: stri
         search.setAttribute("aria-label", labels.search); search.placeholder = labels.search
         search.addEventListener("input", () => { void load(search.value) })
         root.insertBefore(search, status)
-        root.insertBefore(button(labels.clear, () => { if (window.confirm(labels.confirm_clear)) change({ kind: "history_clear" }) }), status)
+        root.insertBefore(button(labels.clear, () => { void run(async () => { if (await (data.confirm?.(labels.confirm_clear) ?? window.confirm(labels.confirm_clear)) && !signal?.aborted) await data.change({ kind: "history_clear" }) }) }), status)
     }
     if (page === "extensions") {
         const note = document.createElement("p"); note.textContent = labels.extension_note

@@ -2,6 +2,15 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { parse_view_request } from "../../../shared/host/views.ts"
 
+test("interaction replies require a native token, a known action and bounded absolute picker paths", () => {
+    assert.deepEqual(parse_view_request({ type: "view", op: "pick", id: 1, token: 7, paths: ["/C:/docs/file.txt"] }), { type: "view", op: "pick", id: 1, token: 7, paths: ["/C:/docs/file.txt"] })
+    for (const request of [
+        { op: "pick", token: 7, paths: ["relative.txt"] }, { op: "pick", token: 7, paths: ["/a\0b"] },
+        { op: "pick", token: 7, paths: Array(129).fill("/a") }, { op: "dialog", token: 7, accept: "yes" },
+        { op: "context", token: 7, action: "execute" }, { op: "context", token: 0, action: "copy" },
+    ]) assert.equal(parse_view_request({ type: "view", id: 1, ...request }), null)
+})
+
 test("view requests are validated field by field", () => {
     assert.deepEqual(parse_view_request({ type: "view", op: "open", id: 1, url: "https://a.test" }), { type: "view", op: "open", id: 1, url: "https://a.test" })
     assert.deepEqual(parse_view_request({ type: "view", op: "bounds", id: 2, x: 10.5, y: 0, width: 300, height: 200 }), { type: "view", op: "bounds", id: 2, x: 10.5, y: 0, width: 300, height: 200 })

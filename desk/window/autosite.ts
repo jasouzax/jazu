@@ -19,7 +19,7 @@ import type { desk_window } from "../index.ts"
 import { state, text } from "../index.ts"
 import { render_window, uri_handlers, process_hooks } from "./index.ts"
 import { owner_link } from "../server/owner.ts"
-import { agent_for, native_profile_for, native_profile_of } from "../host/context.ts"
+import { agent_for, native_profile_for } from "../host/context.ts"
 import { native_site } from "./native_site.ts"
 import { host_link, type Agent_Context } from "../host/agent.ts"
 import { selected_compute, computer_ancestor, compute_parent } from "../menu/computes.ts"
@@ -35,6 +35,7 @@ import { host_window_id_of, is_site_url, site_address, site_url_of, window_id_of
 import { new_window_key, window_site_key } from "./autosite_key.ts"
 import { browser_page_element } from "./browser_page.ts"
 import { native_browser_data } from "./browser_data.ts"
+import { bind_browser_compute } from "./browser_compute.ts"
 import { parse_browser_page, type browser_page_target } from "../../shared/browser/page_url.ts"
 import type { Input_Event, Window_Info } from "../../shared/protocol/wire.ts"
 import { fit_signature } from "./autosite_fit.ts"
@@ -74,8 +75,10 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string,
 }
 
 export function auto_site_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
+    bind_browser_compute(item, signal)
+    const native = native_profile_for(item)
     const computer = computer_ancestor(compute_of(item, selected_compute))
-    if (computer !== "personal-server" && !computer.startsWith("server-") && computer !== "host-computer" && !computer.startsWith("host-computer:")) {
+    if (!native && computer !== "personal-server" && !computer.startsWith("server-") && computer !== "host-computer" && !computer.startsWith("host-computer:")) {
         const root = make("div", "server_site")
         void resolve_source(item).then(source => {
             if (signal.aborted) return
@@ -90,8 +93,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
     }
     // The Host Computer's own automation or the personal server's, by the compute the file was opened from
     const agent = agent_for(item)
-    // In the desktop every computer can browse natively, each in its own profile
-    const native = native_profile_for(item)
+    // Host computers and their descendants browse natively, each in its own profile.
     if (!agent && !native) return fallback()
     const root = make("div", "server_site")
     const note = make("div", "server_site_note")
@@ -100,7 +102,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         if (signal.aborted) return
         if (source.kind === "error") { note.textContent = source.message; return }
         note.remove()
-        if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url), native ? native_browser_data(native.profile, native.parent_profile) : undefined, source.query, signal)); return }
+        if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url), native ? native_browser_data(native.profile, native.parent_profile, signal) : undefined, source.query, signal)); return }
         // A site is the desktop's own Chromium placed in this window (no stream, no proxy), in the profile of the computer it was opened from
         if (native && source.kind === "site" && item.mode !== "edit") { root.append(native_site(item, signal, source.url, native.profile, native.parent_profile)); return }
         if (!agent) { root.append(note); note.textContent = text("server_offline"); return }
@@ -380,17 +382,18 @@ function show_browser_page(item: desk_window, url: string): void {
     item.mime = site_mime
     item.candidates = [site_mime]
     item.mode = "view"
-    compute_of(item, () => compute)
+    compute_of(item, selected_compute, compute)
     render_window(item)
 }
 
 export function init_site_sources(): void {
     if (uri_handlers.some(handler => (handler as { site?: boolean }).site)) return
     const handler = async (item: desk_window, uri: string): Promise<boolean> => {
+        const compute = compute_of(item, selected_compute)
         let trimmed = uri.trim()
         if (parse_browser_page(trimmed)) { show_browser_page(item, trimmed); return true }
-        // On the Host Computer an address typed into a window (google.com or https://...) is a live site of the desktop's own browser
-        const typed = native_profile_of(selected_compute()) ? site_address(trimmed) : null
+        // Recognize addresses before transport discovery, including while the native bridge is still connecting.
+        const typed = site_address(trimmed)
         if (typed) trimmed = typed
         // Addresses belong to the personal server's browser; a window of the Host Computer is named host:window:<id>
         const host_window = host_window_id_of(trimmed) !== null && host_link() !== null
@@ -398,6 +401,7 @@ export function init_site_sources(): void {
         process_hooks.release(item)
         item.file = null; item.save = null; item.pid = null; item.error = ""
         item.path = trimmed
+        compute_of(item, selected_compute, compute)
         const shown = window_id_of(trimmed) ?? host_window_id_of(trimmed)
         item.name = shown !== null ? `window ${shown}` : trimmed.replace(/^https?:\/\//, "")
         item.mime = site_mime

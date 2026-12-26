@@ -12,8 +12,8 @@ test("local browser navigation accepts web addresses and rejects native or execu
     for (const address of ["browser://settings", "browser://history/extra", "browser://user:secret@history", "browser://history:80"]) assert.throws(() => browser_address(address))
     for(const address of ["file:///C:/private","javascript:alert(1)","data:text/html,hello","https://user:password@example.com","https://example.com\n/path",""])assert.throws(()=>browser_address(address))
 })
-test("browser controls and permissions have matching English and Japanese strings",()=>{
+test("browser menus and permissions have matching English and Japanese strings",()=>{
     const en=browser_text("en-US"),ja=browser_text("ja-JP")
-    assert.deepEqual(Object.keys(en),Object.keys(ja));assert.notEqual(en.title,ja.title)
+    assert.deepEqual(Object.keys(en),Object.keys(ja));assert.notEqual(en.workspace,ja.workspace)
     for(const value of Object.values(ja))assert(value)
 })

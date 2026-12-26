@@ -86,4 +86,7 @@ test("a window remembers the computer it was opened from", () => {
     item.path = "/b.auto.site"
     assert.equal(compute_of(item, () => "other"), "other", "a new file is decided again")
     assert.equal(compute_of({ path: "host:window:3" }, () => "vfs"), "host-computer")
+    item.path = "https://example.com"
+    compute_of(item, () => "host-computer", "child")
+    assert.equal(compute_of(item, () => "host-computer"), "child", "browser navigation can retain its original compute before asynchronous rendering")
 })
