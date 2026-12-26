@@ -64,6 +64,10 @@ Entry and file changes are private drafts, published by the footer's **Publish**
 
 Publish commits only paths Git does not ignore, so ignored content is written and built without a commit.
 
+An independent Git repository inside `content/` stays independent: Publish neither stages nor commits its files, changes its branch, nor pushes its remote. Back up authored changes by committing and pushing from that repository explicitly. Project publication must preserve every existing content file, including media, themes and nested Git metadata; the ignored-content regression in `tests/src/server/editor/index.test.ts` exercises the real build worker with and without that repository.
+
+To recover files from an older application revision that tracked `content/`, read them with `git show` or extract `git archive` into a separate directory. Checking out that revision and returning to one that ignores content removes the formerly tracked files, while leaving newly created untracked files behind. The current `.gitignore` does not protect files tracked by the intervening revision.
+
 Verification: `node --import tsx --test tests/src/server/editor/content.test.ts`. Its two build tests need the compiled programs under `build/`.
 
 The Overview editor relies on the published `research-screen` stylesheet, and `Ctrl+P` relies on the print stylesheet of the Overview print menu. Every build emits both, even before the first project exists. A never-published page has no `index.json` listing them, so its draft preview resolves the page's stylesheets in memory and links those the last build already published.

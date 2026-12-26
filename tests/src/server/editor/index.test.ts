@@ -1,8 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 import { execFileSync } from "node:child_process"
 import { Editor, serialize_content } from "../../../../src/server/editor/index.ts"
 import { personal_server } from "../../../../src/server/repo/index.ts"
@@ -12,9 +12,9 @@ import { once } from "node:events"
 import type { Editor_Page, Editor_Research } from "../../../../shared/content/editor.ts"
 import { build_site } from "../../../../engine/build/build.ts"
 
-function fixture() {
+function fixture(ignore_content = false) {
     const root = mkdtempSync(join(tmpdir(), "jazu-editor-")), content = join(root, "content")
-    mkdirSync(content); writeFileSync(join(root, ".gitignore"), ".server/\n.cache/\ndist*/\n"); writeFileSync(join(root, "config.json"), JSON.stringify({ languages: { en: {}, ja: {} } }))
+    mkdirSync(content); writeFileSync(join(root, ".gitignore"), `.server/\n.cache/\ndist*/\n${ignore_content ? "content/\n" : ""}`); writeFileSync(join(root, "config.json"), JSON.stringify({ languages: { en: {}, ja: {} } }))
     writeFileSync(join(content, "pages.xml"), '<page path="/" lang="en" name="Home"><hero name="Home" info="Before"/></page>\n<page path="/privacy" lang="en" name="Privacy"><hero name="Privacy"/></page>\n<page path="/privacy" lang="ja" name="Japanese"><hero name="Japanese"/></page>')
     const git = (args: string[]) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }).trim()
     git(["init", "-b", "feat/editor-test"]); git(["config", "user.name", "Editor Test"]); git(["config", "user.email", "editor@example.test"])
@@ -26,6 +26,43 @@ async function publish(editor: Editor, extra = {}) {
     const draft = await editor.command({ action: "drafts", path: "/", lang: "en", ...extra }) as any
     return editor.command({ action: "publish", path: "/", lang: "en", revision: draft.revision, ...extra })
 }
+
+for (const nested_git of [false, true]) test(`project publication preserves ignored content${nested_git ? " and its independent Git repository" : ""}`, { timeout: 600000 }, async () => {
+    const f = fixture(true), content = join(f.root, "content")
+    try {
+        writeFileSync(join(f.root, "config.json"), JSON.stringify({ languages: { en: {}, ja: {} }, default_language: "en", themes: ["basic"], default_theme: "basic" }))
+        writeFileSync(join(content, "theme.xml"), '<theme name="basic"><style>body{color:black}</style></theme>')
+        mkdirSync(join(content, "media")); writeFileSync(join(content, "media", "original.bin"), Buffer.from([0, 255, 13, 10]))
+        writeFileSync(join(content, ".jazu-desktop.json"), '{"owner":"retained"}')
+        f.git(["add", "config.json"]); f.git(["commit", "-m", "configure ignored content fixture"])
+        if (nested_git) {
+            const git = (args: string[]) => execFileSync("git", ["-C", content, ...args], { windowsHide: true, stdio: "pipe" })
+            git(["init", "-b", "main"]); git(["config", "user.name", "Content Test"]); git(["config", "user.email", "content@example.test"])
+            git(["add", "."]); git(["commit", "-m", "content baseline"])
+        }
+        const before = new Map(readdirSync(content, { recursive: true, withFileTypes: true }).filter(item => item.isFile()).map(item => {
+            const file = join(item.parentPath, item.name)
+            return [relative(content, file), readFileSync(file)] as const
+        }))
+        const head = f.git(["rev-parse", "HEAD"])
+        mkdirSync(join(f.root, "dist/privacy"), { recursive: true })
+        writeFileSync(join(f.root, "dist/index.html"), "Published home")
+        writeFileSync(join(f.root, "dist/privacy/index.html"), "Published privacy")
+        writeFileSync(join(f.root, "dist/.jazu_output.json"), JSON.stringify(["index.html", "privacy/index.html"]))
+        const editor = new Editor(f.root)
+        await editor.command({ action: "create", target: "project", project: "tzx", path: "/projects/tzx", lang: "en", name: "TZX", info: "Programming language" })
+        assert(!existsSync(join(content, "cms-project-tzx.xml")), "creation must remain a private draft")
+        await publish(editor)
+        for (const [name, bytes] of before) assert.deepEqual(readFileSync(join(content, name)), bytes, `publication changed content/${name}`)
+        const after = readdirSync(content, { recursive: true, withFileTypes: true }).filter(item => item.isFile()).map(item => relative(content, join(item.parentPath, item.name)))
+        assert.deepEqual(after.sort(), [...before.keys(), "cms-project-tzx.xml"].sort())
+        assert.match(readFileSync(join(content, "cms-project-tzx.xml"), "utf8"), /<project id="tzx"/)
+        assert(existsSync(join(f.root, "dist/projects/tzx/index.html")))
+        assert(existsSync(join(f.root, "dist/privacy/index.html")))
+        assert.equal(f.git(["rev-parse", "HEAD"]), head, "ignored content must not create a website commit")
+        assert.equal(f.git(["status", "--porcelain"]), "")
+    } finally { f.cleanup() }
+})
 
 test("page and Overview drafts share one background build and retain served bytes until Publish", { timeout: 180000 }, async () => {
     const f = fixture()
