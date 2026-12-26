@@ -182,6 +182,50 @@ test("GUI browsers stay embedded across compute profiles, dialogs, pickers, menu
             await page.waitForTimeout(50)
         }
         assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
+        const inspected_id = await app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find(contents => contents.getURL() === url && contents.session.storagePath!.includes("computer-"))!.id, origin + "/second")
+        await app.evaluate(async ({ webContents }, id) => webContents.fromId(id)!.executeJavaScript("window.inspectorMarker='actual-popup'; true"), inspected_id)
+        await popup.locator(".desk_wbox_head_split").click()
+        const editor_id = await page.locator(".desk_wbox").last().getAttribute("data-window")
+        const editor = page.locator(`.desk_wbox[data-window="${editor_id}"]`)
+        await editor.locator('[data-mode="edit"]').click()
+        await editor.locator(".server_site_devtools").waitFor()
+        assert.equal(await editor.locator(".server_site_canvas").count(), 0)
+        const tools_value = async (expression: string) => app!.evaluate(async ({ webContents, BrowserWindow }, { id, expression }) => {
+            const source = webContents.fromId(id), tools = source?.devToolsWebContents
+            if (!tools || tools.isDestroyed() || !tools.getURL().startsWith("devtools://")) return null
+            const surface = BrowserWindow.getAllWindows()[0].contentView.children.find((view: any) => view.webContents === tools)
+            if (!surface) throw new Error("DevTools is not embedded")
+            if (surface.getBounds().width <= 8 || surface.getBounds().height <= 8) return null
+            return tools.executeJavaScript(`(async()=>{const SDK=await import('devtools://devtools/bundled/core/sdk/sdk.js');const target=SDK.TargetManager.TargetManager.instance().primaryPageTarget();if(!target)return null;const result=await target.runtimeAgent().invoke_evaluate({expression:${JSON.stringify(expression)},returnByValue:true});if(result.exceptionDetails)throw new Error('Inspector evaluation failed');return result.result?.value})()`)
+        }, { id: inspected_id, expression })
+        for (let attempt = 0; attempt < 200 && await tools_value("window.inspectorMarker") !== "actual-popup"; attempt++) await page.waitForTimeout(25)
+        assert.equal(await tools_value("window.inspectorMarker"), "actual-popup", JSON.stringify({
+            state: await editor.locator(".server_site_view").getAttribute("data-state"),
+            source: await app.evaluate(({ webContents }, id) => { const source = webContents.fromId(id)!; return { open: source.isDevToolsOpened(), tools: source.devToolsWebContents?.getURL(), all: webContents.getAllWebContents().map(contents => ({ id: contents.id, url: contents.getURL() })) } }, inspected_id),
+        }))
+        assert.equal(await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.debugger.isAttached(), inspected_id), true)
+        assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
+        await app.evaluate(async ({ webContents }, id) => webContents.fromId(id)!.executeJavaScript("document.querySelector('#upload').click(); true", true), inspected_id)
+        await picker.locator('[data-path="/upload.txt"] .desk_folder_tile').click()
+        await picker.getByRole("button", { name: "OK", exact: true }).click()
+        await wait_value("document.documentElement.dataset.upload", "upload.txt", true)
+        await app.evaluate(async ({ webContents }, { id, url }) => webContents.fromId(id)!.loadURL(url), { id: inspected_id, url: origin + "/inspected-after-navigation" })
+        assert.equal(await tools_value("location.pathname"), "/inspected-after-navigation")
+        await editor.locator('[data-mode="view"]').click()
+        for (let attempt = 0; attempt < 200 && await app.evaluate(({ webContents }, id) => Boolean(webContents.fromId(id)!.devToolsWebContents), inspected_id); attempt++) await page.waitForTimeout(25)
+        assert.equal(await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.devToolsWebContents, inspected_id), null)
+        assert.equal(await app.evaluate(async ({ webContents }, id) => webContents.fromId(id)!.executeJavaScript("location.pathname"), inspected_id), "/inspected-after-navigation")
+        await editor.locator('[data-mode="edit"]').click()
+        await editor.locator(".server_site_devtools").waitFor()
+        for (let attempt = 0; attempt < 200 && await tools_value("location.pathname") !== "/inspected-after-navigation"; attempt++) await page.waitForTimeout(25)
+        assert.equal(await tools_value("location.pathname"), "/inspected-after-navigation")
+        const tools_id = await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.devToolsWebContents!.id, inspected_id)
+        await popup.locator(".desk_wbox_head_path").fill("browser:///history"); await popup.locator(".desk_wbox_head_path").press("Enter")
+        await popup.locator(".server_browser_page").waitFor()
+        await editor.locator(".server_site_devtools").waitFor({ state: "detached" })
+        for (let attempt = 0; attempt < 200 && await app.evaluate(({ webContents }, id) => Boolean(webContents.fromId(id)), tools_id); attempt++) await page.waitForTimeout(25)
+        assert.equal(await app.evaluate(({ webContents }, id) => Boolean(webContents.fromId(id)), tools_id), false)
+        assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
     } finally {
         await app?.close()
         await new Promise<void>(done => { server.close(() => done()); server.closeAllConnections() })

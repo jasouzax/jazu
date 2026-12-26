@@ -3,6 +3,19 @@ import assert from "node:assert/strict"
 import { Views_Client, profile_of } from "../../../desk/host/views.ts"
 import type { View_Request } from "../../../shared/host/views.ts"
 
+test("an embedded inspector targets its parent's view and disposes its listener independently", () => {
+    const posted: View_Request[] = [], seen: string[] = []
+    const client = new Views_Client(message => posted.push(message))
+    const parent = client.open("https://parent.test", reply => seen.push(`parent:${reply.type}`))
+    const inspector = client.devtools(parent, reply => seen.push(`tools:${reply.type}`))
+    assert.deepEqual(posted[1], { type: "view", op: "devtools", id: inspector, target: parent })
+    client.handle({ type: "view_focus", id: inspector }); client.close(inspector)
+    assert.equal(client.handle({ type: "view_focus", id: inspector }), false)
+    assert(client.handle({ type: "view_focus", id: parent }))
+    assert.deepEqual(seen, ["tools:view_focus", "parent:view_focus"])
+    assert.equal(client.count, 1)
+})
+
 test("the client numbers views, posts requests and routes replies by id", () => {
     const posted: View_Request[] = []
     const client = new Views_Client(message => posted.push(message))

@@ -22,6 +22,7 @@ export type Browser_Context = { x: number, y: number, back: boolean, forward: bo
 export type Browser_Dialog = { kind: "alert" | "confirm" | "prompt" | "beforeunload" | "permission", origin: string, message: string, initial?: string }
 
 export type View_Request =
+    | { type: "view", op: "devtools", id: number, target: number }
     | { type: "view", op: "context", id: number, token: number, action: Browser_Context_Action }
     | { type: "view", op: "dialog", id: number, token: number, accept: boolean, value?: string }
     | { type: "view", op: "pick", id: number, token: number, paths: string[] | null }
@@ -56,6 +57,7 @@ export function parse_view_request(value: unknown): View_Request | null {
     if (raw.op === "fork") return typeof raw.profile === "string" && profile_pattern.test(raw.profile) && typeof raw.parent_profile === "string" && profile_pattern.test(raw.parent_profile) && raw.parent_profile !== raw.profile ? { type: "view", op: "fork", profile: raw.profile, parent_profile: raw.parent_profile } : null
     const id = raw.id
     if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 1_000_000_000) return null
+    if (raw.op === "devtools") return typeof raw.target === "number" && Number.isInteger(raw.target) && raw.target >= 1 && raw.target <= 1_000_000_000 && raw.target !== id ? { type: "view", op: "devtools", id, target: raw.target } : null
     if (["context", "dialog", "pick"].includes(raw.op)) {
         if (!Number.isSafeInteger(raw.token) || Number(raw.token) < 1) return null
         const token = Number(raw.token)

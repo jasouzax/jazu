@@ -18,7 +18,7 @@ import type { Host_Fs } from "../../../shared/host/computer.ts"
 import { browser_interactions } from "../browser/interactions.ts"
 
 const hide_wait_ms = 250
-type Entry = { view: WebContentsView, session: Electron.Session, visible: boolean, profile?: string, interactions: ReturnType<typeof browser_interactions> }
+type Entry = { view: WebContentsView, session: Electron.Session, visible: boolean, profile?: string, inspect?: number, cleanup?(): void, interactions?: ReturnType<typeof browser_interactions> }
 export type Host_Views = { receive(message: unknown): boolean, detach(): void, dispose(): void }
 
 export function host_views(window: BrowserWindow, host: Host_Fs): Host_Views {
@@ -32,21 +32,50 @@ export function host_views(window: BrowserWindow, host: Host_Fs): Host_Views {
 
     function publish(id: number, entry: Entry): void {
         if (!alive(entry)) return
-        const contents = entry.view.webContents
+        const contents = entry.inspect ? views.get(entry.inspect)?.view.webContents : entry.view.webContents
+        if (!contents || contents.isDestroyed()) return
         send({ type: "view_state", id, url: contents.getURL(), title: contents.getTitle(), loading: contents.isLoading(), back: contents.navigationHistory.canGoBack(), forward: contents.navigationHistory.canGoForward() })
+        if (!entry.inspect) for (const [child_id, child] of views) if (child.inspect === id) publish(child_id, child)
     }
     function close(id: number): void {
         const entry = views.get(id)
         if (!entry) return
         views.delete(id)
+        for (const [child_id, child] of [...views]) if (child.inspect === id) { close(child_id); send({ type: "view_gone", id: child_id }) }
+        entry.cleanup?.()
+        if (entry.inspect) {
+            const parent = views.get(entry.inspect)
+            if (alive(parent)) parent.view.webContents.closeDevTools()
+        }
         if (![...views.values()].some(other => other.session === entry.session)) {
             const listener = download_sessions.get(entry.session)
             if (listener) entry.session.removeListener("will-download", listener)
             download_sessions.delete(entry.session)
         }
-        entry.interactions.close()
+        entry.interactions?.close()
         try { window.contentView.removeChildView(entry.view) } catch { /* the window is already closing */ }
         if (!entry.view.webContents.isDestroyed()) entry.view.webContents.close({ waitForBeforeUnload: false })
+    }
+    function devtools(id: number, target: number): void {
+        if (views.has(id)) return
+        const parent = views.get(target)
+        if (!alive(parent) || parent.inspect) { send({ type: "view_gone", id }); return }
+        // Chromium exposes one DevTools frontend per page. A newer edit split replaces the older tools surface.
+        for (const [previous_id, previous] of [...views]) if (previous.inspect === target) { close(previous_id); send({ type: "view_gone", id: previous_id }) }
+        if (views.size >= max_views) { send({ type: "view_error", id, message: "Too many browser views" }); return }
+        const view = new WebContentsView({ webPreferences: { session: parent.session, sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false } })
+        const entry: Entry = { view, session: parent.session, visible: false, profile: parent.profile, inspect: target }
+        views.set(id, entry)
+        view.setVisible(false); view.setBounds({ x: 0, y: 0, width: 1, height: 1 }); window.contentView.addChildView(view)
+        const contents = parent.view.webContents
+        const closed = () => { if (views.get(id) === entry) { close(id); send({ type: "view_gone", id }) } }
+        contents.on("devtools-closed", closed)
+        entry.cleanup = () => { if (!contents.isDestroyed()) contents.removeListener("devtools-closed", closed) }
+        view.webContents.on("before-mouse-event", (_event, mouse) => { if (mouse.type === "mouseDown") send({ type: "view_focus", id }) })
+        view.webContents.on("did-finish-load", () => publish(id, entry))
+        view.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
+        try { contents.setDevToolsWebContents(view.webContents); contents.openDevTools({ mode: "detach", activate: false }) }
+        catch (error) { close(id); send({ type: "view_error", id, message: String(error) }) }
     }
     function open(id: number, url: string, profile?: string): void {
         if (views.has(id)) return
@@ -106,6 +135,7 @@ export function host_views(window: BrowserWindow, host: Host_Fs): Host_Views {
         receive(message) {
             const request = parse_view_request(message)
             if (!request) return false
+            if (request.op === "devtools") { devtools(request.id, request.target); return true }
             if (request.op === "fork") {
                 if (!profiles.has(request.profile) && profiles.size >= max_profiles) return true
                 profiles.add(request.profile)
@@ -146,7 +176,8 @@ export function host_views(window: BrowserWindow, host: Host_Fs): Host_Views {
             const entry = views.get(request.id)
             if (!alive(entry)) { if (request.op !== "close") send({ type: "view_gone", id: request.id }); return true }
             const contents = entry.view.webContents
-            if (request.op === "dialog" || request.op === "pick" || request.op === "context") { void entry.interactions.receive(request).catch(error => send({ type: "view_error", id: request.id, message: String(error) })); return true }
+            if (request.op === "dialog" || request.op === "pick" || request.op === "context") { void entry.interactions?.receive(request).catch(error => send({ type: "view_error", id: request.id, message: String(error) })); return true }
+            if (entry.inspect && ["navigate", "back", "forward", "reload", "stop"].includes(request.op)) return true
             switch (request.op) {
                 case "bounds": bounds(request.id, entry, request.x, request.y, request.width, request.height); break
                 case "show": entry.visible = true; entry.view.setVisible(true); break

@@ -24,6 +24,12 @@ export class Views_Client {
         this.#post(profile ? { type: "view", op: "open", id, url, profile, ...(parent_profile ? { parent_profile } : {}) } : { type: "view", op: "open", id, url })
         return id
     }
+    devtools(target: number, listener: View_Listener): number {
+        const id = this.#next++
+        this.#listeners.set(id, listener)
+        this.#post({ type: "view", op: "devtools", id, target })
+        return id
+    }
     bounds(id: number, x: number, y: number, width: number, height: number): void { this.#post({ type: "view", op: "bounds", id, x, y, width, height }) }
     navigate(id: number, url: string): void { this.#post({ type: "view", op: "navigate", id, url }) }
     command(id: number, op: "show" | "hide" | "back" | "forward" | "reload" | "stop" | "focus"): void { this.#post({ type: "view", op, id }) }

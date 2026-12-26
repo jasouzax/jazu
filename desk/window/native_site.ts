@@ -21,25 +21,31 @@ import { browser_picker } from "./browser_picker.ts"
 import { compute_of } from "../host/agent.ts"
 import { selected_compute, select_compute } from "../menu/computes.ts"
 
-export function native_site(item: desk_window, signal: AbortSignal, url: string, profile?: string, parent_profile?: string): HTMLElement {
+// A split editor attaches only once the parent's native page exists; rerenders replace its ID and reconnect the editor.
+const native_views = new WeakMap<desk_window, number>()
+
+export function native_site(item: desk_window, signal: AbortSignal, url: string, profile?: string, parent_profile?: string, inspect?: desk_window): HTMLElement {
     const views = views_client()
     const root = document.createElement("div"); root.className = "server_site server_site_native"
+    if (inspect) root.classList.add("server_site_devtools")
     const place = document.createElement("div"); place.className = "server_site_feed server_site_view"
     const picture = document.createElement("img"); picture.className = "server_site_snapshot"; picture.alt = ""; picture.hidden = true
     place.append(picture)
     root.append(place)
 
+    let id = 0, target_id = 0
+    const navigation_id = () => inspect ? native_views.get(inspect) : id
     const navigation: Live_Navigation = {
         path: url, can_back: false, can_forward: false,
-        open: value => { if (parse_browser_page(value)) { void open_source(item, value); return }; const address = site_address(value) ?? (/^https?:\/\//i.test(value.trim()) ? value.trim() : null); if (address) views.navigate(id, address) },
-        navigate: action => views.command(id, action === "previous" ? "back" : action === "forward" ? "forward" : "reload"),
+        open: value => { if (parse_browser_page(value)) { void open_source(item, value); return }; const address = site_address(value) ?? (/^https?:\/\//i.test(value.trim()) ? value.trim() : null), target = navigation_id(); if (address && target) views.navigate(target, address) },
+        navigate: action => { const target = navigation_id(); if (target) views.command(target, action === "previous" ? "back" : action === "forward" ? "forward" : "reload") },
     }
     const restore_navigation = override_navigation(item, navigation)
     let shown = false, followed_focus = false, last = ""
     let context_open = false
     const interactions = new Map<number, AbortController>()
     const interaction = (token: number) => { const controller = new AbortController(); interactions.set(token, controller); return AbortSignal.any([signal, controller.signal]) }
-    const id = views.open(url, reply => {
+    const receive: Parameters<typeof views.open>[1] = reply => {
         if (reply.type === "view_context" || reply.type === "view_dialog" || reply.type === "view_picker") {
             // Main already hid the view. Mirror that immediately, so even an immediate dismissal sends a restoring show command.
             shown = false; picture.hidden = false; views.command(id, "hide")
@@ -60,8 +66,11 @@ export function native_site(item: desk_window, signal: AbortSignal, url: string,
                 break
             }
             case "view_state":
+                delete place.dataset.state
+                if (!inspect && reply.url && reply.url !== "about:blank") native_views.set(item, id)
                 navigation.path = reply.url || navigation.path; navigation.can_back = reply.back; navigation.can_forward = reply.forward
-                if (reply.title) item.name = reply.title
+                if (inspect) item.name = text("server_site_devtools")
+                else if (reply.title) item.name = reply.title
                 place.dataset.loading = reply.loading ? "true" : "false"
                 sync_navigation(item)
                 break
@@ -74,9 +83,22 @@ export function native_site(item: desk_window, signal: AbortSignal, url: string,
             }
             case "view_snapshot": picture.src = reply.image; picture.hidden = shown; break
             case "view_error": place.dataset.state = reply.message; break
-            case "view_gone": place.dataset.state = text("server_site_gone"); break
+            case "view_gone":
+                if (inspect) id = 0
+                else if (native_views.get(item) === id) native_views.delete(item)
+                place.dataset.state = text("server_site_gone"); break
         }
-    }, profile, parent_profile)
+    }
+    const connect = () => {
+        if (!inspect) return
+        const target = native_views.get(inspect) ?? 0
+        if (target === target_id) return
+        if (id) views.close(id)
+        target_id = target; shown = false; followed_focus = false; last = ""
+        id = target ? views.devtools(target, receive) : 0
+        place.dataset.state = text("server_site_connecting")
+    }
+    if (!inspect) id = views.open(url, receive, profile, parent_profile)
 
     // Where the placeholder is, and whether the native view may cover it
     const wanted = (): boolean => {
@@ -96,6 +118,8 @@ export function native_site(item: desk_window, signal: AbortSignal, url: string,
         }))
     }
     const sync = (): void => {
+        connect()
+        if (!id) return
         const rect = place.getBoundingClientRect()
         const key = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`
         if (key !== last) { last = key; views.bounds(id, rect.left, rect.top, rect.width, rect.height) }
@@ -110,8 +134,8 @@ export function native_site(item: desk_window, signal: AbortSignal, url: string,
     const loop = (): void => { sync(); frame = requestAnimationFrame(loop) }
     frame = requestAnimationFrame(loop)
     // Typing into the window's own controls moves focus to the page; clicking the placeholder (the snapshot) brings the view back
-    place.addEventListener("pointerdown", () => { focus_window(item); views.command(id, "focus") }, { signal })
+    place.addEventListener("pointerdown", () => { focus_window(item); if (id) views.command(id, "focus") }, { signal })
 
-    signal.addEventListener("abort", () => { cancelAnimationFrame(frame); restore_navigation(); views.close(id) })
+    signal.addEventListener("abort", () => { cancelAnimationFrame(frame); restore_navigation(); if (native_views.get(item) === id) native_views.delete(item); if (id) views.close(id) })
     return root
 }

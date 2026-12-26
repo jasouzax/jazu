@@ -2,6 +2,11 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { parse_view_request } from "../../../shared/host/views.ts"
 
+test("embedded DevTools requires a distinct bounded parent view ID", () => {
+    assert.deepEqual(parse_view_request({ type: "view", op: "devtools", id: 2, target: 1 }), { type: "view", op: "devtools", id: 2, target: 1 })
+    for (const target of [0, -1, 2, 1.5, 1_000_000_001, "1", null, undefined]) assert.equal(parse_view_request({ type: "view", op: "devtools", id: 2, target }), null)
+})
+
 test("interaction replies require a native token, a known action and bounded absolute picker paths", () => {
     assert.deepEqual(parse_view_request({ type: "view", op: "pick", id: 1, token: 7, paths: ["/C:/docs/file.txt"] }), { type: "view", op: "pick", id: 1, token: 7, paths: ["/C:/docs/file.txt"] })
     for (const request of [

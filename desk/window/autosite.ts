@@ -6,7 +6,7 @@
  *   init_site_sources   registers the sources of this view: http(s):// URLs and server:window:<id> (a window of a running script, or DevTools)
  * Sources
  *   https://...         a standalone site; its key is a hash of the URL, so every desk window of that URL meets the same Chromium window
- *   file *.auto.site    the first http(s) line of the file is the URL (the file is the bookmark; "view" shows it live, "edit" is the DevTools feed)
+ *   file *.auto.site    the first http(s) line is the URL; View browses it, and a split Edit child embeds its parent's DevTools in GUI mode (streams through HTTP)
  *   server:window:<id>  a window a script opened (the log view lists them) or the DevTools picture of one
  * Scope
  *   Only with the owner's link. Video arrives as JPEG frames of exactly the page's size, so a position in the picture is a position in the page.
@@ -21,6 +21,7 @@ import { render_window, uri_handlers, process_hooks } from "./index.ts"
 import { owner_link } from "../server/owner.ts"
 import { agent_for, native_profile_for } from "../host/context.ts"
 import { native_site } from "./native_site.ts"
+import { document_of } from "../plugin/flow.ts"
 import { host_link, type Agent_Context } from "../host/agent.ts"
 import { selected_compute, computer_ancestor, compute_parent } from "../menu/computes.ts"
 import { profile_of } from "../host/views.ts"
@@ -75,6 +76,8 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string,
 }
 
 export function auto_site_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
+    const source_document = document_of(item)
+    if (source_document !== item) compute_of(item, selected_compute, compute_of(source_document, selected_compute))
     bind_browser_compute(item, signal)
     const native = native_profile_for(item)
     const computer = computer_ancestor(compute_of(item, selected_compute))
@@ -104,7 +107,13 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
         note.remove()
         if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url), native ? native_browser_data(native.profile, native.parent_profile, signal) : undefined, source.query, signal)); return }
         // A site is the desktop's own Chromium placed in this window (no stream, no proxy), in the profile of the computer it was opened from
-        if (native && source.kind === "site" && item.mode !== "edit") { root.append(native_site(item, signal, source.url, native.profile, native.parent_profile)); return }
+        if (native && source.kind === "site") {
+            const parent = document_of(item)
+            if (item.mode !== "edit" || parent !== item) {
+                root.append(native_site(item, signal, source.url, native.profile, native.parent_profile, item.mode === "edit" ? parent : undefined))
+                return
+            }
+        }
         if (!agent) { root.append(note); note.textContent = text("server_offline"); return }
         root.append(...build(item, signal, agent, source))
     })
