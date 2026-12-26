@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] [Keyboard workspace and research editing](desk.md): modifier-aware window actions, roving focus, footer WYSIWYG editing and contextual section insertion; shared graph tools support direct labels, clipboard/history and keyboard selection. Desktop-session shortcut acceptance and the wider WCAG audit remain human review work.
+
 CMS continuation: [implementation status, verification and remaining failures](cms-handoff.md).
 
 - [?] `gui login` (`-gl`) and `serve login` (`-sl`) require host authentication, hide the workspace from keyboard/assistive technology before login, and reveal it without restarting the unblurred background; [local desktop guide](../src/gui.md).

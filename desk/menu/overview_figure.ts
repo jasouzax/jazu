@@ -23,6 +23,6 @@ export function figure_field(original: Content_Block, changed: () => void) {
     page.className = "desk_side_page"; page.dataset.path = "figure:local"; metadata.className = "desk_map"; metadata.dataset.mapKind = "figure"; page.append(metadata); side.append(toggle, active, page); mini.append(side)
     element.append(mini)
     const workspace = map_workspace(mini, { graph }, { document: drawing, change: () => changed() })
-    mini.addEventListener("keydown", event => { if (event.key === "Escape") event.stopPropagation() })
+    mini.addEventListener("keydown", event => { if (event.key === "Escape" && event.defaultPrevented) event.stopPropagation() })
     return { element, read(): Content_Block { model.attrs.drawing = JSON.stringify(figure_drawing(JSON.stringify(workspace.snapshot()))); return draft }, dispose: () => workspace.dispose() }
 }

@@ -23,5 +23,10 @@ test("text paints inert spans and reads nested marks and line breaks",()=>{
 test("text alignment, formatting and node paints survive strict document validation",()=>{
     const input={...empty_document(),positions:{node:{x:40,y:80,border:"#123456",background:"none"}},decorations:[{id:"note",kind:"text",x:0,y:0,width:240,height:160,text:"One two",color:"primary",background:"primary",align:"se",runs:[{text:"One "},{text:"two",bold:true,italic:true,underline:true}]}]}
     const doc=checked_document(input);assert.deepEqual(doc.decorations[0].runs,input.decorations[0].runs);assert.equal(doc.decorations[0].align,"se");assert.equal(doc.positions.node.border,"#123456");assert.equal(doc.positions.node.background,"none")
+    for (const kind of ['rectangle', 'elbow']) {
+        const labelled = checked_document({ ...input, decorations: [{ ...input.decorations[0], kind }] })
+        assert.deepEqual(labelled.decorations[0].runs, input.decorations[0].runs)
+        assert.equal(labelled.decorations[0].align, 'se')
+    }
     assert.throws(()=>checked_document({...input,decorations:[{...input.decorations[0],runs:[{text:"different"}]}]}));assert.throws(()=>checked_document({...input,decorations:[{...input.decorations[0],align:"invalid"}]}))
 })

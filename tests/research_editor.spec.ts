@@ -35,7 +35,7 @@ test('figure editing uses the shared map tools, clips the negative quadrant and 
     await page.mouse.move(area.x + 440, area.y + 120); await page.mouse.down(); await page.mouse.move(area.x + 600, area.y + 200, { steps: 4 }); await page.mouse.up()
     await expect(canvas.locator('.desk_map_decoration_rectangle')).toHaveCount(2)
     await canvas.locator('[data-map-action="text"]').click(); await surface.click({ position: { x: 440, y: 240 } })
-    await canvas.locator('.desk_map_text').fill('Diagram note')
+    await canvas.locator('.desk_map_decoration_text .desk_map_text').fill('Diagram note')
     await canvas.locator('[data-map-action="elbow"]').click()
     area = (await surface.boundingBox())!
     await page.mouse.move(area.x + 200, area.y + 340); await page.mouse.down(); await page.mouse.move(area.x + 360, area.y + 400, { steps: 4 }); await page.mouse.up()
@@ -61,7 +61,7 @@ test('figure editing uses the shared map tools, clips the negative quadrant and 
     expect(edits[0][0].children[0].children[0].children.filter((node: any) => node.tag === 'node')).toHaveLength(2)
     await expect(overview.locator('.desk_overview_status')).toHaveText('Draft saved')
     await overview.locator('.desk_overview_row[data-tag="fig"] > [data-block]').click()
-    await expect(overview.locator('.desk_figure_canvas .desk_map_text')).toHaveText('Diagram note')
+    await expect(overview.locator('.desk_figure_canvas .desk_map_decoration_text .desk_map_text')).toHaveText('Diagram note')
     await expect(page.locator('#desk_map_view')).toHaveCount(1)
 })
 

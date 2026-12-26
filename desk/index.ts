@@ -1,5 +1,6 @@
 import type { Collection_Entry, Collection_Edit } from "./window/collection/model.ts"
 import { init_menu_options } from "./menu/options.ts"
+import { desktop_session } from "./host/desktop.ts"
 import { init_workflow } from "./workflow.ts"
 import { init_computes_menu } from "./menu/computes.ts"
 // The shared website desktop. Every route supplies its Sites map and optional initial windows. "New window" in the window menu
@@ -1101,15 +1102,27 @@ export function preserve_site_desk(next: Node): void {
 
 let bound = false
 
+export function app_modifier(event: KeyboardEvent): boolean {
+    return desktop_session() ? event.metaKey && !event.ctrlKey && !event.altKey : event.ctrlKey && !event.metaKey && !event.altKey
+}
+
+let modifier_alone = false
+let menu_focus: HTMLElement | null = null
 function desk_shortcut(event: KeyboardEvent): void {
-    if (!state.desk?.isConnected || event.isComposing) return
-    const ctrl = event.ctrlKey && !event.altKey && !event.metaKey
+    if (event.isComposing) { modifier_alone = false; return }
+    if (!state.desk?.isConnected) return
+    const modifier = desktop_session() ? "Meta" : "Control"
+    if (event.key === modifier && !event.repeat) { modifier_alone = true; return }
+    modifier_alone = false
+    const ctrl = app_modifier(event)
     const key = event.key.toLowerCase()
-    const item = state.focused
+    const item = state.desk.dataset.displayMode === 'map' ? null : state.focused
+    // Editors own contextual insertion, camera navigation and native text history.
+    const target = event.target as Element
+    if (key === 'enter' && target.closest('.desk_overview:has(.desk_overview_bar)') || key.startsWith('arrow') && target.closest('.desk_map_view, input, textarea, [contenteditable="true"]')) return
     let action: (() => void) | null = null
     if (ctrl && key === "enter") action = () => {
-        if (event.repeat) return
-        if (event.shiftKey) close_window(item)
+        if (event.shiftKey) state.desk?.querySelector<HTMLButtonElement>(".desk_side_mode")?.click()
         else { const added = new_window(); if (added) { if (state.maximized) toggle_maximize(added); added.el.focus({ preventScroll: true }) } }
     }
     else if (item && ctrl && !event.shiftKey) {
@@ -1117,15 +1130,14 @@ function desk_shortcut(event: KeyboardEvent): void {
         else if (key === "r") action = () => navigate_window(item, "refresh")
         else if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) action = () => move_window(item, key.slice(5))
     }
-    if (item && ctrl && key === "tab") action = () => {
-        const tabs = [...document.querySelectorAll<HTMLAnchorElement>("#head_tabs a[data-desk-tab]")].filter(tab => !tab.hidden)
-        const list = tabs.map(tab => state.windows.find(window => window.tab === tab)).filter((window): window is desk_window => !!window)
-        const index = list.indexOf(item)
-        const next = list[(index + (event.shiftKey ? -1 : 1) + list.length) % list.length]
-        if (next && next !== item) { if (state.maximized) toggle_maximize(next); else focus_window(next); next.el.focus({ preventScroll: true }) }
+    if (ctrl && key === "backspace") {
+        const target = state.focused
+        if (event.shiftKey && target) action = () => { if (target.minimized) { focus_window(target); target.el.focus({ preventScroll: true }) } else toggle_minimize(target) }
+        else if (item) action = () => close_window(item)
     }
+    if (item && ctrl && key === " ") action = () => event.shiftKey ? item.el.querySelector<HTMLButtonElement>(".desk_wbox_head_fullscreen")?.click() : toggle_maximize(item)
     if (item && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ["arrowleft", "arrowright"].includes(key)) action = () => navigate_window(item, key === "arrowleft" ? "previous" : "forward")
-    if (action) { event.preventDefault(); event.stopImmediatePropagation(); action() }
+    if (action) { event.preventDefault(); event.stopImmediatePropagation(); if (!event.repeat || !['enter', 'backspace', ' '].includes(key)) action() }
 }
 
 export function bind_desk(): void {
@@ -1158,6 +1170,24 @@ export function bind_desk(): void {
     document.addEventListener("pointerdown", start_resize)
     document.addEventListener("keydown", key_resize)
     document.addEventListener("keydown", desk_shortcut, true)
+    document.addEventListener("keyup", event => {
+        if (event.isComposing) { modifier_alone = false; return }
+        if (event.key !== (desktop_session() ? "Meta" : "Control") || !modifier_alone) return
+        modifier_alone = false
+        const menu = document.querySelector<HTMLDetailsElement>("#head_menu")
+        if (!menu) return
+        event.preventDefault()
+        if (!menu.open) {
+            menu_focus = document.activeElement instanceof HTMLElement ? document.activeElement : null; menu.open = true
+            requestAnimationFrame(() => { if (!menu.open) return; [...document.querySelectorAll<HTMLElement>('#head_tabs [tabindex="0"], .desk_side_tabs summary')].find(item => item.getClientRects().length && !item.closest('[inert]'))?.focus() })
+        } else {
+            menu.open = false
+            requestAnimationFrame(() => { if (menu.open) return; const target = menu_focus?.isConnected && !menu_focus.closest('[hidden], [inert]') ? menu_focus : menu.querySelector<HTMLElement>('summary'); target?.focus() })
+        }
+    }, true)
+    window.addEventListener("blur", () => { modifier_alone = false })
+    document.addEventListener('pointerdown', () => { modifier_alone = false }, true)
+    document.addEventListener('wheel', () => { modifier_alone = false }, { capture: true, passive: true })
     // A window's glass (backdrop-filter) makes it the containing block of the dropdowns' full-screen click-away layer, which is switched off
     // in the theme; a press outside an open list inside a window closes it here instead.
     document.addEventListener("pointerdown", event => {

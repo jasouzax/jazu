@@ -123,7 +123,7 @@ test("output file actions persist and direct and ZIP downloads contain current r
     await expect(output.getByRole("button", { name: "two.jpg", exact: true })).toHaveCount(0)
     await rename(input.getByRole("button", { name: "three.png", exact: true }), page, "source.png")
     await expect(output.getByRole("button", { name: "source.jpg", exact: true })).toBeVisible()
-    await input.locator(".desk_wbox_head_icon").click(); await page.keyboard.press("Control+Shift+Enter")
+    await input.locator(".desk_wbox_head_icon").click(); await page.keyboard.press("Control+Backspace")
     await expect(page.locator(".desk_wbox")).toHaveCount(1)
     const retained = page.locator(".desk_wbox").first()
     await expect(retained.getByRole("button", { name: "renamed.jpg", exact: true })).toBeVisible()

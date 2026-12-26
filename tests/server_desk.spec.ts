@@ -357,7 +357,7 @@ test("Sessions groups scripts and opens sites, scripts and orphan windows in vie
     await panel.locator('[data-session-uri="server:window:2"]').click()
     const standalone = page.locator('.desk_wbox').last()
     await expect(standalone.locator(".server_site_canvas")).toBeVisible()
-    await page.keyboard.press("Control+Shift+Enter")
+    await page.keyboard.press("Control+Backspace")
     await expect(panel.locator('[data-session-uri="server:window:2"]')).toBeVisible()
     expect(api.messages.some(message => message.t === "site_close")).toBe(false)
     await panel.locator('[data-session-uri="server:window:2"]').click()

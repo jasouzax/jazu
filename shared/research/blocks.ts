@@ -20,6 +20,17 @@ export function xml_blocks(text: string): Content_Block[] {
 }
 export const block_kinds = ["p", "point", "equ", "fig", "table", "code", "ol"] as const
 export type block_kind = typeof block_kinds[number]
+/** Universal Project Framework: identifiers resolve through the editor's translated labels. */
+export const section_templates: Record<string, readonly string[]> = {
+    introduction: ['history', 'catalyst', 'premise', 'objectives', 'value'],
+    framework: ['design', 'resources', 'implementation'],
+    results: [],
+    discussion: ['evaluation', 'context', 'constraints', 'future'],
+}
+export function empty_block(kind: string): Content_Block {
+    const child = kind === 'abstract' ? 'p' : kind === 'ol' ? 'li' : kind === 'code' ? 'line' : kind === 'fig' ? 'map' : ''
+    return { tag: kind, attrs: kind === 'point' ? { name: '' } : {}, text: '', children: child ? [empty_block(child)] : [] }
+}
 export const templates: Record<block_kind, string> = {
     p: "<p>Text</p>",
     point: '<point name="New section"><p>Text</p></point>',

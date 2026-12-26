@@ -41,7 +41,7 @@ test("volume disables for text, supports right-click range and keeps mute/level 
     await page.locator('.desk_wbox [data-mode="view"]').click()
     await expect(button).toBeEnabled()
     await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => [audio.muted, audio.volume])).toEqual([true, .35])
-    await page.keyboard.press("Control+Shift+Enter")
+    await page.keyboard.press("Control+Backspace")
     await expect(page.locator(".desk_volume_popup")).toHaveCount(0)
 })
 

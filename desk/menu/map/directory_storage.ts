@@ -3,6 +3,7 @@ import type { dir_handle, file_handle } from "../../fs/opfs.ts"
 import { empty_document, type Map_Document } from "./document.ts"
 import { directory_document, checked_document } from "./directory_document.ts"
 let writes: Promise<void> = Promise.resolve()
+export const map_storage_limit = 20e6
 const missing = (error: unknown) => (error as { name?: string })?.name === "NotFoundError"
 export function directory_storage(directory: dir_handle, path?: string, name = ".jazu-desktop.json") {
     const decode = (value: unknown) => path === undefined ? checked_document(value) : directory_document(value, path)
@@ -11,7 +12,7 @@ export function directory_storage(directory: dir_handle, path?: string, name = "
     async function read_raw(): Promise<string | null> {
         try {
             const file = await (await directory.getFileHandle(name)).getFile()
-            if (file.size > 20e6) throw new Error("Map layout is too large; the existing file has been preserved")
+            if (file.size > map_storage_limit) throw new Error("Map layout is too large; the existing file has been preserved")
             return await file.text()
         } catch (error) { if (missing(error)) return null; throw error }
     }
@@ -27,7 +28,7 @@ export function directory_storage(directory: dir_handle, path?: string, name = "
         async write(value: Map_Document): Promise<void> {
             if (!ready) throw new Error("Reload the map before saving; the existing file has been preserved")
             const serialized = encode(value)
-            if (new TextEncoder().encode(serialized).byteLength > 20e6) throw new Error("Map storage is full")
+            if (new TextEncoder().encode(serialized).byteLength > map_storage_limit) throw new Error("Map storage is full")
             const save = async () => {
                 if (await read_raw() !== baseline) throw new Error("The map changed elsewhere. Reopen it before editing; the existing file has been preserved")
                 if (baseline !== null && !created_empty && serialized === encode(decode(JSON.parse(baseline)))) return

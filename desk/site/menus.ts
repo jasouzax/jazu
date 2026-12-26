@@ -38,6 +38,7 @@ export function init_filters(): void {
         if (input.matches(".list_drop_search input")) filter_list(input as HTMLInputElement)
     })
     document.addEventListener("keydown", event => {
+        if (event.isComposing) return
         const target = event.target as HTMLElement
         if (event.key === "Escape") close_open_lists(target)
         if (event.key !== "Enter" || !target.matches(".list_drop_search input")) return
@@ -55,7 +56,7 @@ export function init_filters(): void {
 }
 
 function close_open_lists(target: HTMLElement): void {
-    const open = target.closest<HTMLDetailsElement>("details.list[open]") ?? document.querySelector<HTMLDetailsElement>("details.list[open]")
+    const open = target.closest<HTMLDetailsElement>("details.list[open]:not(#head_menu)") ?? document.querySelector<HTMLDetailsElement>("details.list[open]:not(#head_menu)")
     if (!open) return
     open.open = false
     open.querySelector<HTMLElement>("summary")?.focus()
