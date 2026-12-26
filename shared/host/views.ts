@@ -8,6 +8,7 @@
  * Responsibilities
  *   The page owns the layout: it measures the placeholder element and sends its rectangle in CSS pixels; Electron applies the zoom factor.
  *   Native views paint above the page. Menus, dialogs and covered/minimized desk windows hide them temporarily and retain a picture.
+ *   view_focus reports native pointer activation; programmatic focus commands never echo back as a desk selection.
  * Limits
  *   Addresses are HTTP(S) or recognized internal browser pages. Each compute owns its profile; views never receive the desktop bridge.
  */

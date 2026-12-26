@@ -48,6 +48,14 @@ test("GUI browsers stay embedded across compute profiles, dialogs, pickers, menu
             const contents = webContents.getAllWebContents().find(item => item.getURL().startsWith(origin) && item.session.storagePath!.includes("computer-") === child)
             return contents ? contents.executeJavaScript(expression, true) : null
         }, { origin, expression, child })
+        const mouse = async (path: string, selector: string, button: "left" | "right", child = false) => app!.evaluate(async ({ webContents, BrowserWindow }, { url, selector, button, child }) => {
+            const contents = webContents.getAllWebContents().find(item => item.getURL() === url && item.session.storagePath!.includes("computer-") === child)!
+            BrowserWindow.getAllWindows()[0].focus(); contents.focus()
+            await contents.executeJavaScript("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            const point = await contents.executeJavaScript(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`)
+            contents.sendInputEvent({ type: "mouseDown", button, clickCount: 1, ...point })
+            contents.sendInputEvent({ type: "mouseUp", button, clickCount: 1, ...point })
+        }, { url: origin + path, selector, button, child })
         const wait_value = async (expression: string, expected: unknown, child = false) => {
             for (let index = 0; index < 200; index++) { if (await value(expression, child) === expected) return; await new Promise(resolve => setTimeout(resolve, 25)) }
             throw new Error(`Browser value did not settle: ${expression}; files=${JSON.stringify(await value("[...document.querySelector('#folder').files].map(f=>({name:f.name,path:f.webkitRelativePath}))",child))}; dialogs=${await page.locator('dialog[open]').allTextContents()}; states=${JSON.stringify(await page.locator('.server_site_view').evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.state)))}; contents=${JSON.stringify(await app!.evaluate(({ webContents }) => webContents.getAllWebContents().map(item => ({ url: item.getURL(), profile: item.session.storagePath }))))}`)
@@ -69,7 +77,7 @@ test("GUI browsers stay embedded across compute profiles, dialogs, pickers, menu
         assert.equal(await value("localStorage.getItem('compute')", true), "host")
         await value("localStorage.setItem('compute','child'); true", true)
         assert.equal(await value("localStorage.getItem('compute')"), "host")
-        await app.evaluate(({ webContents }, origin) => webContents.getAllWebContents().find(item => item.getURL().startsWith(origin) && !item.session.storagePath!.includes("computer-"))!.focus(), origin)
+        await mouse("/", "h1", "left")
         await page.waitForFunction(() => (window as any).jazu_computes_snapshot.selected === "host-computer")
         await page.locator("#head_menu").evaluate(node => node.setAttribute("open", ""))
         await page.locator(`[data-compute-id="${child_id}"] > details > summary`).click()
@@ -123,13 +131,7 @@ test("GUI browsers stay embedded across compute profiles, dialogs, pickers, menu
         assert.equal(await value("document.querySelector('#folder').files[0].webkitRelativePath", true), "upload-folder/nested.txt")
         assert.equal(await value("document.querySelector('#folder').files[0].text()", true), "folder bytes")
         await page.waitForTimeout(100)
-        await app.evaluate(async ({ webContents, BrowserWindow }, origin) => {
-            const contents = webContents.getAllWebContents().find(item => item.getURL().startsWith(origin) && item.session.storagePath!.includes("computer-"))!
-            BrowserWindow.getAllWindows()[0].focus(); contents.focus()
-            const point = await contents.executeJavaScript("(()=>{const r=document.querySelector('#link').getBoundingClientRect(); return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()")
-            await contents.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", button: "right", clickCount: 1, ...point })
-            await contents.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", button: "right", clickCount: 1, ...point })
-        }, origin)
+        await mouse("/child", "#link", "right", true)
         const menu = page.getByRole("menu", { name: "Browser menu", exact: true })
         await menu.getByRole("menuitem", { name: "Open link in new window", exact: true }).waitFor()
         await value("window.reloadProbe=true; true", true)
@@ -158,6 +160,28 @@ test("GUI browsers stay embedded across compute profiles, dialogs, pickers, menu
         await child.locator(".desk_wbox_head_path").fill("browser:///extensions"); await child.locator(".desk_wbox_head_path").press("Enter")
         await child.getByRole("button", { name: "Remove", exact: true }).click()
         await child.getByRole("checkbox", { name: "Enabled: Embedded fixture", exact: true }).waitFor({ state: "detached" })
+        await child.locator(".desk_wbox_head_path").fill(`localhost:${port}/child`); await child.locator(".desk_wbox_head_path").press("Enter")
+        await wait_value("location.pathname", "/child", true)
+        const windows_before_popup = await page.locator(".desk_wbox").count()
+        await mouse("/child", "#link", "right", true)
+        await menu.getByRole("menuitem", { name: "Open link in new window", exact: true }).click()
+        await page.waitForFunction(count => document.querySelectorAll(".desk_wbox").length === count + 1, windows_before_popup)
+        const popup_id = await page.locator(".desk_wbox").last().getAttribute("data-window")
+        const popup = page.locator(`.desk_wbox[data-window="${popup_id}"]`)
+        await popup.locator(".server_site_native").waitFor()
+        await page.waitForFunction(id => document.querySelector(".desk_wbox.is_focus")?.getAttribute("data-window") === id, popup_id)
+        await mouse("/child", "h1", "left", true)
+        await page.waitForFunction(id => document.querySelector(".desk_wbox.is_focus")?.getAttribute("data-window") === id, await child.getAttribute("data-window"))
+        await mouse("/second", "h1", "left", true)
+        await page.waitForFunction(id => document.querySelector(".desk_wbox.is_focus")?.getAttribute("data-window") === id, popup_id)
+        // A delayed native focus notification must not override the newer desk selection or start a focus echo loop.
+        await app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find(item => item.getURL() === url && item.session.storagePath!.includes("computer-"))!.emit("focus"), origin + "/child")
+        for (let sample = 0; sample < 60; sample++) {
+            assert.equal(await page.locator(".desk_wbox.is_focus").getAttribute("data-window"), popup_id, "popup focus must not bounce back to its parent")
+            assert.equal(await page.evaluate(() => (window as any).jazu_computes_snapshot.selected), child_id)
+            await page.waitForTimeout(50)
+        }
+        assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
     } finally {
         await app?.close()
         await new Promise<void>(done => { server.close(() => done()); server.closeAllConnections() })

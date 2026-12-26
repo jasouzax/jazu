@@ -82,7 +82,8 @@ export function host_views(window: BrowserWindow, host: Host_Fs): Host_Views {
         const guard = (event: Electron.Event, next: string) => { try { browser_address(next) } catch { event.preventDefault() } }
         contents.on("will-navigate", guard); contents.on("will-redirect", guard)
         contents.setWindowOpenHandler(({ url: target }) => { try { send({ type: "view_popup", id, url: browser_address(target) }) } catch { /* not a web address */ } return { action: "deny" } })
-        contents.on("focus", () => send({ type: "view_focus", id }))
+        // Desk focus commands also emit native focus events. Echoing them back can let a delayed parent event steal a popup's focus forever.
+        contents.on("before-mouse-event", (_event, mouse) => { if (mouse.type === "mouseDown") send({ type: "view_focus", id }) })
         contents.on("render-process-gone", () => send({ type: "view_error", id, message: "The page crashed" }))
         // Page.enable needs a renderer. Initialize a blank document before waiting for interception, then load untrusted content.
         void Promise.all([contents.loadURL("about:blank"), ready]).then(() => { if (!contents.isDestroyed()) return contents.loadURL(address) }).catch(error => send({ type: "view_error", id, message: String(error) }))
