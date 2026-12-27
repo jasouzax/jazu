@@ -970,7 +970,7 @@ Z7_PPMD_SUPPORT        - define it if you need PPMD method support.
 Z7_NO_METHODS_FILTERS  - do not use filters (except of BCJ2 filter).
 Z7_USE_NATIVE_BRANCH_FILTER - use filter for native ISA:
                                  use x86 filter, if compiled to x86 executable,
-                		 use arm64 filter, if compiled to arm64 executable.
+                         use arm64 filter, if compiled to arm64 executable.
 
 
 C++ LZMA Encoder/Decoder

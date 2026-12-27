@@ -97,7 +97,7 @@ def fetch_source(url, digest, source_dir, extension="tar.gz"):
 def publish(name, license_text, source_archive=None, dependencies=()):
     version, commands, url, digest, source_dir, extension = PACKAGES[name]
     custom, output = ROOT / "desk/program" / name, ROOT / "build" / name
-    license_text = "\n".join(line.rstrip() for line in license_text.splitlines()) + "\n"
+    license_text = "\n".join(line.expandtabs(4).rstrip() for line in license_text.splitlines()) + "\n"
     (custom / "LICENSE").write_text(license_text)
     (output / f"{name}-LICENSE").write_text(license_text)
     (output / f"{name}.d.ts").write_text("declare function createProgram(options?: any): Promise<any>;\nexport default createProgram;\n")
