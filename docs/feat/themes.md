@@ -8,6 +8,8 @@
 
 ## Status
 
+- [?] Default retains its live contour/globe after measured slow rendering; cached measurements choose reduced quality, including Electron GUI sessions, rather than a seven-day static poster.
+
 `[x]` implemented and verified, `[ ]` still to do, `~~struck~~` cancelled or superseded. A checked parent needs all its children checked.
 
 - [x] Compile theme SCSS/XML into scoped, hashed, lazily loaded CSS (2.5)

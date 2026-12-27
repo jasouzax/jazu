@@ -3,7 +3,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { _electron } from "playwright"
 import { createRequire } from "node:module"
-import { resolve } from "node:path"
+import { resolve, dirname } from "node:path"
 import { once } from "node:events"
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -15,6 +15,45 @@ import { load_cli_config } from "../../../src/cli/config.ts"
 import { process_graph } from "../../../src/cli/schedule.ts"
 import { process_launcher } from "../../../src/cli/schedule/process.ts"
 import { serve_command } from "../../../src/action/serve.ts"
+
+test("Electron retains the live contour globe after a remembered slow session", async () => {
+    const root = process.cwd(), require = createRequire(resolve(root, "package.json"))
+    const native_root = await mkdtemp(join(tmpdir(), "jazu-background-"))
+    const server = await static_serve_command(root, { host: "127.0.0.1", port: "0" })
+    if (!server.listening) await once(server, "listening")
+    const directory = await build_gui(root)
+    const env: NodeJS.ProcessEnv = { ...process.env, JAZU_GUI_PROCESS: "1", JAZU_GUI_RUNTIME: directory, JAZU_GUI_PROFILE: join(native_root, "profile"), JAZU_APP_ROOT: native_root, JAZU_APP_URL: `http://localhost:${(server.address() as { port: number }).port}/desk/` }
+    delete env.ELECTRON_RUN_AS_NODE
+    delete env.JAZU_PROCESS_WORKER
+    let app: Awaited<ReturnType<typeof _electron.launch>> | undefined
+    try {
+        app = await _electron.launch({ executablePath: require("electron"), args: [resolve(root, "src/main.ts")], env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)), timeout: 45000 })
+        const page = await app.firstWindow()
+        await page.waitForSelector("#desk")
+        await page.emulateMedia({ reducedMotion: 'no-preference' })
+        await page.evaluate(() => localStorage.setItem('jazu_bg_slow', String(Date.now())))
+        await page.reload()
+        await page.waitForSelector('.background.ready:not(.static)', { timeout: 30000 })
+        const first_frame = await page.evaluate(() => {
+            const canvas = document.querySelector<HTMLCanvasElement>('.background_canvas')!, gl = canvas.getContext('webgl')!
+            const program = gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram
+            return { width: canvas.width, height: canvas.height, lost: gl.isContextLost(), spin: gl.getUniform(program, gl.getUniformLocation(program, 'globe_spin')!) as number }
+        })
+        assert(first_frame.width > 1 && first_frame.height > 1 && !first_frame.lost)
+        await page.waitForFunction(previous => {
+            const gl = document.querySelector<HTMLCanvasElement>('.background_canvas')!.getContext('webgl')!, program = gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram
+            return gl.getUniform(program, gl.getUniformLocation(program, 'globe_spin')!) > previous
+        }, first_frame.spin)
+        await page.screenshot({ path: join(root, '.cache/gui-background.png') })
+        await page.goto(env.JAZU_APP_URL! + '?bg=static')
+        await page.waitForSelector('.background.static')
+    } finally {
+        if (app) await app.close()
+        await new Promise<void>(resolve => { server.close(() => resolve()); server.closeIdleConnections() })
+        assert.equal(dirname(native_root), resolve(tmpdir()))
+        await rm(native_root, { recursive: true, force: true })
+    }
+})
 
 test("Electron opens the desk with isolated native IPC and rejects external navigation", async () => {
     const root = process.cwd(), require = createRequire(resolve(root, "package.json"))
