@@ -62,7 +62,22 @@ test("su is denied on the shared computer and allowed on owned computes", async 
 
     const missing_passwd = make_proc(["su", "root"], "00000000-0000-0000-0000-000000000003")
     missing_passwd.proc.fs.read = async () => { throw new Error("No such file or directory") }
-    assert.equal(await user_programs.su(missing_passwd.proc), 0)
-    assert.equal(missing_passwd.spawned().length, 1)
-    assert.equal(missing_passwd.spawned()[0].uid, 0)
+    await assert.rejects(user_programs.su(missing_passwd.proc), /No such file/)
+    assert.equal(missing_passwd.spawned().length, 0)
+})
+
+
+test("account database failures never recreate or overwrite provider files", async () => {
+    for (const argv of [["users"], ["su", "root"], ["useradd", "alice"], ["userdel", "alice"]]) {
+        const fixture = make_proc(argv, "00000000-0000-0000-0000-000000000002")
+        fixture.proc.uid = 0
+        const denied = new Error("Permission denied reading existing account database")
+        let writes = 0
+        fixture.proc.fs.read = async () => { throw denied }
+        fixture.proc.fs.stat = async () => ({ kind: "file", size: 100, writable: false })
+        fixture.proc.fs.write = async () => { writes++; assert.fail("existing database must not be overwritten") }
+        await assert.rejects(user_programs[argv[0]](fixture.proc), error => error === denied)
+        assert.equal(writes, 0)
+        assert.equal(fixture.spawned().length, 0)
+    }
 })

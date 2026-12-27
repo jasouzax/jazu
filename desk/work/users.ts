@@ -2,22 +2,9 @@ import { current_compute } from "../menu/computes/selection.ts"
 import type { proc_api, program } from "../kernel/types.ts"
 import { inherit_descriptors } from "../kernel/wasm_host.ts"
 
-const default_passwd = "root::0:0:Administrator:/root:/bin/sh\nuser::1000:1000:Browser user:/home/user:/bin/sh\n"
-const default_group = "root:x:0:\nuser:x:1000:\n"
-
 type user = { name: string, uid: number, gid: number, home: string, shell: string }
 async function users(p: proc_api): Promise<user[]> {
-    let text: string
-    try {
-        text = await p.fs.read("/etc/passwd")
-    } catch {
-        text = default_passwd
-        try {
-            if (!(await p.fs.stat("/etc"))) await p.fs.mkdir("/etc")
-            await p.fs.write("/etc/passwd", default_passwd)
-            if (!(await p.fs.stat("/etc/group"))) await p.fs.write("/etc/group", default_group)
-        } catch {}
-    }
+    const text = await p.fs.read("/etc/passwd")
     return text.split("\n").filter(Boolean).map(line => {
         const [name, , uid, gid, , home, shell] = line.split(":")
         return { name, uid: Number(uid), gid: Number(gid), home, shell: shell || "/bin/sh" }

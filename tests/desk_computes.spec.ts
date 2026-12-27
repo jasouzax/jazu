@@ -205,7 +205,8 @@ test("computers retain files and selection across reloads and deletion preserves
     await page.locator('[data-compute-id="vfs"] > details > summary').click()
     await options.getByRole("button", { name: "Compute", exact: true }).click()
     await expect(page.locator("[data-compute-id]")).toHaveCount(2)
-    const id = await page.locator(".desk").getAttribute("data-compute")
+    const id = await page.locator('[data-compute-id]:not([data-compute-id="vfs"])').getAttribute("data-compute-id")
+    await expect(page.locator(".desk")).toHaveAttribute("data-compute", id!)
     await page.locator('.desk_side_tabs_drop[data-path="file:///"] > summary').click()
     await page.locator('[data-options-for="file:///"] [data-act="new_file"]').click()
     const draft = page.locator(".desk_side_item_rename"); await draft.fill("retained.txt"); await draft.press("Enter")
@@ -214,6 +215,7 @@ test("computers retain files and selection across reloads and deletion preserves
     const pane = page.locator(".desk_wbox").first()
     await pane.locator("textarea.desk_wbox_body_text_input").fill("saved before reload")
     await pane.locator(".desk_wbox_head_save").click()
+    await expect(pane.locator(".desk_wbox_head_save")).not.toHaveClass(/is_dirty/)
     expect(await page.evaluate(async id => {
         let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(".computes")
         for (const name of [id!, "home", "user"]) folder = await folder.getDirectoryHandle(name)

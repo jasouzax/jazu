@@ -60,6 +60,7 @@ Detailed, authoritative notes that live next to the code (read them before chang
 - Filesystem calls from a program go to the main-thread kernel, which reads the **same tree as the file manager** (`desk/fs/vfs.ts` over `desk/fs/opfs.ts`): `/home/user` (OPFS or connected folder), `/tmp` (memory), `/srv`, plus kernel-made `/proc`, `/dev`.
 - BusyBox's fork sites are replaced by explicit C continuations: a child receives a copy of linear memory and inherited descriptors; `execve` replaces the Worker image but keeps the PID.
 - `/bin` holds executable **descriptors** (one image, many applets), not copies.
+- `desk/fs/system.ts` owns virtual `/etc` defaults and explicit computer/account identities. Filesystem creation seeds only absent files; existing accounts remain authoritative. Account commands never reinitialize the database after a read failure. Permission, type and quota failures propagate instead of silently fabricating a usable root.
 - Users: terminals start as `user` (1000); `su root` starts a real root shell; accounts are browser-local (`desk/work/users.ts`).
 - COOP/COEP headers are required on desk documents (the local server and generated `_headers` provide them); navigation across the desk boundary is a full document navigation.
 - Desk documents permit xterm's generated `<style>` elements; script CSP is unchanged. Pyodide currently has an upstream CDN recovery path if its local browser assets fail.

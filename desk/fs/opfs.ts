@@ -1,3 +1,4 @@
+import { system_files, seed_system_files } from "./system.ts"
 import { icon_of } from "./icons.ts"
 import { sfx, sfx_error } from "../../shared/sfx.ts"
 import { option_group, mount_options } from "../menu/options.ts"
@@ -191,13 +192,7 @@ async function seed_system(node: fs_node): Promise<void> {
     node.handle = handle
     for (const child of node.children ?? []) { await seed_system(child); handle.mount(child.name, child.handle as dir_handle) }
     if (node.path === "/etc") {
-        const files: Record<string, string> = {
-            passwd: "root::0:0:Administrator:/root:/bin/sh\nuser::1000:1000:Browser user:/home/user:/bin/sh\n",
-            group: "root:x:0:\nuser:x:1000:\n",
-            "os-release": "NAME=Jazu\nPRETTY_NAME=\"Jazu Browser Desktop\"\nID=jazu\nVERSION_ID=0.12\n",
-            hostname: "jasouza\n", shells: "/bin/sh\n/bin/ash\n",
-        }
-        for (const [name, content] of Object.entries(files)) { const file = await handle.getFileHandle(name, { create: true }); const writer = await file.createWritable!(); await writer.write(content); await writer.close() }
+        await seed_system_files(handle)
         await load_children(node)
     }
 }
@@ -1451,10 +1446,9 @@ async function mount_account_home(root: fs_node): Promise<void> {
     const etc = find_node("/etc", root)?.handle as dir_handle | null
     if (etc) {
         const account = account_identity()
-        for (const [name, lines] of Object.entries({
-            passwd: [`root::0:0:Administrator:/root:/bin/sh`, ...(account.email ? [`${account.name}::1000:1000:Signed-in user:${account.home}:/bin/sh`] : []), `user::1000:1000:Browser user:/home/user:/bin/sh`],
-            group: [`root:x:0:`, ...(account.email ? [`${account.name}:x:1000:`] : []), `user:x:1000:`],
-        })) {
+        const accounts = system_files({ account })
+        for (const name of ["passwd", "group"]) {
+            const lines = accounts[name].split("\n").filter(Boolean)
             const file = await etc.getFileHandle(name, { create: true })
             const existing = (await (await file.getFile()).text()).split("\n").filter(line => line && !["root", "user"].includes(line.split(":")[0]) && !line.includes(":1000:1000:Signed-in user:") && !(name === "group" && /:x:1000:$/.test(line)))
             const writer = await file.createWritable!(); await writer.write([...lines, ...existing, ""].join("\n")); await writer.close()
