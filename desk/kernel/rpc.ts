@@ -12,7 +12,8 @@ export function worker_rpc(shared: SharedArrayBuffer, send: (value: unknown) => 
         Atomics.store(control, 0, 0)
         send({ op, args })
         while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0)
-        const reply = JSON.parse(decoder.decode(payload.subarray(0, Atomics.load(control, 1))))
+        // Browser TextDecoder rejects SharedArrayBuffer views; copy the reply bytes.
+        const reply = JSON.parse(decoder.decode(payload.slice(0, Atomics.load(control, 1))))
         if (reply.error) fail(reply.error)
         return reply.value
     }
