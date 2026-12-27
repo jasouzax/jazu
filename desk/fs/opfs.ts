@@ -1,3 +1,4 @@
+import { icon_of } from "./icons.ts"
 import { sfx, sfx_error } from "../../shared/sfx.ts"
 import { option_group, mount_options } from "../menu/options.ts"
 // The Files side of a file-system desk. The server renders a Linux root of empty folders (the markup in desk.xml); this reads that markup into a
@@ -5,7 +6,6 @@ import { option_group, mount_options } from "../menu/options.ts"
 // /home/user will be backed by the browser's private file system (OPFS) and folders the visitor picks by the File System Access API (see below).
 
 import type { desk_window } from "../index.ts"
-import { find_by_name } from "../../shared/mime.ts"
 import { state, text, new_window, focus_window, refresh_tab, working_directory } from "../index.ts"
 import { load_file, load_folder, open_source, head_part, upload_hooks, uri_handlers } from "../window/index.ts"
 import { resolve as resolve_node } from "./vfs.ts"
@@ -245,10 +245,6 @@ export function find_node(path: string, from: fs_node | null = tree?.root ?? nul
     return null
 }
 
-function icon_of(node: fs_node): string {
-    if (node.kind === "dir") return state.data?.folder_icon ?? ""
-    return (state.data ? find_by_name(state.data.mimes, node.name)?.icon : undefined) ?? state.data?.file_icon ?? ""
-}
 
 // The row of a new item: its icon and a name field. Enter makes the item (when there is a name), Escape or an empty name drops it.
 function render_draft(draft: NonNullable<tree_state["draft"]>): HTMLElement {
@@ -344,7 +340,7 @@ function render_node(node: fs_node, current: tree_state): HTMLElement {
     const icon = document.createElement("span")
     icon.className = "desk_side_item_icon"
     icon.setAttribute("aria-hidden", "true")
-    icon.textContent = icon_of(node)
+    icon.textContent = icon_of(node, state.data)
     const name = document.createElement("h3")
     name.className = "desk_side_item_name"
     name.textContent = node.name

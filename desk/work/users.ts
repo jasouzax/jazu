@@ -1,3 +1,4 @@
+import { current_compute } from "../menu/computes/selection.ts"
 import type { proc_api, program } from "../kernel/types.ts"
 import { inherit_descriptors } from "../kernel/wasm_host.ts"
 
@@ -23,17 +24,6 @@ async function users(p: proc_api): Promise<user[]> {
     })
 }
 
-function current_compute(p: proc_api): string {
-    if (p.env.JAZU_COMPUTE) return p.env.JAZU_COMPUTE
-    if (typeof window !== "undefined") {
-        const snap = (window as unknown as { jazu_computes_snapshot?: { selected?: string } }).jazu_computes_snapshot
-        if (snap?.selected) return snap.selected
-    }
-    try {
-        if (typeof sessionStorage !== "undefined") return sessionStorage.getItem("jazu:compute") || "vfs"
-    } catch {}
-    return "vfs"
-}
 
 async function su(p: proc_api): Promise<number> {
     let name = "root", login = false, command: string | null = null

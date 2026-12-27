@@ -15,6 +15,8 @@ all findings are resolved.
 | F14 | Resolved | Cloud server and device host import `shared/protocol/codec.ts`; local codecs removed. |
 | F16, F31 | Resolved | CMS uses the existing `zip_blob`; duplicate CRC/ZIP implementation and unused starter client module removed. All installer/publish test callers updated. |
 | F17 | Resolved for the reported transport/output copies | All three worker adapters use `desk/kernel/rpc.ts`; output is chunked and partial writes are checked. Runtime-specific path, descriptor and errno policy remains local. |
+| F18 | Resolved | Account/network processes reuse `desk/menu/computes/selection.ts`; environment, live snapshot and storage precedence is unchanged. |
+| F19 | Resolved | Files tree and folder windows reuse `desk/fs/icons.ts`, using the configured MIME/theme data. |
 | F20 | Resolved | Work calls `bounded_json(request, 12000)`; its private reader is deleted. Authorization/CSRF policy stays in Work. |
 | F24 | Resolved | Plugin replacement retains the original nodes and insertion positions; unload, failed mount and failing disposal restore them. Failed startup registrations are removed; refresh failures are logged. |
 | F28 | Resolved | Missing requested compiler output produces a failure with diagnostics. Preprocessing to stdout, syntax-only checks and version queries do not require an artifact. |
@@ -25,7 +27,7 @@ all findings are resolved.
 | F27 | Partial | Source paths no longer collapse to basenames; `-I` paths are forwarded, nested common-header trees use the actual `list` RPC, file I/O is bounded and closed in `finally`, writes honor partial progress, and outputs are replaced. Extensionless/unusual headers, includes outside captured trees and additional include flag families remain work; see the command guide. |
 | F30 | Partial | Desk guide now routes to current module/artifact owners and documents limitations. Other historical guide maps/commands still need review. The older build recipes themselves remain F13. |
 
-Still open: **F03–F08, F11–F13, F15, F18–F19, F21–F23, F25–F26**.
+Still open: **F03–F08, F11–F13, F15, F21–F23, F25–F26**.
 In particular the Rust/Java/audio/archive/PDF imitation WASMs have not been rebuilt
 or replaced. Their existing passing signature/banner tests do not establish
 compatibility. Do not treat TS adapter fixes as a correction to those artifacts.

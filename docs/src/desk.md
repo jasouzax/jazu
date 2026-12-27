@@ -4,6 +4,8 @@ All routes now share this runtime. Sites maps, retained windows, contextual menu
 
 The [QA review 00 changes](../feat/qa-review-00.md) cover shared menu geometry, adaptive labels/tools, available-width window layouts, preset upload policies and map navigation. `desk/menu/options.ts` measures tabs and toolbars against the side panel; window chrome uses an inline-size container. `desk/index.ts` switches to a single focused tile when equal columns would have less than 400px after reserving the open menu. Resizing one tile keeps that tile's own responsive header.
 
+Files tree and folder windows share configured MIME/theme icon selection in `desk/fs/icons.ts`. Process account/network commands share compute precedence in `desk/menu/computes/selection.ts`, without loading the menu controller.
+
 Files selection and map directories synchronize through `jazu:files:selection` and `select_file_path`, without recursively emitting navigation. Map view mode uses an 85% content scale. Resource cards stay connected across selection, geometry and camera updates, preserving animated image previews. Camera-only navigation never modifies the serialized map document; content changes still use guarded persistence and unsaved recovery. Multi-selection Delete removes decorations only.
 
 Default, Memory and Fresh share the scroll-effect policy in `shared/background_scroll.ts`: fixed desks and overflow below the usable scroll threshold keep their initial background pose. Normal long pages retain their scroll effects.

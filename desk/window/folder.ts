@@ -1,3 +1,4 @@
+import { icon_of } from "../fs/icons.ts"
 import type { desk_window } from "../index.ts"
 import { state, text } from "../index.ts"
 import { find_by_name } from "../../shared/mime.ts"
@@ -16,10 +17,6 @@ function mime_of(node: fs_node, file: File): string {
     return file.type && file.type !== "application/octet-stream" && file.type !== "text/plain" ? file.type : named || file.type || "application/octet-stream"
 }
 
-function icon_of(node: fs_node): string {
-    if (node.kind === "dir") return state.data?.folder_icon ?? ""
-    return (state.data ? find_by_name(state.data.mimes, node.name)?.icon : undefined) ?? state.data?.file_icon ?? ""
-}
 
 type tile_state = {
     node: fs_node, row: HTMLLIElement, tile: HTMLButtonElement, frame: HTMLElement, icon: HTMLElement,
@@ -142,9 +139,9 @@ export function folder_body(item: desk_window, signal: AbortSignal, picker?: { r
         const row = document.createElement("li"); row.className = "desk_folder_entry"; row.dataset.path = node.path
         const tile = document.createElement("button"); tile.type = "button"; tile.className = "desk_folder_tile"; tile.dataset.path = node.path; tile.dataset.kind = node.kind
         const frame = document.createElement("span"); frame.className = "desk_folder_preview"
-        const icon = document.createElement("span"); icon.className = "desk_folder_glyph"; icon.setAttribute("aria-hidden", "true"); icon.textContent = icon_of(node)
+        const icon = document.createElement("span"); icon.className = "desk_folder_glyph"; icon.setAttribute("aria-hidden", "true"); icon.textContent = icon_of(node, state.data)
         frame.dataset.icon = icon.textContent
-        if (node.kind === "dir") icon.dataset.icon = icon_of(node)
+        if (node.kind === "dir") icon.dataset.icon = icon_of(node, state.data)
         const name = document.createElement("span"); name.className = "desk_folder_name"
         frame.append(icon); tile.append(frame, name); row.append(tile)
         const entry: tile_state = { node, row, tile, frame, icon, name, signature: "", generation: 0, started: false, urls: new Set() }
