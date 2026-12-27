@@ -11,6 +11,14 @@ npm test          # node --import tsx --test tests/*.test.ts
 
 Node 22.18+ is required (`tests/cloud/router/index.test.ts` uses `node:sqlite`). Tests build temporary sites in OS temp folders; nothing touches `dist/`.
 
+`tests/desk/kernel/worker.test.ts` also needs the declared WASM artifacts and native
+`ffmpeg`/`ffprobe` for independent audio interoperability checks. On Windows it
+invokes those tools in WSL Ubuntu. The tests verify mono/stereo sample content,
+duration and malformed-input failures in both encoding/decoding directions.
+`tests/desk_programs.spec.ts` additionally checks the encoded bytes with Chromium's
+native audio decoder; it does not play audio through the system output.
+
+
 | File | Covers |
 |---|---|
 | `migration.test.ts` | The migration contract: free-form roots, private data never published, resource/path escapes, print language matching, cache invalidation and pruning, folder renames with config only, project variants/actions/research, language dictionaries, vnode page payloads, XML bare attributes |

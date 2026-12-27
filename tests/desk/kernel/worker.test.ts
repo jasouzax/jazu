@@ -1,7 +1,9 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync, mkdirSync } from "node:fs"
-import { resolve } from "node:path"
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { resolve, join } from "node:path"
+import { tmpdir } from "node:os"
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { Worker } from "node:worker_threads"
 import { build } from "esbuild"
@@ -112,7 +114,10 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
     await register_program("postscript_suite", ["enscript", "a2ps"])
     await register_program("doc_suite", ["antiword", "docx2txt", "odt2txt"])
     await register_program("image_suite", ["pngtopnm", "pnmtopng", "jpegtopnm", "pnmtojpeg", "jpegoptim"])
-    await register_program("audio_suite", ["sox", "soxi", "oggdec", "oggenc", "opusdec", "opusenc"])
+    for (const name of ["audio_suite", "oggenc", "oggdec", "opusenc", "opusdec"]) {
+        const manifest = JSON.parse(readFileSync(resolve(`desk/program/${name}/program.json`), "utf8"))
+        await register_program(name, manifest.commands)
+    }
     await register_program("disk_archive_suite", ["iat", "7z", "p7zip"])
     await register_program("linux_suite", ["file", "readelf"])
     await register_program("exec_suite", ["box86", "linux-exec", "box64", "linux64-exec", "wine", "win-exec"])
@@ -644,13 +649,79 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.match(stat_res.stderr, /Samples read:\s+4410/)
         assert.match(stat_res.stderr, /Maximum amplitude:/)
 
-        const ogg_res = await run("oggenc /tmp/tone.wav -o /tmp/tone.ogg; cat /tmp/tone.ogg | xxd -p | head -n 1 | cut -c1-8")
-        assert.equal(ogg_res.code, 0)
-        assert.equal(ogg_res.stdout.trim(), "4f676753")
-
-        const opus_res = await run("opusenc /tmp/tone.wav /tmp/tone.opus; cat /tmp/tone.opus | xxd -p | head -n 1 | cut -c1-8")
-        assert.equal(opus_res.code, 0)
-        assert.equal(opus_res.stdout.trim(), "4f676753")
+        const dir = mkdtempSync(join(tmpdir(), "jazu-codec-"))
+        const native_path = (file: string) => process.platform === "win32" ? file.replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`).replace(/\\/g, "/") : file
+        const native = (program: string, args: string[]) => execFileSync(process.platform === "win32" ? "wsl.exe" : program,
+            process.platform === "win32" ? ["-d", "Ubuntu", "--", program, ...args] : args, { windowsHide: true, maxBuffer: 8 * 1024 * 1024 })
+        const check_audio = (file: string, channels: number, duration: number, codec: string, reference?: string) => {
+            const path = native_path(file)
+            const info = JSON.parse(native("ffprobe", ["-v", "error", "-show_entries", "stream=channels,codec_name,duration", "-of", "json", path]).toString())
+            assert.equal(info.streams[0].channels, channels)
+            assert.equal(info.streams[0].codec_name, codec)
+            const pcm = native("ffmpeg", ["-v", "error", "-i", path, "-f", "s16le", "-ar", "48000", "-ac", "1", "pipe:1"])
+            const count = pcm.length / 2
+            if (codec === "vorbis") {
+                assert(Math.abs(Number(info.streams[0].duration) - duration) < 1 / 44100, "Vorbis granule duration matches the input")
+                assert(reference)
+                // FFmpeg drops the initial Vorbis overlap. Check its PCM length
+                // against independently encoded native output, not the untrimmed granule count.
+                const expected = native("ffmpeg", ["-v", "error", "-i", native_path(reference), "-f", "s16le", "-ar", "48000", "-ac", "1", "pipe:1"])
+                assert.equal(count, expected.length / 2)
+            } else {
+                assert(Math.abs(count - duration * 48000) <= 48, `decoded ${count} frames, expected ${duration * 48000}`)
+            }
+            let energy = 0, cosine = 0, sine = 0
+            for (let i = 0; i < count; i++) {
+                const sample = pcm.readInt16LE(i * 2), phase = 2 * Math.PI * 440 * i / 48000
+                energy += sample * sample; cosine += sample * Math.cos(phase); sine += sample * Math.sin(phase)
+            }
+            const rms = Math.sqrt(energy / count), amplitude = 2 * Math.hypot(cosine, sine) / count
+            assert(rms > 1000, "decoded audio must contain the nonzero input signal")
+            assert(amplitude > rms * 1.2, "decoded energy must retain the input's 440 Hz frequency")
+        }
+        try {
+            const input = join(dir, "input.wav")
+            writeFileSync(input, files.get("/tmp/tone.wav")!)
+            for (const [encoder, codec] of [["oggenc", "vorbis"], ["opusenc", "opus"]]) {
+                const target = `/tmp/tone.${codec}`
+                const result = await run(encoder === "oggenc" ? `oggenc /tmp/tone.wav -o ${target}` : `opusenc /tmp/tone.wav ${target}`)
+                assert.equal(result.code, 0, result.stderr)
+                const output = join(dir, `wasm.${codec}`)
+                writeFileSync(output, files.get(target)!)
+                const reference = join(dir, `reference-${codec}.ogg`)
+                native("ffmpeg", ["-v", "error", "-i", native_path(input), "-c:a", codec === "vorbis" ? "libvorbis" : "libopus", "-f", "ogg", native_path(reference)])
+                check_audio(output, 1, 0.1, codec, reference)
+            }
+            // Encode independently generated stereo PCM, including a non-frame-aligned duration.
+            const stereo = join(dir, "stereo.wav")
+            native("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=0.137", "-ac", "2", native_path(stereo)])
+            files.set("/tmp/stereo.wav", readFileSync(stereo))
+            for (const [encoder, decoder, codec, native_codec] of [["opusenc", "opusdec", "opus", "libopus"], ["oggenc", "oggdec", "ogg", "libvorbis"]]) {
+                const encoded = await run(encoder === "oggenc" ? `oggenc /tmp/stereo.wav -o /tmp/stereo.${codec}` : `opusenc /tmp/stereo.wav /tmp/stereo.${codec}`)
+                assert.equal(encoded.code, 0, encoded.stderr)
+                const output = join(dir, `stereo.${codec}`)
+                writeFileSync(output, files.get(`/tmp/stereo.${codec}`)!)
+                const independent = join(dir, `native.${codec}`)
+                native("ffmpeg", ["-v", "error", "-i", native_path(stereo), "-c:a", native_codec, native_path(independent)])
+                check_audio(output, 2, 0.137, codec === "ogg" ? "vorbis" : "opus", independent)
+                files.set(`/tmp/native.${codec}`, readFileSync(independent))
+                const decoded = await run(decoder === "oggdec" ? `oggdec /tmp/native.${codec} -o /tmp/decoded-${codec}.wav` : `opusdec /tmp/native.${codec} /tmp/decoded-${codec}.wav`)
+                assert.equal(decoded.code, 0, decoded.stderr)
+                const wave = join(dir, `decoded-${codec}.wav`)
+                writeFileSync(wave, files.get(`/tmp/decoded-${codec}.wav`)!)
+                check_audio(wave, 2, 0.137, "pcm_s16le")
+            }
+            const fake_ogg = new Uint8Array(64)
+            fake_ogg.set(new TextEncoder().encode("OggS"))
+            files.set("/tmp/invalid.ogg", fake_ogg)
+            files.set("/tmp/invalid.wav", new TextEncoder().encode("RIFF is not a PCM WAV stream"))
+            for (const script of ["opusdec /tmp/invalid.ogg /tmp/rejected.wav", "oggdec /tmp/invalid.ogg -o /tmp/rejected.wav", "opusenc /tmp/invalid.wav /tmp/rejected.opus", "oggenc /tmp/invalid.wav -o /tmp/rejected.ogg", "soxi /tmp/invalid.wav"])
+                assert.notEqual((await run(script)).code, 0, script)
+            const malformed = files.get("/tmp/tone.wav")!.slice()
+            malformed[22] = 0; malformed[23] = 0
+            files.set("/tmp/bad-channels.wav", malformed)
+            assert.notEqual((await run("soxi /tmp/bad-channels.wav")).code, 0)
+        } finally { rmSync(dir, { recursive: true, force: true }) }
     })
     await t.test("native group 16 disk and archive suite wasms analyze disk images and create/extract 7z archives", async () => {
         const iat_help = await run("iat --help")

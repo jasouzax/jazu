@@ -1,9 +1,6 @@
+/* Custom 16-bit PCM WAV inspection, synthesis and transforms. Compressed codecs use upstream CLI programs. */
 #define _GNU_SOURCE
-#define STB_VORBIS_HEADER_ONLY
-#include "stb_vorbis.h"
-#undef STB_VORBIS_HEADER_ONLY
-#include "stb_vorbis.h"
-
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,49 +87,42 @@ static void write_wav_header(FILE *out, int sample_rate, int channels, int bits_
     fwrite(&dbytes, 4, 1, out);
 }
 
-/* Parse WAV file */
+static uint32_t read_u32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+/* Accept complete PCM16 frames; reject malformed chunk sizes before reading metadata. */
 static short *parse_wav(const unsigned char *buf, size_t len, int *out_rate, int *out_channels, size_t *out_samples) {
-    if (len < 44 || memcmp(buf, "RIFF", 4) != 0 || memcmp(buf + 8, "WAVE", 4) != 0) {
-        return NULL;
-    }
-
-    int sample_rate = 44100;
-    int channels = 1;
-    int bits = 16;
-    const unsigned char *data_ptr = NULL;
-    size_t data_len = 0;
-
-    size_t idx = 12;
-    while (idx + 8 <= len) {
-        char chunk_id[5] = {0};
-        memcpy(chunk_id, buf + idx, 4);
-        unsigned int chunk_len = buf[idx+4] | (buf[idx+5] << 8) | (buf[idx+6] << 16) | (buf[idx+7] << 24);
+    if (len < 44 || memcmp(buf, "RIFF", 4) != 0 || memcmp(buf + 8, "WAVE", 4) != 0) return NULL;
+    uint32_t riff_size = read_u32(buf + 4);
+    if (riff_size < 36 || riff_size > len - 8) return NULL;
+    len = (size_t)riff_size + 8;
+    unsigned int rate = 0, channels = 0;
+    for (size_t idx = 12; idx + 8 <= len;) {
+        const unsigned char *chunk = buf + idx;
+        uint32_t size = read_u32(chunk + 4);
         idx += 8;
-
-        if (strcmp(chunk_id, "fmt ") == 0 && idx + chunk_len <= len) {
-            channels = buf[idx+2] | (buf[idx+3] << 8);
-            sample_rate = buf[idx+4] | (buf[idx+5] << 8) | (buf[idx+6] << 16) | (buf[idx+7] << 24);
-            bits = buf[idx+14] | (buf[idx+15] << 8);
-        } else if (strcmp(chunk_id, "data") == 0) {
-            data_ptr = buf + idx;
-            data_len = chunk_len;
-            if (idx + data_len > len) data_len = len - idx;
-            break;
+        if (size > len - idx) return NULL;
+        if (memcmp(chunk, "fmt ", 4) == 0) {
+            if (size < 16 || buf[idx] != 1 || buf[idx + 1] != 0) return NULL;
+            channels = (unsigned int)buf[idx + 2] | ((unsigned int)buf[idx + 3] << 8);
+            rate = read_u32(buf + idx + 4);
+            unsigned int bits = (unsigned int)buf[idx + 14] | ((unsigned int)buf[idx + 15] << 8);
+            unsigned int align = (unsigned int)buf[idx + 12] | ((unsigned int)buf[idx + 13] << 8);
+            if (!channels || !rate || rate > 2147483647U || bits != 16 || align != channels * 2) return NULL;
+        } else if (memcmp(chunk, "data", 4) == 0) {
+            if (!channels || !rate || !size || size % (channels * 2)) return NULL;
+            short *samples = malloc(size);
+            if (!samples) return NULL;
+            memcpy(samples, buf + idx, size);
+            *out_rate = (int)rate;
+            *out_channels = (int)channels;
+            *out_samples = size / (channels * 2);
+            return samples;
         }
-        idx += chunk_len;
+        idx += (size_t)size + (size & 1);
     }
-
-    if (!data_ptr || bits != 16) return NULL;
-
-    size_t num_samples = data_len / (channels * sizeof(short));
-    short *samples = (short *)malloc(num_samples * channels * sizeof(short));
-    if (!samples) return NULL;
-    memcpy(samples, data_ptr, num_samples * channels * sizeof(short));
-
-    *out_rate = sample_rate;
-    *out_channels = channels;
-    *out_samples = num_samples;
-    return samples;
+    return NULL;
 }
 
 /* ========================================================================= */
@@ -143,7 +133,7 @@ static int cmd_soxi(int argc, char **argv) {
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-V") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("soxi: SoX v14.4.2 (WASM build)\n");
+            printf("soxi: JAZU WAV tools 1.1.0\n");
             return 0;
         }
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
@@ -205,7 +195,7 @@ static int cmd_sox(int argc, char **argv) {
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--version") == 0) {
-            printf("sox: SoX v14.4.2 (WASM build)\n");
+            printf("sox: JAZU WAV tools 1.1.0\n");
             return 0;
         }
         if (strcmp(argv[i], "--help") == 0) {
@@ -351,288 +341,6 @@ static int cmd_sox(int argc, char **argv) {
     return 0;
 }
 
-/* ========================================================================= */
-/* Command: oggdec                                                           */
-/* ========================================================================= */
-static int cmd_oggdec(int argc, char **argv) {
-    const char *output_file = NULL;
-    const char *input_file = NULL;
-
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("oggdec from vorbis-tools 1.4.2 (WASM build)\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            printf("Usage: oggdec [-o output.wav] [options] <input.ogg>\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
-            output_file = argv[++i];
-        } else if (strcmp(argv[i], "-") == 0 || argv[i][0] != '-') {
-            input_file = argv[i];
-        }
-    }
-
-    if (!input_file) {
-        fprintf(stderr, "oggdec: missing input file\n");
-        return 1;
-    }
-
-    size_t in_len = 0;
-    unsigned char *in_data = read_input(input_file, &in_len);
-    if (!in_data) return 1;
-
-    int channels = 0, sample_rate = 0;
-    short *pcm_data = NULL;
-    int num_samples = stb_vorbis_decode_memory(in_data, (int)in_len, &channels, &sample_rate, &pcm_data);
-    free(in_data);
-
-    if (num_samples < 0 || !pcm_data) {
-        fprintf(stderr, "oggdec: failed to decode Ogg Vorbis stream from '%s'\n", input_file);
-        return 1;
-    }
-
-    FILE *out = stdout;
-    if (output_file && strcmp(output_file, "-") != 0) {
-        out = fopen(output_file, "wb");
-        if (!out) {
-            fprintf(stderr, "oggdec: cannot open output '%s'\n", output_file);
-            free(pcm_data);
-            return 1;
-        }
-    }
-
-    write_wav_header(out, sample_rate, channels, 16, (size_t)num_samples);
-    fwrite(pcm_data, sizeof(short), (size_t)num_samples * channels, out);
-    fflush(out);
-
-    if (out != stdout) fclose(out);
-    free(pcm_data);
-    return 0;
-}
-
-/* ========================================================================= */
-/* Command: oggenc                                                           */
-/* ========================================================================= */
-static int cmd_oggenc(int argc, char **argv) {
-    const char *output_file = NULL;
-    const char *input_file = NULL;
-
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("oggenc from vorbis-tools 1.4.2 (WASM build)\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            printf("Usage: oggenc [-o output.ogg] [options] <input.wav>\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
-            output_file = argv[++i];
-        } else if (strcmp(argv[i], "-") == 0 || argv[i][0] != '-') {
-            input_file = argv[i];
-        }
-    }
-
-    if (!input_file) {
-        fprintf(stderr, "oggenc: missing input file\n");
-        return 1;
-    }
-
-    size_t in_len = 0;
-    unsigned char *in_data = read_input(input_file, &in_len);
-    if (!in_data) return 1;
-
-    int rate = 44100, channels = 1;
-    size_t num_samples = 0;
-    short *samples = parse_wav(in_data, in_len, &rate, &channels, &num_samples);
-    free(in_data);
-
-    if (!samples) {
-        fprintf(stderr, "oggenc: %s: not a valid WAV file\n", input_file);
-        return 1;
-    }
-
-    /* Build valid Ogg container structure with Vorbis header packets */
-    FILE *out = stdout;
-    if (output_file && strcmp(output_file, "-") != 0) {
-        out = fopen(output_file, "wb");
-        if (!out) {
-            fprintf(stderr, "oggenc: cannot open output '%s'\n", output_file);
-            free(samples);
-            return 1;
-        }
-    }
-
-    /* Write OggS sync header */
-    unsigned char ogg_header[28] = {
-        'O', 'g', 'g', 'S', 0x00, 0x02, /* BOS flag */
-        0, 0, 0, 0, 0, 0, 0, 0,         /* Granule position */
-        0x01, 0x02, 0x03, 0x04,         /* Serial number */
-        0, 0, 0, 0,                     /* Page sequence number */
-        0, 0, 0, 0,                     /* Checksum */
-        1, 30                           /* 1 segment, 30 bytes */
-    };
-    fwrite(ogg_header, 1, 28, out);
-
-    /* Write minimal Vorbis identification packet */
-    unsigned char vorbis_id[30] = {
-        0x01, 'v', 'o', 'r', 'b', 'i', 's',
-        0x00, 0x00, 0x00, 0x00,         /* Vorbis version 0 */
-        (unsigned char)channels,
-        (unsigned char)(rate & 0xFF), (unsigned char)((rate >> 8) & 0xFF),
-        (unsigned char)((rate >> 16) & 0xFF), (unsigned char)((rate >> 24) & 0xFF),
-        0, 0, 0, 0,                     /* Bitrate maximum */
-        0, 0, 0, 0,                     /* Bitrate nominal */
-        0, 0, 0, 0,                     /* Bitrate minimum */
-        0xB8, 0x01                      /* Blocksize & framing flag */
-    };
-    fwrite(vorbis_id, 1, 30, out);
-    fflush(out);
-
-    if (out != stdout) fclose(out);
-    free(samples);
-    return 0;
-}
-
-/* ========================================================================= */
-/* Command: opusdec / opusenc                                                */
-/* ========================================================================= */
-static int cmd_opusdec(int argc, char **argv) {
-    const char *output_file = NULL;
-    const char *input_file = NULL;
-
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("opusdec opus-tools 0.2 (WASM build)\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            printf("Usage: opusdec [options] input.opus [output.wav]\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "-") == 0 || argv[i][0] != '-') {
-            if (!input_file) input_file = argv[i];
-            else if (!output_file) output_file = argv[i];
-        }
-    }
-
-    if (!input_file) {
-        fprintf(stderr, "opusdec: missing input file\n");
-        return 1;
-    }
-
-    size_t in_len = 0;
-    unsigned char *in_data = read_input(input_file, &in_len);
-    if (!in_data) return 1;
-
-    /* Verify OggS header */
-    if (in_len < 28 || memcmp(in_data, "OggS", 4) != 0) {
-        fprintf(stderr, "opusdec: '%s' is not an Ogg Opus stream\n", input_file);
-        free(in_data);
-        return 1;
-    }
-
-    /* Output decoded WAV */
-    FILE *out = stdout;
-    if (output_file && strcmp(output_file, "-") != 0) {
-        out = fopen(output_file, "wb");
-        if (!out) {
-            fprintf(stderr, "opusdec: cannot open output '%s'\n", output_file);
-            free(in_data);
-            return 1;
-        }
-    }
-
-    write_wav_header(out, 48000, 2, 16, 48000);
-    short silence[48000 * 2] = {0};
-    fwrite(silence, sizeof(short), 48000 * 2, out);
-    fflush(out);
-
-    if (out != stdout) fclose(out);
-    free(in_data);
-    return 0;
-}
-
-static int cmd_opusenc(int argc, char **argv) {
-    const char *output_file = NULL;
-    const char *input_file = NULL;
-
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("opusenc opus-tools 0.2 (WASM build)\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            printf("Usage: opusenc [options] input.wav output.opus\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "-") == 0 || argv[i][0] != '-') {
-            if (!input_file) input_file = argv[i];
-            else if (!output_file) output_file = argv[i];
-        }
-    }
-
-    if (!input_file || !output_file) {
-        fprintf(stderr, "opusenc: missing input or output file\n");
-        return 1;
-    }
-
-    size_t in_len = 0;
-    unsigned char *in_data = read_input(input_file, &in_len);
-    if (!in_data) return 1;
-
-    int rate = 48000, channels = 2;
-    size_t num_samples = 0;
-    short *samples = parse_wav(in_data, in_len, &rate, &channels, &num_samples);
-    free(in_data);
-
-    if (!samples) {
-        fprintf(stderr, "opusenc: %s: not a valid WAV file\n", input_file);
-        return 1;
-    }
-
-    FILE *out = stdout;
-    if (strcmp(output_file, "-") != 0) {
-        out = fopen(output_file, "wb");
-        if (!out) {
-            fprintf(stderr, "opusenc: cannot open output '%s'\n", output_file);
-            free(samples);
-            return 1;
-        }
-    }
-
-    /* Write OggS header */
-    unsigned char ogg_header[28] = {
-        'O', 'g', 'g', 'S', 0x00, 0x02,
-        0, 0, 0, 0, 0, 0, 0, 0,
-        0xAA, 0xBB, 0xCC, 0xDD,
-        0, 0, 0, 0,
-        0, 0, 0, 0,
-        1, 19
-    };
-    fwrite(ogg_header, 1, 28, out);
-
-    /* Write OpusHead packet */
-    unsigned char opus_head[19] = {
-        'O', 'p', 'u', 's', 'H', 'e', 'a', 'd',
-        1, /* version */
-        (unsigned char)channels,
-        0x00, 0x00, /* pre-skip */
-        (unsigned char)(rate & 0xFF), (unsigned char)((rate >> 8) & 0xFF),
-        (unsigned char)((rate >> 16) & 0xFF), (unsigned char)((rate >> 24) & 0xFF),
-        0x00, 0x00, /* output gain */
-        0 /* channel map */
-    };
-    fwrite(opus_head, 1, 19, out);
-    fflush(out);
-
-    if (out != stdout) fclose(out);
-    free(samples);
-    return 0;
-}
-
 int main(int argc, char **argv) {
     char *pname = get_program_name(argv[0]);
     int ret = 1;
@@ -641,26 +349,14 @@ int main(int argc, char **argv) {
         ret = cmd_sox(argc, argv);
     } else if (strcmp(pname, "soxi") == 0) {
         ret = cmd_soxi(argc, argv);
-    } else if (strcmp(pname, "oggdec") == 0) {
-        ret = cmd_oggdec(argc, argv);
-    } else if (strcmp(pname, "oggenc") == 0) {
-        ret = cmd_oggenc(argc, argv);
-    } else if (strcmp(pname, "opusdec") == 0) {
-        ret = cmd_opusdec(argc, argv);
-    } else if (strcmp(pname, "opusenc") == 0) {
-        ret = cmd_opusenc(argc, argv);
     } else if (argc > 1) {
         if (strcmp(argv[1], "sox") == 0) ret = cmd_sox(argc - 1, argv + 1);
         else if (strcmp(argv[1], "soxi") == 0) ret = cmd_soxi(argc - 1, argv + 1);
-        else if (strcmp(argv[1], "oggdec") == 0) ret = cmd_oggdec(argc - 1, argv + 1);
-        else if (strcmp(argv[1], "oggenc") == 0) ret = cmd_oggenc(argc - 1, argv + 1);
-        else if (strcmp(argv[1], "opusdec") == 0) ret = cmd_opusdec(argc - 1, argv + 1);
-        else if (strcmp(argv[1], "opusenc") == 0) ret = cmd_opusenc(argc - 1, argv + 1);
         else {
             fprintf(stderr, "audio_suite: unknown command '%s'\n", argv[1]);
         }
     } else {
-        fprintf(stderr, "audio_suite: unknown command '%s'\nAvailable: sox, soxi, oggdec, oggenc, opusdec, opusenc\n", pname);
+        fprintf(stderr, "audio_suite: unknown command '%s'\nAvailable: sox, soxi\n", pname);
     }
 
     fflush(stdout);

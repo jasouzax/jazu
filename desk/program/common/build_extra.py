@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Rebuild Desk's upstream languages, SQLite, image tools and command directory.
+"""Rebuild Desk's upstream languages, SQLite, audio CLIs, image tools and catalog.
 
 Run with Emscripten 4.0.20 activated. Sources are pinned and verified before use.
 Outputs follow the existing build/<package> contract; manifests pin the WASM hash.
 """
 import hashlib
 import json
+import os
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,7 +17,7 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
-WORK = ROOT / ".cache" / "desk-extra"
+WORK = Path(os.environ.get("JAZU_PROGRAM_BUILD", ROOT / ".cache" / "desk-extra")).resolve()
 FLAGS = ["-Os", "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sEXPORT_NAME=createProgram",
          "-sINVOKE_RUN=0", "-sEXIT_RUNTIME=0", "-sALLOW_MEMORY_GROWTH=1",
          "-sFORCE_FILESYSTEM=1", "-sENVIRONMENT=web,worker", "-sSTACK_SIZE=1048576",
@@ -36,24 +38,34 @@ PACKAGES = {
 }
 
 
-def run(args):
-    subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
+# Upstream CLI sources and dependencies, verified against Xiph release checksums.
+# Dependencies are distributed alongside each CLI's build recipe in its port archive.
+AUDIO_RELEASES = {
+    "libogg": ("1.3.6", "ogg", "83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638"),
+    "libvorbis": ("1.3.7", "vorbis", "0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab"),
+    "opus": ("1.6.1", "opus", "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"),
+    "libopusenc": ("0.3", "opus", "f616d3aff9b2034547894ccb8ab56c36cf1a4acb0d922c5d7119f97bbe58642c"),
+    "opusfile": ("0.12", "opus", "118d8601c12dd6a44f52423e68ca9083cc9f2bfe72da7a8c1acb22a80ae3550b"),
+    "opus-tools": ("0.2", "opus", "b4e56cb00d3e509acfba9a9b627ffd8273b876b4e2408642259f6da28fa0ff86"),
+    "vorbis-tools": ("1.4.3", "vorbis", "a1fe3ddc6777bdcebf6b797e7edfe0437954b24756ffcc8c6b816b63e0460dde"),
+}
+AUDIO_PROGRAMS = {"opusenc": ("opus-tools", "opusenc"), "opusdec": ("opus-tools", "opusdec"),
+                  "oggenc": ("vorbis-tools", "oggenc/oggenc"), "oggdec": ("vorbis-tools", "oggdec/oggdec")}
+for command, (release, executable) in AUDIO_PROGRAMS.items():
+    version, group, digest = AUDIO_RELEASES[release]
+    directory = f"{release}-{version}"
+    PACKAGES[command] = (version, [command], f"https://downloads.xiph.org/releases/{group}/{directory}.tar.gz", digest, directory, "tar.gz")
+PACKAGES["audio_suite"] = ("1.1.0", ["sox", "soxi"], None, None, None, "tar.gz")
 
 
-def build(name):
-    version, commands, url, digest, source_dir, extension = PACKAGES[name]
-    output = ROOT / "build" / name
-    custom = ROOT / "desk" / "program" / name
-    output.mkdir(parents=True, exist_ok=True)
-    custom.mkdir(parents=True, exist_ok=True)
-    source = None
-    archive = WORK / f"{name}.{extension}"
-    if url:
-        if not archive.exists():
-            with urllib.request.urlopen(url, timeout=90) as response:
-                archive.write_bytes(response.read())
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
-            raise RuntimeError(f"Source checksum mismatch: {archive}")
+def fetch_source(url, digest, source_dir, extension="tar.gz"):
+    archive = WORK / url.rsplit("/", 1)[-1]
+    if not archive.exists():
+        with urllib.request.urlopen(url, timeout=90) as response:
+            archive.write_bytes(response.read())
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
+        raise RuntimeError(f"Source checksum mismatch: {archive}")
+    if not (WORK / source_dir).exists():
         if extension == "zip":
             with zipfile.ZipFile(archive) as bundle:
                 for item in bundle.namelist():
@@ -63,8 +75,102 @@ def build(name):
         else:
             with tarfile.open(archive) as bundle:
                 bundle.extractall(WORK, filter="data")
-        source = WORK / source_dir
-        shutil.copyfile(archive, output / f"{name}-source.{extension}")
+    return WORK / source_dir, archive
+
+
+def publish(name, license_text, source_archive=None, dependencies=()):
+    version, commands, url, digest, source_dir, extension = PACKAGES[name]
+    custom, output = ROOT / "desk/program" / name, ROOT / "build" / name
+    license_text = "\n".join(line.rstrip() for line in license_text.splitlines()) + "\n"
+    (custom / "LICENSE").write_text(license_text)
+    (output / f"{name}-LICENSE").write_text(license_text)
+    (output / f"{name}.d.ts").write_text("declare function createProgram(options?: any): Promise<any>;\nexport default createProgram;\n")
+    with tarfile.open(output / f"{name}-port.tar.gz", "w:gz") as bundle:
+        for path in sorted(custom.glob("*")):
+            if path.is_file() and path.name != "program.json":
+                bundle.add(path, arcname=f"{name}/{path.name}")
+        bundle.add(Path(__file__), arcname="common/build_extra.py")
+        for archive in dependencies:
+            bundle.add(archive, arcname=f"dependencies/{archive.name}")
+        if name == "image_tools":
+            for file in ["stb_image.h", "stb_image_write.h"]:
+                bundle.add(ROOT / "desk/program/image_suite" / file, arcname=f"image_suite/{file}")
+    shutil.copyfile(source_archive or output / f"{name}-port.tar.gz", output / f"{name}-source.{extension}")
+    manifest = {"name": name, "version": version + "-jazu.1", "extension": extension,
+                "commands": commands, "files": {"wasm": f"build/{name}/{name}.wasm", "loader": f"build/{name}/{name}.js"},
+                "sha256": hashlib.sha256((output / f"{name}.wasm").read_bytes()).hexdigest(), "flags": {"applet": False}}
+    if url:
+        manifest.update(source_url=url, source_sha256=digest)
+    (custom / "program.json").write_text(json.dumps(manifest, indent=4) + "\n")
+    print(f"Built {name}: {', '.join(commands)}", flush=True)
+
+
+_audio_built = set()
+
+
+def build_audio(name):
+    release, executable = AUDIO_PROGRAMS[name]
+    dependencies = ["libogg", "opus", "libopusenc", "opusfile"] if release == "opus-tools" else ["libogg", "libvorbis"]
+    sources, archives = {}, {}
+    for key in [*dependencies, release]:
+        version, group, digest = AUDIO_RELEASES[key]
+        directory = f"{key}-{version}"
+        sources[key], archives[key] = fetch_source(f"https://downloads.xiph.org/releases/{group}/{directory}.tar.gz", digest, directory)
+    prefix = WORK / "audio-prefix"
+    env = {**os.environ, "CFLAGS": "-Os", "EM_PKG_CONFIG_PATH": str(prefix / "lib/pkgconfig")}
+    options = {
+        "libogg": [],
+        "libvorbis": ["--disable-docs", "--disable-examples"],
+        "opus": ["--disable-extra-programs", "--disable-doc", "--disable-intrinsics", "--disable-rtcd"],
+        "libopusenc": ["--disable-examples", "--disable-doc"],
+        "opusfile": ["--disable-http", "--disable-examples", "--disable-doc"],
+        "opus-tools": ["--without-flac"],
+        "vorbis-tools": ["--disable-ogg123", "--disable-ogginfo", "--disable-vorbiscomment", "--disable-vcut", "--without-flac", "--without-speex"],
+    }
+    for key in [*dependencies, release]:
+        if key in _audio_built:
+            continue
+        # Older releases predate the wasm32 triplet. Reuse the pinned libogg
+        # GNU config scripts; codec/CLI C sources remain unmodified.
+        for script in ["config.sub", "config.guess"]:
+            modern = sources["libogg"] / script
+            for target in sources[key].rglob(script):
+                if target != modern:
+                    shutil.copyfile(modern, target)
+        is_cli = key == release
+        settings = {**env, "LDFLAGS": shlex.join(FLAGS) if is_cli else ""}
+        subprocess.run(["emconfigure", "./configure", "--config-cache", "--host=wasm32-unknown-emscripten", f"--prefix={prefix}", "--disable-shared", "--enable-static", *options[key]], cwd=sources[key], env=settings, check=True)
+        targets = ["opusenc", "opusdec"] if key == "opus-tools" else []
+        subprocess.run(["emmake", "make", "-j2", *targets], cwd=sources[key], env=settings, check=True)
+        if not is_cli:
+            subprocess.run(["emmake", "make", "install"], cwd=sources[key], env=settings, check=True)
+        _audio_built.add(key)
+    output, custom = ROOT / "build" / name, ROOT / "desk/program" / name
+    output.mkdir(parents=True, exist_ok=True)
+    custom.mkdir(parents=True, exist_ok=True)
+    binary = sources[release] / executable
+    shutil.copyfile(binary, output / f"{name}.js")
+    shutil.copyfile(binary.with_suffix(".wasm"), output / f"{name}.wasm")
+    notices = "\n\n".join(f"{key} {AUDIO_RELEASES[key][0]}\n" + (sources[key] / "COPYING").read_text() for key in [release, *dependencies])
+    publish(name, notices, archives[release], [archives[key] for key in dependencies])
+
+
+def run(args):
+    subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
+
+
+def build(name):
+    if name in AUDIO_PROGRAMS:
+        return build_audio(name)
+    version, commands, url, digest, source_dir, extension = PACKAGES[name]
+    output = ROOT / "build" / name
+    custom = ROOT / "desk" / "program" / name
+    output.mkdir(parents=True, exist_ok=True)
+    custom.mkdir(parents=True, exist_ok=True)
+    source = None
+    archive = None
+    if url:
+        source, archive = fetch_source(url, digest, source_dir, extension)
 
     extra = []
     if name == "scheme":
@@ -89,28 +195,7 @@ def build(name):
         license_text = (ROOT / "desk/program/image_suite/LICENSE").read_text() if name == "image_tools" else (custom / "LICENSE").read_text()
 
     run(["emcc", *sources, *FLAGS, *extra, "-lm", "-o", output / f"{name}.js"])
-    license_text = "\n".join(line.rstrip() for line in license_text.splitlines()) + "\n"
-    (custom / "LICENSE").write_text(license_text)
-    (output / f"{name}-LICENSE").write_text(license_text)
-    (output / f"{name}.d.ts").write_text("declare function createProgram(options?: any): Promise<any>;\nexport default createProgram;\n")
-    # Include our CLI/build sources with the distributed upstream source.
-    with tarfile.open(output / f"{name}-port.tar.gz", "w:gz") as bundle:
-        for path in sorted(custom.glob("*")):
-            if path.is_file() and path.name != "program.json":
-                bundle.add(path, arcname=f"{name}/{path.name}")
-        bundle.add(Path(__file__), arcname="common/build_extra.py")
-        if name == "image_tools":
-            for file in ["stb_image.h", "stb_image_write.h"]:
-                bundle.add(ROOT / "desk/program/image_suite" / file, arcname=f"image_suite/{file}")
-    if not url:
-        shutil.copyfile(output / f"{name}-port.tar.gz", output / f"{name}-source.tar.gz")
-    manifest = {"name": name, "version": version + "-jazu.1", "extension": extension,
-                "commands": commands, "files": {"wasm": f"build/{name}/{name}.wasm", "loader": f"build/{name}/{name}.js"},
-                "sha256": hashlib.sha256((output / f"{name}.wasm").read_bytes()).hexdigest(), "flags": {"applet": False}}
-    if url:
-        manifest.update(source_url=url, source_sha256=digest)
-    (custom / "program.json").write_text(json.dumps(manifest, indent=4) + "\n")
-    print(f"Built {name}: {', '.join(commands)}", flush=True)
+    publish(name, license_text, archive)
 
 
 if __name__ == "__main__":

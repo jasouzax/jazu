@@ -174,3 +174,38 @@ test("additional language, database and image executables share persistent Desk 
     await expect(after.screen).toContainText("output.png: 2x4 4 channels")
     expect(failures).toEqual([])
 })
+
+
+test("upstream audio encoders produce files Chromium decodes with real samples", async ({ page }) => {
+    test.setTimeout(120000)
+    await page.goto("/desk")
+    await page.locator("#head_new").click()
+    const { send, line } = await terminal(page)
+    await send("sox -n /home/user/codec.wav synth 0.137 sine 440; opusenc /home/user/codec.wav /home/user/codec.opus; echo OPUS_STATUS_$?; oggenc /home/user/codec.wav -o /home/user/codec.ogg; echo VORBIS_STATUS_$?")
+    await expect(line("OPUS_STATUS_0")).toBeVisible()
+    await expect(line("VORBIS_STATUS_0")).toBeVisible()
+    const decoded = await page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory(), audio = new AudioContext({ sampleRate: 48000 })
+        try {
+            const results = []
+            for (const name of ["codec.opus", "codec.ogg"]) {
+                const file = await (await root.getFileHandle(name)).getFile()
+                const buffer = await audio.decodeAudioData(await file.arrayBuffer()), samples = buffer.getChannelData(0)
+                let energy = 0, cosine = 0, sine = 0
+                for (let i = 0; i < samples.length; i++) {
+                    const phase = 2 * Math.PI * 440 * i / buffer.sampleRate
+                    energy += samples[i] ** 2; cosine += samples[i] * Math.cos(phase); sine += samples[i] * Math.sin(phase)
+                }
+                results.push({ name, channels: buffer.numberOfChannels, duration: buffer.duration,
+                    rms: Math.sqrt(energy / samples.length), amplitude: 2 * Math.hypot(cosine, sine) / samples.length })
+            }
+            return results
+        } finally { await audio.close() }
+    })
+    for (const result of decoded) {
+        expect(result.channels, result.name).toBe(1)
+        expect(result.duration, result.name).toBeCloseTo(0.137, 2)
+        expect(result.rms, result.name).toBeGreaterThan(0.05)
+        expect(result.amplitude, result.name).toBeGreaterThan(result.rms * 1.2)
+    }
+})

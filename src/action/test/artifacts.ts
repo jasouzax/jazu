@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 
@@ -9,19 +9,6 @@ function ensure_dir(dir: string): void {
 const DTS_CONTENT = `declare function createProgram(options?: any): Promise<any>;
 export default createProgram;
 `
-
-const custom_packages = [
-    "urlencode", "htmlencode", "rot13", "atob", "btoa", "sha384sum",
-    "json_flatten", "csv_json", "json2yaml", "ini_env_json", "casing_tools",
-    "text_stats", "text_gen", "banner", "word_games", "numbase", "random_bytes",
-    "math_suite", "uuid_token", "color_tools", "date_units", "qr", "net_tools",
-    "file_analysis", "string_helpers", "markup_tools", "tools_catalog",
-    "encoding_suite", "xml_suite", "yq", "csv_suite", "pdf_suite",
-    "postscript_suite", "doc_suite", "image_suite", "audio_suite",
-    "disk_archive_suite", "linux_suite", "exec_suite", "gcc", "make",
-    "python_suite", "rust_suite", "jvm_suite", "perl_suite", "lang_suite",
-    "lua", "quickjs", "scheme", "sqlite3", "image_tools"
-]
 
 export function build_packages(options: { check_only?: boolean, root?: string } = {}): void {
     const root = resolve(options.root ?? "."), build_dir = join(root, "build")
@@ -39,7 +26,11 @@ export function build_packages(options: { check_only?: boolean, root?: string } 
     }
 
     // 2. Process Custom packages
-    for (const name of custom_packages) {
+    const program_dir = join(root, "desk/program")
+    const names = existsSync(program_dir) ? readdirSync(program_dir).filter(name => name !== "busybox" && existsSync(join(program_dir, name, "program.json"))) : []
+    for (const name of names) {
+        const manifest = JSON.parse(readFileSync(join(program_dir, name, "program.json"), "utf8"))
+        if (manifest.name !== name) throw new Error(`Program manifest name differs from its directory: ${name}`)
         const pkg_dir = join(build_dir, name)
         if (!options.check_only) ensure_dir(pkg_dir)
         const custom_dir = join(root, "desk/program", name)

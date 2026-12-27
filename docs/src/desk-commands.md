@@ -81,6 +81,31 @@ files. This browser build disables extension loading, threading and WAL. Use
 database files sequentially: cross-worker database locking is not implemented.
 Avoid opening the same database in multiple terminals at once.
 
+## Audio tools
+
+`opusenc` and `opusdec` are upstream opus-tools 0.2, linked with Opus 1.6.1,
+libopusenc 0.3 and opusfile 0.12. `oggenc` and `oggdec` are upstream vorbis-tools
+1.4.3 with libvorbis 1.3.7. Both use libogg 1.3.6. Each executable has its own
+manifest and runs through the existing worker ABI. The source and dependency
+archives, licenses and exact build recipe ship with the published artifacts.
+
+These builds support local filesystem/pipe input and output. Optional FLAC input,
+HTTP fetching and direct sound-device playback are disabled; provide WAV input
+and explicit output paths for portable use. Encoder quality/options and format
+validation belong to the upstream CLIs.
+
+`sox` and `soxi` remain **JAZU WAV tools**, a custom PCM16 inspection, synthesis and
+transform subset. They do not claim an upstream SoX version. WAV metadata/chunks
+must be complete, with nonzero channels/rate and whole PCM frames.
+
+```sh
+sox -n /home/user/tone.wav synth 0.137 sine 440
+opusenc /home/user/tone.wav /home/user/tone.opus
+opusdec /home/user/tone.opus /home/user/decoded.wav
+oggenc /home/user/tone.wav -o /home/user/tone.ogg
+oggdec /home/user/tone.ogg -o /home/user/decoded-vorbis.wav
+```
+
 ## Image tools
 
 `imgconvert` decodes real image bytes with stb codecs and writes PNG, JPEG, BMP
@@ -125,9 +150,14 @@ source "$HOME/.cache/jazu/emsdk/emsdk_env.sh"
 python3 desk/program/common/build_extra.py
 # Or select packages:
 python3 desk/program/common/build_extra.py quickjs image_tools tools_catalog
+python3 desk/program/common/build_extra.py audio_suite opusenc opusdec oggenc oggdec
 npm run pkgbuild
 npm run make
 ```
+
+Audio CLI builds also need Autoconf/Automake, Libtool, make, a native C compiler
+and pkg-config. `JAZU_PROGRAM_BUILD` selects a build cache outside the checkout
+(use the Ubuntu filesystem for faster WSL builds); outputs still go to `build/`.
 
 The build script downloads pinned upstream archives, checks SHA-256 before
 extracting, builds the shared worker ABI, and writes `build/<package>` loaders,

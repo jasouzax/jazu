@@ -1,0 +1,18 @@
+{
+    "name": "opusenc",
+    "version": "0.2-jazu.1",
+    "extension": "tar.gz",
+    "commands": [
+        "opusenc"
+    ],
+    "files": {
+        "wasm": "build/opusenc/opusenc.wasm",
+        "loader": "build/opusenc/opusenc.js"
+    },
+    "sha256": "1147a5854301dabc4dad74b59bc87b68ba150aa2bdee1b69b119bfe28b5c51a6",
+    "flags": {
+        "applet": false
+    },
+    "source_url": "https://downloads.xiph.org/releases/opus/opus-tools-0.2.tar.gz",
+    "source_sha256": "b4e56cb00d3e509acfba9a9b627ffd8273b876b4e2408642259f6da28fa0ff86"
+}
