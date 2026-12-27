@@ -52,6 +52,27 @@ test("keeps the form and explains a rejected value", async ({ page }) => {
     expect(await events(page)).not.toContain("saved:public")
 })
 
+test("a rejected visibility save retains the displayed choice for retry after another editor's change", async ({ page }) => {
+    await open(page)
+    await page.evaluate(() => (window as any).open_visibility())
+    await page.locator("form").getByLabel("Visibility").selectOption("private")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(page.locator("form")).toHaveCount(0)
+    let reject = true
+    await page.route("**/editor", async route => {
+        if (reject && route.request().postDataJSON().action === "edit") {
+            reject = false
+            await route.fulfill({ status: 409, json: { error: "This project changed; reload it before saving" } })
+        } else await route.continue()
+    })
+    const toggle = page.getByRole("button", { name: "Visibility: Public", exact: true })
+    await toggle.click()
+    await expect(page.getByRole("status")).toContainText("changed")
+    await expect(toggle).toBeEnabled()
+    await toggle.click()
+    await expect(page.getByRole("button", { name: "Visibility: Private", exact: true })).toHaveAttribute("aria-pressed", "true")
+})
+
 test("deletes only after confirmation", async ({ page }) => {
     await open(page)
     page.once("dialog", dialog => void dialog.dismiss())

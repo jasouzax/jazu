@@ -25,10 +25,10 @@ export async function project_visibility_control(options: Pick<Project_Settings_
         toggle.disabled = true; status.textContent = options.text("site_saving")
         void (async () => {
             // Refresh immediately before the mutation; never overwrite another settings form's edits.
-            state = await options.command({ ...request, action: "settings" }) as Project_Settings_State
-            const settings = { ...state, visibility }
-            await options.command({ ...request, action: "edit", revision: state.revision, settings })
-            state = { ...state, visibility: settings.visibility }; paint(); status.textContent = options.text("site_saved")
+            const latest = await options.command({ ...request, action: "settings" }) as Project_Settings_State
+            const settings = { ...latest, visibility }
+            await options.command({ ...request, action: "edit", revision: latest.revision, settings })
+            state = { ...latest, visibility: settings.visibility }; paint(); status.textContent = options.text("site_saved")
             await options.saved()
         })().catch(error => { status.textContent = error instanceof Error ? error.message : String(error) }).finally(() => { toggle.disabled = false })
     })
