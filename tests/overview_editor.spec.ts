@@ -3,27 +3,66 @@ import { test, expect, keyboard_desktop_bridge, type Page } from './desk_fixture
 import { parse_xml } from '../shared/content/xml.ts'
 import { to_block, block_xml } from '../shared/research/blocks.ts'
 
-async function editor(page: Page, initial_blocks?: ReturnType<typeof to_block>[]) {
+async function editor(page: Page, initial_blocks?: ReturnType<typeof to_block>[], lang = 'en') {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const project = parse_xml(readFileSync(new URL('../content/projects.xml', import.meta.url), 'utf8'), 'projects.xml').find(node => node.tag === 'project' && node.attrs.id === 'jazu')!
     let blocks = initial_blocks ?? project.children.find(node => node.tag === 'research')!.children.map(to_block)
+    let visibility = 'public'
+    const visibility_edits: string[] = []
     const edits: string[] = []
+    if (lang === 'ja') {
+        // The owner's content need not have a Japanese JAZU entry. Keep this localized route in the fixture.
+        const japanese = JSON.parse(readFileSync(new URL('../config.json', import.meta.url), 'utf8')).languages.ja
+        await page.route('**/ja/projects/jazu/', async route => {
+            const source = await page.request.get('/projects/jazu/')
+            let body = await source.text()
+            body = body.replace('<html lang="en"', '<html lang="ja"').replace('<head>', '<head><base href="/projects/jazu/">').replace('data-site-lang="en"', 'data-site-lang="ja"')
+            body = body.replace(/(<script[^>]+id="desk_data"[^>]*>)([^<]*)(<\/script>)/, (_match, open, json, close) => {
+                const data = JSON.parse(json); data.text = { ...data.text, ...japanese }
+                return open + JSON.stringify(data).replaceAll('<', '\\u003c') + close
+            })
+            await route.fulfill({ status: 200, contentType: 'text/html', body })
+        })
+    }
     await page.addInitScript(() => { localStorage.setItem('jazu_mode', 'dark'); localStorage.setItem('jazu_theme', 'default') })
     await page.route('**/api/_/session*', route => route.fulfill({ json: { user: { email: 'jason@localhost', name: 'jason', role: 'owner' }, csrf: 'test', host_login: true, google_enabled: false } }))
     await page.route('**/api/_/editor*', async route => {
         const command = route.request().postDataJSON()
-        if (command.action === 'edit') { blocks = command.blocks; edits.push(blocks.map(block_xml).join('')) }
-        await route.fulfill({ json: { data: command.action === 'read' ? { editable: true, revision: 'test', name: project.attrs.name, blocks } : {} } })
+        if (command.action === 'edit' && command.target === 'research') { blocks = command.blocks; edits.push(blocks.map(block_xml).join('')) }
+        if (command.action === 'edit' && command.settings) { visibility = command.settings.visibility; visibility_edits.push(visibility) }
+        const settings = { project: 'jazu', revision: 'test', languages: ['en'], name: project.attrs.name, description: '', date: '2026-01-01', visibility, collaborators: [], authors: ['Jane <jane@external.com>'] }
+        await route.fulfill({ json: { data: command.action === 'read' ? { editable: true, revision: 'test', name: project.attrs.name, authors: settings.authors, blocks } : command.action === 'settings' ? settings : {} } })
     })
-    await page.goto('/projects/jazu/')
+    await page.goto(lang === 'en' ? '/projects/jazu/' : `/${lang}/projects/jazu/`)
     if (await page.locator('#head_menu').getAttribute('open') === null) await page.locator('#head_menu > summary').click()
     await page.locator('.desk_side_tabs_drop[data-path="desk:overview"] > summary').click()
     if (await page.evaluate(() => innerWidth < innerHeight) && await page.locator('#head_menu').getAttribute('open') !== null) await page.locator('#head_menu > summary').click()
     const overview = page.locator('.desk_overview')
     await page.locator('.site_foot .desk_overview_edit').click()
     await expect(page.locator('.site_foot .desk_overview_bar')).toBeVisible()
-    return { overview, edits }
+    return { overview, edits, visibility_edits }
 }
+
+test('editor title shows author contacts and the visibility control stays out of preview', async ({ page }) => {
+    const { overview, visibility_edits } = await editor(page, [{ tag: 'point', attrs: { name: 'Short paper' }, text: '', children: [] }])
+    await expect(overview.locator('.research_paper_authors')).toHaveText('Jane <jane@external.com>')
+    await overview.getByRole('button', { name: 'Visibility: Public', exact: true }).click()
+    await expect(overview.getByRole('button', { name: 'Visibility: Private', exact: true })).toBeVisible()
+    expect(visibility_edits).toEqual(['private'])
+    await page.locator('.site_foot .desk_overview_preview').click()
+    await expect(overview.locator('.desk_overview_visibility')).toHaveCount(0)
+    await page.locator('.site_foot .desk_overview_preview').click()
+    await overview.getByRole('button', { name: 'Visibility: Private', exact: true }).click()
+    await expect(overview.getByRole('button', { name: 'Visibility: Public', exact: true })).toBeVisible()
+    expect(visibility_edits).toEqual(['private', 'public'])
+})
+
+test('translated projects resolve the same workspace and localized title visibility control', async ({ page }) => {
+    const { overview, visibility_edits } = await editor(page, [{ tag: 'point', attrs: { name: 'Short paper' }, text: '', children: [] }], 'ja')
+    await overview.getByRole('button', { name: '公開範囲: 公開', exact: true }).click()
+    await expect(overview.getByRole('button', { name: '公開範囲: 非公開', exact: true })).toBeVisible()
+    expect(visibility_edits).toEqual(['private'])
+})
 
 test('short paper actions live in the site footer and survive footer replacement', async ({ page }) => {
     const { overview } = await editor(page, [{ tag: 'point', attrs: { name: 'Short paper' }, text: '', children: [] }])

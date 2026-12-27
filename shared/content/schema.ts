@@ -8,6 +8,7 @@ import { plugin_hosts } from "./plugin.ts"
 import { parse_pipeline, repository_remote } from "./pipeline.ts"
 import { in_research, research_vocabulary } from "./research_body.ts"
 import { check_research } from "./research_check.ts"
+import { valid_project_author } from "./project_authors.ts"
 
 import type { Tag_Rule } from "./rule.ts"
 import { action_rule } from "./tags/action.ts"
@@ -111,6 +112,7 @@ function check_node(node: xml_node, diag: diagnostics, extensions?: Extensions):
     if (node.tag === "project" && node.children.filter(child => child.tag === "research").length > 1)
         report_error(diag, where_of(node), "project may contain only one <research>")
     if (node.tag === "project") {
+        if (node.attrs.authors && (node.attrs.authors.split(",").length > 100 || node.attrs.authors.split(",").some(author => !valid_project_author(author.trim())))) report_error(diag, where_of(node), "project authors must be names, email addresses or Name <email> labels")
         if (node.attrs.collaborators && node.attrs.collaborators.split(",").some(email => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) report_error(diag, where_of(node), "project collaborators must be email addresses")
         if (!valid_subdomain_id(node.attrs.id)) report_error(diag, where_of(node), "project id must be an unreserved DNS label (1 to 63 lowercase characters, no underscores, xn--, -demo or -server)")
         const branches = node.children.filter(child => child.tag === "pipeline").map(child => child.attrs.branch ?? "master")

@@ -13,6 +13,8 @@ import { inline_field, inline_block, visual_block } from "./overview_inline.ts"
 import { register_navigation_guard } from "../site/navigation.ts"
 import { structured_field, structured_block } from "./overview_fields.ts"
 import { figure_drawing } from "../../shared/research/drawing.ts"
+import { project_visibility_control } from "./project_settings.ts"
+import { project_id } from "./projects.ts"
 
 type live = { project: string, lang: string, name: string, authors?: string[], revision: string, blocks: Content_Block[], dirty: boolean }
 const t = (key: string) => text(`site_overview_${key}`)
@@ -55,7 +57,7 @@ export function init_overview(desk: HTMLElement): () => void {
     const undo: Content_Block[][] = [], redo: Content_Block[][] = []
     register_navigation_guard(async () => !saving && (!(doc?.dirty || pending_edit) || window.confirm(text("site_discard"))), signal)
     const sync = init_sync(desk, host, () => current?.closest<HTMLElement>(".desk_side_page") ?? null, signal)
-    const ids = () => { const match = location.pathname.match(/^\/projects\/([^/]+)/); return { project: match?.[1] ?? "", lang: document.documentElement.lang || "en" } }
+    const ids = () => ({ project: project_id(desk) ?? "", lang: desk.querySelector<HTMLElement>(".desk_site_map")?.dataset.siteLang || document.documentElement.lang || "en" })
     const say = (message: string) => { if (status) status.textContent = message }
 
     const locate = (path: string) => {
@@ -325,6 +327,14 @@ export function init_overview(desk: HTMLElement): () => void {
         host.replaceChildren(el("div", "research_view research_view_live"))
         edit_tools.replaceChildren(bar); mount_tools()
         host.querySelector(".research_view")!.append(paper); host.scrollTop = keep
+        if (!preview) {
+            const mine = token
+            void get_auth().then(async auth => {
+                if (auth.user?.role !== "owner" || auth.user.step_up || mine !== token || !paper.isConnected) return
+                const control = await project_visibility_control({ id: doc!.project, lang: doc!.lang, command, text, ready: () => !saving && !doc?.dirty && !pending_edit, saved: load })
+                if (mine === token && paper.isConnected) paper.querySelector(".research_paper_head")?.append(control)
+            }).catch(error => { if (mine === token && paper.isConnected) say(error instanceof Error ? error.message : text("site_operation_failed")) })
+        }
         sync.refresh(); sync.reapply()
     }
     async function load(): Promise<void> {
