@@ -6,6 +6,8 @@ import type { descriptor, worker_start } from "./wasm_protocol.ts"
 type em_object = any
 
 export async function run_worker_runtime(start: worker_start, send: (value: unknown) => void, create: (options: any) => Promise<any>, applet = false): Promise<void> {
+    const module = start.module
+    if (!module) throw new Error("Compiled program has no WASM module")
     const control = new Int32Array(start.shared, 0, 4)
     let m: em_object
     let memory: WebAssembly.Memory
@@ -24,7 +26,7 @@ export async function run_worker_runtime(start: worker_start, send: (value: unkn
             jazu: { pid: start.pid, ppid: start.ppid, call, control },
             preRun: [(runtime: em_object) => Object.assign(runtime.ENV, start.env)],
             instantiateWasm(imports: WebAssembly.Imports, done: (instance: WebAssembly.Instance) => void) {
-                const instance = new WebAssembly.Instance(start.module, imports)
+                const instance = new WebAssembly.Instance(module, imports)
                 memory = Object.values(instance.exports).find(value => value instanceof WebAssembly.Memory) as WebAssembly.Memory
                 done(instance)
                 return instance.exports

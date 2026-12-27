@@ -24,7 +24,9 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
     mkdirSync(resolve(".cache"), { recursive: true })
     await build({ stdin: { contents: `import {parentPort} from 'node:worker_threads'; import {run_worker} from './desk/kernel/worker.ts'; import create from './build/busybox/busybox.js'; parentPort.on('message', data => run_worker(data, value => parentPort.postMessage(value), create, true));`, resolveDir: process.cwd() }, outfile: worker_file, platform: "node", format: "cjs", bundle: true, logLevel: "silent" })
     const factory: worker_factory = (url: string) => {
-        const node = new Worker(url)
+        // These entries are bundled JavaScript. Test-runner TS loaders must not
+        // be inherited by them or by the SDK's own nested JavaScript workers.
+        const node = new Worker(url, { execArgv: [] })
         const adapter: ReturnType<worker_factory> = { postMessage: value => node.postMessage(value), terminate: () => node.terminate(), onmessage: null, onerror: null }
         node.on("message", data => adapter.onmessage?.({ data } as MessageEvent))
         node.on("error", error => adapter.onerror?.(error))
@@ -84,8 +86,12 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
             logLevel: "silent",
             external: ["@wasmer/sdk", "pyodide"]
         })
-        const wasm_bytes = readFileSync(resolve(`build/${name}/${name}.wasm`))
-        register_wasm({ id: name, version: "1.0.0", worker: worker_path, wasm: "data:application/wasm;base64," + wasm_bytes.toString("base64"), sha256: createHash("sha256").update(wasm_bytes).digest("hex"), commands }, factory)
+        const image = { id: name, version: "1.0.0", worker: worker_path, commands }
+        if (["gcc", "python_suite"].includes(name)) register_wasm({ ...image, runtime: resolve(`desk/program/${name}/runtime.ts`) }, factory)
+        else {
+            const wasm_bytes = readFileSync(resolve(`build/${name}/${name}.wasm`))
+            register_wasm({ ...image, wasm: "data:application/wasm;base64," + wasm_bytes.toString("base64"), sha256: createHash("sha256").update(wasm_bytes).digest("hex") }, factory)
+        }
     }
     for (const prog of ["jq", "caesar", "morse", "optipng", "cwebp", "dwebp", "potrace", "flac", "bchunk", "mkbitmap", "metaflac", "bin2iso", "tree", "pwgen", "lame", "urlencode", "htmlencode", "rot13", "atob", "btoa", "sha384sum"]) {
         await register_program(prog)

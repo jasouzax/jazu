@@ -30,16 +30,22 @@ function inventory(root: string) {
         const metadata = join(root, "desk/program", dir.name, "program.json")
         if (!dir.isDirectory() || !existsSync(metadata)) continue
         const p = JSON.parse(readFileSync(metadata, "utf8")), name = p.name
-        if (name !== dir.name || !/^[a-z0-9_-]+$/.test(name) || !/^[a-z0-9.]+$/.test(p.extension) || !/^[a-f0-9]{64}$/.test(p.sha256)) throw Error("Invalid program metadata")
+        if (name !== dir.name || !/^[a-z0-9_-]+$/.test(name) || !/^[a-z0-9.]+$/.test(p.extension)) throw Error("Invalid program metadata")
         const base = `build/${name}/`
-        add(base + name + ".wasm"); add(base + name + ".js")
+        if (p.runtime) {
+            if (p.sha256 !== undefined || p.files?.wasm !== undefined || p.files?.loader !== undefined) throw Error("Runtime adapters cannot declare nominal compiled artifacts")
+            if (p.runtime !== `desk/program/${name}/runtime.ts` || !existsSync(join(root, p.runtime))) throw Error("Invalid runtime adapter path")
+        } else {
+            if (!/^[a-f0-9]{64}$/.test(p.sha256)) throw Error("Invalid program integrity")
+            add(base + name + ".wasm"); add(base + name + ".js")
+            wasm.set(base + name + ".wasm", p.sha256)
+        }
         add(base + "LICENSE", base + name + "-LICENSE")
         add(base + name + "-source." + p.extension)
         allowed.add(base + name + "-port.tar.gz")
-        wasm.set(base + name + ".wasm", p.sha256)
         if (name === "busybox") { add(base + "busybox.config"); add(base + "commands.json") }
     }
-    if (!wasm.size) throw Error("No declared programs")
+    if (!groups.length) throw Error("No declared programs")
     return { groups, allowed, wasm }
 }
 

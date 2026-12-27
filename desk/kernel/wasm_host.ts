@@ -37,13 +37,16 @@ export type worker_factory = (url: string) => worker_like
 const make_worker: worker_factory = url => new Worker(url)
 
 export function register_wasm(image: wasm_image, factory: worker_factory = make_worker): void {
+    if (image.runtime !== undefined) {
+        if (!image.runtime.trim() || image.wasm !== undefined || image.loader !== undefined || image.sha256 !== undefined) throw new Error("Runtime adapters cannot declare a nominal WASM image")
+    } else if (!image.wasm || !/^[a-f0-9]{64}$/.test(image.sha256)) throw new Error("Compiled programs require WASM integrity metadata")
     for (const name of image.commands) {
         executables.set(`/bin/${name}`, image)
         registered_programs[name] = p => run_wasm(p, image, factory)
     }
 }
 
-async function compiled(image: wasm_image): Promise<WebAssembly.Module> {
+async function compiled(image: Extract<wasm_image, { wasm: string }>): Promise<WebAssembly.Module> {
     const key = `${image.id}@${image.version}:${image.sha256}`
     let promise = modules.get(key)
     if (!promise) {
@@ -508,7 +511,7 @@ export async function run_wasm(p: proc_api, initial: wasm_image, factory: worker
         const launch = async (image: wasm_image, argv: string[], env: Record<string, string>, snapshot?: fork_state) => {
             // Programs run in workers that share memory with the kernel; browsers provide neither from a local file.
             if (typeof location !== "undefined" && location.protocol === "file:") throw new Error("WASM programs need a web server: browsers block workers and shared memory on file://. Serve the dist over http (for example `npx serve dist`) to use them.")
-            const module = await compiled(image)
+            const module = image.runtime !== undefined ? undefined : await compiled(image)
             if (stopped) return
             // exec replaces the worker/control buffer. Preserve an interrupt
             // received while its replacement image was still loading.

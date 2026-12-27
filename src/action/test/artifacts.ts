@@ -34,6 +34,13 @@ export function build_packages(options: { check_only?: boolean, root?: string } 
         const pkg_dir = join(build_dir, name)
         if (!options.check_only) ensure_dir(pkg_dir)
         const custom_dir = join(root, "desk/program", name)
+        if (manifest.runtime) {
+            if (manifest.sha256 !== undefined || manifest.files?.wasm !== undefined || manifest.files?.loader !== undefined) throw new Error(`Runtime adapter ${name} declares unused compiled artifacts`)
+            for (const file of [join(root, manifest.runtime), join(pkg_dir, `${name}-LICENSE`), join(pkg_dir, `${name}-source.${manifest.extension}`)]) {
+                if (!existsSync(file)) { console.warn(`[pkgbuild] Warning: missing adapter input: ${file}`); missing_count++ }
+            }
+            continue
+        }
 
         // Ensure .d.ts exists
         const dts_file = join(pkg_dir, `${name}.d.ts`)

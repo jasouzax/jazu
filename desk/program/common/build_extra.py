@@ -175,6 +175,37 @@ def run(args):
     subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
 
 
+def adapter_names():
+    return [path.parent.name for path in sorted((ROOT / "desk/program").glob("*/program.json")) if json.loads(path.read_text()).get("runtime")]
+
+
+def build_adapter(name):
+    """Package adapter source; genuine runtime assets remain separate inputs."""
+    custom, output = ROOT / "desk/program" / name, ROOT / "build" / name
+    metadata = json.loads((custom / "program.json").read_text())
+    if metadata["runtime"] != f"desk/program/{name}/runtime.ts" or "sha256" in metadata or "files" in metadata:
+        raise RuntimeError("Adapters must declare their runtime without a nominal WASM")
+    output.mkdir(parents=True, exist_ok=True)
+    license_text = "JAZU TypeScript adapter source:\n\n" + (ROOT / "LICENSE").read_text()
+    if name == "python_suite":
+        license_text += "\n\nBackend: Pyodide 0.27.8 (MPL-2.0), including CPython (PSF License).\nRuntime source and license notices: https://github.com/pyodide/pyodide/tree/0.27.8\nCPython source/license: https://github.com/python/cpython\nThe adapter source archive does not contain a replacement Python interpreter.\n"
+    elif name == "gcc":
+        license_text += "\n\nBackend: the separately distributed clang/clang WebC package; LLVM/Clang use Apache-2.0 WITH LLVM-exception.\nSource/license: https://github.com/llvm/llvm-project\nWasmer SDK (transport/execution):\n\n" + (ROOT / "node_modules/@wasmer/sdk/LICENSE").read_text()
+    license_text = "\n".join(line.expandtabs(4).rstrip() for line in license_text.splitlines()) + "\n"
+    (custom / "LICENSE").write_text(license_text)
+    (output / f"{name}-LICENSE").write_text(license_text)
+    archive = output / f"{name}-source.{metadata['extension']}"
+    with tarfile.open(archive, "w:gz") as bundle:
+        for path in sorted(custom.glob("*")):
+            if path.is_file():
+                bundle.add(path, arcname=f"{name}/{path.name}")
+        bundle.add(Path(__file__), arcname="common/build_extra.py")
+    shutil.copyfile(archive, output / f"{name}-port.tar.gz")
+    for suffix in [".wasm", ".js", ".d.ts"]:
+        (output / f"{name}{suffix}").unlink(missing_ok=True)
+    print(f"Packaged adapter {name}; no nominal WASM/loader", flush=True)
+
+
 def build_document_archive(name, source, archive):
     output, custom = ROOT / "build" / name, ROOT / "desk/program" / name
     dependencies = []
@@ -229,6 +260,8 @@ def build_document_archive(name, source, archive):
 
 
 def build(name):
+    if name in adapter_names():
+        return build_adapter(name)
     if name in AUDIO_PROGRAMS:
         return build_audio(name)
     version, commands, url, digest, source_dir, extension = PACKAGES[name]
@@ -275,7 +308,8 @@ if __name__ == "__main__":
     if " 4.0.20 " not in subprocess.check_output(["emcc", "--version"], text=True):
         raise RuntimeError("Activate Emscripten 4.0.20 before building")
     WORK.mkdir(parents=True, exist_ok=True)
-    for name in sys.argv[1:] or PACKAGES:
-        if name not in PACKAGES:
+    available = [*PACKAGES, *adapter_names()]
+    for name in sys.argv[1:] or available:
+        if name not in available:
             raise RuntimeError(f"Unknown package: {name}")
         build(name)

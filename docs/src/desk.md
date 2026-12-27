@@ -118,8 +118,11 @@ Supported tools:
 ## <a id="artifacts"></a>Build artifacts (important)
 
 `npm run make` needs the ignored artifacts named by each
-`desk/program/<package>/program.json`: loaders and WASM under `build/<package>`,
-plus their licenses, source archives and runtime assets. They are not tracked
+`desk/program/<package>/program.json`: compiled programs have loaders and WASM
+under `build/<package>`; runtime adapters declare only their active TS entry.
+Both have licenses/source archives, with genuine backend assets distributed
+separately. Python/Clang adapters have no nominal frontend WASM to fetch or
+compile. Generated artifacts are not tracked
 source files. `src/action/build/program_artifacts.ts` owns the verified bootstrap
 inventory; the checked-in `desk/program/artifacts.json` pins a compatible bundle.
 For a clean checkout with matching committed recipes, restore it with:
@@ -137,7 +140,7 @@ The older common/TinyCC build recipes still need the path fixes tracked in
 ## Adding another compiled program
 
 1. Put its recipe and port-specific source under `desk/program/<package>/`; write generated artifacts to `build/<package>/`.
-2. Declare its commands, source archive extension, files and integrity hash in that package's `program.json`. `engine/build/bundle.ts` discovers these manifests.
+2. Declare its commands and source archive extension in that package's `program.json`. Compiled programs also declare files and a WASM integrity hash; adapters declare `runtime` and omit those compiled fields. `engine/build/bundle.ts` discovers these manifests.
 3. Reuse `desk/kernel/worker.ts` and `worker_runtime.ts` for Emscripten, or declare a `runtime` adapter when the execution model requires it. Worker transport and bounded output live in `desk/kernel/rpc.ts`; runtime-specific paths, descriptors and errno conversion stay in the adapter.
 4. Exercise actual valid and invalid inputs through the kernel, and use an independent reader/runtime for produced formats. Banners and magic bytes alone do not establish compatibility.
 5. Files the program creates follow the existing VFS permissions and persistence rules.

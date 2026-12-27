@@ -19,6 +19,12 @@ or isolated CPython virtual environments. It never reports a simulated download,
 package inventory or environment creation. Python version output comes from the
 loaded interpreter.
 
+Python and Clang use runtime-adapter manifests. Their former C frontend sources,
+nominal WASMs and unused loaders are removed. `build_extra.py gcc python_suite`
+packages the current TS adapter sources/licenses; it does not build replacement
+interpreters or compilers. Genuine Pyodide and Clang WebC assets remain separate
+required inputs.
+
 `gcc`, `g++`, `cpp`, `clang` and `clang++` use the Wasmer Clang backend for WASM;
 these aliases do not identify a GCC installation. Version and search-path queries
 come from that backend. No-input `-v` requests its version; compilation `-v`
