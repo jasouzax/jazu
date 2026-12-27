@@ -129,15 +129,6 @@ export function compile_scss(model: site_model, node: xml_node, style: xml_node,
     }
 }
 
-async function bundle_js(file: string): Promise<string> {
-    const dir = mkdtempSync(join(tmpdir(), "jazu_js_"))
-    const out = join(dir, "out.js")
-    await esbuild_build({ entryPoints: [file], outfile: out, bundle: true, format: "iife", minify: true, logLevel: "silent" })
-    const text = readFileSync(out, "utf8")
-    rmSync(dir, { recursive: true, force: true })
-    return text
-}
-
 export function compile_inline_layout(model: site_model, data_scss: string, files: output_files): { css: string, sources: Set<string> } {
     const parts: string[] = [], sources = new Set<string>()
     for (const node of model.themes.filter(node => !node.attrs.name)) {

@@ -1,8 +1,43 @@
 # Code reuse, implementation integrity and architecture audit
 
-Audited revision: **`62c33ed`**, branch **`feat/project-polishing`**. This report replaces the earlier, unfinished investigation with observations checked against this revision. It proposes cleanup; it does not implement it or change component acceptance.
+Audited revision: **`62c33ed`**, branch **`feat/project-polishing`**. The audit observations below describe that revision. The remediation status records subsequent code changes separately; original evidence and line references remain historical. Component acceptance is unchanged.
 
-The most consequential problem is **successful-looking behavior that does not perform the named operation**. Current artifacts accept invalid Rust/Java input, pass invalid archive/PDF checks, simulate Python installation, and produce silent or header-only audio. Newer CMS work also introduces a second browser ZIP implementation, separate translation dictionaries and a destructive plugin-menu replacement lifecycle.
+The most consequential problem is **successful-looking behavior that does not perform the named operation**. At the audited revision, artifacts accepted invalid Rust/Java input, passed invalid archive/PDF checks, simulated Python installation, and produced silent or header-only audio. CMS work also introduced a second browser ZIP implementation, separate translation dictionaries and a destructive plugin-menu replacement lifecycle.
+
+## Remediation status
+
+Cleanup base: `60df228` on `staging`, in `C:/Users/jazo/Documents/jazu` (not `jazu_2`).
+These statuses cover only the changes described here; the audit is not a claim that
+all findings are resolved.
+
+| Findings | Status | Implemented change / remaining work |
+|---|---|---|
+| F14 | Resolved | Cloud server and device host import `shared/protocol/codec.ts`; local codecs removed. |
+| F16, F31 | Resolved | CMS uses the existing `zip_blob`; duplicate CRC/ZIP implementation and unused starter client module removed. All installer/publish test callers updated. |
+| F17 | Resolved for the reported transport/output copies | All three worker adapters use `desk/kernel/rpc.ts`; output is chunked and partial writes are checked. Runtime-specific path, descriptor and errno policy remains local. |
+| F20 | Resolved | Work calls `bounded_json(request, 12000)`; its private reader is deleted. Authorization/CSRF policy stays in Work. |
+| F24 | Resolved | Plugin replacement retains the original nodes and insertion positions; unload, failed mount and failing disposal restore them. Failed startup registrations are removed; refresh failures are logged. |
+| F28 | Resolved | Missing requested compiler output produces a failure with diagnostics. Preprocessing to stdout, syntax-only checks and version queries do not require an artifact. |
+| F29 | Resolved for the named dead functions | Deleted `bundle_js`, `pick_folder` and the latter's unreachable `add_mount`; no replacement wrappers. This is not a claim that every unused declaration is gone. |
+| F01, F02 | Active-adapter false success removed | Standalone and module pip/venv operations fail explicitly and create no state; fabricated versions/inventory/downloads/config files are deleted. Python versions come from the loaded interpreter. Real persistent package management remains unsupported; the retired C program/artifact path remains F11. |
+| F09 | Partial | GCC/Clang aliases now query the actual backend instead of printing invented GCC versions, installation paths and build transcripts. Other custom-tool banners remain open. |
+| F10 | Partial | Regression coverage now checks rejected Python operations, menu restoration, large/partial binary I/O, nested headers and missing compiler outputs. Removed the worker test's forced `process.exit(0)` and replaced global handle unref with `Wasmer.close()`. Signature-only compatibility assertions for other suites remain open. |
+| F27 | Partial | Source paths no longer collapse to basenames; `-I` paths are forwarded, nested common-header trees use the actual `list` RPC, file I/O is bounded and closed in `finally`, writes honor partial progress, and outputs are replaced. Extensionless/unusual headers, includes outside captured trees and additional include flag families remain work; see the command guide. |
+| F30 | Partial | Desk guide now routes to current module/artifact owners and documents limitations. Other historical guide maps/commands still need review. The older build recipes themselves remain F13. |
+
+Still open: **F03–F08, F11–F13, F15, F18–F19, F21–F23, F25–F26**.
+In particular the Rust/Java/audio/archive/PDF imitation WASMs have not been rebuilt
+or replaced. Their existing passing signature/banner tests do not establish
+compatibility. Do not treat TS adapter fixes as a correction to those artifacts.
+No new temporary production bypass or dummy runtime was introduced by this pass.
+
+Validation: typechecking; focused kernel RPC/compiler/JSON and plugin DOM
+regressions; existing CMS installation/publication, codec, host, Work,
+Python-filesystem and architectural checks. A separate real Wasmer probe compiled
+valid C with source-relative and nested include headers to WASM and rejected
+invalid C. These probes establish the exercised behavior, not complete upstream
+compatibility or full browser acceptance. Final broader-check results are recorded
+with the delivery rather than preserving transient test counts here.
 
 ## Scope and interpretation
 

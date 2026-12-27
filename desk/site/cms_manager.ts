@@ -1,7 +1,8 @@
 /* The owner's content manager: every page, project, event and blog, resource files, and uploaded packages. */
 import { render_form, button, picker, type Cms_Schema } from "./cms_form.ts"
 import { check_required, confirm_box } from "./cms_fields.ts"
-import { plugin_tag, starter_files, zip_files } from "./cms_plugin.ts"
+import { plugin_tag, starter_files } from "./cms_plugin.ts"
+import { zip_blob } from "../window/folder/files.ts"
 import { settings_view } from "./cms_settings.ts"
 import { files_for, pick_file } from "./cms_pick.ts"
 import { markdown_dialog, markdown_pane } from "./cms_markdown.ts"
@@ -203,7 +204,7 @@ export function open_manager(command: Editor_Client): void {
         await run(async () => {
             schema = await send({ action: "cms_schema" }) as Cms_Schema
             const tag = plugin_tag(title, data.packages.flatMap(unit => unit.items), Object.keys(schema.components))
-            const upload = await upload_file(command, new Blob([zip_files(starter_files(tag))]))
+            const upload = await upload_file(command, zip_blob(Object.entries(starter_files(tag)).map(([name, text]) => ({ name, data: new TextEncoder().encode(text) }))))
             await send({ action: "package_install", upload, name: `${tag}.zip` })
             const draft = new_entry("page", title, schema.languages[0], new Date().toISOString().slice(0, 10), schema.rules.page?.required ?? [], new Set(data.entries.map(entry => entry.key)))
             draft.block.children.push({ tag, attrs: { title }, text: "", children: [] })

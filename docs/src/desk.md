@@ -36,30 +36,29 @@ For executable examples, supported languages, image commands, SQLite and reprodu
 
 Detailed, authoritative notes that live next to the code (read them before changing the shell or ports):
 
-- [`src/desk/README.md`](desk-commands.md) — BusyBox ash port, runtime boundary, rebuilding, current limits, verification.
-- [`src/desk/programs/README.md`](desk-commands.md) — fastfetch, htop, TinyCC, users/`su`, WSL rebuild.
+- [Desk commands](desk-commands.md) — language runtimes, upstream packages, rebuild commands and current limits.
 - [`content/plugins/README.md`](../../content/plugins/README.md) — plugin cases and scripts.
 
 ## Runtime architecture (summary)
 
 ```
- window (xterm.js, desk_proc.ts)
+ window (xterm.js, desk/host/proc.ts)
         │ text/bytes
- kernel.ts ── process table, pids, descriptors, pipes, signals
+ desk/kernel/process.ts ── process table, pids, descriptors, pipes, signals
         │ requests via SharedArrayBuffer mailbox (wasm_protocol.ts)
  wasm_host.ts ── registers executable images, verifies SHA-256, caches modules, services kernel calls
         │
- wasm_worker*.ts ── one Web Worker per process; Atomics.wait only inside Workers
+ desk/kernel/worker.ts ── one Web Worker per process; Atomics.wait only inside Workers
         │
- BusyBox ash / fastfetch / htop / tcc  (Emscripten output in src/desk/*/artifacts)
+ BusyBox ash / fastfetch / htop / tcc  (Emscripten output in build/<package>)
 ```
 
-- Filesystem calls from a program go to the main-thread kernel, which reads the **same tree as the file manager** (`desk_vfs.ts` over `desk_fs.ts`): `/home/user` (OPFS or connected folder), `/tmp` (memory), `/srv`, plus kernel-made `/proc`, `/dev`.
+- Filesystem calls from a program go to the main-thread kernel, which reads the **same tree as the file manager** (`desk/fs/vfs.ts` over `desk/fs/opfs.ts`): `/home/user` (OPFS or connected folder), `/tmp` (memory), `/srv`, plus kernel-made `/proc`, `/dev`.
 - BusyBox's fork sites are replaced by explicit C continuations: a child receives a copy of linear memory and inherited descriptors; `execve` replaces the Worker image but keeps the PID.
 - `/bin` holds executable **descriptors** (one image, many applets), not copies.
-- Users: terminals start as `user` (1000); `su root` starts a real root shell; accounts are browser-local (`desk_users.ts`).
+- Users: terminals start as `user` (1000); `su root` starts a real root shell; accounts are browser-local (`desk/work/users.ts`).
 - COOP/COEP headers are required on desk documents (the local server and generated `_headers` provide them); navigation across the desk boundary is a full document navigation.
-- Desk documents permit xterm's generated `<style>` elements; script CSP is unchanged; no CDN is used.
+- Desk documents permit xterm's generated `<style>` elements; script CSP is unchanged. Pyodide currently has an upstream CDN recovery path if its local browser assets fail.
 
 ## Window bodies and plugins
 
@@ -85,7 +84,7 @@ Directory-relative node IDs keep file placement stable across folder moves and r
 
 Every kernel process publishes stdout/stderr events, including child processes forwarding into a terminal or shell pipe. Map connections listen without consuming the original output. When the producer exits, they send a single EOF to the consumer so an inherited terminal input remains available to its parent shell. New Windows/Computes views and Reset fit their resource nodes into the canvas; saved viewpoints are preserved.
 
-`desk_plugins.ts` loads the plugin manifest, picks the first matching plugin/case via `plugin_types.ts`, and asks `desk_view.ts` for the body (`text`, `hex`, `folder`, `media`, `shell`, `markdown`, `default`) or a plugin script's `render`. Plugin scripts can contribute through `host.state.desk` / `host.state.windows`.
+`desk/plugin/loader.ts` loads the plugin manifest, picks the first matching plugin/case via `shared/content/plugin.ts`, and asks `desk/window/index.ts` for the body (`text`, `hex`, `folder`, `media`, `shell`, `markdown`, `default`) or a plugin script's `render`. Plugin scripts can contribute through `host.state.desk` / `host.state.windows`.
 
 ## Public resources
 
@@ -113,38 +112,38 @@ Supported tools:
 
 ## <a id="artifacts"></a>Build artifacts (important)
 
-`npm run make` **requires prebuilt WebAssembly artifacts** that are ignored by `.gitignore` (`*.wasm`, `*.tar.bz2`, `*.tar.gz`) and therefore also omitted by `npm run pack` / `codebase.zip`:
-
-| Path | Needed file |
-|---|---|
-| `src/desk/busybox/artifacts/` | `busybox.wasm`, `busybox-source.tar.bz2` (plus `busybox.js`, `commands.json`, `LICENSE`, `busybox.config`, which are tracked) |
-| `src/desk/programs/artifacts/` | `fastfetch.wasm`, `htop.wasm`, `tcc.wasm`; `fastfetch-source.tar.gz`, `htop-source.tar.gz`, `tcc-source.tar.bz2`, `ncurses-source.tar.gz` (plus `.js`, `.d.ts`, licenses, `tcc-sysroot.json`, which are tracked) |
-
-If your clone lacks them, either restore them from the owner's repository/backup (the programs README calls them "checked-in artifacts", so the real repository force-tracks them) or rebuild on Linux/WSL:
+`npm run make` needs the ignored artifacts named by each
+`desk/program/<package>/program.json`: loaders and WASM under `build/<package>`,
+plus their licenses, source archives and runtime assets. They are not tracked
+source files. `src/action/build/program_artifacts.ts` owns the verified bootstrap
+inventory; the checked-in `desk/program/artifacts.json` pins a compatible bundle.
+For a clean checkout with matching committed recipes, restore it with:
 
 ```sh
-bash src/desk/programs/build.sh all      # fastfetch, htop, tcc (+ ncurses); installs pinned Emscripten 4.0.20 under ~/.cache/jazu
-source "$HOME/.cache/jazu/emsdk/emsdk_env.sh"
-JAZU_DESK_BUILD="$HOME/.cache/jazu/busybox" bash src/desk/busybox/build.sh
+node src/action/build/program_artifacts.ts restore
 ```
 
-Prerequisites: Bash, git, curl, Python 3, make, gcc, tar, bzip2, Node 22.18+, **network access** to download pinned upstream sources (SHA-256 verified).
+Recipe edits deliberately invalidate an old bootstrap manifest. Do not bypass its
+integrity checks or substitute dummy WASM. Upstream rebuilds require Linux/WSL,
+Emscripten and the package's existing recipe; see [rebuilding packages](desk-commands.md#rebuilding-these-packages).
+The older common/TinyCC build recipes still need the path fixes tracked in
+[REPORT.md F13](../../REPORT.md#f13--build-recipes-still-refer-to-the-previous-layout).
 
 ## Adding another compiled program
 
-1. Add its recipe and prepared artifacts under `src/desk/<program>/` (or `programs/`).
-2. Add a Worker adapter `src/web/client/wasm_worker_<name>.ts` (copy `wasm_worker_htop.ts`; it calls `run_worker_runtime`).
-3. Register it in `bundle_runtime()` (`engine/build/build.ts`): the list of programs with version and archive extension.
-4. The image entry in `assets/wasm/manifest.json` needs `id`, `version`, `commands`, `worker`, `wasm`, `sha256`; `register_wasm()` can also register at runtime.
-5. Files the program creates follow the existing `/tmp` and `/home/user` privacy rules.
+1. Put its recipe and port-specific source under `desk/program/<package>/`; write generated artifacts to `build/<package>/`.
+2. Declare its commands, source archive extension, files and integrity hash in that package's `program.json`. `engine/build/bundle.ts` discovers these manifests.
+3. Reuse `desk/kernel/worker.ts` and `worker_runtime.ts` for Emscripten, or declare a `runtime` adapter when the execution model requires it. Worker transport and bounded output live in `desk/kernel/rpc.ts`; runtime-specific paths, descriptors and errno conversion stay in the adapter.
+4. Exercise actual valid and invalid inputs through the kernel, and use an independent reader/runtime for produced formats. Banners and magic bytes alone do not establish compatibility.
+5. Files the program creates follow the existing VFS permissions and persistence rules.
 
 ## Device shell (extension bridge)
 
-`host:` (or `pid://host`) in a window's source field starts **a shell on the machine running the browser**, through the Chromium extension in `extension/` and its native messaging host. Code: `desk_host.ts` (page side: handshake, sessions, the `host_sh` kernel program), `desk_proc.ts` (`new_host_shell`, `open_pid`; the terminal turns `convertEol` off for it), `desk_view.ts` (`terminal_hooks.uri`: "Open terminal" starts `host:` once the bridge answered, else `pid:`). `host_sh` is an ordinary process: its stdin/stdout are the window's streams, Ctrl+C is forwarded as data (`\x03`) so the device's line discipline raises SIGINT, and the terminal's size is forwarded to the pty. Without the extension the handshake fails after 2.5 s and nothing else changes. Protocol, install and threat model: [../../extension/README.md](../../extension/README.md).
+`host:` (or `pid://host`) in a window's source field starts **a shell on the machine running the browser**, through the Chromium extension in `extension/` and its native messaging host. Code: `desk/host/host.ts` (page side: handshake, sessions, the `host_sh` kernel program), `desk/host/proc.ts` (`new_host_shell`, `open_pid`; the terminal turns `convertEol` off for it), `desk/window/index.ts` (`terminal_hooks.uri`: "Open terminal" starts `host:` once the bridge answered, else `pid:`). `host_sh` is an ordinary process: its stdin/stdout are the window's streams, Ctrl+C is forwarded as data (`\x03`) so the device's line discipline raises SIGINT, and the terminal's size is forwarded to the pty. Without the extension the handshake fails after 2.5 s and nothing else changes. Protocol, install and threat model: [../../extension/README.md](../../extension/README.md).
 
 ## Limits to remember
 
-Browser userland, not a Linux kernel ABI: no arbitrary native binaries, no general fork outside ash, no process groups/stop-resume signals, sockets, hard links or symlinks; `/proc` CPU/memory are placeholders; ffmpeg/ImageMagick are not bundled; `timeout` and tar's compression subprocess modes are unsupported (use `tar | gzip`). TinyCC emits i386 ELF objects, not runnable WASM.
+Browser userland, not a Linux kernel ABI: no arbitrary native binaries, no general fork outside ash, no process groups/stop-resume signals, sockets, hard links or symlinks; `/proc` CPU/memory are placeholders; FFmpeg is bundled for browser conversions; the ImageMagick CLI is unavailable; `timeout` and tar's compression subprocess modes are unsupported (use `tar | gzip`). TinyCC emits i386 ELF objects, not runnable WASM.
 
 ## Verification
 
@@ -157,7 +156,7 @@ npm run test:desk:browser     # isolation, lazy loading, terminal, shared FS, ca
 
 ## Split document runtime
 
-`desk_flow_rules.ts` chooses compare > convert > mirror from child picks. `desk_flow.ts` owns parent/child links, canonical mirror documents, current byte buffers, dirty state and subscriptions. Ordinary renders retain drafts; explicit new resources discard only their own buffer. Resource snapshots avoid rerendering children for a parent mode change. `desk_plugins.ts` matches `child_*` cases with `select_flow_case`; the mirror host delegates back to ordinary selection without creating a second document registry.
+`desk/plugin/rules.ts` chooses compare > convert > mirror from child picks. `desk/plugin/flow.ts` owns parent/child links, canonical mirror documents, current byte buffers, dirty state and subscriptions. Ordinary renders retain drafts; explicit new resources discard only their own buffer. Resource snapshots avoid rerendering children for a parent mode change. `desk/plugin/loader.ts` matches `child_*` cases with `select_flow_case`; the mirror host delegates back to ordinary selection without creating a second document registry.
 
 `desk/window/text.ts` publishes text/hex edits and subscribes editors to shared bytes while retaining selection and scroll. Saves capture their source and write callback and clear dirty state only for the saved revision. `desk/plugin/compare.ts` uses bounded jsdiff line comparison. `desk/window/page.ts` owns HTML previews: shared draft bytes are filtered by `shared/html_preview.ts` and rendered in an opaque iframe without scripts, forms, popups, top navigation or same-origin privileges. `desk/window/preview.ts` owns cancellable image/PDF previews through the existing kernel and binary VFS. `desk/window/media/pdf.ts` dynamically imports the locally published PDF.js runtime, owns its worker/document/render lifecycle, and releases it on window replacement. `engine/build/bundle.ts` publishes versioned PDF.js assets plus a revalidated manifest; no PDF code is bundled into the normal page runtime.
 

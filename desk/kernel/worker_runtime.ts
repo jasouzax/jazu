@@ -1,3 +1,4 @@
+import { worker_rpc, write_descriptor } from "./rpc.ts"
 import { io_chunk, errno } from "./wasm_protocol.ts"
 import type { descriptor, worker_start } from "./wasm_protocol.ts"
 
@@ -6,21 +7,15 @@ type em_object = any
 
 export async function run_worker_runtime(start: worker_start, send: (value: unknown) => void, create: (options: any) => Promise<any>, applet = false): Promise<void> {
     const control = new Int32Array(start.shared, 0, 4)
-    const payload = new Uint8Array(start.shared, 16)
-    const decoder = new TextDecoder()
     let m: em_object
     let memory: WebAssembly.Memory
+    const rpc = worker_rpc(start.shared, send, code => {
+        if (code === errno.EINTR && m?._jazu_interrupt && /^(?:.*\/)?(?:sh|ash)$/.test(start.argv[0])) { Atomics.store(control, 2, 0); m._jazu_interrupt() }
+        throw new m.FS.ErrnoError(code)
+    })
     function call(op: string, args: unknown = {}): any {
         if (op === "exec" || op === "spawn") args = { ...(args as object), descriptors: descriptors(), cwd: m.FS.cwd() }
-        Atomics.store(control, 0, 0)
-        send({ op, args })
-        while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0)
-        const reply = JSON.parse(decoder.decode(payload.slice(0, Atomics.load(control, 1))))
-        if (reply.error) {
-            if (reply.error === errno.EINTR && m?._jazu_interrupt && /^(?:.*\/)?(?:sh|ash)$/.test(start.argv[0])) { Atomics.store(control, 2, 0); m._jazu_interrupt() }
-            throw new m.FS.ErrnoError(reply.error)
-        }
-        return reply.value
+        return rpc(op, args)
     }
     const descriptors = () => m.FS.streams.filter(Boolean).map((s: em_object) => ({ fd: s.fd, handle: s.jazu_handle, path: s.path, flags: s.flags, mode: s.node.mode, position: s.position, tty: !!s.tty }))
     try {
@@ -70,12 +65,7 @@ export async function run_worker_runtime(start: worker_start, send: (value: unkn
                 return read_bytes
             },
             write(stream: em_object, buffer: Uint8Array, offset: number, length: number) {
-                let written = 0
-                while (written < length) {
-                    const count = Math.min(length - written, io_chunk)
-                    written += call("write", { handle: stream.jazu_handle, bytes: Array.from(buffer.subarray(offset + written, offset + written + count)) })
-                }
-                return written
+                return write_descriptor(call, stream.jazu_handle, buffer.subarray(offset, offset + length))
             },
             llseek: (stream: em_object, offset: number, whence: number) => call("seek", { handle: stream.jazu_handle, offset, whence }),
             ioctl: () => { throw new FS.ErrnoError(errno.ENOTTY) },

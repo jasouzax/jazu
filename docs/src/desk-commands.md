@@ -13,6 +13,23 @@ browser; use the file manager's Download action for backups.
 
 Python resolves scripts against the terminal working directory and shares workspace files with Files and the shell, including mounted project repositories. `open()`, local imports, writes, directory changes and binary I/O use the kernel filesystem. CPython retains its own library and device directories; `/jazu` provides an explicit view of the complete shared filesystem when a runtime library path overlaps a shared path.
 
+`pip`, `pip3`, `venv`, `python -m pip` and `python -m venv` return a nonzero
+unsupported error. This runtime does not offer persistent pip package management
+or isolated CPython virtual environments. It never reports a simulated download,
+package inventory or environment creation. Python version output comes from the
+loaded interpreter.
+
+`gcc`, `g++`, `cpp`, `clang` and `clang++` use the Wasmer Clang backend for WASM;
+these aliases do not identify a GCC installation. Version and search-path queries
+come from that backend. No-input `-v` requests its version; compilation `-v`
+forwards verbose compiler output. Source paths and `-I` directory paths survive
+sandbox mapping; source-adjacent and explicit include trees supply common header
+extensions (`h`, `hh`, `hpp`, `hxx`, `inc`, `inl`, `tcc`). Headers with other names,
+quoted includes outside these trees, forced includes and additional include flag
+families still require adapter work. Inputs and outputs use bounded kernel I/O;
+missing expected output fails. `-E` defaults to stdout; `-fsyntax-only` needs no
+artifact. The existing x86-64 route continues through TinyCC.
+
 ## Languages
 
 | Commands | Runtime | Examples |

@@ -10,6 +10,7 @@
  *   Without the extension nothing answers: every call fails after a short timeout and the desk keeps using its WASM shell.
  *   Bytes travel as base64; output is decoded as streaming UTF-8 so a multi-byte character split across chunks stays whole.
  */
+import { to_base64, from_base64 } from "../../shared/protocol/codec.ts"
 import type { proc_api, program } from "../kernel/types.ts"
 import { text } from "../index.ts"
 import { message_origin, message_target } from "../site/root.ts"
@@ -36,16 +37,6 @@ let connection: Promise<Host_Info> | null = null
 
 function post(message: Record<string, unknown>): void {
     window.postMessage({ channel, direction: "to_host", message }, message_target())
-}
-
-function to_base64(bytes: Uint8Array): string {
-    let binary = ""
-    for (let start = 0; start < bytes.length; start += 0x8000) binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000))
-    return btoa(binary)
-}
-
-function from_base64(data: string): Uint8Array {
-    return Uint8Array.from(atob(data), char => char.charCodeAt(0))
 }
 
 function lose(error: Error): void {

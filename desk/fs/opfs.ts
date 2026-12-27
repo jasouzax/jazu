@@ -775,40 +775,6 @@ async function restore_mounts(root: fs_node): Promise<void> {
     }
 }
 
-async function add_mount(name: string, handle: dir_handle): Promise<void> {
-    const home = find_node("/home")
-    if (!home) return
-    if (!valid_name(name)) return sfx("error"), note(text("files_bad_name"))
-    if (exists_in(home, name)) return sfx("error"), note(text("files_exists"))
-    const node = mount_node(home, name, handle)
-    home.children!.push(node)
-    try {
-        await with_store("readwrite", store => store.put({ name, handle }))
-    } catch {
-        // kept for this visit only
-    }
-    clear_form()
-    note("")
-    if (tree) {
-        tree.open.add(home.path)
-        tree.selected = node
-    }
-    redraw()
-}
-
-async function pick_folder(): Promise<void> {
-    const picker = (window as unknown as { showDirectoryPicker?: (options: { mode: string }) => Promise<dir_handle> }).showDirectoryPicker
-    if (!picker) return note(text("files_cannot_edit"))
-    let handle: dir_handle
-    try {
-        handle = await picker.call(window, { mode: "readwrite" })
-    } catch {
-        // closed without choosing
-        return
-    }
-    show_form(text("files_username"), handle.name, [{ text: text("files_ok"), done: value => add_mount(value, handle) }])
-}
-
 async function forget_mount(node: fs_node): Promise<void> {
     const home = node.parent
     if (!home?.children) return

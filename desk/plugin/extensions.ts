@@ -1,5 +1,5 @@
 /* Runs the browser half of installed plugins: desk menus, windows, page component behaviour and calls to plugin services. */
-import { state, text, new_window, focus_window, close_window, type desk_window } from "../index.ts"
+import { state, new_window, focus_window, close_window, type desk_window } from "../index.ts"
 import { render_window } from "../window/index.ts"
 import { get_auth } from "../work/sign.ts"
 import { command } from "../menu/sites.ts"
@@ -33,7 +33,7 @@ export function init_extensions(desk: HTMLElement): () => void {
         const abort = new AbortController(), cleanup: (() => void)[] = [], windows = new Set<desk_window>()
         let panel: HTMLElement | undefined
         const api: Extension_API = {
-            id, lang: document.documentElement.lang, signal: abort.signal,
+            id, get lang() { return document.documentElement.lang }, signal: abort.signal,
             async call(method, params) { return (await command({ action: "plugin", path: "/", lang: "en", plugin: id, method, params })).value },
             upload: file => upload_file(input => command(input), file),
             menu(label) {
@@ -44,13 +44,24 @@ export function init_extensions(desk: HTMLElement): () => void {
                 const icon = replaced?.querySelector(".desk_menu_tab_icon")?.cloneNode(true) as HTMLElement | undefined ?? document.createElement("span")
                 if (!replaced) { icon.className = "desk_menu_tab_icon desk_files_icon"; icon.textContent = state.data?.icons?.window || "" }
                 icon.setAttribute("aria-hidden", "true")
-                if (replaced) { replaced.closest("li")?.remove(); side.querySelector('.desk_side_page[data-path="desk:people"]')?.remove() }
+                // Retain the original nodes and controllers, including their insertion positions.
+                const originals = [replaced?.closest("li"), replaced ? side.querySelector('.desk_side_page[data-path="desk:people"]') : null]
+                    .filter((node): node is HTMLElement => node instanceof HTMLElement)
+                const restore = originals.map(node => {
+                    const position = document.createComment(`plugin:${id}`)
+                    node.replaceWith(position)
+                    return () => position.replaceWith(node)
+                })
                 const item = document.createElement("li"), toggle = document.createElement("details"), summary = document.createElement("summary"), name = document.createElement("span")
                 toggle.className = "desk_side_tabs_drop"; toggle.name = "desk_side_tab"; toggle.dataset.path = `plugin:${id}`
                 name.className = "desk_menu_tab_name"; name.textContent = label; summary.title = label; summary.append(icon, name); toggle.append(summary); item.append(toggle); tabs.append(item)
                 panel = document.createElement("div"); panel.className = "desk_side_page"; panel.dataset.path = `plugin:${id}`; panel.dataset.menuName = label; panel.dataset.authorized = "true"; panel.hidden = true
                 side.append(panel)
-                cleanup.push(() => { item.remove(); panel!.remove() })
+                cleanup.push(() => {
+                    item.remove(); panel!.remove()
+                    restore.forEach(done => done())
+                    document.dispatchEvent(new Event("jazu:desk:change"))
+                })
                 document.dispatchEvent(new Event("jazu:desk:change"))
                 return panel
             },
@@ -63,10 +74,16 @@ export function init_extensions(desk: HTMLElement): () => void {
                 render_window(item); focus_window(item)
             },
         }
-        const release = () => { abort.abort(); for (const item of [...windows]) if (state.windows.includes(item)) close_window(item); cleanup.forEach(done => done()) }
+        const release = () => {
+            abort.abort()
+            const actions = [...windows].filter(item => state.windows.includes(item)).map(item => () => close_window(item))
+            for (const done of [...actions, ...cleanup.splice(0)]) {
+                try { done() } catch (error) { console.warn(`Plugin ${id} cleanup failed`, error) }
+            }
+        }
         mounted.set(id, { module, api, release, private: hidden })
         try { const done = module.mount?.(api); if (typeof done === "function") cleanup.unshift(done) }
-        catch (error) { console.warn(`Plugin ${id} failed to start`, error) }
+        catch (error) { release(); mounted.delete(id); console.warn(`Plugin ${id} failed to start`, error) }
     }
 
     function components(): void {
@@ -108,11 +125,11 @@ export function init_extensions(desk: HTMLElement): () => void {
         components()
     }
 
-    const private_refresh = () => { void load_private().catch(() => {}) }
+    const private_refresh = () => { void load_private().catch(error => console.warn("Private plugins failed to refresh", error)) }
     document.addEventListener("jazu:auth", private_refresh, { signal: life.signal })
     document.addEventListener("jazu:signed-out", private_refresh, { signal: life.signal })
     document.addEventListener("jazu:page", components, { signal: life.signal })
-    void load_public().catch(() => {})
+    void load_public().catch(error => console.warn("Public plugins failed to load", error))
     private_refresh()
     return () => { life.abort(); generation++; for (const entry of mounted.values()) entry.release(); mounted.clear() }
 }
