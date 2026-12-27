@@ -129,6 +129,14 @@ Every feature of JAZU, ordered roughly by dependency. This is the single place t
 
 ## Projects, events, blogs
 
+- [/] **[Project management priority](objects.md#project-management-priority)** — integrate project creation, modification and deletion, collaborative outlines and research papers, code tools and private workspaces.
+  - [ ] Show author names and email addresses beneath the outline title and in the paper, keeping attribution separate from access credentials.
+  - [ ] Add the Public/Private tag beneath the title in editor mode, wired to project settings and publication.
+  - [ ] Give project collaborators authorized CMS Files and Git tools through the existing resource permissions.
+  - [ ] Serve the editable private project workspace only to authenticated project members through an active Editor node, with no project-specific static artifacts or anonymous route disclosures.
+  - [ ] Configure Node CI/CD and deployment from the project workspace using existing pipeline services.
+  - [ ] Manage repository publication and project host destinations from the project workspace using existing routing and ID ownership.
+
 - [ ] **[Projects, events, blogs](objects.md)** — open items below
   - [x] Generate project, event and blog pages plus `/projects`, `/blogs` listings from roots (1.5–1.7)
   - [x] Exclude private projects and slides from generated public resources and pages
