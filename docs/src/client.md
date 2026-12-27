@@ -9,7 +9,7 @@ Plain TypeScript bundled by esbuild into IIFE scripts (classic scripts, not modu
 | Group | Files | Role |
 |---|---|---|
 | Boot & loading | `boot.ts`, `loading.ts` | Inline first-paint state; skeleton lifecycle |
-| Navigation | `spa.ts`, `page.ts`, `scroll.ts`, `menus.ts`, `search.ts`, `pager.ts` | SPA swaps, tab spy, dropdown filters, clipboard, expertise search, slide pager |
+| Navigation | `spa.ts`, `page.ts`, `scroll.ts`, `menus.ts`, `menu_keyboard.ts`, `search.ts`, `pager.ts` | SPA swaps, tab spy, dropdown filters, grouped keyboard focus, clipboard, expertise search, slide pager |
 | Expertise | `expertise.ts` | Scroll-snap slider ↔ URL fragment state (CSS `:target` is the state machine) |
 | Themes | `theme_switch.ts` | Lazy theme load, fade, rollback |
 | Accounts | `sign.ts`, `connect_folder.ts`, `home_directory.ts`, `memory_fs.ts` | Google sign-in popup, local folder mount, OPFS home, memory-only handles |

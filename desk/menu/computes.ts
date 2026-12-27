@@ -224,6 +224,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
     row.className = "desk_files_buttons"; notice.setAttribute("role", "status")
     const report = (error: unknown) => { notice.textContent = error instanceof Error ? error.message : String(error) }
     let renaming = "", drawing = new AbortController()
+    const disclosures = new Map<string, boolean>()
     const persist = async (compute: Compute) => { if (compute.saved) { compute.saved.name = compute.name; await save_compute(compute.saved) } else if (compute.id === "vfs") localStorage.setItem("jazu:computer-name", compute.name) }
     const next_name = (kind: string) => { let n = 1; while ([...computes.values()].some(c => c.name === `${kind} ${n}`)) n++; return `${kind} ${n}` }
     const create = option_button("Compute", "compute", () => {
@@ -360,8 +361,18 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             row.append(unmount); body.append(row)
         }
     }
+    // Disclosure changes expose settings; activating a row selects its resource independently.
+    function bind_item_keys(head: HTMLElement, id: string, activate: () => void): void {
+        const box = head.parentElement as HTMLDetailsElement
+        disclosures.set(id, box.open)
+        box.addEventListener("toggle", () => { disclosures.set(id, box.open) }, { signal: drawing.signal })
+        head.addEventListener("keydown", event => {
+            if (event.target !== head || event.key !== " " || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+            event.preventDefault(); picked = id; disclosures.set(id, true); draw(); activate()
+        }, { signal: drawing.signal })
+    }
     function compute_entry(compute: Compute, seen = new Set<string>()): HTMLElement {
-        const item = settings_item(compute.name, compute.kind === "filesystem" ? "disk" : "compute", picked === compute.id || renaming === compute.id), head = item.article.querySelector<HTMLElement>("summary")!
+        const item = settings_item(compute.name, compute.kind === "filesystem" ? "disk" : "compute", renaming === compute.id || (disclosures.get(compute.id) ?? picked === compute.id)), head = item.article.querySelector<HTMLElement>("summary")!
         item.article.dataset.computeId = compute.id; head.toggleAttribute("data-selected", picked === compute.id); head.toggleAttribute("data-focused", picked === compute.id); head.toggleAttribute("data-active", selected === compute.id)
         rename_input(head, compute.id, compute.name, async name => {
             if (compute.kind === "filesystem" && compute.saved?.mount_auto) {
@@ -371,7 +382,9 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             }
             compute.name = name; await persist(compute); if (compute.kind === "filesystem") await sync_mounts()
         }); drop_target(head, compute)
-        head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); const focused = picked === compute.id; picked = focused ? "" : compute.id; draw(); if (!focused && (compute.kind !== "filesystem" || compute.connection || compute.connect || compute.parent)) void select_compute(compute.id).catch(report) }, { signal: drawing.signal })
+        const activate = () => { if (compute.kind !== "filesystem" || compute.connection || compute.connect || compute.parent) void select_compute(compute.id).catch(report) }
+        bind_item_keys(head, compute.id, activate)
+        head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); const focused = picked === compute.id; picked = focused ? "" : compute.id; disclosures.set(compute.id, !focused); draw(); if (!focused) activate() }, { signal: drawing.signal })
         if (compute.kind === "filesystem" && compute.saved) filesystem_body(compute, item.body)
         else if (compute.kind === "filesystem") { const info = document.createElement("p"); info.textContent = "Connected filesystem"; item.body.append(info) }
         else {
@@ -402,12 +415,14 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         rename.disabled = !selected_router && !computes.has(picked)
         const grouped = new Set([...computes.values()].filter(fs => fs.saved?.grouping === "computers").flatMap(fs => fs.saved?.computers || []))
         const nodes = virtual_network.routers.map(router => {
-            const id = `router:${router.id}`, item = settings_item(router.name, "compute", true), head = item.article.querySelector<HTMLElement>("summary")!
+            const id = `router:${router.id}`, item = settings_item(router.name, "compute", disclosures.get(`router:${router.id}`) ?? true), head = item.article.querySelector<HTMLElement>("summary")!
             item.article.dataset.routerId = router.id; head.toggleAttribute("data-selected", picked === id)
             head.addEventListener("dragover", event => { if (event.dataTransfer?.types.includes("application/x-jazu-compute")) event.preventDefault() }, { signal: drawing.signal })
             head.addEventListener("drop", event => { const compute = computes.get(event.dataTransfer?.getData("application/x-jazu-compute") || ""); if (!compute || compute.kind === "filesystem" || compute.real) return; event.preventDefault(); event.stopPropagation(); try { virtual_network.connect(compute.id, router.id); save_network(); network(); draw() } catch (error) { report(error) } }, { signal: drawing.signal })
             rename_input(head, id, router.name, async name => { router.name = name; save_network() })
-            head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = picked === id ? selected : id; draw(); document.dispatchEvent(new Event("jazu:compute-selected")) }, { signal: drawing.signal })
+            const activate = () => document.dispatchEvent(new Event("jazu:compute-selected"))
+            bind_item_keys(head, id, activate)
+            head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = picked === id ? selected : id; disclosures.set(id, picked === id); draw(); activate() }, { signal: drawing.signal })
             const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = `Internet: ${router.internet ? "enabled" : "disabled"} · Gateway: ${router.gateway} · Subnet mask: ${router.mask}`
             item.body.append(info)
             if (picked === id) {
