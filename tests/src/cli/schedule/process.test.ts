@@ -35,7 +35,8 @@ test("dependent node workers use credentials generated after the graph was loade
         assert.equal(action_environment("node", refreshed, { SERVER_AGENT_SECRET: "override" }, { SERVER_AGENT_SECRET: "shell" }).SERVER_AGENT_SECRET, "override")
         assert.equal(action_environment("node", refreshed, {}, { SERVER_AGENT_SECRET: "shell" }).SERVER_AGENT_SECRET, "shell")
         assert.deepEqual(loaded.private_values, {})
-        assert.equal(refresh_private_config("gui", { ...loaded, env_file: join(root, "missing.env") }).private_values, loaded.private_values)
+        assert.equal(refresh_private_config("help", { ...loaded, env_file: join(root, "missing.env") }).private_values, loaded.private_values)
+        assert.throws(() => refresh_private_config("gui", { ...loaded, env_file: join(root, "missing.env") }), /ENOENT/)
         child = await launch(process_graph(invocation)[0], new Map())
         const timer = setTimeout(() => void child?.stop(), 20000)
         try { await Promise.race([child.ready, child.done.then(code => { throw Error(`Node worker exited before readiness: ${code}`) })]) }

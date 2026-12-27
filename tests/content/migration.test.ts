@@ -312,7 +312,12 @@ test("builds repair JSON, invalidate inline layout and article changes, and prun
         const webmanifest = readFileSync(join(options.out, "manifest.webmanifest"), "utf8")
         assert.equal(readFileSync(join(options.out, "manifest.json"), "utf8"), webmanifest, "installed clients retain the compatible manifest alias")
         assert.equal(JSON.parse(webmanifest).start_url, "/")
-        assert.match(readFileSync(join(options.out, "index.html"), "utf8"), /rel="manifest" href="\/manifest.webmanifest"/)
+        for (const page of ["index.html", "blogs/post/index.html"]) {
+            const { document } = parseHTML(readFileSync(join(options.out, page), "utf8"))
+            const href = document.querySelector('link[rel="manifest"]')?.getAttribute("href")
+            assert(href, `${page} declares an application manifest`)
+            assert.equal(new URL(href, `https://example.com/${page}`).href, "https://example.com/manifest.webmanifest")
+        }
         assert.match(readFileSync(join(options.out, "_headers"), "utf8"), /\/manifest.webmanifest\n  Content-Type: application\/manifest\+json/)
         const second = await build_site(options)
         assert.equal(second.skipped, first.pages)

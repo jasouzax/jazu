@@ -16,7 +16,7 @@ test("R2 revalidates catalog bodies and conditional replies despite stored immut
     for (const path of mutable_asset_paths) {
         const response = await static_object(new Request(`https://example.com${path}`), environment(), path.slice(1))
         assert.equal(response?.status, 200); assert.equal(response.headers.get("cache-control"), "no-cache")
-        assert.equal(response.headers.get("content-type"), "application/json")
+        assert.equal(response.headers.get("content-type"), path.endsWith(".js") ? "text/javascript" : "application/json", path)
         const conditional = await static_object(new Request(`https://example.com${path}`, { headers: { "if-none-match": '"version"' } }), environment(false), path.slice(1))
         assert.equal(conditional?.status, 304); assert.equal(conditional.headers.get("cache-control"), "no-cache")
         assert.equal(conditional.headers.get("etag"), '"version"')
