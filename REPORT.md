@@ -56,14 +56,21 @@ open; their assertions have not been suppressed:
 - `tests/engine/style/icons.test.ts`: independent decoding finds the vscodium
   font missing registered glyph `U+F0056`. Numeric/token declaration mixtures are
   accepted by the check; actual generated glyph coverage is still required.
-- `tests/blog_media.spec.ts`: the generated `/blogs/chaos-theory` page is
-  composed through the site desktop and has no `[data-blog-timeline]` player.
-  Its scene headings appear in the print projection at H3/H4 rather than the
-  live desk's expected H2/H3. The Chromium reader test fails; scene integration
-  in `engine/tags/page.tsx` / the site desktop needs its own correction. Passing
-  the isolated scene renderer does not establish this browser contract.
 
 Resolved followups:
+
+- `tests/blog_media.spec.ts`: the existing scene renderer now runs alongside
+  Sites content. The reader publishes H2/H3 headings, timeline JSON and ordered
+  windows; SPA transitions transfer those nodes and fixed flags, retain drafts,
+  and restore ordinary controls on exit. The existing player owns cleanup.
+  Browser coverage includes portrait/landscape, Japanese, no-JS reading,
+  draft retention, 1080p VP9/Opus export, cancellation and unsupported encoders.
+  The export fixture follows the boot redirect to the trailing-slash URL and
+  asserts that its published audio reached the player before inspecting output.
+  Native decoding also verifies nonzero stereo samples and track duration,
+  bounding Opus padding by the file's final packet while keeping video timing
+  frame-exact. Sites regressions resolve portable links with `page_pathname`
+  and activate preset tabs from the authored network map state.
 
 - `tests/engine/tags/scene.test.ts`: embedded desk JSON escaped `<` alone;
   serialization changed `>` and `&` into literal HTML entities. The existing

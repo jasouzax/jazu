@@ -1,13 +1,17 @@
 /* Actual reader, Canvas/WebCodecs, audio muxing and cancellation checks. */
 import { readFile } from "node:fs/promises"
 import { test, expect } from "./desk_fixture.ts"
-import { Input, BufferSource, ALL_FORMATS } from "mediabunny"
+import { Input, BufferSource, ALL_FORMATS, EncodedPacketSink } from "mediabunny"
 
 test("nested scenes remain readable in both orientations and deterministic on seek", async ({ page }) => {
     await page.goto("/blogs/chaos-theory")
     await expect(page.locator(".desk .blog_scene_heading h2")).toHaveText("The logistic map")
     await expect(page.locator(".desk .blog_scene_heading h3")).toHaveText("Try it yourself")
     await expect(page.locator(".desk > .desk_wbox")).toHaveCount(2)
+    await expect(page.locator(".desk")).toHaveAttribute("data-fixed", "")
+    expect(await page.locator(".desk > .blog_scene_heading, .desk > .desk_wbox").evaluateAll(nodes => nodes.map(node => node.classList.contains("blog_scene_heading") ? node.textContent : "window"))).toEqual([
+        expect.stringContaining("The logistic map"), "window", expect.stringContaining("Try it yourself"), "window"
+    ])
     const pixels = async () => page.locator(".blog_media canvas").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
     const first = await pixels()
     await page.locator("[data-blog-seek]").fill("4")
@@ -27,6 +31,40 @@ test("nested scenes remain readable in both orientations and deterministic on se
     await expect(page.locator(".desk .blog_scene_heading h3")).toHaveText("試してみましょう")
 })
 
+test("SPA scene routes retain drafts, replace readers and restore ordinary desktop controls", async ({ page }) => {
+    const errors: string[] = []; page.on("pageerror", error => errors.push(error.message))
+    const navigate = async (path: string) => {
+        await page.evaluate(path => { const link = document.createElement("a"); link.href = path; document.body.append(link); link.click(); link.remove() }, path)
+        await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", path.replace(/^\/ja(?=\/)/, ""))
+        await expect(page.locator("html")).not.toHaveAttribute("data-spa", "")
+    }
+    await page.goto("/")
+    const desktop = await page.locator("#desk").elementHandle()
+    await page.locator("#head_new").click()
+    const draft = page.locator(".desk > .desk_wbox").first(), id = await draft.getAttribute("id")
+    await draft.locator('input[type="file"]').first().setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("Original") })
+    await draft.locator("textarea.desk_wbox_body_text_input").fill("Keep this draft")
+    await navigate("/blogs/chaos-theory")
+    await expect(page.locator(".desk > .blog_media")).toHaveCount(1)
+    await expect(page.locator(".desk > .desk_wbox:visible")).toHaveCount(2)
+    await expect(page.locator("#head_new")).toBeDisabled()
+    await expect(page.locator(`#${id}`)).toBeHidden()
+    await page.getByRole("button", { name: "Play", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible()
+    await navigate("/privacy")
+    await expect(page.locator(".desk > .blog_media, .desk > .blog_scene_heading")).toHaveCount(0)
+    await expect(page.locator(".desk")).not.toHaveAttribute("data-fixed", "")
+    await expect(page.locator("#head_new")).toBeEnabled()
+    await expect(page.locator(".desk > .desk_wbox")).toHaveCount(1)
+    await page.locator(`#head_tabs a[href="#${id}"]`).click()
+    await expect(page.locator(`#${id} textarea.desk_wbox_body_text_input`)).toHaveValue("Keep this draft")
+    await navigate("/ja/blogs/chaos-theory")
+    await expect(page.locator(".desk > .blog_media")).toHaveCount(1)
+    await expect(page.getByRole("button", { name: "再生", exact: true })).toBeVisible()
+    expect(await desktop!.evaluate(node => node.isConnected)).toBe(true)
+    expect(errors).toEqual([])
+})
+
 test("1080p frame export produces a playable WebM with an Opus audio track", async ({ page }) => {
     const rate = 48000, samples = rate, wave = Buffer.alloc(44 + samples * 2)
     wave.write("RIFF", 0); wave.writeUInt32LE(wave.length - 8, 4); wave.write("WAVEfmt ", 8)
@@ -36,7 +74,7 @@ test("1080p frame export produces a playable WebM with an Opus audio track", asy
     for (let i = 0; i < samples; i++) wave.writeInt16LE(Math.round(Math.sin(i * 440 * Math.PI * 2 / rate) * 4000), 44 + i * 2)
     await page.route("**/assets/media/scene-test.wav", route => route.fulfill({ contentType: "audio/wav", body: wave }))
     await page.route("**/assets/media/scene-test.svg", route => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="orange"/></svg>' }))
-    await page.route("**/blogs/chaos-theory", async route => {
+    await page.route(/\/blogs\/chaos-theory\/?$/, async route => {
         const response = await route.fetch(), html = await response.text()
         const replaced = html.replace(/(<script type="application\/json" data-blog-timeline="">)([\s\S]*?)(<\/script>)/, (_, open, source, close) => {
             const timeline = JSON.parse(source)
@@ -47,6 +85,7 @@ test("1080p frame export produces a playable WebM with an Opus audio track", asy
         await route.fulfill({ response, body: replaced })
     })
     await page.goto("/blogs/chaos-theory")
+    expect(await page.locator("[data-blog-timeline]").evaluate(node => JSON.parse(node.textContent!).segments[0].audio)).toBe("/assets/media/scene-test.wav")
     const download = page.waitForEvent("download", { timeout: 120000 })
     void download.catch(() => {})
     await page.getByRole("button", { name: "Render 1080p video" }).click()
@@ -58,7 +97,21 @@ test("1080p frame export produces a playable WebM with an Opus audio track", asy
     const video = await input.getPrimaryVideoTrack(), audio = await input.getPrimaryAudioTrack()
     expect(video?.displayWidth).toBe(1920); expect(video?.displayHeight).toBe(1080)
     expect(audio?.codec).toBe("opus")
-    expect(await input.computeDuration()).toBeGreaterThanOrEqual(0.99)
+    expect(await video!.computeDuration()).toBeCloseTo(1, 3)
+    const last_audio = await new EncodedPacketSink(audio!).getPacket(Infinity)
+    expect(last_audio).not.toBeNull()
+    // Native decoding can retain the final Opus packet's padding; bound it by
+    // the packet stored in this file, while video timing stays frame-exact.
+    expect(Math.abs((await input.computeDuration()) - 1)).toBeLessThanOrEqual(last_audio!.duration)
+    const signal = await page.evaluate(async data => {
+        const context = new OfflineAudioContext(2, 1, 48000)
+        const decoded = await context.decodeAudioData(Uint8Array.from(data).buffer)
+        return { channels: decoded.numberOfChannels, duration: decoded.duration,
+            audible: decoded.getChannelData(0).some(sample => Math.abs(sample) > 0.01) }
+    }, Array.from(bytes))
+    expect(signal.channels).toBe(2)
+    expect(signal.duration).toBeCloseTo(await audio!.computeDuration(), 2)
+    expect(signal.audible).toBe(true)
     input.dispose()
     await expect(page.locator("[data-blog-status]")).toHaveText("Video ready")
     await page.getByRole("button", { name: "Render 1080p video" }).click()

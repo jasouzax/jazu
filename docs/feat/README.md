@@ -10,6 +10,7 @@ CMS continuation: [implementation status, verification and remaining failures](c
 
 - [?] JAZU account login and node/project ownership with separate read, write and execute rights, scoped file shares and approved project actions; [setup and policy guide](../src/resource-access.md).
 
+- [?] [Blog scenes](../content/blog.md#scenes-and-video): fixed readers and offline WebM export share the Sites desktop, retaining drafts across SPA navigation.
 - [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; projects default to static research outlines with explicit Edit availability; content edits persist private user drafts on the editor node; footer Publish batches one build and one content commit.
 - [?] Project creation uses a themed project form, initializes its own codebase, opens Files and a host/shared terminal, and provides commits/branches/merges/tags in Versions; [CMS workflow](../src/editor.md).
 

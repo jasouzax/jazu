@@ -1,6 +1,7 @@
 # Desk-wide sites and owner editing
 
 - [?] Every route renders a shared desktop with a hierarchical Sites menu and its page content as the active site map.
+- [?] Scene readers reuse the shared desktop with authored heading/window order, a Canvas player and offline WebM export. SPA transitions retain drafts and restore ordinary controls on exit.
 - [?] Site navigation discards untouched new/preset windows and minimizes changed windows with required split/merge ancestors; drafts/processes and compute/filesystem selection survive, and only the destination's preset is added.
 - [?] Menus follow the required order and project, authorization, compute, repository, session, window and option conditions; Rooms and server Computes work across routes.
 - [?] Project research is the default static Sites body, readable without JavaScript. Sites and Overview share the paper; authorized users explicitly enter editing after the Edit availability check.
@@ -10,4 +11,4 @@
 - [?] The editor role validates owner/CSRF/signed requests and persists private, identity-scoped drafts without builds or commits. Footer Publish builds the accumulated overlay once, commits its content and swaps local served output. Discard and failed publication retain project code files.
 - [?] Existing print layouts work through the Sites map container, including when windows cover that map.
 
-Implementation and local commands: [editor guide](../src/editor.md). Verification entry points: `tests/desk_sites.spec.ts`, `tests/src/server/editor/index.test.ts`, `tests/cloud/api/editor.test.ts`, and `tests/shared/desk/menus.test.ts`.
+Implementation and local commands: [editor guide](../src/editor.md). Verification entry points: `tests/desk_sites.spec.ts`, `tests/blog_media.spec.ts`, `tests/src/server/editor/index.test.ts`, `tests/cloud/api/editor.test.ts`, and `tests/shared/desk/menus.test.ts`.

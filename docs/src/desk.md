@@ -2,6 +2,8 @@
 
 All routes now share this runtime. Sites maps, retained windows, contextual menu eligibility and owner page editing are described in the [website editor guide](editor.md). Rooms and authorized server Computes are independent of the current route.
 
+Scene pages reuse `engine/tags/scene.tsx` through `render_desk`, including when Sites content is present. `engine/style/blog.ts` owns their scrolling geometry. `preserve_site_desk` transfers the player, headings and presets in authored order while retaining changed windows; `new_window` hydrates attached presets without moving them. `sync_window_buttons` applies route-specific fixed behavior after navigation. The existing blog-player lifecycle handles playback/export disposal on `jazu:page`.
+
 The [QA review 00 changes](../feat/qa-review-00.md) cover shared menu geometry, adaptive labels/tools, available-width window layouts, preset upload policies and map navigation. `desk/menu/options.ts` measures tabs and toolbars against the side panel; window chrome uses an inline-size container. `desk/index.ts` switches to a single focused tile when equal columns would have less than 400px after reserving the open menu. Resizing one tile keeps that tile's own responsive header.
 
 Files tree and folder windows share configured MIME/theme icon selection in `desk/fs/icons.ts`. Process account/network commands share compute precedence in `desk/menu/computes/selection.ts`, without loading the menu controller.

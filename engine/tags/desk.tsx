@@ -228,7 +228,7 @@ export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: chil
     const sides = child_nodes(desk, "menu")
     const pages = sides.map((side, index) => render_menu(ctx, side, index))
     const windows = window_infos(ctx, desk)
-    const scenes = !site_content && desk.children.some(child => child.tag === "scene")
+    const scenes = desk.children.some(child => child.tag === "scene")
     const map_only = !windows.length && sides.some(side => child_nodes(side, "map").length)
     // Match init_desk's initial empty window before the boot skeleton is captured.
     if (!windows.length && !site_content) windows.push(empty_window_info(ctx))
@@ -244,10 +244,10 @@ export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: chil
         "data-environment": desk.attrs.environment,
         "data-network": desk.attrs.network,
         "data-cwd": desk.attrs.cwd,
-        "data-auto": !site_content && is_true(desk.attrs.auto) ? "" : undefined,
-        "data-fixed": !site_content && (is_true(desk.attrs.fixed) || scenes) ? "" : undefined,
+        "data-auto": scenes || !site_content && is_true(desk.attrs.auto) ? "" : undefined,
+        "data-fixed": scenes || !site_content && is_true(desk.attrs.fixed) ? "" : undefined,
         "data-runtime": runtime ? "" : undefined,
-        "data-map-initial": map_only || (site_content && (!ctx.page.path.startsWith("/desk/") || desk.attrs.network)) ? "" : undefined,
+        "data-map-initial": !scenes && (map_only || (site_content && (!ctx.page.path.startsWith("/desk/") || desk.attrs.network))) ? "" : undefined,
         "data-site-desk": site_content ? "" : undefined
     }
     const side = (

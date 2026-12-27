@@ -324,6 +324,8 @@ function make_gap(vertical: boolean, label: string): HTMLElement {
 
 // Minimize / maximize / close act on the focused window: with none focused (or a fixed desk) they have nothing to do, so they are disabled.
 function sync_window_buttons(): void {
+    const create = document.querySelector<HTMLButtonElement>("#head_new")
+    if (create) create.disabled = !!state.desk?.hasAttribute("data-fixed")
     const usable = Boolean(state.focused && !state.focused.minimized && state.windows.includes(state.focused)) && !state.desk?.hasAttribute("data-fixed")
     for (const control of document.querySelectorAll<HTMLButtonElement>("#head_mini, #head_full, #head_exit")) control.disabled = !usable
 }
@@ -461,7 +463,7 @@ export function new_window(existing?: HTMLElement, parent: desk_window | null = 
     const id = state.next_id++
     element.id = `desk_win_${id}`
     element.dataset.window = String(id)
-    desk.insertBefore(element, template)
+    if (element.parentElement !== desk) desk.insertBefore(element, template)
     const item: desk_window = { id, el: element, tab: null as unknown as HTMLAnchorElement, minimized: false, name: "", mime: "", mode: parent ? "" : "view", icon: "", file: null, path: "", candidates: [], save: null, commit: null, dirty: false, problem: "", pid: null, parent: null, picks: no_picks() }
     item.folder_view = element.hasAttribute("data-folder-view")
     item.files_only = element.hasAttribute("data-files-only") || Boolean(parent?.files_only)
@@ -1004,7 +1006,6 @@ export function init_desk(): void {
     const desk = document.querySelector<HTMLElement>(".desk[data-runtime]")
     if (!desk) return
     state.desk = desk
-    for (const control of document.querySelectorAll<HTMLButtonElement>("#head_new, #head_mini, #head_full, #head_exit")) control.disabled = desk.hasAttribute("data-fixed")
     state.data = read_data()
     state.next_id = 1
     restore_tabs()
@@ -1053,9 +1054,13 @@ export function preserve_site_desk(next: Node): void {
     const incoming = (next as ParentNode).querySelector?.<HTMLElement>(".desk[data-site-desk]")
     const desk = state.desk
     if (!incoming || !desk?.hasAttribute("data-site-desk")) return
+    // Route replacement must be able to dispose untouched presets from a fixed reader.
+    desk.removeAttribute("data-fixed")
     const retained = retained_windows(state.windows, item => !!item.interacted || item.dirty || (!item.preset && (!!item.file || !!item.path || item.pid !== null)))
     for (const item of [...state.windows].reverse()) if (!retained.has(item)) close_window(item)
     const initial = [...incoming.querySelectorAll<HTMLElement>(":scope > .desk_wbox")]
+    for (const node of desk.querySelectorAll(":scope > .blog_media, :scope > .blog_scene_heading")) node.remove()
+    const reading = [...incoming.children].filter(node => node.matches(".blog_media, .blog_scene_heading, .desk_wbox"))
     for (const id of ["desk_data", "desk_window_template"]) {
         const replacement = incoming.querySelector(`#${id}`), previous = desk.querySelector(`#${id}`)
         if (replacement && previous) previous.replaceWith(replacement)
@@ -1088,7 +1093,10 @@ export function preserve_site_desk(next: Node): void {
         if (incoming.dataset[key] !== undefined) desk.dataset[key] = incoming.dataset[key]
         else delete desk.dataset[key]
     }
-    desk.removeAttribute("data-fixed"); desk.removeAttribute("data-blog-scenes")
+    for (const name of ["data-fixed", "data-auto", "data-blog-scenes"])
+        desk.toggleAttribute(name, incoming.hasAttribute(name))
+    const template = desk.querySelector("#desk_window_template")!
+    for (const node of reading) desk.insertBefore(node, template)
     const head_name = side.querySelector(".desk_side_name"), next_name = incoming.querySelector(".desk_side_name")
     if (head_name && next_name) head_name.textContent = next_name.textContent
     incoming.replaceWith(desk)
@@ -1097,6 +1105,7 @@ export function preserve_site_desk(next: Node): void {
     dispose_versions?.(); dispose_versions = init_versions(desk)
     init_workflow(desk, [...added.values()])
     document.dispatchEvent(new Event("jazu:site-selected"))
+    if (desk.hasAttribute("data-blog-scenes")) show_windows()
     if (added.size && desk.dataset.network !== "true" && !desk.querySelector(".desk_site_map[data-site-outline]")) focus_window(added.values().next().value || null)
 }
 

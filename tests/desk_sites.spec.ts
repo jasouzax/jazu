@@ -1,3 +1,4 @@
+import { page_pathname } from "../shared/site_url.ts"
 import { test, expect } from "./desk_fixture.ts"
 
 test("every page opens Sites, discards untouched windows across navigation and restores its map", async ({ page }) => {
@@ -21,7 +22,9 @@ test("every page opens Sites, discards untouched windows across navigation and r
     await expect(page).toHaveURL(/\/privacy$/, { timeout: 30000 })
     await expect(page.locator(".desk_site_map")).toHaveAttribute("data-site-path", "/privacy")
     await expect(page.locator(`#${id}`)).toHaveCount(0)
-    await expect(page.locator('.desk_side_page[data-path="site:pages"] a[aria-current="page"]')).toHaveAttribute("href", "/privacy")
+    const current = new URL((await page.locator('.desk_side_page[data-path="site:pages"] a[aria-current="page"]').getAttribute("href"))!, page.url())
+    expect(current.origin).toBe(new URL(page.url()).origin)
+    expect(page_pathname(current.pathname)).toBe("/privacy")
     await page.locator("#head_new").click()
     await expect(page.locator(".desk > .desk_wbox")).toHaveCount(1)
     await page.locator("#head_exit").click()
@@ -38,6 +41,8 @@ test("Desktop navigation replaces static window tabs with usable live tabs", asy
         const tab = page.locator("#head_tabs > a[data-desk-tab]")
         await expect(tab).toHaveCount(1)
         const href = await tab.getAttribute("href")
+        // Network desks start with their map visible; the live tab must open its preset.
+        if (await page.locator("#desk").getAttribute("data-display-mode") === "map") await tab.click()
         await expect(page.locator(href!)).toBeVisible()
         await tab.click()
         await expect(page.locator(href!)).toBeHidden()
