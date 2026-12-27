@@ -2,7 +2,7 @@
 
 > Status checklist and technical contract. Overview of all features: [README.md](README.md). Developer entry: [../README.md](../README.md).
 
-- **Code:** `engine/tags/objects.ts`, `content/projects.xml`, `content/blogs/`, `engine/tags/desk.tsx`
+- **Code:** `engine/tags/objects.ts`, `src/server/editor/`, `desk/menu/overview.ts`, `desk/menu/projects.ts`, `desk/menu/project_settings.ts`, `engine/tags/desk.tsx`
 - **Related guides:** [docs/content/project.md](../content/project.md), [docs/content/event.md](../content/event.md), [docs/content/blog.md](../content/blog.md)
 - **Component numbers** such as `1.4` are stable ids used across the docs (index in [README.md](README.md#component-number-index)).
 
@@ -21,6 +21,33 @@
 - [ ] Contributor-only Agent menu (1.5)
 - [ ] Repository change scanning (`repo` attribute) applied at build time
 - [ ] `/srv/events/{id}` and `/srv/projects/{id}` mounted in the browser filesystem (see [filesystem](filesystem.md))
+
+## Project management priority
+
+Project management is the main development priority, governed by `obj:/work/project` and `cmp:/projects` in [COMPONENTS.md](../../COMPONENTS.md). Keep `/projects/{id}` canonical, including the destination of `{id}.{domain}`. Extend the existing owners below; do not build a separate project application. The following list is mirrored in the feature index and describes incomplete integration rather than replacing component acceptance.
+
+- [/] Integrate project creation, modification and deletion, collaborative outlines and research papers, code tools and private workspaces.
+- [?] Show author names and email addresses beneath the outline title and in the paper, keeping attribution separate from access credentials.
+- [?] Add the Public/Private tag beneath the title in editor mode, wired to project settings and publication.
+- [ ] Give project collaborators authorized CMS Files and Git tools through the existing resource permissions.
+- [ ] Serve the editable private project workspace only to authenticated project members through an active Editor node, with no project-specific static artifacts or anonymous route disclosures.
+- [ ] Configure Node CI/CD and deployment from the project workspace using existing pipeline services.
+- [ ] Manage repository publication and project host destinations from the project workspace using existing routing and ID ownership.
+
+| Capability | Existing implementation | Remaining integration |
+|---|---|---|
+| Project lifecycle | `src/server/editor/projects.ts` initializes independent codebases; `project_settings.ts` edits metadata, visibility, collaborators and authors, or deletes all translations through private drafts. | Expose the complete lifecycle consistently in public and private project workspaces; preserve code files when deleting authored project content. |
+| Outline and paper | `desk/menu/overview.ts`, `shared/research/` and the research print renderer provide editing and paper output. Explicit attribution supports names, emails and `Name <email>` labels without granting membership. | Integrate the paper editor into the private desk. |
+| Membership | `shared/resource_access.ts`, `shared/content/project_access.ts`, the editor transport and resource API enforce identity and grants. | CMS codebase commands remain owner-only. Legacy email collaborators, JAZU resource shares and private-page membership require consistent integration without conflating sign-in identities or granting website administration. |
+| Visibility | `desk/menu/project_settings.ts` offers public, confidential and private settings. Overview editor mode adds an owner-only Public/Private title control. Changes apply across translations through drafts and Publish. | Keep the control available when integrating the private desk. |
+| Private pages | `cloud/router/project_private.ts` requests authenticated Editor rendering after a static 404; `src/server/editor/project_view.ts` renders a private read-only paper. Managed projects use current resource read/passkey grants and only their authoritative node, without a website-owner bypass. | Return the authorized editable workspace, retain non-disclosure when offline or forbidden, and verify all static and routing surfaces when visibility changes. |
+| Files and Git | CMS Files mounts, native project Git operations and Versions exist; catalog-managed project shares provide separate scoped file access. | Unify authorized collaborator access to the CMS repository tools without granting full host control or bypassing catalog-managed permissions. |
+| CI/CD and deployment | `shared/content/pipeline.ts` and `src/server/pipeline/` own XML-defined Node pipelines; repository hooks already trigger them. | Provide project-scoped setup, status and deployment controls. Research or file write permission alone must not grant arbitrary host execution or deployment. |
+| Repository and domains | `cloud/repo/`, `src/server/repo/`, `cloud/router/host.ts` and `shared/content/ids.ts` own clone/push, public redirects and ID validation. | Add publication controls and consistent allocation of project/work/demo IDs; keep private IDs out of public host and repository metadata. |
+
+Delivery order follows the access boundary: align membership and private workspace routing first, then author attribution and the visibility control, then collaborator Files/Versions, followed by pipeline/deployment and repository/host publication controls. Each change must retain static public browsing with the Editor offline. A previously public project may be removed from new output, but previously downloaded copies cannot be recalled.
+
+Reuse the [editor workflow](../src/editor.md), [resource permission model](../src/resource-access.md) and [pipeline storage guide](../src/server/pipeline.md). Relevant existing regressions include `tests/src/server/editor/project_settings.test.ts`, `tests/cloud/router/project_private.test.ts`, `tests/engine/tags/project_authors.test.ts` and the project settings, CMS projects and Overview browser suites. Those suites cover individual foundations; they are not proof of the complete integrated scope. Integration must also exercise a second authorized identity, a stranger, sign-out, Editor unavailability, stale revisions, translations and public-to-private artifact removal.
 
 ## Contract
 

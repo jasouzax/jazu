@@ -33,7 +33,7 @@ test("menu divider resizes with windows and on an empty desk", async ({ page }) 
     await expect.poll(async () => (await side.boundingBox())!.width).toBeGreaterThan(before + 80)
     await divider.focus(); await page.keyboard.press("ArrowLeft")
     await expect.poll(async () => (await side.boundingBox())!.width).toBeLessThan(before + 90)
-    await page.keyboard.press("Control+Shift+Enter")
+    await page.keyboard.press("Control+Backspace")
     await expect(page.locator(".desk_wbox")).toHaveCount(0)
     const empty = (await side.boundingBox())!.width
     await divider.focus(); await page.keyboard.press("ArrowRight")

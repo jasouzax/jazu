@@ -6,6 +6,7 @@ import { validate_roots } from '../../../shared/content/schema.ts'
 import { new_diagnostics } from '../../../shared/diag.ts'
 import { map_diagram } from '../../../shared/research/diagram.tsx'
 import { to_html } from '../../../shared/vnode/vnode.tsx'
+import { empty_block, block_xml } from '../../../shared/research/blocks.ts'
 const drawing = () => ({ version: 1, positions: { a: { x: 0, y: 0, width: 160, height: 80 } }, routes: { 'a→b': [{ x: 160, y: 40 }, { x: 200, y: 40 }, { x: 200, y: 120 }] }, decorations: [{ id: 'rect', kind: 'rectangle', x: -40, y: 20, width: 120, height: 80, text: '', color: '#123456', border: 'primary', fill: true }, { id: 'text', kind: 'text', x: 20, y: 120, width: 160, height: 40, text: '<label>', color: 'primary', runs: [{ text: '<label>', bold: true }] }, { id: 'arrow', kind: 'elbow', x: 0, y: 0, width: 120, height: 80, text: '', color: 'primary', points: [{ x: 0, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 80 }], end_style: 'diamond' }] })
 test('figure documents retain shapes and routes but never save the editor camera', () => {
     const data = figure_drawing(JSON.stringify({ ...drawing(), view: { x: 30, y: 40, scale: 2 } }))
@@ -41,4 +42,17 @@ test('saved connector bends reconnect to node ports and legacy elbows retain the
 test('drawing attributes are confined to research maps and malformed JSON is a validation error', () => {
     const roots = parse_xml('<project id="diagram" name="Diagram" date="2026"><research><point name="One"><fig><map drawing="bad"/></fig></point></research></project>', 'project.xml')
     const diag = new_diagnostics(); validate_roots(roots, diag); assert(diag.errors.some(message => /JSON|figure|Unexpected/.test(message)))
+})
+
+test('empty keyboard starters remain valid content and shape labels render with their styles', () => {
+    const body = ['p', 'ol', 'table', 'fig', 'code', 'point'].map(kind => block_xml(empty_block(kind))).join('')
+    const roots = parse_xml(`<project id="starters" name="Starters" date="2026"><research><point name="">${body}</point></research></project>`, 'project.xml')
+    const diag = new_diagnostics(); validate_roots(roots, diag); assert.deepEqual(diag.errors, [])
+    const map = parse_xml('<map/>', 'map.xml')[0], data = drawing()
+    Object.assign(data.decorations[0], { text: 'Shape label', align: 'c', runs: [{ text: 'Shape label', bold: true }] })
+    map.attrs.drawing = JSON.stringify(data)
+    const html = to_html(map_diagram(map, '', 'labels'))
+    assert.match(html, /Shape label/); assert.match(html, /text-anchor="middle"/)
+    const empty = to_html(map_diagram(parse_xml('<map/>', 'map.xml')[0], '', 'empty'))
+    assert.match(empty, /width="10" height="10"/)
 })

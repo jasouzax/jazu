@@ -32,7 +32,7 @@ function fixture(ignore_content = false) {
     const publish = (revision: string) => editor.command({ action: "publish", path: "/", lang: "en", revision }) as Promise<any>
     return { root, file, git, editor, run, read, publish, source: () => readFileSync(file, "utf8"), cleanup: () => rmSync(root, { recursive: true, force: true }) }
 }
-const value = { name: "Renamed", description: "About it", date: "2026-03-04", visibility: "private" as const, collaborators: ["A@Example.com", "a@example.com", "b@example.com"], authors: ["Jane Doe"] }
+const value = { name: "Renamed", description: "About it", date: "2026-03-04", visibility: "private" as const, collaborators: ["A@Example.com", "a@example.com", "b@example.com"], authors: ["Jane Doe <jane@external.com>", "John <john@external.com>"] }
 
 test("settings apply visibility to every language and stay private until Publish", async () => {
     const f = fixture()
@@ -43,11 +43,13 @@ test("settings apply visibility to every language and stay private until Publish
         assert.equal(f.source(), entries)
         const after = await f.read()
         assert.deepEqual([after.name, after.description, after.visibility, after.collaborators], ["Renamed", "About it", "private", ["a@example.com", "b@example.com"]])
+        assert.deepEqual(after.authors, value.authors)
         await assert.rejects(f.run({ action: "edit", revision: before.revision, settings: value }), /changed/)
         assert.deepEqual(await f.run({ action: "edit", revision: after.revision, settings: { ...value, collaborators: after.collaborators } }), { unchanged: true })
         await f.publish(saved.revision)
         assert.equal(f.source().match(/private="true"/g)?.length, 2)
         assert.match(f.source(), /name="デモ"/)
+        assert.equal(f.source().match(/Jane Doe &lt;jane@external.com&gt;/g)?.length, 2)
         assert.match(f.source(), /<!-- neighbours keep their bytes -->/)
     } finally { f.cleanup() }
 })
@@ -58,6 +60,7 @@ test("invalid settings and foreign identities change nothing", async () => {
         const { revision } = await f.read()
         await assert.rejects(f.run({ action: "edit", revision, settings: { ...value, collaborators: ["not-an-email"] } }), /email/)
         await assert.rejects(f.run({ action: "edit", revision, settings: { ...value, visibility: "hidden" as never } }), /visibility/)
+        await assert.rejects(f.run({ action: "edit", revision, settings: { ...value, authors: ["Jane <invalid>"] } }), /Authors/)
         await assert.rejects(f.run({ action: "delete", revision: "stale" }), /changed/)
         await assert.rejects(f.run({ action: "settings", actor: "a@example.com" }), /Invalid owner project command/)
         await assert.rejects(f.run({ action: "settings", project: "missing" }), /no entry/)

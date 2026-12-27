@@ -1,7 +1,7 @@
 /* An explicit runtime allowlist prevents authored content, private settings and build caches from entering the application. */
 import { packager } from "@electron/packager"
 import { spawnSync } from "node:child_process"
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { infra_revision } from "../cloud/revision.ts"
@@ -59,16 +59,24 @@ export async function native_build(root: string, options: { source?: string, com
     const source = resolve(options.source ?? source_root), directory = join(root, ".cache/native")
     mkdirSync(directory, { recursive: true })
     const work = mkdtempSync(join(directory, "build-")), stage = join(work, "app"), artifact = join(work, "jazu")
-    stage_application(source, stage, infra_revision(source)); mkdirSync(artifact)
-    if (process.platform === "win32") compile_windows_pty(source, join(stage, "shared/host/pty_win.exe"), options.compiler)
-    const manifest = JSON.parse(readFileSync(join(source, "package.json"), "utf8")), version = manifest.dependencies.electron
-    const applications = await packager({ dir: stage, out: join(work, "package"), name: "jazu-runtime", executableName: "jazu-runtime", electronVersion: version, platform: process.platform as "win32" | "linux" | "darwin", arch: process.arch as "x64" | "arm64", asar: false, prune: true, overwrite: false })
-    if (applications.length !== 1) throw new Error("Native build must produce exactly one host application")
-    const destination = join(artifact, "runtime")
-    if (!inside(realpathSync(work), realpathSync(applications[0])) || !inside(realpathSync(work), resolve(destination))) throw new Error("Packaged application move escapes its build directory")
-    renameSync(applications[0], destination)
-    compile_launcher(source, join(artifact, process.platform === "win32" ? "jazu.exe" : "jazu"), options.compiler)
-    writeFileSync(join(artifact, "BUILD.json"), JSON.stringify({ version: manifest.version, platform: process.platform, arch: process.arch, infra_revision: infra_revision(source), ...(source_metadata(source)?{source:source_metadata(source)}:{}) }, null, 2))
-    console.log(`Native application ready: ${artifact}`)
-    return artifact
+    let completed = false
+    try {
+        stage_application(source, stage, infra_revision(source)); mkdirSync(artifact)
+        if (process.platform === "win32") compile_windows_pty(source, join(stage, "shared/host/pty_win.exe"), options.compiler)
+        const manifest = JSON.parse(readFileSync(join(source, "package.json"), "utf8")), version = manifest.dependencies.electron
+        const applications = await packager({ dir: stage, out: join(work, "package"), name: "jazu-runtime", executableName: "jazu-runtime", electronVersion: version, platform: process.platform as "win32" | "linux" | "darwin", arch: process.arch as "x64" | "arm64", asar: false, prune: true, overwrite: false })
+        if (applications.length !== 1) throw new Error("Native build must produce exactly one host application")
+        const destination = join(artifact, "runtime")
+        if (!inside(realpathSync(work), realpathSync(applications[0])) || !inside(realpathSync(work), resolve(destination))) throw new Error("Packaged application move escapes its build directory")
+        renameSync(applications[0], destination)
+        compile_launcher(source, join(artifact, process.platform === "win32" ? "jazu.exe" : "jazu"), options.compiler)
+        writeFileSync(join(artifact, "BUILD.json"), JSON.stringify({ version: manifest.version, platform: process.platform, arch: process.arch, infra_revision: infra_revision(source), ...(source_metadata(source)?{source:source_metadata(source)}:{}) }, null, 2))
+        completed = true
+        console.log(`Native application ready: ${artifact}`)
+        return artifact
+    } finally {
+        // Only the returned application is a deliverable. Dependency copies and failed builds are disposable.
+        if (!completed) rmSync(work, { recursive: true, force: true, maxRetries: 3 })
+        else for (const name of [stage, join(work, "package")]) rmSync(name, { recursive: true, force: true, maxRetries: 3 })
+    }
 }

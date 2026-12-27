@@ -18,6 +18,7 @@ The technical documentation of JAZU. If you only want to run or deploy it, start
 
 These are the features being worked on **right now**. Click one for its status list and technical contract. When a feature is finished, delete it from this list; then open [feat/README.md](feat/README.md) to see what is next.
 
+- **Project management (main priority)** — integrate project lifecycle, collaborative research and code tools, private Editor workspaces, title visibility switching, Node CI/CD and repository/subdomain publication → [project scope and delivery order](feat/objects.md#project-management-priority).
 - **Expertise** — skill-specific slideshow: deduplicated search, radio-based filtering (no `:has`), nested stacks → [feat/expertise.md](feat/expertise.md)
 - **Themes** — move legacy background trees to the shared fixed-canvas/slots contract → [feat/themes.md](feat/themes.md)
 - **Plugins** — publish script/WASM manifests, verify bytes before execution, move built-in viewers to declared plugins → [feat/plugins.md](feat/plugins.md)

@@ -3,7 +3,7 @@ codebase*.zip
 .cache/
 .wasmer/
 dist/*
-/dist-cloud/
+/dist-*/
 server/dist/
 app/dist/
 server/user_data/
@@ -63,6 +63,3 @@ desktop.ini
 # Local program builds
 desk/program/**/artifacts/
 desk/program/**/.build/
-/dist-editor/
-/dist-editor-previous/
-/dist-review/

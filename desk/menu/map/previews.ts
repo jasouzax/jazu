@@ -32,9 +32,7 @@ export function directory_preview(value: Directory_Preview, layout: string, offs
         if (item.kind !== "rectangle" && !item.border) box.style.setProperty("--decoration-border", "transparent")
         if (item.kind === "elbow") box.append(elbow_drawing(item))
         else if (item.kind === "image" && item.image) { const image = document.createElement("img"); image.src = item.image; image.alt = item.text; box.append(image) }
-        else if (item.kind === "rectangle") { const title = document.createElement("span"); title.className = "desk_map_group_title"; title.textContent = item.text; box.append(title) }
-        else if (item.kind === "text") { text_alignment(box, item.align); const text = document.createElement("div"); text.className = "desk_map_text"; paint_text(text, item); box.append(text) }
-        else { box.textContent = item.text; box.style.color = decoration_color(item); box.style.whiteSpace = "pre-wrap" }
+        if (["text", "rectangle", "elbow"].includes(item.kind)) { text_alignment(box, item.align); const text = document.createElement("div"); text.className = "desk_map_text"; paint_text(text, item); box.append(text) }
         world.append(box)
     }
     for (const node of nodes) {

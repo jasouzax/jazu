@@ -24,7 +24,7 @@ export function map_diagram(map: xml_node, alt: string, uid: string): vnode {
     const roots = nodes(map).map(node => build(node, 0)), all: box[] = []
     const flat = (item: box) => { all.push(item); item.children.forEach(flat) }
     roots.forEach(flat)
-    if (!all.length) return <svg class="research_paper_diagram" role="img" aria-label={alt} viewBox="0 0 10 10" />
+    if (!all.length) return <svg class="research_paper_diagram" role="img" aria-label={alt} width="10" height="10" viewBox="0 0 10 10" />
     const left = 0, top = 0
     const width = Math.max(10, ...all.map(b => b.x + b.w + 8)), height = Math.max(10, ...all.map(b => b.y + b.h + 8))
     const by_id = new Map(all.map(item => [item.id, item]))

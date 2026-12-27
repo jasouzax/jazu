@@ -25,14 +25,16 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
             const summary = editor.drafts.summary(editor.drafts.read(input.editor_user))
             for (const project of summary.projects) if (Object.hasOwn(projects, project) && input.action !== "drafts" && !input.draft_grants?.includes(project)) return api_error("forbidden", "Explicit project membership required", 403)
         }
-        if (input.target === "project" && Object.hasOwn(projects, input.project ?? "")) return api_error("forbidden", "Use the project's resource controls", 403)
+        if (input.target === "project" && Object.hasOwn(projects, input.project ?? "") && !(purpose === "editor-resource" && input.action === "view")) return api_error("forbidden", "Use the project's resource controls", 403)
         if(input.target==="research"&&Object.hasOwn(projects,input.project??"")&&purpose!=="editor-resource")return api_error("forbidden","Explicit project membership required",403)
         // The Worker alone names the collaborator, inside the signed body; owners are never narrowed by it.
         if(purpose!=="editor-resource")delete input.resource
         if(purpose==="editor-resource"){
-            if(input?.target!=="research"||!input.resource||input.resource.project!==input.project||typeof input.resource.subject!=="string"||typeof input.resource.read!=="boolean"||typeof input.resource.write!=="boolean"||!["read","edit","status"].includes(input.action))return api_error("forbidden","Invalid project grant",403)
-            if(input.action==="read"?!input.resource.read:input.action==="edit"?!input.resource.write:!input.resource.read&&!input.resource.write)return api_error("forbidden","Project operation not granted",403)
+            const view = input.target === "project" && input.action === "view" && Object.hasOwn(projects, input.project ?? "")
+            if(!(view || input.target === "research" && ["read", "edit", "status"].includes(input.action))||!input.resource||input.resource.project!==input.project||input.resource.subject!==input.editor_user||typeof input.resource.read!=="boolean"||typeof input.resource.write!=="boolean")return api_error("forbidden","Invalid project grant",403)
+            if((input.action==="read"||view)?!input.resource.read:input.action==="edit"?!input.resource.write:!input.resource.read&&!input.resource.write)return api_error("forbidden","Project operation not granted",403)
             delete input.actor
+            delete input.viewer
         }
         else if (purpose === "editor-member") {
             if (input.action !== "view" || input.target !== "project" || typeof input.viewer?.email !== "string" || typeof input.viewer.account !== "boolean") return api_error("forbidden", "Members may only view their projects", 403)
@@ -40,7 +42,12 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
         else if (purpose === "editor-owner") { delete input.actor; delete input.viewer }
         else if (input?.action !== "status" && !private_action && (input?.target !== "research" || typeof input.actor !== "string")) return api_error("forbidden", "Collaborators may only read and edit project research", 403)
         if (purpose !== "editor-owner" && private_action && typeof input.actor !== "string") return api_error("forbidden", "Collaborator identity required", 403)
-        const data = input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined,input.editor_user) : ["publish", "package_install", "package_remove"].includes(input?.action) || input?.target === "project" && ["create", "edit"].includes(input.action) ? editor.submit(input) : await editor.command(input)
+        let data = input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined,input.editor_user) : ["publish", "package_install", "package_remove"].includes(input?.action) || input?.target === "project" && ["create", "edit"].includes(input.action) ? editor.submit(input) : await editor.command(input)
+        if (input.target === "project" && input.action === "list") {
+            // CMS authority cannot enumerate resources excluded from the website owner's membership.
+            const result = data as { projects: { id: string, name: string }[] }
+            data = { ...result, projects: result.projects.filter(project => !Object.hasOwn(projects, project.id)) }
+        }
         return Response.json({ data }, { headers: { "cache-control": "no-store" } })
     }
     catch (error) { return api_error(error instanceof Fs_Error ? error.code : "editor_failed", error instanceof Error ? error.message : "Content operation failed", 409) }

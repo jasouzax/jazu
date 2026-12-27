@@ -20,6 +20,8 @@ Website alert, confirm, prompt and supported permission requests use the same HT
 
 Split a native website window and choose **Edit** in the child to embed Chromium DevTools for the parent's existing live page. The inspector uses the same native bounds, visibility and focus bridge as the website; it opens no extra OS window or duplicate website. Parent navigation keeps the inspector attached. Switching the child to View or closing it disposes the inspector while preserving the parent; replacing or closing the parent releases its inspector too. Chromium has one DevTools frontend per page, so a newer Edit split replaces an older inspector for that parent. HTTP clients retain the automation service's streamed DevTools.
 
+The Default theme uses the same live Bayer-dithered contour/globe renderer as the website. A cached slow-rendering measurement lowers quality on subsequent starts; it does not pin the GUI to its static poster. See [background quality and fallback behavior](../content/theme.md#existing-themes).
+
 ### Picker compatibility
 
 Standard HTML file and directory upload inputs use Chromium's intercepted chooser and real native file selection. Electron 45.8.2 is required for the directory-enumeration fix. TEMPORARY-CHECKPOINT: `src/gui/host/views.ts` disables `FileSystemAccessLocal` in embedded website views because Chromium 156 cannot intercept the newer File System Access open/save/directory pickers. Remove this restriction when native picker callbacks can return real handles through the desk chooser. Sites may use ordinary upload inputs instead; OPFS remains enabled. These APIs remain available in the trusted desktop, where existing connected-folder flows retain their own permission behavior.

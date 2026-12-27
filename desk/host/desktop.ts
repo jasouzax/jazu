@@ -19,6 +19,7 @@ let panel: HTMLElement | null = null, generation = 0
 let sync_queue: Promise<void> = Promise.resolve()
 let identity_revision = 0
 let stop_native_windows: (() => void) | null = null
+export const desktop_session = (): boolean => info?.session === true
 let stop_audio_controls: (() => void) | null = null
 let tray: ReturnType<typeof native_tray> | null = null
 // Every desk page of the desktop, not only /desk (embedded fixed desks and the personal server's own pages excluded)

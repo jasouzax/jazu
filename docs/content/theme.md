@@ -106,6 +106,8 @@ Sound follows the theme menu's Sound/Mute radios. The default is `sfx.enabled_de
 | `fresh` | Frutiger Aero / Windows 7 inspired glass, smooth vector icons, system typography and layered aqua landscape assets. Lightweight scroll and bubble animation |
 | *(planned)* | Punk; later vaporwave, inkblot, art nouveau |
 
+Default's live contour/globe lowers resolution and frame cadence when rendering is slow. Its seven-day `jazu_bg_slow` record starts later sessions at reduced quality instead of disabling the canvas, including in Electron. A second sustained slow measurement reduces the live renderer to 20 fps and stops further reductions. Explicit `?bg=static`, data-saving/very-low-device policy and unavailable/lost WebGL retain the static poster; reduced-motion and pause preferences stop animation without replacing a healthy canvas.
+
 Role-label behaviour shared between themes lives in `content/themes/init/roles.scss`; slide skill colouring in `slide_skills.scss`.
 
 ## Related

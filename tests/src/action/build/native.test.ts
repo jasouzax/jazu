@@ -1,10 +1,25 @@
 /* Packaging has a positive source allowlist and rejects dependency links outside the installed runtime. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from "node:fs"
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { stage_application } from "../../../../src/action/build/native.ts"
+import { native_build, stage_application } from "../../../../src/action/build/native.ts"
+
+test("a failed native build removes its partial dependency staging without deleting other artifacts", async () => {
+    const root = mkdtempSync(join(tmpdir(), "jazu-native-failure-")), source = join(root, "source")
+    try {
+        mkdirSync(source)
+        writeFileSync(join(source, "package.json"), '{"jazu_build":{"infra_revision":42}}')
+        mkdirSync(join(source, "src")); writeFileSync(join(source, "src/main.ts"), "synthetic staging input")
+        const retained = join(root, ".cache/native/build-existing/jazu")
+        mkdirSync(retained, { recursive: true }); writeFileSync(join(retained, "BUILD.json"), "retained")
+        // Missing dependencies fail after source staging has started.
+        await assert.rejects(native_build(root, { source }), /npm ci/)
+        assert.deepEqual(readdirSync(join(root, ".cache/native")), ["build-existing"])
+        assert.equal(readFileSync(join(retained, "BUILD.json"), "utf8"), "retained")
+    } finally { rmSync(root, { recursive: true, force: true, maxRetries: 3 }) }
+})
 
 test("native staging includes runtime code and program artifacts while excluding authored/private/generated inputs", () => {
     const root = mkdtempSync(join(tmpdir(), "jazu-native-stage-")), source = join(root, "source"), stage = join(root, "stage")

@@ -8,8 +8,8 @@ async function files(page:Page) {
 }
 async function prepare(page:Page, readonly=false) {
     await page.route(/\/desk\/?$/,async route=>{
-        const response=await route.fetch(),{document}=parseHTML(await response.text()),map=document.querySelector(".desk_map")!
-        map.removeAttribute("data-map-auto");map.setAttribute("data-map-kind","overview");map.setAttribute("data-map-storage","/home/user/modes.json");map.toggleAttribute("data-map-readonly",readonly);map.replaceChildren()
+        const response=await route.fetch(),{document}=parseHTML(await response.text()),map=document.querySelector('.desk_side_page[data-path="file:///"] .desk_map')!
+        map.removeAttribute("data-map-auto");map.setAttribute("data-map-kind","generic");map.setAttribute("data-map-storage","/home/user/modes.json");map.toggleAttribute("data-map-readonly",readonly);map.replaceChildren()
         for(const [id,name]of[["a","Visible"],["b","Negative"],["c","Far away"]]) {const node=document.createElement("li"),label=document.createElement("span"),link=document.createElement("a");node.dataset.mapNode=id;label.className="desk_map_label";link.href="file:///home/user/note.txt";link.textContent=name;label.append(link);node.append(label);map.append(node)}
         await route.fulfill({response,body:document.toString()})
     })
@@ -26,19 +26,20 @@ test("default view starts at origin, scrolls natively, clips negative space and 
     await expect(page.locator(".desk_map_tools button:visible")).toHaveCount(1);await expect(page.locator(".desk_map_grid")).toBeHidden();await expect(canvas).toHaveCSS("transform","matrix(0.85, 0, 0, 0.85, 0, 0)");await expect(surface).toHaveCSS("overflow-x","auto")
     expect(await surface.evaluate(node=>getComputedStyle(node,"::before").display)).toBe("none")
     const bounds=await surface.evaluate(node=>({width:node.clientWidth,height:node.clientHeight,scrollWidth:node.scrollWidth,scrollHeight:node.scrollHeight,left:node.scrollLeft,top:node.scrollTop}));expect(bounds.left).toBe(0);expect(bounds.top).toBe(0);expect(bounds.scrollWidth).toBeGreaterThan(bounds.width);expect(bounds.scrollHeight).toBeGreaterThan(bounds.height);await page.screenshot({path:".cache/map-view-mode.png"})
-    await surface.evaluate(node=>{node.scrollLeft=400;node.scrollTop=300});expect(await raw(page)).toEqual(original)
-    await edit(page);await expect(page.locator(".desk_map_grid")).toBeVisible();await expect(surface).toHaveCSS("overflow-x","hidden");expect(await canvas.evaluate(node=>new DOMMatrix(getComputedStyle(node).transform).e)).toBe(-400);await saved(page);await page.getByRole("button",{name:"View map",exact:true}).click();await expect(canvas).toHaveCSS("transform","matrix(0.85, 0, 0, 0.85, 0, 0)");expect(await raw(page)).toEqual(original)
+    await surface.evaluate(node=>{node.scrollLeft=400;node.scrollTop=300});const scroll=await surface.evaluate(node=>node.scrollLeft);expect(await raw(page)).toEqual(original)
+    await edit(page);await expect(page.locator(".desk_map_grid")).toBeVisible();await expect(surface).toHaveCSS("overflow-x","hidden");expect(await canvas.evaluate(node=>new DOMMatrix(getComputedStyle(node).transform).e)).toBe(-scroll);await saved(page);await page.getByRole("button",{name:"View map",exact:true}).click();await expect(canvas).toHaveCSS("transform","matrix(0.85, 0, 0, 0.85, 0, 0)");expect(await raw(page)).toEqual(original)
 })
 test("creation shortcuts arm tools, Escape clears them, and image placement waits for a click",async({page})=>{
+    const selecting=page.waitForEvent("filechooser").then(chooser=>chooser.setFiles({name:"pixel.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9v8AAAAASUVORK5CYII=","base64")}));
     await prepare(page);await edit(page);const surface=page.locator(".desk_map_surface")
-    for(const [digit,name]of[["1","rectangle"],["2","elbow"],["3","text"]]){await surface.focus();await page.keyboard.press(`Control+${digit}`);await expect(page.locator(`[data-map-action="${name}"]`)).toHaveAttribute("aria-pressed","true");await page.keyboard.press("Escape");await expect(page.locator(`[data-map-action="${name}"]`)).toHaveAttribute("aria-pressed","false")}
-    await surface.focus();await page.keyboard.press("Control+1");await surface.click({position:{x:700,y:450}});await expect(page.locator(".desk_map_decoration_rectangle")).toHaveCount(2);await expect(page.locator('[data-map-action="rectangle"]')).toHaveAttribute("aria-pressed","true");await page.keyboard.press("Escape")
-    await saved(page);await surface.focus();const chooser=page.waitForEvent("filechooser");await page.keyboard.press("Control+4");await(await chooser).setFiles({name:"pixel.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9v8AAAAASUVORK5CYII=","base64")})
+    for(const [digit,name]of[["1","rectangle"],["2","elbow"],["3","text"]]){await surface.focus();await page.keyboard.press(digit);await expect(page.locator(`[data-map-action="${name}"]`)).toHaveAttribute("aria-pressed","true");await surface.dispatchEvent("keydown",{key:digit,repeat:true});await expect(page.locator(`[data-map-action="${name}"]`)).toHaveAttribute("aria-pressed","true");await page.keyboard.press("Escape");await expect(page.locator(`[data-map-action="${name}"]`)).toHaveAttribute("aria-pressed","false")}
+    await surface.focus();await page.keyboard.press("1");await surface.click({position:{x:700,y:450}});await expect(page.locator(".desk_map_decoration_rectangle")).toHaveCount(2);await expect(page.locator('[data-map-action="rectangle"]')).toHaveAttribute("aria-pressed","false")
+    await saved(page);await expect(page.locator('[data-map-action="image"]')).toBeEnabled();await surface.focus();await page.keyboard.press("4");await selecting
     await expect(page.locator('[data-map-action="image"]')).toHaveAttribute("aria-pressed","true");await expect(page.locator('[data-map-action="image"]')).toHaveAttribute("aria-busy","false");await expect(page.locator(".desk_map_decoration_image")).toHaveCount(0)
-    await surface.click({position:{x:500,y:500}});await expect(page.locator(".desk_map_decoration_image")).toHaveCount(1);await page.keyboard.press("Escape");await saved(page)
+    await surface.click({position:{x:500,y:500}});await expect(page.locator(".desk_map_decoration_image")).toHaveCount(1);await expect(page.locator('[data-map-action="image"]')).toHaveAttribute("aria-pressed","false");await saved(page)
 })
 test("text subranges, whole-object styles and nine-way alignment survive view and reload",async({page})=>{
-    await prepare(page);await edit(page);const editor=page.getByRole("textbox",{name:"Map annotation",exact:true});await editor.fill("Alpha beta gamma")
+    await prepare(page);await edit(page);const editor=page.locator('[data-map-decoration="note"]').getByRole("textbox",{name:"Map annotation",exact:true});await editor.fill("Alpha beta gamma")
     await page.getByLabel("Border",{exact:true}).selectOption("primary");expect(await page.locator('[data-map-decoration="note"]').evaluate(node=>getComputedStyle(node,"::after").borderColor)).not.toBe("rgba(0, 0, 0, 0)")
     await page.getByLabel("Border",{exact:true}).selectOption("none")
     await editor.evaluate(element=>{const text=document.createTreeWalker(element,NodeFilter.SHOW_TEXT).nextNode()!;const range=document.createRange();range.setStart(text,6);range.setEnd(text,10);const selection=window.getSelection()!;selection.removeAllRanges();selection.addRange(range)})
@@ -49,12 +50,57 @@ test("text subranges, whole-object styles and nine-way alignment survive view an
     await page.locator('summary[title="Text style"]').click();await page.getByRole("button",{name:"Bold",exact:true}).click();await saved(page)
     expect(JSON.parse((await raw(page)).text).decorations.find((item:any)=>item.id==="note").runs.every((run:any)=>run.bold)).toBe(true)
     await page.getByRole("button",{name:"View map",exact:true}).click();await expect(editor).toHaveAttribute("contenteditable","false");await page.reload();await files(page)
-    await expect(page.getByRole("textbox",{name:"Map annotation",exact:true})).toHaveText("Alpha beta gamma");await expect(page.locator('[data-map-decoration="note"]')).toHaveCSS("text-align","right")
+    await expect(page.locator('[data-map-decoration="note"]').getByRole("textbox",{name:"Map annotation",exact:true})).toHaveText("Alpha beta gamma");await expect(page.locator('[data-map-decoration="note"]')).toHaveCSS("text-align","right")
 })
 test("View stays disabled with a progress badge until the current save commits",async({page})=>{
     await prepare(page);await edit(page);await page.evaluate(()=>{const original=FileSystemFileHandle.prototype.createWritable;let hold=true;FileSystemFileHandle.prototype.createWritable=function(options){if(this.name==="modes.json"&&hold){hold=false;return new Promise(resolve=>{(window as any).releaseMapSave=()=>original.call(this,options).then(resolve)})}return original.call(this,options)}})
-    const editor=page.getByRole("textbox",{name:"Map annotation",exact:true});await editor.focus();const toolbar=await page.locator(".desk_map_tools").boundingBox();await editor.fill("Saving changed text");const view=page.getByRole("button",{name:"View map",exact:true});await expect(view).toBeDisabled();await expect(view.locator(".desk_map_save_badge")).toBeVisible();await expect(view.locator(".desk_map_save_badge")).toHaveText("");expect(await page.locator(".desk_map_tools").boundingBox()).toEqual(toolbar);await expect(page.locator(".desk_map_tools [data-map-action=download_unsaved]")).toHaveCount(0);await expect(page.getByRole("button",{name:"Download unsaved maps",exact:true})).toBeHidden();await expect(page.locator(".desk_map_status")).not.toContainText("Some map edits are unsaved")
+    const editor=page.locator('[data-map-decoration="note"]').getByRole("textbox",{name:"Map annotation",exact:true});await editor.focus();const toolbar=await page.locator(".desk_map_tools").boundingBox();await editor.fill("Saving changed text");const view=page.getByRole("button",{name:"View map",exact:true});await expect(view).toBeDisabled();await expect(view.locator(".desk_map_save_badge")).toBeVisible();await expect(view.locator(".desk_map_save_badge")).toHaveText("");expect(await page.locator(".desk_map_tools").boundingBox()).toEqual(toolbar);await expect(page.locator(".desk_map_tools [data-map-action=download_unsaved]")).toHaveCount(0);await expect(page.getByRole("button",{name:"Download unsaved maps",exact:true})).toBeHidden();await expect(page.locator(".desk_map_status")).not.toContainText("Some map edits are unsaved")
     await expect.poll(()=>page.evaluate(()=>typeof(window as any).releaseMapSave)).toBe("function");await page.evaluate(()=>{(window as any).releaseMapSave()});await saved(page);await expect(view.locator(".desk_map_save_badge")).toBeHidden()
+})
+
+test('new text inherits alignment and formatting immediately', async ({ page }) => {
+    await prepare(page); await edit(page)
+    const note = page.locator('[data-map-decoration="note"]'), input = note.locator('.desk_map_text')
+    await input.focus()
+    await page.locator('summary[title="Text alignment"]').click()
+    await page.getByRole('button', { name: 'Text alignment SE', exact: true }).click()
+    await page.locator('summary[title="Text style"]').click()
+    await page.getByRole('button', { name: 'Bold', exact: true }).click()
+    const surface = page.locator('.desk_map_surface'); await surface.focus()
+    await page.keyboard.press('3'); await page.keyboard.press('Enter')
+    const added = page.locator('.desk_map_decoration_text').filter({ hasNot: page.locator('[data-map-text-id="note"]') }).last()
+    await expect(added).toHaveCSS('text-align', 'right')
+    await expect(added.locator('.desk_map_text span').first()).toHaveCSS('font-weight', '700')
+    await expect(page.locator('[data-map-action="text"]')).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('image clipboard payloads exceed the old text budget and failed cuts retain their objects', async ({ page }) => {
+    await prepare(page); await edit(page)
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9v8AAAAASUVORK5CYII=', 'base64')
+    const image = `data:image/png;base64,${Buffer.concat([png, Buffer.alloc(310000)]).toString('base64')}`
+    const surface = page.locator('.desk_map_surface')
+    await surface.evaluate((node, image) => {
+        const clipboard = new DataTransfer()
+        clipboard.setData('application/x-jazu-map+json', JSON.stringify({ jazu_map: 1, document: { version: 1, positions: {}, routes: {}, decorations: [{ id: 'large-image', kind: 'image', x: 0, y: 0, width: 120, height: 120, text: '', color: 'primary', image }] } }))
+        node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+    }, image)
+    const card = page.locator('.desk_map_decoration_image')
+    await expect(card).toHaveCount(1)
+    await card.focus()
+    await surface.evaluate(node => {
+        const clipboard = new DataTransfer()
+        node.dispatchEvent(new ClipboardEvent('cut', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+        node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+    })
+    await expect(card).toHaveCount(1); await expect(card.locator('img')).toHaveAttribute('src', image); await saved(page)
+    await card.focus()
+    await surface.evaluate(node => {
+        const clipboard = new DataTransfer()
+        clipboard.setData = () => { throw new Error('Clipboard unavailable for test') }
+        node.dispatchEvent(new ClipboardEvent('cut', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+    })
+    await expect(card).toHaveCount(1)
+    await expect(page.locator('.desk_map_status')).toHaveText('Clipboard unavailable for test')
 })
 test("focused objects expose automatic and custom paints with no backup directories",async({page})=>{
     await prepare(page);await edit(page);await page.locator('[data-map-decoration="box"]').click({position:{x:80,y:40}})
@@ -81,7 +127,7 @@ test("read-only maps allow grid inspection without exposing creation or save mut
 
 test("a context refresh flushes a just-typed annotation before reading the board again",async({page})=>{
     await prepare(page);await edit(page)
-    const editor=page.getByRole("textbox",{name:"Map annotation",exact:true})
+    const editor=page.locator('[data-map-decoration="note"]').getByRole("textbox",{name:"Map annotation",exact:true})
     await editor.fill("Keep my last keystroke")
     await page.evaluate(()=>document.dispatchEvent(new CustomEvent("jazu:map-desktop-opened",{detail:{id:"refresh",name:"Refresh"}})))
     await expect.poll(async()=>JSON.parse((await raw(page)).text).decorations.find((item:any)=>item.id==="note").text).toBe("Keep my last keystroke")
@@ -98,7 +144,7 @@ test("re-entering edit after a camera change stays clean without saving",async({
 
 
 test("paint and text icons expose tooltips and style panels open above without resizing the toolbar",async({page})=>{
-    await prepare(page);await edit(page);await page.getByRole("textbox",{name:"Map annotation",exact:true}).focus()
+    await prepare(page);await edit(page);await page.locator('[data-map-decoration="note"]').getByRole("textbox",{name:"Map annotation",exact:true}).focus()
     for(const title of ["Color","Border","Fill"]) { const field=page.locator(`.desk_map_paint_field[title="${title}"]`);await expect(field.locator(":scope > svg")).toHaveCount(1);expect(await field.evaluate(node=>Array.from(node.childNodes).filter(child=>child.nodeType===3).map(child=>child.textContent).join("").trim())).toBe("") }
     await page.getByRole("combobox",{name:"Color",exact:true}).selectOption("custom");await page.getByLabel("Color (Custom)",{exact:true}).fill("#aa2244");await saved(page)
     expect(JSON.parse((await raw(page)).text).decorations.find((item:any)=>item.id==="note").color).toBe("#aa2244")
@@ -110,7 +156,7 @@ test("paint and text icons expose tooltips and style panels open above without r
 
 test("Delete removes a keyboard-focused object while editable text keeps character deletion",async({page})=>{
     await prepare(page);await edit(page)
-    const editor=page.getByRole("textbox",{name:"Map annotation",exact:true});await editor.fill("abc");await editor.press("Home");await editor.press("Delete");await expect(editor).toHaveText("bc");await expect(page.locator('[data-map-decoration="note"]')).toHaveCount(1)
+    const editor=page.locator('[data-map-decoration="note"]').getByRole("textbox",{name:"Map annotation",exact:true});await editor.fill("abc");await editor.press("Home");await editor.press("Delete");await expect(editor).toHaveText("bc");await expect(page.locator('[data-map-decoration="note"]')).toHaveCount(1)
     await page.locator('[data-map-decoration="box"]').focus();await page.keyboard.press("Delete");await expect(page.locator('[data-map-decoration="box"]')).toHaveCount(0)
     await page.locator('[data-map-decoration="note"]').focus();await page.keyboard.press("Delete");await expect(page.locator('[data-map-decoration="note"]')).toHaveCount(0);await saved(page)
     expect(JSON.parse((await raw(page)).text).decorations).toEqual([])

@@ -66,7 +66,7 @@ Handy variants:
 | `npm run watch` | Rebuild when `content/`, `src/` or `config.json` change (restart after engine changes). Run next to `serve` while editing content |
 | `npm run make -- --date 2026-11-04` | Pin "present" dates and font timestamps for a reproducible build |
 | `npm run check -- --strict` | Also fail on editorial warnings |
-| `npm run clean` | Remove `dist/` and `.cache/` |
+| `npm run clean` | Remove manifest-marked `dist/` and `dist-*/` outputs and `.cache/` (including local toolchains and native build artifacts); stop local services first |
 | `npm run pack` | Write `codebase.zip` for sharing with AI agents (respects `.gitignore`; see the caveat below) |
 
 Useful URLs: `/` (portfolio), `/desk` (desktop; enter `pid:` in a window's source field for a shell), `/projects`, `/blogs`, `/work`, `/ja/` (Japanese).

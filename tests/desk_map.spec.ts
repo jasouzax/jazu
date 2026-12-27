@@ -362,15 +362,15 @@ test("grid ports reconnect computers and connector segments retain user-defined 
 test("map decorations persist image, rectangle and editable text independently of resources", async ({ page }) => {
     await page.goto("/desk/network"); await edit_on(page); await expect(page.locator(".desk_map_node").first()).toBeVisible()
     await draw_rectangle(page); await page.locator('[data-map-action="text"]').click(); await page.locator(".desk_map_surface").click({ position: { x: 700, y: 450 } }); await page.keyboard.press("Escape")
-    await page.getByRole("textbox", { name: "Map annotation", exact: true }).fill("Office network")
-    await page.getByRole("textbox", { name: "Map annotation", exact: true }).press("Tab")
+    await page.locator(".desk_map_decoration_text").getByRole("textbox", { name: "Map annotation", exact: true }).fill("Office network")
+    await page.locator(".desk_map_decoration_text").getByRole("textbox", { name: "Map annotation", exact: true }).press("Tab")
     const chooser = page.waitForEvent("filechooser"); await page.getByRole("button", { name: "Upload image", exact: true }).click()
     await (await chooser).setFiles({ name: "pixel.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9v8AAAAASUVORK5CYII=", "base64") })
     await expect(page.locator('[data-map-action="image"]')).toHaveAttribute("aria-busy", "false")
     await page.locator(".desk_map_surface").click({ position: { x: 600, y: 500 } }); await page.keyboard.press("Escape")
     await expect(page.locator(".desk_map_decoration")).toHaveCount(3)
     await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("jazu:map:v2:")).some(key => JSON.parse(localStorage.getItem(key)!).decorations.length === 3))).toBe(true)
-    await page.reload(); await edit_on(page); await expect(page.locator(".desk_map_decoration")).toHaveCount(3); await expect(page.getByRole("textbox", { name: "Map annotation", exact: true })).toHaveText("Office network")
+    await page.reload(); await edit_on(page); await expect(page.locator(".desk_map_decoration")).toHaveCount(3); await expect(page.locator(".desk_map_decoration_text").getByRole("textbox", { name: "Map annotation", exact: true })).toHaveText("Office network")
     await page.screenshot({ path: ".cache/map-network-workspace.png" })
 })
 
@@ -400,8 +400,8 @@ test("saved Desktops open as folders in the Windows board", async ({ page }) => 
 
 test("shared board documents use their writable filesystem instead of a private layout cache", async ({ page }) => {
     await page.route(/\/desk\/?$/, async route => {
-        const response = await route.fetch(), { document } = parseHTML(await response.text()), map = document.querySelector(".desk_map")!
-        map.removeAttribute("data-map-auto"); map.setAttribute("data-map-kind", "overview"); map.setAttribute("data-map-storage", "/home/user/shared-board.json")
+        const response = await route.fetch(), { document } = parseHTML(await response.text()), map = document.querySelector('.desk_side_page[data-path="file:///"] .desk_map')!
+        map.removeAttribute("data-map-auto"); map.setAttribute("data-map-kind", "generic"); map.setAttribute("data-map-storage", "/home/user/shared-board.json")
         const item = document.createElement("li"); item.setAttribute("data-map-node", "objective"); item.innerHTML = '<span class="desk_map_label">Project objective</span>'; map.append(item)
         await route.fulfill({ response, body: document.toString() })
     })
@@ -569,8 +569,8 @@ test("text is placed by click or drag and its default color follows the theme", 
     await page.emulateMedia({ colorScheme: "dark" }); await expect(input).toHaveCSS("color", "rgb(230, 250, 255)")
     await surface.click({ position: { x: 800, y: 550 } }); await expect(page.locator(".desk_map_decoration_text")).toHaveCount(2); await expect(tool).toHaveAttribute("aria-pressed", "true")
     await page.keyboard.press("Escape"); await expect(tool).toHaveAttribute("aria-pressed", "false")
-    await page.reload(); await edit_on(page); await expect(page.getByRole("textbox", { name: "Map annotation", exact: true }).first()).toHaveText("Theme annotation")
-    await expect(page.getByRole("textbox", { name: "Map annotation", exact: true }).first()).toHaveCSS("color", "rgb(230, 250, 255)")
+    await page.reload(); await edit_on(page); await expect(page.locator(".desk_map_decoration_text").getByRole("textbox", { name: "Map annotation", exact: true }).first()).toHaveText("Theme annotation")
+    await expect(page.locator(".desk_map_decoration_text").getByRole("textbox", { name: "Map annotation", exact: true }).first()).toHaveCSS("color", "rgb(230, 250, 255)")
 })
 test("new file nodes avoid occupied dimensions and icons open files and folders", async ({ page }) => {
     await page.goto("/desk")
@@ -643,8 +643,8 @@ test("origin axes are stronger than grid lines and track pan and zoom", async ({
 
 async function selection_fixture(page: Page, readonly = false): Promise<void> {
     await page.route(/\/desk\/?$/, async route => {
-        const response = await route.fetch(), { document } = parseHTML(await response.text()), map = document.querySelector(".desk_map")!
-        map.removeAttribute("data-map-auto"); map.setAttribute("data-map-kind", "overview"); map.setAttribute("data-map-storage", "/home/user/selection-board.json"); map.toggleAttribute("data-map-readonly", readonly); map.replaceChildren()
+        const response = await route.fetch(), { document } = parseHTML(await response.text()), map = document.querySelector('.desk_side_page[data-path="file:///"] .desk_map')!
+        map.removeAttribute("data-map-auto"); map.setAttribute("data-map-kind", "generic"); map.setAttribute("data-map-storage", "/home/user/selection-board.json"); map.toggleAttribute("data-map-readonly", readonly); map.replaceChildren()
         for (const [id, name] of [["a", "Alpha"], ["b", "Beta"], ["c", "Outside"]]) {
             const node = document.createElement("li"), label = document.createElement("span"), link = document.createElement("a")
             node.dataset.mapNode = id; label.className = "desk_map_label"; link.href = "file:///home/user/a.txt"; link.textContent = name; label.append(link); node.append(label); map.append(node)

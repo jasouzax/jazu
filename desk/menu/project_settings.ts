@@ -1,4 +1,4 @@
-/** The owner's project settings and deletion form. Transport and strings are injected so it runs in any host. */
+/** Owner project settings, title visibility and deletion controls. Injected transport and strings work in any host. */
 import { project_visibilities, type Project_Settings, type Project_Settings_State } from "../../shared/content/project_settings.ts"
 import type { Editor_Command } from "../../shared/content/editor.ts"
 
@@ -9,6 +9,30 @@ export type Project_Settings_Options = {
     dirty(value: boolean): void,
     saved(visibility: Project_Settings["visibility"]): void,
     removed(): void,
+}
+/** Title control uses the same optimistic settings transaction as the full form. */
+export async function project_visibility_control(options: Pick<Project_Settings_Options, "id" | "lang" | "command" | "text"> & { ready(): boolean, saved(): Promise<void> }): Promise<HTMLElement> {
+    const request = { target: "project" as const, project: options.id, path: `/projects/${options.id}`, lang: options.lang }
+    let state = await options.command({ ...request, action: "settings" }) as Project_Settings_State
+    const group = document.createElement("span"), toggle = document.createElement("button"), status = document.createElement("span")
+    group.className = "desk_overview_visibility"; toggle.type = "button"; status.setAttribute("role", "status")
+    const paint = () => { toggle.textContent = options.text(`site_project_${state.visibility}`); toggle.ariaLabel = `${options.text("site_project_visibility")}: ${toggle.textContent}`; toggle.setAttribute("aria-pressed", String(state.visibility === "private")) }
+    paint(); group.append(toggle, status)
+    toggle.addEventListener("click", () => {
+        if (toggle.disabled) return
+        if (!options.ready()) { status.textContent = options.text("site_project_save_outline"); return }
+        const visibility = state.visibility === "private" ? "public" as const : "private" as const
+        toggle.disabled = true; status.textContent = options.text("site_saving")
+        void (async () => {
+            // Refresh immediately before the mutation; never overwrite another settings form's edits.
+            const latest = await options.command({ ...request, action: "settings" }) as Project_Settings_State
+            const settings = { ...latest, visibility }
+            await options.command({ ...request, action: "edit", revision: latest.revision, settings })
+            state = { ...latest, visibility: settings.visibility }; paint(); status.textContent = options.text("site_saved")
+            await options.saved()
+        })().catch(error => { status.textContent = error instanceof Error ? error.message : String(error) }).finally(() => { toggle.disabled = false })
+    })
+    return group
 }
 export async function project_settings_form(options: Project_Settings_Options): Promise<HTMLFormElement> {
     const { text } = options, request = { target: "project" as const, project: options.id, path: `/projects/${options.id}`, lang: options.lang }

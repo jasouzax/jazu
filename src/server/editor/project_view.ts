@@ -26,7 +26,9 @@ export async function project_view(editor: Editor, input: Editor_Command): Promi
     }
     const in_language = (value: string) => found.find(node => (node.attrs.lang || config.default_language) === value)
     const project = in_language(lang) ?? in_language(config.default_language)
-    if (!project || project.attrs.private !== "true" || input.viewer && !project_member(project.attrs.collaborators, input.viewer, domain)) throw new Error(unavailable)
+    const allowed = input.resource ? input.resource.project === input.project && input.resource.subject === input.editor_user && input.resource.read
+        : !input.viewer || project_member(project?.attrs.collaborators, input.viewer, domain)
+    if (!project || project.attrs.private !== "true" || !allowed) throw new Error(unavailable)
     const research = project.children.find(node => node.tag === "research") ?? { ...project, tag: "research", attrs: {}, text: "", parts: undefined, children: [] }
     const labels = config.languages[lang] as unknown as Record<string, string>
     const paper = to_html(render_paper({ id: project.attrs.id, name: project.attrs.name, private: true, node: research, authors: public_authors(project.attrs, domain) },
