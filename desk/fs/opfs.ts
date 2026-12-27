@@ -204,8 +204,6 @@ export async function mount_executables(names: string[]): Promise<void> {
     await filesystem_initialized()
     executable_names = names
     if (remote_active) return
-    const bin = find_node("/bin")
-    if (!bin) return
     const directory = memory_directory("bin")
     for (const name of names) {
         const file = await directory.getFileHandle(name, { create: true })
@@ -213,6 +211,10 @@ export async function mount_executables(names: string[]): Promise<void> {
         await writer.write(JSON.stringify({ executable: `/bin/${name}`, runtime: "desk" }))
         await writer.close()
     }
+    // Computes may rebuild the tree while the catalog is prepared. Publish to
+    // the current node, rather than retaining a node detached by that rebuild.
+    const bin = find_node("/bin")
+    if (!bin) return
     replace_directory(bin, directory, false)
     await load_children(bin)
     redraw()
@@ -638,6 +640,9 @@ function on_toggle(event: Event): void {
     if (box.open) tree.open.add(node.path)
     else tree.open.delete(node.path)
     if (box.open && node.children === null) void load_children(node).then(redraw)
+    // Repository/map inspection may finish listing before this queued toggle.
+    // Replace a pending row even when another consumer already loaded the data.
+    else if (box.open && box.querySelector(":scope > .desk_side_item_sub > li[hidden]")) redraw()
 }
 
 // ---- the tool bar -----------------------------------------------------------------------------------------------------------------

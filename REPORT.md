@@ -58,12 +58,13 @@ open; their assertions have not been suppressed:
   font missing registered glyph `U+F0056`. Numeric/token declaration mixtures are
   accepted by the check; actual generated glyph coverage is still required.
 
-- `tests/desk_shortcuts.spec.ts`: the binary-drag case cannot find `/bin/cat`
-  after opening `/bin` without first starting the kernel. Verify the executable
-  catalog's filesystem registration under F25; menu keyboard focus is a separate
-  contract and its focused regressions pass.
-
 Resolved followups:
+
+- `tests/desk_shortcuts.spec.ts`: executable mounting resolves the current
+  tree node after preparing the catalog, and disclosure replaces a pending row
+  even if repository/map inspection already loaded its children. The browser
+  can browse `/bin/cat` and drag it into a window before opening a terminal.
+  Command-catalog provenance and collision policy remain open under F25.
 
 - `tests/blog_media.spec.ts`: the existing scene renderer now runs alongside
   Sites content. The reader publishes H2/H3 headings, timeline JSON and ordered
