@@ -15,9 +15,10 @@ export function to_entities(text: string): string {
     return text.split(/(<script\b[\s\S]*?<\/script>)/gi).map((part, index) => index % 2 === 1 ? part : convert(part)).join("")
 }
 
-// For JSON that sits inside a <script> block: private-use characters become \uXXXX escapes (JSON.parse restores them).
-export function json_ascii_pua(json: string): string {
-    return json.replace(/[\ue000-\uf8ff]|[\ud800-\udbff][\udc00-\udfff]/g, char => {
+// Script JSON must survive HTML serialization without entities or closing the element.
+// Private-use glyphs also use JSON escapes so generated HTML stays portable.
+export function json_script_text(json: string): string {
+    return json.replace(/[<>&\ue000-\uf8ff]|[\ud800-\udbff][\udc00-\udfff]/g, char => {
         const code = char.codePointAt(0)!
         if (code > 0xffff && code < 0xf0000) return char
         return char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0")).join("")

@@ -7,7 +7,7 @@ import { join } from "node:path"
 import type { xml_node } from "../../shared/content/xml.ts"
 import { child_nodes } from "../../shared/content/xml.ts"
 import type { html } from "../../shared/util.ts"
-import { json_ascii_pua } from "../../shared/util.ts"
+import { json_script_text } from "../../shared/util.ts"
 import type { render_ctx } from "./page/context.tsx"
 import { icon } from "./page/context.tsx"
 import { ui_text } from "../load/model.ts"
@@ -167,7 +167,7 @@ function json_script(id: string, data: unknown): html {
     return (
         <>
             <script type={"application/json"} id={id}>
-                {raw_text(json_ascii_pua(JSON.stringify(data)).replace(/</g, "\\u003c"))}
+                {raw_text(json_script_text(JSON.stringify(data)))}
             </script>
         </>
     )

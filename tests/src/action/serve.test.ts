@@ -7,6 +7,7 @@ import { tmpdir } from "node:os"
 import { createServer } from "node:http"
 import { request } from "node:https"
 import { once } from "node:events"
+import { create_host_fs, host_layout } from "../../../shared/host/computer.ts"
 import { resolve_config } from "../../../shared/config.ts"
 import { cloud_serve } from "../../../src/action/serve/cloud.ts"
 import { sql_statements } from "../../../src/action/serve/migrations.ts"
@@ -142,9 +143,15 @@ test("local cloud owns offline files and a durable child-process API supervisor"
         const file = join(f.root, "fixture.txt"); writeFileSync(file, "Offline file")
         const message = new Promise<any>((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error("Local file channel timed out")), 5000)
-            socket.addEventListener("message", (event: MessageEvent) => { const value = JSON.parse(String(event.data)); if (value.t === "fs_ok" && value.id === 1) { clearTimeout(timer); resolve(value) } })
+            socket.addEventListener("message", (event: MessageEvent) => {
+                const value = JSON.parse(String(event.data))
+                if (value.id !== 1 || (value.t !== "fs_ok" && value.t !== "fs_err")) return
+                clearTimeout(timer)
+                if (value.t === "fs_err") reject(new Error(`${value.code}: ${value.message}`))
+                else resolve(value)
+            })
         })
-        socket.send(JSON.stringify({ t: "fs", id: 1, op: "read", path: file.replace(/\\/g, "/"), offset: 0, length: 100 }))
+        socket.send(JSON.stringify({ t: "fs", id: 1, op: "read", path: create_host_fs(host_layout(process.platform)).virtual(file), offset: 0, length: 100 }))
         assert.equal(Buffer.from((await message).result.data, "base64").toString(), "Offline file")
         const closed = new Promise<number>(resolve => socket.addEventListener("close", (event: CloseEvent) => resolve(event.code)))
         assert.equal((await dispatch("/api/_/auth/logout", { method: "POST", headers })).status, 200)

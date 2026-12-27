@@ -7,6 +7,7 @@ The most consequential problem is **successful-looking behavior that does not pe
 ## Remediation status
 
 Cleanup base: `60df228` on `staging`, in `C:/Users/jazo/Documents/jazu` (not `jazu_2`).
+Active cleanup branch: `chore/codebase-cleanup`.
 These statuses cover only the changes described here; the audit is not a claim that
 all findings are resolved.
 
@@ -14,6 +15,7 @@ all findings are resolved.
 |---|---|---|
 | F05, F06 | Resolved for local codec operations | `opusenc`/`opusdec` and `oggenc`/`oggdec` are pinned upstream CLI builds with their real libraries, manifests, licenses and source archives. Fake headers/silence handlers and unused `stb_vorbis.h` are deleted. Native FFmpeg interoperability and Chromium decoding verify real mono/stereo signals and durations; malformed inputs fail. Optional HTTP/FLAC input and device playback are disabled. |
 | F14 | Resolved | Cloud server and device host import `shared/protocol/codec.ts`; local codecs removed. |
+| F15 | Partial | Server terminals now use the default shared PTY helper; the identical server asset is deleted. Bash startup has its own server asset path, independent of PTY overrides. Packaging and live terminal checks retain that contract. The cJSON and Base64 C-source copies remain open. |
 | F16, F31 | Resolved | CMS uses the existing `zip_blob`; duplicate CRC/ZIP implementation and unused starter client module removed. All installer/publish test callers updated. |
 | F17 | Resolved for the reported transport/output copies | All three worker adapters use `desk/kernel/rpc.ts`; output is chunked and partial writes are checked. Runtime-specific path, descriptor and errno policy remains local. Shared reply bytes are copied before browser `TextDecoder` decoding; the browser regression covers this transport contract. |
 | F18 | Resolved | Account/network processes reuse `desk/menu/computes/selection.ts`; environment, live snapshot and storage precedence is unchanged. |
@@ -29,7 +31,7 @@ all findings are resolved.
 | F25 | Partial | Artifact validation discovers declared program manifests instead of maintaining a second package-name list. Other command catalogs, collisions and provenance gaps remain open. |
 | F30 | Partial | Desk/audio build and test guides route to current owners. Stale catalog-MIME, portable-manifest-link, CLI grouping and environment-refresh assertions were corrected without restoring fallbacks. Other historical maps/commands and the old F13 build recipes remain open. |
 
-Still open: **F03–F04, F07–F08, F11–F13, F15, F21–F23, F25–F26**.
+Still requiring work: **F03–F04, F07–F08, F11–F13, F15, F21–F23, F25–F26**.
 In particular the Rust/Java/archive/PDF imitation WASMs have not been rebuilt
 or replaced. Their existing passing signature/banner tests do not establish
 compatibility. Do not treat TS adapter fixes as a correction to those artifacts.
@@ -45,8 +47,8 @@ with the delivery rather than preserving transient test counts here.
 
 ### Broader validation followups
 
-The full repository run also exposed checks outside the codec changes. The stale
-MIME/link/CLI assertions were corrected and rerun. The following failures remain
+Repository and Chromium checks also exposed issues outside the codec changes.
+The stale MIME/link/CLI assertions were corrected and rerun. These failures remain
 open; their assertions have not been suppressed:
 
 - `tests/engine/check/motion_site.test.ts`: shared map-node styles transition
@@ -54,10 +56,25 @@ open; their assertions have not been suppressed:
 - `tests/engine/style/icons.test.ts`: independent decoding finds the vscodium
   font missing registered glyph `U+F0056`. Numeric/token declaration mixtures are
   accepted by the check; actual generated glyph coverage is still required.
-- `tests/engine/tags/scene.test.ts`: scene rendering fails its HTML-equivalence
-  assertion; the differing rendering paths still need diagnosis.
-- `tests/src/action/serve.test.ts`: the local-cloud file-channel/supervisor test
-  timed out during the full run; readiness/platform behavior needs investigation.
+- `tests/blog_media.spec.ts`: the generated `/blogs/chaos-theory` page is
+  composed through the site desktop and has no `[data-blog-timeline]` player.
+  Its scene headings appear in the print projection at H3/H4 rather than the
+  live desk's expected H2/H3. The Chromium reader test fails; scene integration
+  in `engine/tags/page.tsx` / the site desktop needs its own correction. Passing
+  the isolated scene renderer does not establish this browser contract.
+
+Resolved followups:
+
+- `tests/engine/tags/scene.test.ts`: embedded desk JSON escaped `<` alone;
+  serialization changed `>` and `&` into literal HTML entities. The existing
+  shared JSON helper is extended/renamed to `json_script_text` and reused by
+  desk, scenes and SEO. Exact HTML equality and decoded values are preserved;
+  script-closing text, entities, icon glyphs and emoji have regression coverage.
+- `tests/src/action/serve.test.ts`: the test sent a native Windows path instead
+  of a desktop virtual path. It now uses `create_host_fs(...).virtual(...)` and
+  rejects `fs_err` replies with their real error rather than timing out. The
+  complete local-serving suite passes, including supervisor restart/persistence
+  and logout revocation. Production filesystem validation remains intact.
 
 The desk browser harness now uses an explicit public environment fixture instead
 of loading owner accounts/cloud credentials. It creates a window through the UI

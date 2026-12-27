@@ -52,7 +52,7 @@ export async function start_browser(root = process.cwd()): Promise<void> {
         platform: `${process.platform}-${process.arch}`,
         log,
     })
-    const pty = new Pty_Channel({ shim: path.join(assets, "pty_shim.py"), helper: process.env.JAZU_PTY_HELPER, send: (message, to) => link.send(message, to), buffered: () => link.buffered })
+    const pty = new Pty_Channel({ helper: process.env.JAZU_PTY_HELPER, send: (message, to) => link.send(message, to), buffered: () => link.buffered })
     const agent = new Agent({ host_fs: local?.host, host_info: local?.info, mounts: () => node_mounts(root, process.env), link, runner, windows, sites, apis, pty, fs_root: config.fs_root, snapshot: () => take_snapshot(config.fastfetch_structure) })
     link.on_message = message => agent.handle(message)
     let connected!: () => void, connected_once = false

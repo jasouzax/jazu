@@ -9,7 +9,7 @@ import { load_config } from "../../../shared/config.ts"
 import { load_site } from "../../../engine/load/model.ts"
 import { build_font } from "../../../engine/style/font/build.ts"
 import { new_diagnostics } from "../../../shared/diag.ts"
-import { json_ascii_pua } from "../../../shared/util.ts"
+import { json_script_text } from "../../../shared/util.ts"
 
 test("Material tokens survive JSON and every theme provides their real generated glyphs", async () => {
     const config = await load_config(process.cwd())
@@ -17,7 +17,7 @@ test("Material tokens survive JSON and every theme provides their real generated
     assert.equal(Object.keys(material_icons).length, 96)
     const icons = Object.values(material_icons).map(hex => Number.parseInt(hex, 16))
     const text = String.fromCodePoint(...icons)
-    assert.equal(JSON.parse(json_ascii_pua(JSON.stringify(text))), text)
+    assert.equal(JSON.parse(json_script_text(JSON.stringify(text))), text)
     assert(icons.every(code => code >= 0xf0000 && code <= 0xffffd))
     const diag = new_diagnostics()
     const model = load_site(process.cwd(), config, diag, new Date("2026-11-22"))

@@ -1,18 +1,14 @@
 import { register } from 'tsx/esm/api';
-import {fileURLToPath} from 'node:url';
 register();
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = fileURLToPath(new URL('.', import.meta.url));
 // Native shell regression: run in the built Linux image, without a Worker or browser.
 import assert from 'node:assert/strict';
 import os from 'node:os';
-import path from 'node:path';
 const { Pty_Channel } = await import('../../../../src/server/terminal/pty_channel.ts');
 const { to_base64, from_base64 } = await import('../../../../shared/protocol/codec.ts');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function main() {
     let output = '', code;
-    const channel = new Pty_Channel({ shim: fileURLToPath(new URL('../../../../src/server/assets/pty_shim.py', import.meta.url)), buffered: () => 0, send(message) {
+    const channel = new Pty_Channel({ buffered: () => 0, send(message) {
         if (message.t === 'pty_out') output += Buffer.from(from_base64(message.data)).toString();
         if (message.t === 'pty_exit') code = message.code;
         if (message.t === 'pty_err') throw new Error(message.message);
