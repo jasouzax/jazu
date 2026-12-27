@@ -3,6 +3,11 @@
 import { read_session } from "../api/auth.ts"
 import { node_origin } from "../api/node_origin.ts"
 import { sign_origin } from "../security/headers.ts"
+import { resource_catalog } from "../api/resource_policy.ts"
+import { compute_actor } from "../api/node_access.ts"
+import { passkey_access } from "../../shared/node_access.ts"
+import { resource_rights } from "../../shared/resource_access.ts"
+import { add_access_headers } from "../repo/front.ts"
 import type { worker_env } from "./index.ts"
 
 const route = /^(?:\/([a-z]{2,3}(?:-[A-Za-z0-9]+)?))?\/projects\/([A-Za-z0-9_-]{1,64})\/?$/
@@ -14,14 +19,21 @@ export async function private_project_route(request: Request, env: worker_env, u
         const session = await read_session(request, env)
         if (!session || session.passkey_pending) return null
         const owner = session.role === "owner"
+        const resources = (await resource_catalog(env)).resources.filter(resource => resource.project === found[2])
+        if (resources.length > 1) return null
+        const resource = resources[0], actor = compute_actor(session, env)
+        if (resource && (!passkey_access(resource.passkeys, actor) || !resource_rights(resource.policy, actor).read)) return null
         const body = JSON.stringify({ action: "view", target: "project", project: found[2], path: `/projects/${found[2]}`, lang: found[1] ?? "", editor_user: session.subject,
-            ...(owner ? {} : { viewer: { email: session.email!.toLowerCase(), account: !!session.account } }) })
-        const nodes = new Set([node_origin(env), ...Object.values(JSON.parse(env.NODE_ORIGINS || "{}") as Record<string, string>)])
+            ...(resource ? { resource: { project: resource.project, subject: session.subject, read: true, write: resource_rights(resource.policy, actor).write } }
+                : owner ? {} : { viewer: { email: session.email!.toLowerCase(), account: !!session.account } }) })
+        // A managed project has exactly one authority. Never probe another node after its refusal or outage.
+        const nodes = resource ? [node_origin(env, resource.node)] : new Set([node_origin(env, "personal"), ...Object.keys(JSON.parse(env.NODE_ORIGINS || "{}")).map(id => node_origin(env, id))])
         for (const origin of nodes) {
             if (!origin) continue
             const target = new URL("/editor", origin)
             if (target.protocol !== "https:" && target.hostname !== "127.0.0.1") continue
-            const headers = await sign_origin(new Request(target, { method: "POST", body }), env.ORIGIN_HMAC_SECRET, owner ? "editor-owner" : "editor-member")
+            const headers = await sign_origin(new Request(target, { method: "POST", body }), env.ORIGIN_HMAC_SECRET, resource ? "editor-resource" : owner ? "editor-owner" : "editor-member")
+            add_access_headers(headers, env)
             const response = await upstream(new Request(target, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(10000) })).catch(() => null)
             if (response?.status !== 200) continue
             const html = (await response.json() as { data?: { html?: unknown } }).data?.html
