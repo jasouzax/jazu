@@ -1,13 +1,33 @@
 /* Revision decisions are fail-closed and the real staging path never writes secrets into public tfvars. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs"
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { resolve_config } from "../../../../shared/config.ts"
 import type { build_result } from "../../../../engine/build/build.ts"
 import { deployment_decision, deployed_stamps, infra_revision } from "../../../../src/action/cloud/revision.ts"
-import { deploy } from "../../../../src/action/cloud/deploy.ts"
+import { deploy, prepare_deploy } from "../../../../src/action/cloud/deploy.ts"
+
+test("deployment preparation retains one preview and rolls back partial preparations", async () => {
+    const root = mkdtempSync(join(tmpdir(), "jazu-deploy-retention-")), out = join(root, "dist")
+    const result = { model: { config: resolve_config({ base_url: "https://example.com" }), objects: [] } } as unknown as build_result
+    try {
+        mkdirSync(out); writeFileSync(join(out, "index.html"), "fixture"); writeFileSync(join(out, ".jazu_output.json"), '["index.html"]')
+        const first = await prepare_deploy(root, out, result)
+        const second = await prepare_deploy(root, out, result)
+        assert(!existsSync(first.pages_dir)); assert(existsSync(second.worker_bundle)); assert(existsSync(second.var_file))
+        const before = readdirSync(join(root, ".cache/deploy")).sort()
+        await assert.rejects(prepare_deploy(root, out, { model: { objects: [] } } as unknown as build_result))
+        assert.deepEqual(readdirSync(join(root, ".cache/deploy")).sort(), before)
+        assert.equal(JSON.parse(readFileSync(join(root, ".cache/deploy/latest.json"), "utf8")).pages_dir, second.pages_dir)
+        const outside = join(root, "unrelated/pages")
+        mkdirSync(outside, { recursive: true }); writeFileSync(join(outside, "keep"), "owner data")
+        writeFileSync(join(root, ".cache/deploy/latest.json"), JSON.stringify({ pages_dir: outside }))
+        await prepare_deploy(root, out, result)
+        assert(existsSync(join(outside, "keep")), "cache metadata cannot authorize deleting unrelated folders")
+    } finally { rmSync(root, { recursive: true, force: true, maxRetries: 3 }) }
+})
 
 test("revision decisions skip equal/older infrastructure, permit explicit force and compare Pages independently", () => {
     assert.deepEqual(deployment_decision(10, 20, 100, 90), { revision: 10, deployed: 20, apply: false, publish: true })

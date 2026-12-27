@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, writeFileSync, copyFileSync, readdirSync, readFileSync, unlinkSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { existsSync, mkdirSync, writeFileSync, copyFileSync, readdirSync, readFileSync, unlinkSync, rmSync, realpathSync } from "node:fs"
+import { basename, dirname, join, resolve } from "node:path"
+import { inside } from "../../../shared/paths.ts"
 import { spawnSync } from "node:child_process"
 import { build as esbuild_build } from "esbuild"
 import type { site_config } from "../../../shared/config.ts"
@@ -22,33 +23,49 @@ export type asset_upload = Asset_Upload
 
 // Staging (including the optional overlay such as the static git mirror) lives in publish.ts and is shared with CD.
 export async function prepare_deploy(root: string, out: string, result: build_result, limit = 25 * 1024 * 1024, overlay_dir?: string, revision?: number): Promise<{ pages_dir: string, worker_bundle: string, var_file: string, uploads: asset_upload[] }> {
+    const latest = join(root, ".cache/deploy/latest.json")
+    const previous = existsSync(latest) ? JSON.parse(readFileSync(latest, "utf8")) as { pages_dir?: unknown } : undefined
     const { stage, pages, uploads } = stage_pages(root, out, limit, overlay_dir)
-    // Terraform uploads a single ES module, so bundle the Worker (and its local imports) here.
-    const worker_bundle = join(stage, "worker.js")
-    const worker_entry = fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))
-    await esbuild_build({ entryPoints: [worker_entry], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022", minify: false, logLevel: "silent" })
-    const projects = [...new Set(result.model.objects.filter(node => node.tag === "project").map(node => node.attrs.id))]
-    const var_file = join(stage, "deploy.auto.tfvars.json")
-    writeFileSync(var_file, JSON.stringify({
-        worker_name: result.model.config.deploy.worker_name,
-        pages_project: result.model.config.deploy.pages_project,
-        domain: new URL(result.model.config.base_url).hostname,
-        public_projects: JSON.stringify(projects),
-        project_clone_origins: JSON.stringify(clone_origins(project_declarations(result.model.objects))),
-        personal_origin: role_origin(result.model.config, "repo") ?? null,
-        ...(revision !== undefined ? { infra_revision: String(revision) } : {}),
-        worker_bundle,
-        migration_runner: [process.execPath],
-        work_owner_email: result.model.config.owner.email,
-        node_access: access_catalog(result.model.config.servers),
-        nodes: Object.fromEntries(result.model.config.servers.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port:node_listener_port(node) }])),
-        manage_access_service_token: process.env.TF_VAR_manage_access_service_token !== undefined ? process.env.TF_VAR_manage_access_service_token === "true" : process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id),
-        large_assets: uploads.map(upload => ({ key: upload.key, file: upload.file, content_type: upload.content_type })),
-    }, null, 2))
-    writeFileSync(join(stage, "uploads.json"), JSON.stringify(uploads, null, 2))
-    mkdirSync(join(root, ".cache/deploy"), { recursive: true })
-    writeFileSync(join(root, ".cache/deploy/latest.json"), JSON.stringify({ pages_dir: pages, worker_bundle, var_file, uploads }, null, 2))
-    return { pages_dir: pages, worker_bundle, var_file, uploads }
+    let completed = false
+    try {
+        // Terraform uploads a single ES module, so bundle the Worker (and its local imports) here.
+        const worker_bundle = join(stage, "worker.js")
+        const worker_entry = fileURLToPath(new URL("../../../cloud/router/index.ts", import.meta.url))
+        await esbuild_build({ entryPoints: [worker_entry], outfile: worker_bundle, bundle: true, format: "esm", platform: "browser", external: ["node:crypto"], target: "es2022", minify: false, logLevel: "silent" })
+        const projects = [...new Set(result.model.objects.filter(node => node.tag === "project").map(node => node.attrs.id))]
+        const var_file = join(stage, "deploy.auto.tfvars.json")
+        writeFileSync(var_file, JSON.stringify({
+            worker_name: result.model.config.deploy.worker_name,
+            pages_project: result.model.config.deploy.pages_project,
+            domain: new URL(result.model.config.base_url).hostname,
+            public_projects: JSON.stringify(projects),
+            project_clone_origins: JSON.stringify(clone_origins(project_declarations(result.model.objects))),
+            personal_origin: role_origin(result.model.config, "repo") ?? null,
+            ...(revision !== undefined ? { infra_revision: String(revision) } : {}),
+            worker_bundle,
+            migration_runner: [process.execPath],
+            work_owner_email: result.model.config.owner.email,
+            node_access: access_catalog(result.model.config.servers),
+            nodes: Object.fromEntries(result.model.config.servers.filter(node => node.roles.some(role => ["repo", "api", "pipeline", "editor"].includes(role))).map(node => [node.id, { port:node_listener_port(node) }])),
+            manage_access_service_token: process.env.TF_VAR_manage_access_service_token !== undefined ? process.env.TF_VAR_manage_access_service_token === "true" : process.env.ACCESS_TOKEN_MANAGED === "true" || !(process.env.ACCESS_CLIENT_ID || process.env.TF_VAR_access_client_id),
+            large_assets: uploads.map(upload => ({ key: upload.key, file: upload.file, content_type: upload.content_type })),
+        }, null, 2))
+        writeFileSync(join(stage, "uploads.json"), JSON.stringify(uploads, null, 2))
+        mkdirSync(join(root, ".cache/deploy"), { recursive: true })
+        writeFileSync(latest, JSON.stringify({ pages_dir: pages, worker_bundle, var_file, uploads }, null, 2))
+        completed = true
+        // Cloud operations are serialized by with_cloud_lock. Retain one reviewable preview, not every prior site copy.
+        if (typeof previous?.pages_dir === "string") {
+            const retired = dirname(resolve(previous.pages_dir)), parent = resolve(root, ".cache/deploy")
+            if (dirname(retired) === parent && /^\d+_[a-f\d]{8}$/.test(basename(retired)) && resolve(previous.pages_dir) === join(retired, "pages") && retired !== resolve(stage) && existsSync(retired)) {
+                if (!inside(realpathSync(parent), realpathSync(retired))) throw new Error("Retired deployment junction escapes cache")
+                rmSync(retired, { recursive: true, force: true, maxRetries: 3 })
+            }
+        }
+        return { pages_dir: pages, worker_bundle, var_file, uploads }
+    } finally {
+        if (!completed) rmSync(stage, { recursive: true, force: true, maxRetries: 3 })
+    }
 }
 
 // Loads <root>/.env (variables already set in the shell win) and maps the personal-node secrets to Terraform

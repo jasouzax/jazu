@@ -18,7 +18,7 @@ Flags taking a value: `--out`, `--port`, `--root`, `--date`, `--out_file`, `--ta
 | `check [--strict] [--report tiers|motion]` | `npm run check` | Run the pipeline in check-only mode (no icons/covers written) plus link, media, page-rule and SEO checks. Exit 1 on errors, or on warnings with `--strict` |
 | `serve [--port 8080] [--out dist]` | `npm run serve` | **Builds first**, then serves `dist` on `127.0.0.1` with `_headers` applied |
 | `watch` | `npm run watch` | Dev build, then rebuild (debounced 150 ms, serialized) when `content/`, `src/` or `config.json` change. Engine changes need a restart of `watch` |
-| `clean` | `npm run clean` | Delete `dist/` (only if it contains `.jazu_output.json`) and `.cache/` |
+| `build clean [--out folder]` | `npm run clean` | Delete manifest-marked `dist/` and `dist-*/` outputs and `.cache/`; with `--out`, delete only that marked output plus `.cache/` |
 | `icons [list\|add\|check]` | `npm run icons` | Inspect/extend the icon registry (`add` appends a codepoint) |
 | `graph` | – | Print stable, sorted dependency JSON: page/source edges, localized dictionaries and their default fallback, shared renderer/configuration and menu inputs, default-theme document edges, alternate-theme manifest edges, repository snapshots and transitive resources |
 | `pack [paths…] [--out_file codebase.zip]` | `npm run pack` | Zip the working tree minus everything excluded by `.gitignore` files (own parser, no git needed) and `config.pack.exclude`; extra paths are force-included. **Note it therefore omits `*.wasm`, `*.tar.*`, `.env`, `dist`, `content/media`** |
@@ -56,6 +56,10 @@ Result: `{ model, diag, written, skipped, pages }`.
 - `expertise.ts` — pure build-time computation: skills, stacks, bars (timeline rectangles/dots with lanes), entries, per-scenario geometry. Output is the `expertise_model` consumed by `engine/tags/expertise.tsx` and `scss_data()` (state data injected into SCSS as `jazu:api`).
 
 ## Incremental regeneration (engine/build/cache.ts, graph.ts)
+
+`.cache/` also holds packaging/deployment staging and browser-test evidence; its total size is not the incremental engine cache size. Native packaging removes intermediate dependency copies after success and the whole partial build after failure. Successful native applications remain deliverables until explicitly removed. Deployment preparation keeps the latest preview and removes the preceding preview only after its replacement is complete; failed preparations remove their partial stage. Preview paths in older plans cease to be valid after another preparation.
+
+`dist-*` directories are generated outputs: `dist-cloud` isolates deployment from LAN/editor builds, and review directories isolate browser suites. They are ignored by Git and can be regenerated. Stop builders, servers and tests before running `npm run clean`. The command removes only manifest-marked output directories, but removes **all** of `.cache/`, including toolchains, successful native artifacts and any local Terraform state there. Preserve required state before a full clean. For routine disk recovery, remove identified disposable review outputs/staging instead of wiping state. Agent scratch builds should be removed after verification; test results should retain only evidence still needed for review. Do not store owner data in generated output folders.
 
 `.cache/hashes.json` is a flat `Record<string,string>`:
 
