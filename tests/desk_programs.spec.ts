@@ -1,4 +1,5 @@
 import { test, expect as base_expect, type Page } from "./desk_fixture.ts"
+import { PDFDocument } from "pdf-lib"
 const expect = base_expect.configure({ timeout: 30000 })
 
 async function terminal(page: Page) {
@@ -9,6 +10,32 @@ async function terminal(page: Page) {
     const line = (value: string) => page.locator(".xterm-rows > div").filter({ hasText: new RegExp(`^${value}\\s*$`) }).last()
     return { screen, send, line }
 }
+
+test("upstream PDF and archive tools handle compressed files and report malformed input", async ({ page }) => {
+    test.setTimeout(120000)
+    const pdf = await PDFDocument.create()
+    for (let index = 0; index < 3; index++) pdf.addPage().drawText(`Page ${index + 1}`)
+    const bytes = [...await pdf.save()]
+    await page.goto("/desk")
+    await page.locator("#head_new").click()
+    const { send, line, screen } = await terminal(page)
+    await page.evaluate(async bytes => {
+        const root = await navigator.storage.getDirectory()
+        for (const [name, content] of [["structure.pdf", new Uint8Array(bytes)], ["malformed.pdf", "%PDF-1.4\n/Type /Pages /Count 99\n%%EOF"], ["payload.txt", "Archive browser payload\n"]] as const) {
+            const writer = await (await root.getFileHandle(name, { create: true })).createWritable()
+            await writer.write(content); await writer.close()
+        }
+    }, bytes)
+    await send("qpdf --show-npages structure.pdf; echo PDF_PAGES_$?; qpdf --check malformed.pdf; echo PDF_INVALID_$?; 7z a payload.7z payload.txt; echo ARCHIVE_CREATE_$?; rm payload.txt; 7z x payload.7z; echo ARCHIVE_EXTRACT_$?; cat payload.txt; echo PORTS_DONE")
+    await expect(line("PORTS_DONE")).toBeVisible()
+    await expect(line("3")).toBeVisible()
+    await expect(line("PDF_PAGES_0")).toBeVisible()
+    await expect(line("PDF_INVALID_2")).toBeVisible()
+    await expect(line("ARCHIVE_CREATE_0")).toBeVisible()
+    await expect(line("ARCHIVE_EXTRACT_0")).toBeVisible()
+    await expect(screen).toContainText("Archive browser payload")
+    expect(await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle("payload.txt")).getFile()).text())).toBe("Archive browser payload\n")
+})
 
 test("project desks focus their project directory and share commands and the visitor home", async ({ page }) => {
     test.setTimeout(120000)

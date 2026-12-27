@@ -81,6 +81,34 @@ files. This browser build disables extension loading, threading and WAL. Use
 database files sequentially: cross-worker database locking is not implemented.
 Avoid opening the same database in multiple terminals at once.
 
+## PDF structure and archives
+
+`qpdf` runs upstream QPDF 12.4.4, including real syntax/stream checks,
+compressed object streams, page selection and rewriting. It uses QPDF's native
+crypto provider and the Emscripten zlib/JPEG ports. A PDF signature alone is
+insufficient for `--check`; parse and stream errors produce a nonzero status.
+
+```sh
+qpdf --check input.pdf
+qpdf --show-npages input.pdf
+qpdf input.pdf selected.pdf --pages . 3,1 --
+7z a archive.7z documents
+7z t archive.7z
+7z x archive.7z -oextracted
+```
+
+`7z`, `7za` and `p7zip` select upstream 7-Zip 26.06's standalone `7za`
+variant. All aliases use the 7-Zip CLI syntax; `p7zip` is not the historical
+gzip-like shell wrapper. This single-threaded build includes upstream 7z, ZIP,
+TAR, gzip, bzip2 and XZ handlers; it does not include the full `7zz` format set
+or RAR support. Memory is limited by the browser WASM heap. Archive paths and
+extraction destinations follow upstream behavior, and corrupt compressed data
+fails integrity testing. The old private signature-only container is removed.
+
+The remaining `pdfinfo`, `pdftotext`, `pdfimages`, `img2pdf` and `iat` commands
+are separate custom subsets; the genuine QPDF/7-Zip builds do not establish
+their upstream compatibility.
+
 ## Audio tools
 
 `opusenc` and `opusdec` are upstream opus-tools 0.2, linked with Opus 1.6.1,
@@ -151,6 +179,7 @@ python3 desk/program/common/build_extra.py
 # Or select packages:
 python3 desk/program/common/build_extra.py quickjs image_tools tools_catalog
 python3 desk/program/common/build_extra.py audio_suite opusenc opusdec oggenc oggdec
+python3 desk/program/common/build_extra.py qpdf sevenzip pdf_suite disk_archive_suite
 npm run pkgbuild
 npm run make
 ```
@@ -158,6 +187,9 @@ npm run make
 Audio CLI builds also need Autoconf/Automake, Libtool, make, a native C compiler
 and pkg-config. `JAZU_PROGRAM_BUILD` selects a build cache outside the checkout
 (use the Ubuntu filesystem for faster WSL builds); outputs still go to `build/`.
+QPDF also needs CMake, and unpacking the pinned 7-Zip source needs a native `7z`.
+The worker interoperability tests require native QPDF, 7-Zip and FFmpeg
+(available through WSL Ubuntu on Windows).
 
 The build script downloads pinned upstream archives, checks SHA-256 before
 extracting, builds the shared worker ABI, and writes `build/<package>` loaders,

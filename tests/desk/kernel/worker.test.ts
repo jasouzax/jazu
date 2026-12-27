@@ -7,11 +7,16 @@ import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { Worker } from "node:worker_threads"
 import { build } from "esbuild"
+import { PDFDocument } from "pdf-lib"
 import { register_wasm, registered_programs } from "../../../desk/kernel/wasm_host.ts"
 import type { worker_factory } from "../../../desk/kernel/wasm_host.ts"
 import { kernel, reset_kernel, start_process, make_sink, make_stream, interrupt, kill } from "../../../desk/kernel/process.ts"
 import { cleanup_llvm } from "../../../desk/program/gcc/service.ts"
 import type { fs_api } from "../../../desk/kernel/types.ts"
+
+const native_path = (file: string) => process.platform === "win32" ? file.replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`).replace(/\\/g, "/") : file
+const native = (program: string, args: string[]) => execFileSync(process.platform === "win32" ? "wsl.exe" : program,
+    process.platform === "win32" ? ["-d", "Ubuntu", "--", program, ...args] : args, { windowsHide: true, maxBuffer: 8 * 1024 * 1024 })
 
 // ARM personal servers run the compiler and interpreter WASMs substantially slower than desktop CPUs.
 test("compiled BusyBox shares binary files, forks shells and connects real pipes", { timeout: 600000 }, async t => {
@@ -110,7 +115,8 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
     await register_program("xml_suite", ["xmlstarlet", "xq"])
     await register_program("yq", ["yq"])
     await register_program("csv_suite", ["csvsql", "csvformat", "xlsx2csv", "csvjson", "in2csv"])
-    await register_program("pdf_suite", ["pdfinfo", "pdftotext", "pdfimages", "img2pdf", "qpdf"])
+    await register_program("pdf_suite", ["pdfinfo", "pdftotext", "pdfimages", "img2pdf"])
+    await register_program("qpdf", ["qpdf"])
     await register_program("postscript_suite", ["enscript", "a2ps"])
     await register_program("doc_suite", ["antiword", "docx2txt", "odt2txt"])
     await register_program("image_suite", ["pngtopnm", "pnmtopng", "jpegtopnm", "pnmtojpeg", "jpegoptim"])
@@ -118,7 +124,8 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         const manifest = JSON.parse(readFileSync(resolve(`desk/program/${name}/program.json`), "utf8"))
         await register_program(name, manifest.commands)
     }
-    await register_program("disk_archive_suite", ["iat", "7z", "p7zip"])
+    await register_program("disk_archive_suite", ["iat"])
+    await register_program("sevenzip", ["7z", "7za", "p7zip"])
     await register_program("linux_suite", ["file", "readelf"])
     await register_program("exec_suite", ["box86", "linux-exec", "box64", "linux64-exec", "wine", "win-exec"])
     await register_program("tcc", ["tcc", "cc"])
@@ -593,9 +600,23 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.equal(txt_res.code, 0)
         assert.match(txt_res.stdout, /Hello PDF/)
 
-        const qpdf_res = await run("qpdf --show-npages /tmp/sample.pdf")
+        const independent_pdf = await PDFDocument.create()
+        for (let page = 0; page < 3; page++) independent_pdf.addPage().drawText(`Independent page ${page + 1}`)
+        files.set("/tmp/object-streams.pdf", await independent_pdf.save())
+        const qpdf_res = await run("qpdf --show-npages /tmp/object-streams.pdf")
         assert.equal(qpdf_res.code, 0)
-        assert.equal(qpdf_res.stdout.trim(), "1")
+        assert.equal(qpdf_res.stdout.trim(), "3")
+        files.set("/tmp/fake.pdf", new TextEncoder().encode("%PDF-1.4\n/Type /Pages /Count 99\n%%EOF"))
+        assert.notEqual((await run("qpdf --check /tmp/fake.pdf")).code, 0)
+        const rewritten = await run("qpdf /tmp/object-streams.pdf /tmp/rewritten.pdf --pages . 3,1 --")
+        assert.equal(rewritten.code, 0, rewritten.stderr)
+        const pdf_dir = mkdtempSync(join(tmpdir(), "jazu-qpdf-"))
+        try {
+            const path = join(pdf_dir, "rewritten.pdf")
+            writeFileSync(path, files.get("/tmp/rewritten.pdf")!)
+            native("qpdf", ["--check", native_path(path)])
+            assert.equal(native("qpdf", ["--show-npages", native_path(path)]).toString().trim(), "2")
+        } finally { rmSync(pdf_dir, { recursive: true, force: true }) }
 
         const ps_res = await run("printf 'Hello PostScript World\\n' | enscript -p /tmp/out.ps; cat /tmp/out.ps")
         assert.equal(ps_res.code, 0)
@@ -650,9 +671,6 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.match(stat_res.stderr, /Maximum amplitude:/)
 
         const dir = mkdtempSync(join(tmpdir(), "jazu-codec-"))
-        const native_path = (file: string) => process.platform === "win32" ? file.replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`).replace(/\\/g, "/") : file
-        const native = (program: string, args: string[]) => execFileSync(process.platform === "win32" ? "wsl.exe" : program,
-            process.platform === "win32" ? ["-d", "Ubuntu", "--", program, ...args] : args, { windowsHide: true, maxBuffer: 8 * 1024 * 1024 })
         const check_audio = (file: string, channels: number, duration: number, codec: string, reference?: string) => {
             const path = native_path(file)
             const info = JSON.parse(native("ffprobe", ["-v", "error", "-show_entries", "stream=channels,codec_name,duration", "-of", "json", path]).toString())
@@ -723,7 +741,7 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
             assert.notEqual((await run("soxi /tmp/bad-channels.wav")).code, 0)
         } finally { rmSync(dir, { recursive: true, force: true }) }
     })
-    await t.test("native group 16 disk and archive suite wasms analyze disk images and create/extract 7z archives", async () => {
+    await t.test("upstream 7-Zip interoperates with independent archives and rejects corrupt payloads", async () => {
         const iat_help = await run("iat --help")
         assert.equal(iat_help.code, 0)
         assert.match(iat_help.stdout, /Iso9660 Analyzer Tool/)
@@ -736,18 +754,32 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.match(z_add.stdout, /Creating archive/)
         assert.match(z_add.stdout, /Everything is Ok/)
 
-        const z_sig = await run("cat /tmp/hello.7z | xxd -p | head -n 1 | cut -c1-12")
-        assert.equal(z_sig.code, 0)
-        assert.equal(z_sig.stdout.trim(), "377abcaf271c")
-
         const z_list = await run("7z l /tmp/hello.7z")
         assert.equal(z_list.code, 0)
         assert.match(z_list.stdout, /Listing archive/)
-        assert.match(z_list.stdout, /\/tmp\/hello\.txt/)
+        assert.match(z_list.stdout, /hello\.txt/)
 
-        const z_extract = await run("rm /tmp/hello.txt; 7z x /tmp/hello.7z; cat /tmp/hello.txt")
+        const z_extract = await run("rm /tmp/hello.txt; 7z x -o/tmp /tmp/hello.7z; cat /tmp/hello.txt")
         assert.equal(z_extract.code, 0)
         assert.match(z_extract.stdout, /Hello 7z Compressed World/)
+        const archive_dir = mkdtempSync(join(tmpdir(), "jazu-sevenzip-"))
+        try {
+            const path = join(archive_dir, "wasm.7z"), payload = Uint8Array.from({ length: 40000 }, (_, i) => (i * 37) % 256)
+            writeFileSync(path, files.get("/tmp/hello.7z")!)
+            native("7z", ["t", native_path(path)])
+            assert.equal(native("7z", ["x", "-so", native_path(path), "hello.txt"]).toString(), "Hello 7z Compressed World\n")
+            const binary = join(archive_dir, "independent.bin"), reference = join(archive_dir, "native.7z")
+            writeFileSync(binary, payload)
+            native("7z", ["a", "-mx=9", native_path(reference), native_path(binary)])
+            files.set("/tmp/native.7z", readFileSync(reference))
+            const extracted = await run("7z x -y -o/tmp /tmp/native.7z")
+            assert.equal(extracted.code, 0, extracted.stderr)
+            assert.deepEqual(files.get("/tmp/independent.bin"), payload)
+            const corrupt = readFileSync(reference)
+            corrupt[40] ^= 0xff
+            files.set("/tmp/corrupt.7z", corrupt)
+            assert.notEqual((await run("7z t /tmp/corrupt.7z")).code, 0)
+        } finally { rmSync(archive_dir, { recursive: true, force: true }) }
     })
     await t.test("native group 17 linux essentials wasms inspect file types and decode elf binary headers", async () => {
         const ver_res = await run("file --version")

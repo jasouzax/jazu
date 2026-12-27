@@ -14,6 +14,8 @@ all findings are resolved.
 | Findings | Status | Implemented change / remaining work |
 |---|---|---|
 | F05, F06 | Resolved for local codec operations | `opusenc`/`opusdec` and `oggenc`/`oggdec` are pinned upstream CLI builds with their real libraries, manifests, licenses and source archives. Fake headers/silence handlers and unused `stb_vorbis.h` are deleted. Native FFmpeg interoperability and Chromium decoding verify real mono/stereo signals and durations; malformed inputs fail. Optional HTTP/FLAC input and device playback are disabled. |
+| F07, F08 | Resolved for the declared browser ports | Pinned upstream QPDF 12.4.4 and 7-Zip 26.06 standalone `7za` replace the custom qpdf handler and private 7z container. Superseded handlers/registrations are deleted and their suites rebuilt. Worker tests read compressed PDF object streams, select/rewrite pages, reject malformed PDFs, exchange archives with native 7-Zip and reject corrupt payloads. Chromium verifies persistent files and failure statuses. Source, dependencies, port recipes and licenses accompany the artifacts. The archive variant/alias limits are documented in the command guide. |
+| F12 | Resolved | Deleted the superseded Lua parser, variables, evaluator and dispatch branches from `lang_suite.c`, plus its unregistered Scheme alias. Rebuilt Lisp/BASIC retain their custom implementations; Lua remains the existing upstream package. |
 | F14 | Resolved | Cloud server and device host import `shared/protocol/codec.ts`; local codecs removed. |
 | F15 | Partial | Server terminals now use the default shared PTY helper; the identical server asset is deleted. Bash startup has its own server asset path, independent of PTY overrides. Packaging and live terminal checks retain that contract. The cJSON and Base64 C-source copies remain open. |
 | F16, F31 | Resolved | CMS uses the existing `zip_blob`; duplicate CRC/ZIP implementation and unused starter client module removed. All installer/publish test callers updated. |
@@ -27,15 +29,15 @@ all findings are resolved.
 | F29 | Resolved for the named dead functions | Deleted `bundle_js`, `pick_folder` and the latter's unreachable `add_mount`; no replacement wrappers. This is not a claim that every unused declaration is gone. |
 | F01, F02 | Active-adapter false success removed | Standalone and module pip/venv operations fail explicitly and create no state; fabricated versions/inventory/downloads/config files are deleted. Python versions come from the loaded interpreter. Real persistent package management remains unsupported; the retired C program/artifact path remains F11. |
 | F09 | Partial | GCC/Clang aliases now query the actual backend instead of printing invented GCC versions, installation paths and build transcripts. Custom WAV commands identify themselves as JAZU WAV tools; compressed audio uses the upstream identities. Other custom-tool banners remain open. |
-| F10 | Partial | Regression coverage now checks rejected Python operations, menu restoration, large/partial binary I/O, nested headers and missing compiler outputs. Removed the worker test's forced `process.exit(0)` and replaced global handle unref with `Wasmer.close()`. Independent audio decoding replaces magic-header assertions. Other suites still have signature-only compatibility assertions. |
+| F10 | Partial | Regression coverage now checks rejected Python operations, menu restoration, large/partial binary I/O, nested headers and missing compiler outputs. Removed the worker test's forced `process.exit(0)` and replaced global handle unref with `Wasmer.close()`. Native audio/archive interoperability, corrupt payload rejection and compressed PDF structure/page-selection checks replace magic-header assertions for the rebuilt ports. Rust/Java and other custom suites still need stronger compatibility/negative coverage. |
 | F27 | Partial | Source paths no longer collapse to basenames; `-I` paths are forwarded, nested common-header trees use the actual `list` RPC, file I/O is bounded and closed in `finally`, writes honor partial progress, and outputs are replaced. Extensionless/unusual headers, includes outside captured trees and additional include flag families remain work; see the command guide. |
 | F25 | Partial | Artifact validation discovers declared program manifests instead of maintaining a second package-name list. Other command catalogs, collisions and provenance gaps remain open. |
 | F30 | Partial | Desk/audio build and test guides route to current owners. Stale catalog-MIME, portable-manifest-link, CLI grouping and environment-refresh assertions were corrected without restoring fallbacks. Other historical maps/commands and the old F13 build recipes remain open. |
 
-Still requiring work: **F03–F04, F07–F08, F11–F13, F15, F22–F23, F25–F26**.
-In particular the Rust/Java/archive/PDF imitation WASMs have not been rebuilt
-or replaced. Their existing passing signature/banner tests do not establish
-compatibility. Do not treat TS adapter fixes as a correction to those artifacts.
+Still requiring work: **F03–F04, F11, F13, F15, F22–F23, F25–F26**.
+The Rust/Java imitation WASMs have not been replaced. Their passing
+signature/banner tests do not establish compatibility. Do not treat TS adapter
+fixes as a correction to those artifacts.
 No new temporary production bypass or dummy runtime was introduced by this pass.
 
 Validation: typechecking; focused kernel RPC/compiler/JSON and plugin DOM
@@ -95,11 +97,11 @@ of loading owner accounts/cloud credentials. It creates a window through the UI
 before opening a terminal. This preserves production authentication rules while
 making HTTP browser regressions independent of local account configuration.
 
-Rebuilt binaries are present locally. The matching bootstrap archive in
-[the artifact manifest](desk/program/artifacts.json) is published to staging;
-its complete public bytes and SHA-256 were verified. Future rebuilds must follow
+Rebuilt binaries are present locally. The previously verified bootstrap in
+[the artifact manifest](desk/program/artifacts.json) predates the newer QPDF,
+7-Zip and Lisp/BASIC rebuilds. An updated archive must follow
 [the existing operator publication workflow](docs/feat/cicd.md#provisioning)
-before relying on clean-checkout restoration.
+before relying on clean-checkout restoration of these changes.
 
 ## Scope and interpretation
 

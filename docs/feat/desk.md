@@ -186,6 +186,7 @@ A real deployment from Docker on the Pi published the split prototype to staging
 
 - [?] Upstream Lua, QuickJS and TinyScheme runtimes share the shell filesystem and pipes.
 - [?] Upstream SQLite shell supports persistent database files, SQL input, JSON, FTS5 and R-tree (sequential access; no WAL).
+- [?] Upstream QPDF checks/rewrites PDF structure and selects pages; upstream standalone 7-Zip creates, tests and extracts interoperable archives. Custom imitation handlers are removed; supported variants are documented in the command guide.
 - [?] Image CLI converts PNG/JPEG/BMP/TGA with cropping, resizing, rotation, flipping and grayscale; command catalog includes language and image tools.
 - [?] Pinned source builds and integrity manifests; see [command guide](../src/desk-commands.md).
 

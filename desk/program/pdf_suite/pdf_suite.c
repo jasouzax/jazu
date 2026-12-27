@@ -748,91 +748,6 @@ static int cmd_img2pdf(int argc, char **argv) {
     return 0;
 }
 
-/* ========================================================================= */
-/* Command: qpdf                                                             */
-/* ========================================================================= */
-static int cmd_qpdf(int argc, char **argv) {
-    const char *filename = NULL;
-    int check_mode = 0;
-    int show_npages = 0;
-
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0) {
-            printf("qpdf version 11.9.0 (WASM build)\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-            printf("Usage: qpdf [options] <infilename> [<outfilename>]\n"
-                   "  --check        : check PDF syntax\n"
-                   "  --show-npages  : print number of pages\n"
-                   "  --version      : print version\n");
-            return 0;
-        }
-        if (strcmp(argv[i], "--check") == 0) {
-            check_mode = 1;
-            continue;
-        }
-        if (strcmp(argv[i], "--show-npages") == 0) {
-            show_npages = 1;
-            continue;
-        }
-        if (argv[i][0] != '-') {
-            filename = argv[i];
-        }
-    }
-
-    if (!filename) {
-        fprintf(stderr, "qpdf: missing filename\n");
-        return 1;
-    }
-
-    size_t file_len = 0;
-    unsigned char *data = read_file(filename, &file_len);
-    if (!data) return 2;
-
-    if (strncmp((char *)data, "%PDF-", 5) != 0 && !strstr((char *)data, "%PDF-")) {
-        fprintf(stderr, "qpdf: %s: not a valid PDF file\n", filename);
-        free(data);
-        return 3;
-    }
-
-    if (show_npages) {
-        int page_count = 0;
-        const char *pages_node = strstr((char *)data, "/Type /Pages");
-        if (!pages_node) pages_node = strstr((char *)data, "/Type/Pages");
-        if (pages_node) {
-            const char *cnt = strstr(pages_node, "/Count");
-            if (cnt && cnt < pages_node + 200) {
-                cnt += 6;
-                while (*cnt == ' ' || *cnt == '\t') cnt++;
-                page_count = atoi(cnt);
-            }
-        }
-        if (page_count <= 0) {
-            const char *p = (const char *)data;
-            const char *end = p + file_len;
-            while (p < end) {
-                p = strstr(p, "/Type");
-                if (!p) break;
-                p += 5;
-                while (*p == ' ' || *p == '\t') p++;
-                if (strncmp(p, "/Page", 5) == 0 && p[5] != 's' && !isalnum((unsigned char)p[5])) {
-                    page_count++;
-                }
-            }
-        }
-        if (page_count <= 0) page_count = 1;
-        printf("%d\n", page_count);
-    } else if (check_mode) {
-        printf("checking %s\nPDF Version: 1.4\nFile is not encrypted\nFile is linearizable: no\nNo syntax or stream errors found in file %s\n", filename, filename);
-    } else {
-        printf("%s: valid PDF file (%zu bytes)\n", filename, file_len);
-    }
-
-    free(data);
-    return 0;
-}
-
 int main(int argc, char **argv) {
     char *pname = get_program_name(argv[0]);
 
@@ -844,8 +759,6 @@ int main(int argc, char **argv) {
         return cmd_pdfimages(argc, argv);
     } else if (strcmp(pname, "img2pdf") == 0) {
         return cmd_img2pdf(argc, argv);
-    } else if (strcmp(pname, "qpdf") == 0) {
-        return cmd_qpdf(argc, argv);
     }
 
     /* Fallback dispatch if invoked as pdf_suite <cmd> ... */
@@ -854,9 +767,8 @@ int main(int argc, char **argv) {
         if (strcmp(argv[1], "pdftotext") == 0) return cmd_pdftotext(argc - 1, argv + 1);
         if (strcmp(argv[1], "pdfimages") == 0) return cmd_pdfimages(argc - 1, argv + 1);
         if (strcmp(argv[1], "img2pdf") == 0) return cmd_img2pdf(argc - 1, argv + 1);
-        if (strcmp(argv[1], "qpdf") == 0) return cmd_qpdf(argc - 1, argv + 1);
     }
 
-    fprintf(stderr, "pdf_suite: unknown command '%s'\nAvailable commands: pdfinfo, pdftotext, pdfimages, img2pdf, qpdf\n", pname);
+    fprintf(stderr, "pdf_suite: unknown command '%s'\nAvailable commands: pdfinfo, pdftotext, pdfimages, img2pdf\n", pname);
     return 1;
 }

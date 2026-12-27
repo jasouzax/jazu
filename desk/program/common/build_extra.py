@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild Desk's upstream languages, SQLite, audio CLIs, image tools and catalog.
+"""Rebuild Desk's upstream tools and the explicitly scoped custom command suites.
 
 Run with Emscripten 4.0.20 activated. Sources are pinned and verified before use.
 Outputs follow the existing build/<package> contract; manifests pin the WASM hash.
@@ -35,6 +35,13 @@ PACKAGES = {
                 "1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032", "sqlite-amalgamation-3500400", "zip"),
     "image_tools": ("1.0.0", ["imgconvert", "identify", "png2jpg", "jpg2png", "bmp2png", "png2bmp"], None, None, None, "tar.gz"),
     "tools_catalog": ("1.1.0", ["tools"], None, None, None, "tar.gz"),
+    "qpdf": ("12.4.4", ["qpdf"], "https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4.tar.gz",
+             "a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef", "qpdf-12.4.4", "tar.gz"),
+    "sevenzip": ("26.06", ["7z", "7za", "p7zip"], "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.7z",
+                 "e0364d39e8208557d939472c9a12d02ed1c12f45ca402e3b408bcaa63b36dd93", "7zip-26.06", "7z"),
+    "pdf_suite": ("1.1.0", ["pdfinfo", "pdftotext", "pdfimages", "img2pdf"], None, None, None, "tar.gz"),
+    "disk_archive_suite": ("1.1.0", ["iat"], None, None, None, "tar.gz"),
+    "lang_suite": ("1.1.0", ["lisp", "basic"], None, None, None, "tar.gz"),
 }
 
 
@@ -72,6 +79,15 @@ def fetch_source(url, digest, source_dir, extension="tar.gz"):
                     if not (WORK / item).resolve().is_relative_to(WORK.resolve()):
                         raise RuntimeError("Unsafe archive path")
                 bundle.extractall(WORK)
+        elif extension == "7z":
+            # Verify paths before handing this pinned source archive to 7-Zip.
+            listing = subprocess.check_output(["7z", "l", "-slt", str(archive)], text=True).split("----------", 1)[1]
+            for line in listing.splitlines():
+                if line.startswith("Path = "):
+                    path = line[7:]
+                    if "\\" in path or ":" in path or not (WORK / source_dir / path).resolve().is_relative_to((WORK / source_dir).resolve()):
+                        raise RuntimeError("Unsafe archive path")
+            subprocess.run(["7z", "x", "-y", f"-o{WORK / source_dir}", str(archive)], check=True)
         else:
             with tarfile.open(archive) as bundle:
                 bundle.extractall(WORK, filter="data")
@@ -159,6 +175,59 @@ def run(args):
     subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
 
 
+def build_document_archive(name, source, archive):
+    output, custom = ROOT / "build" / name, ROOT / "desk/program" / name
+    dependencies = []
+    if name == "sevenzip":
+        # Upstream's POSIX physical-memory query is unavailable in a browser.
+        # Size the allocator from the actual configured WASM heap ceiling.
+        path = source / "CPP/Windows/System.cpp"
+        path.chmod(path.stat().st_mode | 0o200)
+        text = path.read_text()
+        if "#include <emscripten/heap.h>" not in text:
+            before = "bool GetRamSize(size_t &size)\n{\n  UInt64 size64;"
+            if before not in text:
+                raise RuntimeError("7-Zip platform adaptation no longer matches upstream")
+            text = text.replace('#include "System.h"', '#include "System.h"\n#ifdef __EMSCRIPTEN__\n#include <emscripten/heap.h>\n#endif')
+            text = text.replace(before, "bool GetRamSize(size_t &size)\n{\n#ifdef __EMSCRIPTEN__\n  size = emscripten_get_heap_max();\n  return true;\n#endif\n  UInt64 size64;")
+            text = text.replace("  struct sysinfo info;", "#ifndef __EMSCRIPTEN__\n  struct sysinfo info;").replace("  size64 = (UInt64)info.mem_unit * info.totalram;", "  size64 = (UInt64)info.mem_unit * info.totalram;\n#endif")
+            path.write_text(text)
+        directory = WORK / "7zip-build"
+        subprocess.run([
+            "make", "-B", "-f", "makefile.gcc", "-j4", f"O={directory}", "PROG=sevenzip.js",
+            "CC=emcc", "CXX=em++", "ST_MODE=1", "USE_ASM=",
+            # This GCC-only pragma is unknown to the pinned Clang; retain its
+            # warning while preserving upstream's errors for all other warnings.
+            "CFLAGS_WARN_WALL=-Werror -Wall -Wextra -Wno-error=unknown-warning-option",
+            "CXXFLAGS_EXTRA=-fexceptions", "LFLAGS_STRIP=", "LFLAGS_NOEXECSTACK=",
+            f"LDFLAGS={shlex.join(FLAGS)} -fexceptions", "MY_LIBS=", "LIB2=",
+        ], cwd=source / "CPP/7zip/Bundles/Alone", check=True)
+        binary = directory / "sevenzip.js"
+        license_text = "\n\n".join((source / "DOC" / file).read_text() for file in ["License.txt", "copying.txt", "lzma.txt"])
+    else:
+        run(["emcc", "-sUSE_ZLIB=1", "-sUSE_LIBJPEG=1", "-c", "-x", "c", "/dev/null", "-o", WORK / "qpdf-dependencies.o"])
+        sdk = Path(shutil.which("emcc")).resolve().parent
+        sysroot = sdk / "cache/sysroot"
+        directory = WORK / "qpdf-build"
+        configure = ["emcmake", "cmake", "-S", str(source), "-B", str(directory), "-DCMAKE_BUILD_TYPE=MinSizeRel", "-DBUILD_DOC=OFF", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_STATIC_LIBS=ON", "-DINSTALL_EXAMPLES=OFF", "-DUSE_IMPLICIT_CRYPTO=OFF", "-DREQUIRE_CRYPTO_NATIVE=ON", f"-DZLIB_H_PATH={sysroot / 'include'}", f"-DZLIB_LIB_PATH={sysroot / 'lib/wasm32-emscripten/libz.a'}", f"-DLIBJPEG_H_PATH={sysroot / 'include'}", f"-DLIBJPEG_LIB_PATH={sysroot / 'lib/wasm32-emscripten/libjpeg.a'}", "-DCMAKE_C_FLAGS=-sUSE_ZLIB=1 -sUSE_LIBJPEG=1", "-DCMAKE_CXX_FLAGS=-sUSE_ZLIB=1 -sUSE_LIBJPEG=1 -fexceptions"]
+        env = {**os.environ, "PKG_CONFIG_LIBDIR": str(WORK / "no-host-pkgconfig")}
+        # CMake's type-size checks link a stand-alone WASM. Run them before
+        # enabling the worker loader flags, then configure the CLI's final link.
+        subprocess.run([*configure, "-U*SIZEOF_SIZE_T*", "-DCMAKE_EXE_LINKER_FLAGS="], env=env, check=True)
+        subprocess.run([*configure, f"-DCMAKE_EXE_LINKER_FLAGS={shlex.join(FLAGS)} -sUSE_ZLIB=1 -sUSE_LIBJPEG=1"], env=env, check=True)
+        run(["cmake", "--build", directory, "--target", "qpdf", "--parallel", "4"])
+        binary = directory / "qpdf/qpdf.js"
+        dependencies = [sdk / "cache/ports/zlib/v1.3.1.tar.gz", sdk / "cache/ports/libjpeg.v9f.tar.gz"]
+        license_text = (source / "LICENSE.txt").read_text()
+        for dependency, suffix in zip(dependencies, ["README", "README"]):
+            with tarfile.open(dependency) as bundle:
+                member = next(member for member in bundle if member.name.endswith("/" + suffix))
+                license_text += "\n\n" + bundle.extractfile(member).read().decode()
+    shutil.copyfile(binary, output / f"{name}.js")
+    shutil.copyfile(binary.with_suffix(".wasm"), output / f"{name}.wasm")
+    publish(name, license_text, archive, dependencies)
+
+
 def build(name):
     if name in AUDIO_PROGRAMS:
         return build_audio(name)
@@ -171,6 +240,8 @@ def build(name):
     archive = None
     if url:
         source, archive = fetch_source(url, digest, source_dir, extension)
+    if name in ["qpdf", "sevenzip"]:
+        return build_document_archive(name, source, archive)
 
     extra = []
     if name == "scheme":
@@ -192,6 +263,8 @@ def build(name):
         license_text = "SQLite is in the public domain. https://sqlite.org/copyright.html\n" + (source / "sqlite3.c").read_text()[:1500]
     else:
         sources = [custom / f"{name}.c"]
+        if name == "pdf_suite":
+            extra = ["-sUSE_ZLIB=1"]
         license_text = (ROOT / "desk/program/image_suite/LICENSE").read_text() if name == "image_tools" else (custom / "LICENSE").read_text()
 
     run(["emcc", *sources, *FLAGS, *extra, "-lm", "-o", output / f"{name}.js"])
