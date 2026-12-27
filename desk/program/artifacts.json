@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "recipes": "f14f3a587ab29443a55697949b444f217fbc13705eaa59b8ec222bb41241ec10",
-  "url": "https://staging.jasouza.com/assets/wasm/bootstrap/programs-31c53ee93339b29a46d7f222030ea53f13be8054612fa107e4809d7da69d2fa6.tar.gz",
-  "bytes": 104737739,
-  "sha256": "31c53ee93339b29a46d7f222030ea53f13be8054612fa107e4809d7da69d2fa6",
+  "recipes": "38b843cb6aa14d3eb17db738c157fd4fd48b763b30ea7907c7423028722f1c73",
+  "url": "https://staging.jasouza.com/assets/wasm/bootstrap/programs-e262315c93b86c96d1bfed6f7cec3091635ad6a472ebe8fe7a0378aa5977e8bf.tar.gz",
+  "bytes": 138671994,
+  "sha256": "e262315c93b86c96d1bfed6f7cec3091635ad6a472ebe8fe7a0378aa5977e8bf",
   "files": [
     {
       "path": "build/atob/atob-LICENSE",
@@ -27,23 +27,28 @@
     },
     {
       "path": "build/audio_suite/audio_suite-LICENSE",
-      "bytes": 1183,
-      "sha256": "98d1947b67307986688e01ced07b7b6a968bd00635d594b2afc67888007bc9e6"
+      "bytes": 1114,
+      "sha256": "0f7121a33c5fcde1a45d9de8197464a877c63ba302bde6514e4ed22650b32eb6"
+    },
+    {
+      "path": "build/audio_suite/audio_suite-port.tar.gz",
+      "bytes": 9690,
+      "sha256": "de3ed9c7fae1e23a596df7ef83937baa4b321072b2e92220e903518e6a9e769c"
     },
     {
       "path": "build/audio_suite/audio_suite-source.tar.gz",
-      "bytes": 55992,
-      "sha256": "8c0ae2fce58456892cfc2c92f577847e625dcdb6ca8e7c4e79504f425d9cd2a3"
+      "bytes": 9690,
+      "sha256": "de3ed9c7fae1e23a596df7ef83937baa4b321072b2e92220e903518e6a9e769c"
     },
     {
       "path": "build/audio_suite/audio_suite.js",
-      "bytes": 63558,
-      "sha256": "16993dfa609d895c5fb5abfb817d76dc1dcd4c9e83159f6bca44c0de47f0b4cd"
+      "bytes": 63269,
+      "sha256": "08fd0f0a894c479d876630b02893ff0ac523555b6a92b7de40ea9cbc8f95369a"
     },
     {
       "path": "build/audio_suite/audio_suite.wasm",
-      "bytes": 95166,
-      "sha256": "803e638987b2522d5c76ec196de21dc7f704c11810409472e8fc5840cc156492"
+      "bytes": 47183,
+      "sha256": "aeba3a36073666dc6c7b48f693c5e0d8389749ad71d241a5f7dc9133236905d0"
     },
     {
       "path": "build/banner/banner-LICENSE",
@@ -916,6 +921,56 @@
       "sha256": "3696d56ae0eca85befa58b5483c760c1b97a79518f6a80467ad2573d1921833c"
     },
     {
+      "path": "build/oggdec/oggdec-LICENSE",
+      "bytes": 20980,
+      "sha256": "ed6ecad45e21ee2914ff0867e5efd6fbcee24f3099dc11452a5a3dc497e0e646"
+    },
+    {
+      "path": "build/oggdec/oggdec-port.tar.gz",
+      "bytes": 2271646,
+      "sha256": "32f23fad57bbdfc0be464802aa4dc9fe1f4d2fcbc721386e5dfa87df99b04c3f"
+    },
+    {
+      "path": "build/oggdec/oggdec-source.tar.gz",
+      "bytes": 1804238,
+      "sha256": "a1fe3ddc6777bdcebf6b797e7edfe0437954b24756ffcc8c6b816b63e0460dde"
+    },
+    {
+      "path": "build/oggdec/oggdec.js",
+      "bytes": 66262,
+      "sha256": "2dd1b01cfe79bcd44608de5ab3898b154cde74c8801f3247a51e623387d2a455"
+    },
+    {
+      "path": "build/oggdec/oggdec.wasm",
+      "bytes": 360692,
+      "sha256": "fd99a3b967aa388da2e95609b16acd1244bcde41c2b35976b5626b3e912730c6"
+    },
+    {
+      "path": "build/oggenc/oggenc-LICENSE",
+      "bytes": 20980,
+      "sha256": "ed6ecad45e21ee2914ff0867e5efd6fbcee24f3099dc11452a5a3dc497e0e646"
+    },
+    {
+      "path": "build/oggenc/oggenc-port.tar.gz",
+      "bytes": 2271646,
+      "sha256": "7418734fb5a164a98d63788318240ebc5843b094cc90baa086e75314404010b7"
+    },
+    {
+      "path": "build/oggenc/oggenc-source.tar.gz",
+      "bytes": 1804238,
+      "sha256": "a1fe3ddc6777bdcebf6b797e7edfe0437954b24756ffcc8c6b816b63e0460dde"
+    },
+    {
+      "path": "build/oggenc/oggenc.js",
+      "bytes": 67244,
+      "sha256": "517a76e968c8cbda4a80c89382a3fe921b2830b990c2e9c7a65b53a919253b47"
+    },
+    {
+      "path": "build/oggenc/oggenc.wasm",
+      "bytes": 709326,
+      "sha256": "315be07550215642fb13167baf133ef9ba82eac99d7fcc590d64c2704af054cc"
+    },
+    {
       "path": "build/optipng/optipng-LICENSE",
       "bytes": 1016,
       "sha256": "d93216b2db30979d7fe124aee9470365d7e5b3ed35157e70352f4c66fd822750"
@@ -934,6 +989,56 @@
       "path": "build/optipng/optipng.wasm",
       "bytes": 187110,
       "sha256": "b82eb69d2a5fd3f0e4bd6ca63ab24d4a7a9de5019f8516f2b8eebb2f9b964667"
+    },
+    {
+      "path": "build/opusdec/opusdec-LICENSE",
+      "bytes": 26059,
+      "sha256": "f0788f8efcf2f14be641a6a691f9cdef1d75f710b48b51bca0a9226debe24fa8"
+    },
+    {
+      "path": "build/opusdec/opusdec-port.tar.gz",
+      "bytes": 11970382,
+      "sha256": "f93bd919b14444392f2f1505f10ceed2cf16a2a805225e7e54c903c512ecbb8d"
+    },
+    {
+      "path": "build/opusdec/opusdec-source.tar.gz",
+      "bytes": 457680,
+      "sha256": "b4e56cb00d3e509acfba9a9b627ffd8273b876b4e2408642259f6da28fa0ff86"
+    },
+    {
+      "path": "build/opusdec/opusdec.js",
+      "bytes": 63328,
+      "sha256": "53e16257039efb38bc057af0193bafde52b07c58c66f8f5df2556b250d68dbc7"
+    },
+    {
+      "path": "build/opusdec/opusdec.wasm",
+      "bytes": 195185,
+      "sha256": "345e0e1470528ab2e32a9e0bd157345d31ddbbbaea43e00cd588a3a99c960507"
+    },
+    {
+      "path": "build/opusenc/opusenc-LICENSE",
+      "bytes": 26059,
+      "sha256": "f0788f8efcf2f14be641a6a691f9cdef1d75f710b48b51bca0a9226debe24fa8"
+    },
+    {
+      "path": "build/opusenc/opusenc-port.tar.gz",
+      "bytes": 11970379,
+      "sha256": "754c42cb89b43496562ab514ec61db3a61bd45f90a86bdf3312dd8e21a1a617f"
+    },
+    {
+      "path": "build/opusenc/opusenc-source.tar.gz",
+      "bytes": 457680,
+      "sha256": "b4e56cb00d3e509acfba9a9b627ffd8273b876b4e2408642259f6da28fa0ff86"
+    },
+    {
+      "path": "build/opusenc/opusenc.js",
+      "bytes": 63620,
+      "sha256": "a7b26e134af4f5fc162a24c4e584b9e1ed45d54b1e5eebe3fc720ee586e6be07"
+    },
+    {
+      "path": "build/opusenc/opusenc.wasm",
+      "bytes": 311843,
+      "sha256": "1147a5854301dabc4dad74b59bc87b68ba150aa2bdee1b69b119bfe28b5c51a6"
     },
     {
       "path": "build/pdf_suite/pdf_suite-LICENSE",

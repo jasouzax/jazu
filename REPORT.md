@@ -64,10 +64,11 @@ of loading owner accounts/cloud credentials. It creates a window through the UI
 before opening a terminal. This preserves production authentication rules while
 making HTTP browser regressions independent of local account configuration.
 
-Rebuilt binaries are present locally. Refresh and publish the content-addressed
-bootstrap archive using [the existing operator workflow](docs/feat/cicd.md#provisioning)
-before relying on clean-checkout restoration; old bootstrap bytes do not contain
-these executables.
+Rebuilt binaries are present locally. The matching bootstrap archive in
+[the artifact manifest](desk/program/artifacts.json) is published to staging;
+its complete public bytes and SHA-256 were verified. Future rebuilds must follow
+[the existing operator publication workflow](docs/feat/cicd.md#provisioning)
+before relying on clean-checkout restoration.
 
 ## Scope and interpretation
 
