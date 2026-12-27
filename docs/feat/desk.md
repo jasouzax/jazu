@@ -8,7 +8,7 @@
 
 ## Status
 
-- [?] Keyboard workspace navigation uses Ctrl in web/app mode and Super in a GUI desktop session, with roving toolbar/tab focus and inert hidden menus. Overview adds footer editing, contextual empty-block/section cycling, WYSIWYG abstracts/lists/algorithms, history and Apply-on-Escape; shared maps add one-shot tools, direct shape labels, remembered formatting, multi-element clipboard/history and keyboard movement/selection. See [keyboard behavior](../src/desk.md) and [research editing](../src/editor.md).
+- [?] Keyboard workspace navigation uses Ctrl in web/app mode and Super in a GUI desktop session, with roving toolbar/tab focus and inert hidden menus. Overview adds site-footer editing, contextual empty-block/section cycling, WYSIWYG abstracts/lists/algorithms, history and Apply-on-Escape; shared maps add one-shot tools, direct shape labels, remembered formatting, multi-element clipboard/history and keyboard movement/selection. See [keyboard behavior](../src/desk.md) and [research editing](../src/editor.md).
 
 - [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Ordinary empty windows use one upload area and expose Terminal only on computers.
 

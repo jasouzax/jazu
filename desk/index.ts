@@ -1119,7 +1119,7 @@ function desk_shortcut(event: KeyboardEvent): void {
     const item = state.desk.dataset.displayMode === 'map' ? null : state.focused
     // Editors own contextual insertion, camera navigation and native text history.
     const target = event.target as Element
-    if (key === 'enter' && target.closest('.desk_overview:has(.desk_overview_bar)') || key.startsWith('arrow') && target.closest('.desk_map_view, input, textarea, [contenteditable="true"]')) return
+    if (key === 'enter' && target.closest('.desk_overview[data-editing="true"], .desk_overview_tools[data-editing="true"]') || key.startsWith('arrow') && target.closest('.desk_map_view, input, textarea, [contenteditable="true"]')) return
     let action: (() => void) | null = null
     if (ctrl && key === "enter") action = () => {
         if (event.shiftKey) state.desk?.querySelector<HTMLButtonElement>(".desk_side_mode")?.click()

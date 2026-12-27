@@ -41,7 +41,14 @@ export function init_overview(desk: HTMLElement): () => void {
     }
     let dispose_field = () => {}
     const clear_field = () => { const dispose = dispose_field; dispose_field = () => {}; dispose(); host.querySelector(".desk_overview_figure_view")?.remove(); delete host.dataset.figureEditing; const paper = host.querySelector<HTMLElement>(":scope > .research_view"); if (paper) paper.hidden = false }
-    const edit_tools = el("div", "desk_site_tools desk_overview_tools")
+    const edit_tools = el("div", "desk_overview_tools")
+    edit_tools.hidden = true
+    const mount_tools = () => {
+        const footer = document.querySelector('.site_foot')
+        if (footer && edit_tools.parentElement !== footer) footer.append(edit_tools)
+        edit_tools.hidden = !visible
+    }
+    document.addEventListener('jazu:page', mount_tools, { signal })
     const edit_button = button(text("mode_edit"), "desk_overview_edit", () => { if (doc && !edit_button.disabled) { editing = true; preview = false; render(); focus_block('') } })
     edit_button.disabled = true; edit_button.hidden = true; edit_tools.append(edit_button)
     const availability = (state: "checking" | "ready" | "unavailable", eligible = true) => { edit_button.dataset.state = state; edit_button.disabled = state !== "ready"; edit_button.hidden = !eligible; edit_button.setAttribute("aria-busy", String(state === "checking")); edit_button.textContent = text("mode_edit") }
@@ -129,7 +136,7 @@ export function init_overview(desk: HTMLElement): () => void {
         const row = (event.target as Element).closest<HTMLElement>('.desk_overview_row[data-path]')
         if (row) active_path = row.dataset.path!
     }, { signal })
-    host.addEventListener('keydown', event => {
+    const overview_keydown = (event: KeyboardEvent) => {
         if (!editing || preview || event.isComposing || event.defaultPrevented) return
         const target = event.target as HTMLElement
         if (target.closest('.desk_map_view')) return
@@ -146,7 +153,9 @@ export function init_overview(desk: HTMLElement): () => void {
             if (apply_edit) { if (apply_edit()) focus_block(active_path) }
             else if (active_path) { const path = locate(active_path).parent_path; active_path = path; if (path) focus_block(path); else host.querySelector<HTMLElement>('.research_paper')?.focus() }
         }
-    }, { signal })
+    }
+    host.addEventListener('keydown', overview_keydown, { signal })
+    edit_tools.addEventListener('keydown', overview_keydown, { signal })
     function chooser(path: string, anchor: HTMLElement): void {
         anchor.parentElement?.querySelector(".desk_overview_choose")?.remove()
         const where = locate(path), menu = el("div", "desk_overview_choose"); menu.setAttribute("role", "group"); menu.setAttribute("aria-label", t("add"))
@@ -165,7 +174,7 @@ export function init_overview(desk: HTMLElement): () => void {
         }
         const where = locate(path), form = el("form", "desk_overview_form"), error = el("p", "desk_overview_error"); error.setAttribute("role", "alert")
         const visual = visual_block(where.node) && !source
-        const dirty = () => { pending_edit = true; say(text("unsaved")); for (const control of host.querySelectorAll<HTMLButtonElement>(".desk_overview_save, .desk_overview_discard, .desk_overview_undo")) control.disabled = false }
+        const dirty = () => { pending_edit = true; say(text("unsaved")); for (const control of edit_tools.querySelectorAll<HTMLButtonElement>(".desk_overview_save, .desk_overview_discard, .desk_overview_undo")) control.disabled = false }
         const custom = !source && structured_block(where.node) ? structured_field(where.node, dirty) : null
         if (custom) dispose_field = custom.dispose
         const field = custom?.element ?? (where.node.tag === "point" ? el("input") : visual ? inline_field(where.node, document) : el("textarea")), apply = el("button", "", t("apply")), cancel = button(text("site_cancel"), "", () => { render(); focus_block(path) })
@@ -239,7 +248,7 @@ export function init_overview(desk: HTMLElement): () => void {
             form.classList.add("desk_overview_figure_form")
             form.prepend(navigation)
             pane.append(form); paper_position = host.scrollTop; host.dataset.figureEditing = "true"
-            host.querySelector<HTMLElement>(":scope > .research_view")!.hidden = true; host.insertBefore(pane, host.querySelector('.desk_overview_bar')); host.scrollTop = 0
+            host.querySelector<HTMLElement>(":scope > .research_view")!.hidden = true; host.append(pane); host.scrollTop = 0
             if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 const bounds = pane.getBoundingClientRect()
                 pane.animate([{ transform: `translate(${origin.x - bounds.x}px, ${origin.y - bounds.y}px) scale(${Math.min(1, origin.width / Math.max(1, bounds.width))})`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "ease-out" })
@@ -298,6 +307,7 @@ export function init_overview(desk: HTMLElement): () => void {
         apply_edit = undefined
         pending_edit = false
         host.dataset.preview = String(preview)
+        host.dataset.editing = edit_tools.dataset.editing = 'true'
         const bar = el("div", "desk_overview_bar")
         bar.setAttribute('role', 'toolbar'); bar.ariaLabel = t('edit')
         status = el("p", "desk_overview_status"); status.setAttribute("role", "status")
@@ -307,14 +317,13 @@ export function init_overview(desk: HTMLElement): () => void {
         back.disabled = !undo.length; forward.disabled = !redo.length
         const toggle = button(preview ? text("mode_edit") : t("preview"), "desk_overview_preview", () => { if (apply_edit && !apply_edit()) return; preview = !preview; render() })
         toggle.setAttribute("aria-pressed", String(preview))
-        bar.append(el("span", "desk_overview_mode", preview ? t("preview") : t("editing")), back, forward, toggle)
-        for (const tag of ["header", "abstract", "keywords"] as const) if (!doc.blocks.some(block => block.tag === tag)) bar.append(button(`+ ${t(tag)}`, "desk_overview_tool", () => ensure(tag)))
-        if (!doc.blocks.some(block => block.tag === "point")) bar.append(button(`+ ${t("point")}`, "desk_overview_tool", () => change(() => { doc!.blocks.push(xml_blocks(templates.point)[0]) })))
+        bar.append(back, forward, toggle)
         bar.append(status, discard, save); status.textContent = doc.dirty ? text("unsaved") : t("saved")
         const paper = to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), env(), "research-live")) as HTMLElement
         paper.tabIndex = -1
         if (!preview) decorate(paper)
-        host.replaceChildren(el("div", "research_view research_view_live"), bar)
+        host.replaceChildren(el("div", "research_view research_view_live"))
+        edit_tools.replaceChildren(bar); mount_tools()
         host.querySelector(".research_view")!.append(paper); host.scrollTop = keep
         sync.refresh(); sync.reapply()
     }
@@ -339,20 +348,22 @@ export function init_overview(desk: HTMLElement): () => void {
         if (saving) return
         if (apply_edit && !apply_edit()) return
         if (!doc?.dirty) return
-        const draft = doc; saving = true; host.inert = true; say(text("site_saving"))
+        const draft = doc; saving = true; host.inert = edit_tools.inert = true; say(text("site_saving"))
         try {
             await command({ action: "edit", target: "research", project: draft.project, lang: draft.lang, path: "/", revision: draft.revision, blocks: draft.blocks })
             await load(); say(text("site_saved"))
         } catch (problem) { say(problem instanceof Error ? problem.message : text("site_operation_failed")) }
-        finally { saving = false; host.inert = false }
+        finally { saving = false; host.inert = edit_tools.inert = false }
     }
     function mount_static(): void {
         const keep = host.scrollTop
+        host.dataset.editing = edit_tools.dataset.editing = 'false'
+        edit_tools.replaceChildren(edit_button); mount_tools()
         if (doc) {
             const paper = el("div", "research_view")
             paper.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), env(), "research-view")))
-            host.replaceChildren(paper, edit_tools)
-        } else if (view) host.replaceChildren(view, edit_tools)
+            host.replaceChildren(paper)
+        } else if (view) host.replaceChildren(view)
         host.scrollTop = keep
         sync.refresh(); sync.reapply()
     }
@@ -367,6 +378,7 @@ export function init_overview(desk: HTMLElement): () => void {
             view = null; home = null
         }
         visible = true; host.hidden = false; current = map
+        mount_tools()
         const found = map?.querySelector<HTMLElement>(".research_view") ?? desk.querySelector<HTMLElement>(".desk_site_map .research_view") ?? null
         if (found && found !== view) { view = found; home = found.parentElement }
         if (!editing) mount_static()
@@ -374,6 +386,7 @@ export function init_overview(desk: HTMLElement): () => void {
     }
     function hide(): void {
         visible = false; host.hidden = true; token++; loading = false
+        edit_tools.hidden = true
         if (view && home && host.contains(view)) home.append(view)
     }
     desk.addEventListener("jazu:overview", event => { const detail = (event as CustomEvent<{ visible: boolean, map: HTMLElement | null }>).detail; detail.visible ? show(detail.map) : hide() }, { signal })
@@ -392,5 +405,5 @@ export function init_overview(desk: HTMLElement): () => void {
     }, { signal })
     window.addEventListener("afterprint", () => { delete document.documentElement.dataset.printMenu; printing?.remove(); printing = undefined }, { signal })
     window.addEventListener("beforeunload", event => { if (doc?.dirty || pending_edit) { event.preventDefault(); event.returnValue = "" } }, { signal })
-    return () => { hide(); clear_field(); abort.abort(); host.remove() }
+    return () => { hide(); clear_field(); abort.abort(); edit_tools.remove(); host.remove() }
 }
