@@ -16,7 +16,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => { const 
 
 export function close_manager(): void { document.querySelector(".cms_dialog")?.remove() }
 
-export function open_manager(command: Editor_Client, t: (key: string) => string): void {
+export function open_manager(command: Editor_Client, t: (key: string) => string, close_icon: string): void {
     close_manager()
     const language = document.documentElement.lang
     const send = (input: Omit<Editor_Command, "path" | "lang">) => command({ path: "/", lang: language, ...input })
@@ -73,7 +73,7 @@ export function open_manager(command: Editor_Client, t: (key: string) => string)
     }
 
     async function create(tag: string, data: Cms_Listing): Promise<void> {
-        const title = await ask_value({ title: t("new"), label: t("title_label"), hint: t("title_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), validate: () => null })
+        const title = await ask_value({ title: t("new"), label: t("title_label"), hint: t("title_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), close_icon, required: t("required"), validate: () => null })
         if (!title) { await run(content_list); return }
         const draft = new_entry(tag, title, schema!.languages[0], new Date().toISOString().slice(0, 10), schema!.rules[tag]?.required ?? [], new Set(data.entries.map(entry => entry.key)))
         await run(() => edit_entry(undefined, draft))
@@ -151,7 +151,7 @@ export function open_manager(command: Editor_Client, t: (key: string) => string)
         }))
         search.addEventListener("input", draw); draw()
         body.replaceChildren(folder, button(t("upload"), () => choose.click()), choose, button(t("new_file"), () => {
-            void ask_value({ title: t("new_file"), label: t("files"), hint: t("path_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), initial: `${folder.value}/note.md`, validate: value => value.startsWith("content/") ? null : t("path_hint") })
+            void ask_value({ title: t("new_file"), label: t("files"), hint: t("path_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), close_icon, required: t("required"), initial: `${folder.value}/note.md`, validate: value => value.startsWith("content/") ? null : t("path_hint") })
                 .then(name => { if (name) void run(() => edit_file(name, true)) })
         }), search, list)
     }
@@ -190,7 +190,7 @@ export function open_manager(command: Editor_Client, t: (key: string) => string)
         body.replaceChildren(h("p", t("trust")), button(t("install"), () => choose.click()), choose, button(t("feature"), () => { void feature_page(data) }), data.packages.length ? list : h("p", t("none")))
     }
     async function feature_page(data: Cms_Listing): Promise<void> {
-        const title = await ask_value({ title: t("feature"), label: t("title_label"), hint: t("feature_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), validate: () => null })
+        const title = await ask_value({ title: t("feature"), label: t("title_label"), hint: t("feature_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), close_icon, required: t("required"), validate: () => null })
         if (!title) return
         await run(async () => {
             schema = await send({ action: "cms_schema" }) as Cms_Schema

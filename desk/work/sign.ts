@@ -150,7 +150,7 @@ function open_host_login(): void {
     }
     const header = document.createElement("div"); header.className = "desk_dialog_header"
     const locked = () => document.documentElement.hasAttribute("data-host-login-gate")
-    const close = dialog_close_button(text.host_close, () => { if (!locked()) dialog.close() }); header.append(title); if (!locked()) header.append(close); form.append(header)
+    const close = dialog_close_button(text.host_close, () => { if (!locked()) dialog.close() }, text.host_close_icon); header.append(title); if (!locked()) header.append(close); form.append(header)
     dialog.addEventListener("cancel", event => { if (locked()) event.preventDefault() })
     const username = input("host_username", "text", "username"), password = input("host_password", "password", "current-password")
     const remember_label = document.createElement("label"), remember = document.createElement("input")

@@ -1,5 +1,5 @@
 /* Chromium dialogs use the same accessible modal presentation as host login. Website text is never HTML. */
-import { text } from "../index.ts"
+import { state, text } from "../index.ts"
 import { dialog_close_button } from "../site/dialog.ts"
 import type { Browser_Dialog } from "../../shared/host/views.ts"
 
@@ -13,7 +13,7 @@ export function browser_dialog(value: Browser_Dialog, signal: AbortSignal = new 
         title.textContent = text("browser_dialog_title"); origin.textContent = value.origin; message.textContent = value.message
         const done = (accept: boolean) => { if (ended) return; ended = true; signal.removeEventListener("abort", cancel); dialog.close(); dialog.remove(); resolve({ accept, ...(value.kind === "prompt" ? { value: input.value } : {}) }) }
         const cancel = () => done(false)
-        header.append(title, dialog_close_button(text("dialog_close"), cancel)); form.append(header, origin, message)
+        header.append(title, dialog_close_button(text("dialog_close"), cancel, state.data?.icons?.close || "")); form.append(header, origin, message)
         if (value.kind === "prompt") { input.value = value.initial ?? ""; input.maxLength = 16384; input.setAttribute("aria-label", text("browser_dialog_title")); form.append(input) }
         if (value.kind !== "alert") { const button = document.createElement("button"); button.type = "button"; button.textContent = text("files_cancel"); button.addEventListener("click", cancel); actions.append(button) }
         const accept = document.createElement("button"); accept.type = "submit"; accept.textContent = text("files_ok"); actions.append(accept); form.append(actions); dialog.append(form)

@@ -48,7 +48,7 @@ export function mount_sessions(link: Server_Link, windows: Window_Store): () => 
     let selected = ""
     const new_script = option_button("Script", "file_new", () => {
         void (async () => {
-            const path = await ask_value({ title: text("server_new_script"), label: text("server_script_path"), hint: text("server_script_path_hint"), confirm: text("server_create_script"), cancel: text("files_cancel"), close: text("dialog_close"), required: text("dialog_required"), placeholder: "/home/user/example.auto.js", signal: control_abort.signal,
+            const path = await ask_value({ title: text("server_new_script"), label: text("server_script_path"), hint: text("server_script_path_hint"), confirm: text("server_create_script"), cancel: text("files_cancel"), close: text("dialog_close"), close_icon: state.data?.icons?.close || "", required: text("dialog_required"), placeholder: "/home/user/example.auto.js", signal: control_abort.signal,
                 validate: value => value.startsWith("/") && value.endsWith(".auto.js") && !/[\\\0]/.test(value) && !value.split("/").some(part => part === ".." || part === ".") ? null : text("server_script_path_hint") })
             if (!path || control_abort.signal.aborted) return
             let exists = false
@@ -61,7 +61,7 @@ export function mount_sessions(link: Server_Link, windows: Window_Store): () => 
         })().catch(error => { notice.textContent = (error as Error).message })
     })
     const new_site = option_button("Site", "window", () => {
-        void ask_value({ title: text("server_new_site"), label: text("server_site_url"), hint: text("server_site_url_hint"), confirm: text("server_open_site"), cancel: text("files_cancel"), close: text("dialog_close"), required: text("dialog_required"), initial: "https://", type: "url", signal: control_abort.signal,
+        void ask_value({ title: text("server_new_site"), label: text("server_site_url"), hint: text("server_site_url_hint"), confirm: text("server_open_site"), cancel: text("files_cancel"), close: text("dialog_close"), close_icon: state.data?.icons?.close || "", required: text("dialog_required"), initial: "https://", type: "url", signal: control_abort.signal,
             validate: value => { try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && url.hostname ? null : text("server_site_url_hint") } catch { return text("server_site_url_hint") } } })
             .then(url => { if (url && !control_abort.signal.aborted) link.send({ t: "site_open", key: crypto.randomUUID(), url }) }).catch(error => { notice.textContent = (error as Error).message })
     })

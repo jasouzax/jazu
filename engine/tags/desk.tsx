@@ -200,14 +200,14 @@ function render_window_template(ctx: render_ctx): child {
 
 // Built-in menu, map and Files controls reuse configured theme glyphs.
 function action_icons(ctx: render_ctx): Record<string, string> {
-    const names = new Set(["account", "code", "globe", "theme", "image", "file", "folder", "page", "link_out", "plus", "minimize", "fullscreen", "save", "home", "compute", "disk", "file_new", "folder_new", "upload", "rename", "copy", "cut", "paste", "download", "delete", "view", "edit", "pause", "window", "menu", "refresh", "audio", "mute", ...Object.values(collection_icons)])
+    const names = new Set(["close", "account", "code", "globe", "theme", "image", "file", "folder", "page", "link_out", "plus", "minimize", "fullscreen", "save", "home", "compute", "disk", "file_new", "folder_new", "upload", "rename", "copy", "cut", "paste", "download", "delete", "view", "edit", "pause", "window", "menu", "refresh", "audio", "mute", ...Object.values(collection_icons)])
     return Object.fromEntries([...names].map((name) => [name, icon(ctx, `[${name}]`)]))
 }
 
 function render_runtime_data(ctx: render_ctx): html {
     const text: Record<string, string> = {}
     for (const key of runtime_keys) text[key] = ui_text(ctx.model, ctx.lang, key)
-    for (const key of Object.keys(ctx.model.config.languages[ctx.model.config.default_language] ?? {}).filter(key => key.startsWith("work_") || key.startsWith("native_") || key.startsWith("site_") || key.startsWith("browser_") || key.startsWith("cms_"))) text[key] = ui_text(ctx.model, ctx.lang, key)
+    for (const key of Object.keys(ctx.model.config.languages[ctx.model.config.default_language] ?? {}).filter(key => key.startsWith("work_") || key.startsWith("native_") || key.startsWith("site_") || key.startsWith("browser_") || key.startsWith("cms_") || key.startsWith("compute_"))) text[key] = ui_text(ctx.model, ctx.lang, key)
     const mimes = mime_table.map((info) => ({
         mime: info.mime,
         label: info.label,

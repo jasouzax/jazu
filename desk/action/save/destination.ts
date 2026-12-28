@@ -44,7 +44,7 @@ export async function pick_destination(name: string, current: () => boolean): Pr
         const save = document.createElement("button"), cancel = document.createElement("button")
         save.type = "submit"; save.textContent = text("save")
         cancel.type = "button"; cancel.textContent = text("files_cancel")
-        header.append(title, dialog_close_button(text("dialog_close"), () => done(null))); navigation.append(up, location); actions.append(cancel, save)
+        header.append(title, dialog_close_button(text("dialog_close"), () => done(null), state.data?.icons?.close || "")); navigation.append(up, location); actions.append(cancel, save)
         form.append(header, navigation, folders, label, overwrite, status, actions)
         dialog.append(form); document.body.append(dialog)
         let directory = home, generation = 0, ended = false, busy = false
