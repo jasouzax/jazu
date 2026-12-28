@@ -109,8 +109,9 @@ def publish(name, license_text, source_archive=None, dependencies=()):
     manifest = {"name": name, "version": previous["version"] if "build" in previous else version + "-jazu.1", "extension": extension,
                 "commands": commands, "files": {"wasm": f"build/{name}/{name}.wasm", "loader": f"build/{name}/{name}.js"},
                 "sha256": hashlib.sha256((output / f"{name}.wasm").read_bytes()).hexdigest(), "flags": {"applet": False}}
-    if "build" in previous:
-        manifest["build"] = previous["build"]
+    for key in ["build", "replaces"]:
+        if key in previous:
+            manifest[key] = previous[key]
     if url:
         manifest.update(source_url=url, source_sha256=digest)
     (custom / "program.json").write_text(json.dumps(manifest, indent=4) + "\n")

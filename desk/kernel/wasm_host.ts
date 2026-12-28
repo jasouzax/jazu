@@ -2,6 +2,7 @@ import type { proc_api, program, stat_info } from "./types.ts"
 import type { descriptor, fork_state, wasm_image, worker_message, worker_start } from "./wasm_protocol.ts"
 import { rpc_capacity, errno, error_number } from "./wasm_protocol.ts"
 import { proc_record, browser_system } from "./procfs.ts"
+import { command_owners } from "../../shared/desk/programs.ts"
 import { run_wasm_runner } from "../program/gcc/service.ts"
 
 const encoder = new TextEncoder()
@@ -40,7 +41,14 @@ export function register_wasm(image: wasm_image, factory: worker_factory = make_
     if (image.runtime !== undefined) {
         if (!image.runtime.trim() || image.wasm !== undefined || image.loader !== undefined || image.sha256 !== undefined) throw new Error("Runtime adapters cannot declare a nominal WASM image")
     } else if (!image.wasm || !/^[a-f0-9]{64}$/.test(image.sha256)) throw new Error("Compiled programs require WASM integrity metadata")
+    const previous = [...new Set(executables.values())].filter(item => item.id !== image.id)
+    const owners = command_owners([...previous, image])
+    // Validate the complete change before mutating either live command table.
+    for (const [path, old] of executables) if (old.id === image.id && !image.commands.includes(path.slice(5))) {
+        executables.delete(path); delete registered_programs[path.slice(5)]
+    }
     for (const name of image.commands) {
+        if (owners.get(name) !== image) continue
         executables.set(`/bin/${name}`, image)
         registered_programs[name] = p => run_wasm(p, image, factory)
     }

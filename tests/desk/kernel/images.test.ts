@@ -42,3 +42,18 @@ test("the Emscripten worker rejects a missing module before constructing a runti
     await run_worker({ shared: new SharedArrayBuffer(512), pid: 1, ppid: 0, argv: ["compiled"], cwd: "/", env: {}, descriptors: [] }, message => messages.push(message), async () => { throw new Error("must not instantiate") })
     assert.deepEqual(messages, [{ failure: "Compiled program has no WASM module" }])
 })
+
+test("registration rejects collisions atomically and respects explicit replacement in either order", () => {
+    const first: wasm_image = { id: "owner-test", version: "1", worker: "worker", runtime: "adapter.mjs", commands: ["owner-command-test"] }
+    register_wasm(first)
+    const original = registered_programs["owner-command-test"]
+    const second: wasm_image = { ...first, id: "replacement-test", commands: ["uncommitted-command-test", "owner-command-test"] }
+    assert.throws(() => register_wasm(second), /Conflicting command/)
+    assert.equal(registered_programs["owner-command-test"], original)
+    assert.equal(registered_programs["uncommitted-command-test"], undefined)
+    register_wasm({ ...second, replaces: { "owner-command-test": first.id } })
+    const replaced = registered_programs["owner-command-test"]
+    assert.notEqual(replaced, original)
+    register_wasm(first)
+    assert.equal(registered_programs["owner-command-test"], replaced)
+})

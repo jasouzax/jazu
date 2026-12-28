@@ -105,7 +105,7 @@
         "wasm": "build/busybox/busybox.wasm",
         "loader": "build/busybox/busybox.js"
     },
-    "sha256": "8d0cb39caf17cb52f0e5c94efd1bef40beda6cdc8d523c01d3152082aa100b7f",
+    "sha256": "53b834dafec5bc240752f4eb25d848734a757f26602865aaeac656bc889fff86",
     "flags": {
         "applet": true
     }

@@ -190,6 +190,13 @@ npm run pkgbuild
 npm run make
 ```
 
+BusyBox uses `bash desk/program/busybox/build.sh` with the same pinned SDK.
+`JAZU_DESK_BUILD` selects its work cache; generated loader/WASM, applet inventory,
+configuration, upstream source and license go to `build/busybox`. Packaging updates
+its manifest hash and commands from the compiled `--list` output. Named-user group
+queries read `/etc/group`; hostname mutation has no browser kernel operation and
+fails explicitly. Undefined symbols fail the build.
+
 The existing common recipe builds Fastfetch, htop (with ncurses), TinyCC and jq:
 
 ```sh
@@ -228,6 +235,16 @@ like other Desk program artifacts, and must be restored or rebuilt before the
 site build. The site automatically discovers program manifests; the existing
 shared worker runs every new executable. Upstream source archives and separate
 CLI/build port archives are published under `/assets/wasm/` with licenses.
+
+Program manifests own command aliases. BusyBox's manifest is refreshed from its
+compiled applet inventory; the bundler reads that manifest rather than a second
+command list. A deliberate replacement declares `replaces: { "command": "image-id" }`
+in the replacing manifest. Tree replaces BusyBox's `tree` explicitly. The shared
+`command_owners` contract validates the published set and runtime registration:
+unacknowledged collisions, cycles, invalid aliases and missing published targets
+fail; filesystem enumeration order does not choose the winner. Failed registration
+leaves the live tables unchanged. Existing TypeScript account/network overlays
+and the manually authored `tools` catalog remain separate work under REPORT F25.
 
 Local C packages declare `build.sources` and optional `build.headers`/`build.flags`
 in their existing manifests. The recipe reads those declarations and preserves

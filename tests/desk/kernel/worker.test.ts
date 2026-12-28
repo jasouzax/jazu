@@ -73,7 +73,7 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         }
     }
     const wasm = readFileSync(resolve("build/busybox/busybox.wasm"))
-    register_wasm({ id: "busybox-test", version: "1", worker: worker_file, wasm: "data:application/wasm;base64," + wasm.toString("base64"), sha256: createHash("sha256").update(wasm).digest("hex"), commands: JSON.parse(readFileSync(resolve("build/busybox/commands.json"), "utf8")) }, factory)
+    register_wasm({ id: "busybox", version: "1", worker: worker_file, wasm: "data:application/wasm;base64," + wasm.toString("base64"), sha256: createHash("sha256").update(wasm).digest("hex"), commands: JSON.parse(readFileSync(resolve("build/busybox/commands.json"), "utf8")) }, factory)
     async function register_program(name: string, commands: string[] = [name]) {
         const worker_path = resolve(`.cache/desk-test-${name}-worker.cjs`)
         await build({
@@ -87,7 +87,8 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
             logLevel: "silent",
             external: ["@wasmer/sdk", "pyodide"]
         })
-        const image = { id: name, version: "1.0.0", worker: worker_path, commands }
+        const metadata = JSON.parse(readFileSync(resolve(`desk/program/${name}/program.json`), "utf8"))
+        const image = { id: name, version: "1.0.0", worker: worker_path, commands, replaces: metadata.replaces }
         if (["gcc", "python_suite"].includes(name)) register_wasm({ ...image, runtime: resolve(`desk/program/${name}/runtime.ts`) }, factory)
         else {
             const wasm_bytes = readFileSync(resolve(`build/${name}/${name}.wasm`))
@@ -162,6 +163,20 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         clearTimeout(timer)
         return { stdout, stderr, code }
     }
+    await t.test("BusyBox resolves named-user groups and rejects unsupported hostname mutation", async () => {
+        dirs.add("/etc");
+        files.set("/etc/passwd", new TextEncoder().encode("member:x:1234:1234:Member:/home/user:/bin/sh\n"))
+        files.set("/etc/group", new TextEncoder().encode("primary:x:1234:member\nextra:x:4321:member\nalias:x:4321:member\n"))
+        try {
+            const groups = await run("id -G member")
+            assert.equal(groups.code, 0, groups.stderr)
+            assert.equal(groups.stdout.trim(), "1234 4321")
+            assert.notEqual((await run("id absent-user")).code, 0)
+            const hostname = await run("hostname")
+            assert.notEqual((await run("hostname changed-host")).code, 0)
+            assert.equal((await run("hostname")).stdout, hostname.stdout)
+        } finally { files.delete("/etc/passwd"); files.delete("/etc/group"); dirs.delete("/etc") }
+    })
     await t.test("TinyScheme runs recursive functions, standard-library maps and shared files", async () => {
         const result = await run(`scheme -e '(define (fact n) (if (= n 0) 1 (* n (fact (- n 1))))) (display (fact 6)) (newline) (display (map (lambda (n) (* n 2)) (quote (1 2 3)))) (newline)'; printf '(display (+ 20 22)) (newline)\\n' > /tmp/test.scm; tinyscheme /tmp/test.scm`)
         assert.deepEqual(result, { stdout: "720\n(2 4 6)\n42\n", stderr: "", code: 0 })

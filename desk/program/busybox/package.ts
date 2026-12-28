@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { join, dirname } from "node:path"
+import { join, dirname, resolve } from "node:path"
 import { createContext, runInContext } from "node:vm"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "artifacts")
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
+const root = join(project, "build/busybox")
 const module = new WebAssembly.Module(readFileSync(join(root, "busybox.wasm")))
 const context = createContext({ console, WebAssembly, TextDecoder, TextEncoder, URL, setTimeout, clearTimeout, performance })
 const glue = readFileSync(join(root, "busybox.js"), "utf8").replace(/;?if\(typeof exports==="object"&&typeof module==="object"\)[\s\S]*$/, "").replace(/export default createBusybox;\s*$/, "")
@@ -19,4 +21,9 @@ runtime.jazu = { pid: 1, ppid: 0 }
 runtime.callMain(["--list"])
 if (!names.includes("sh") || !names.includes("ls")) throw new Error("Compiled BusyBox must list its real shell and applets")
 writeFileSync(join(root, "commands.json"), JSON.stringify(names.sort(), null, 2) + "\n")
+const manifest_path = join(project, "desk/program/busybox/program.json")
+const manifest = JSON.parse(readFileSync(manifest_path, "utf8"))
+manifest.commands = names.sort()
+manifest.sha256 = createHash("sha256").update(readFileSync(join(root, "busybox.wasm"))).digest("hex")
+writeFileSync(manifest_path, JSON.stringify(manifest, null, 4) + "\n")
 console.log(`Packaged ${names.length} compiled BusyBox commands`)

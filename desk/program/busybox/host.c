@@ -11,6 +11,7 @@
 #include <grp.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 
 /* libc NSS is unavailable in a browser. Resolve the same editable /etc records
  * through the kernel, without hard-coding account names in a WASM image. */
@@ -53,6 +54,36 @@ struct group *getgrnam(const char *name) { return lookup_group(-1,name,-1); }
 void setgrent(void) { group_index=0; }
 void endgrent(void) { group_index=0; }
 struct group *getgrent(void) { return lookup_group(-1,NULL,group_index++); }
+
+/* Named-user group queries read the same editable database as getgrent. */
+int getgrouplist(const char *user, gid_t primary, gid_t *groups, int *ngroups) {
+    if (!user || !ngroups || *ngroups < 0 || (*ngroups && !groups)) { errno = EINVAL; return -1; }
+    int capacity = 8, count = 1, available = *ngroups;
+    gid_t *found = malloc((size_t)capacity * sizeof(*found));
+    if (!found) { errno = ENOMEM; return -1; }
+    found[0] = primary;
+    setgrent();
+    struct group *entry;
+    while ((entry = getgrent())) {
+        int member = 0, duplicate = 0;
+        for (char **name = entry->gr_mem; *name; name++) if (!strcmp(*name, user)) { member = 1; break; }
+        if (!member) continue;
+        for (int i = 0; i < count; i++) if (found[i] == entry->gr_gid) { duplicate = 1; break; }
+        if (duplicate) continue;
+        if (count == capacity) {
+            if (capacity > INT_MAX / 2) { endgrent(); free(found); errno = EOVERFLOW; return -1; }
+            capacity *= 2;
+            gid_t *next = realloc(found, (size_t)capacity * sizeof(*found));
+            if (!next) { endgrent(); free(found); errno = ENOMEM; return -1; }
+            found = next;
+        }
+        found[count++] = entry->gr_gid;
+    }
+    endgrent();
+    if (available) memcpy(groups, found, (size_t)(available < count ? available : count) * sizeof(*found));
+    free(found); *ngroups = count;
+    return available < count ? -1 : count;
+}
 
 EM_JS(int, desk_identity, (int group), {
     const identity = Module.jazu.call('identity');
@@ -141,6 +172,8 @@ int gethostname(char *name, size_t length) {
     if (result < 0) errno = ENAMETOOLONG;
     return result;
 }
+/* Hostname mutation has no kernel operation; never claim that it succeeded. */
+int sethostname(const char *name, size_t length) { (void)name; (void)length; errno = ENOSYS; return -1; }
 /* Preserve Emscripten's system identity while setting the kernel host name. */
 extern int __syscall_uname(struct utsname *name);
 int uname(struct utsname *name) {
