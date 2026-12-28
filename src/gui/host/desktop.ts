@@ -76,6 +76,7 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
             case "drive": await drive(command, request.action, request.path); return {}
             case "session_state": return bridge?.state() ?? { notices: [], icons: [] }
             case "session_act": bridge?.act(request.kind, request.id); return {}
+            case "environment": return { session: process.env.JAZU_GUI_SESSION === "1" }
             case "info": return info()
             case "fs": return host.fs(request.request)
             case "drives": return host.drives()

@@ -11,7 +11,7 @@ export async function keyboard_desktop_bridge(page: Page, session: boolean): Pro
         window.addEventListener('message', event => {
             if (event.source !== window || event.data?.channel !== 'jazu-host' || event.data.direction !== 'to_host' || event.data.message?.type !== 'desktop') return
             const { id, request } = event.data.message
-            const result = request.op === 'info' ? { platform: 'linux', home: '/', root: '/', user: 'keyboard', wm: null, session, audio: false, input: false }
+            const result = request.op === 'environment' ? { session } : request.op === 'info' ? { platform: 'linux', home: '/', root: '/', user: 'keyboard', wm: null, session, audio: false, input: false }
                 : request.op === 'battery' ? null : request.op === 'session_state' ? { notices: [], icons: [] }
                 : request.op === 'fs' ? request.request.op === 'list' ? { op: 'list', entries: [] } : { op: 'stat', stat: { kind: 'directory', size: 0, mtime: 0 } } : {}
             window.postMessage({ channel: 'jazu-host', direction: 'to_page', message: { type: 'desktop_result', id, result } }, location.origin)

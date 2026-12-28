@@ -61,6 +61,9 @@ test("required login reveals the page without replacing the background or docume
     await expect(dialog).toBeVisible()
     await expect(page.locator(".desk")).toHaveCount(0)
     await expect(page.locator("#head")).not.toBeVisible()
+    await expect(page.locator(".site_foot_environment")).toBeVisible()
+    await expect(page.locator(".site_foot_navigation")).not.toBeVisible()
+    await expect(page.locator(".site_foot_controls")).not.toBeVisible()
     await expect(page.locator(".background")).toHaveCount(1)
     await page.evaluate(() => { (window as any).loginDocument = document; (window as any).loginBackground = document.querySelector(".background") })
     expect(await dialog.evaluate(node => getComputedStyle(node, "::backdrop").backdropFilter)).toBe("none")
@@ -79,6 +82,7 @@ test("required login reveals the page without replacing the background or docume
     await expect(page.locator("#loading_overlay")).toHaveCount(0)
     await page.locator("#head_account > summary").click(); await page.locator('[data-sign="out"]').click()
     await expect(dialog).toBeVisible(); await expect(page.locator(".desk")).toHaveCount(0)
+    await expect(page.locator(".site_foot_environment")).toBeVisible()
 })
 
 test("required login also gates the public root page without a guest option", async ({ page }) => {

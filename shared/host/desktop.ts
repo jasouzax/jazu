@@ -32,6 +32,7 @@ export type Desktop_Request =
     | { op: "bluetooth", action: "power_on" | "power_off" | "scan" | "connect" | "disconnect", address?: string }
     | { op: "drive", action: "mount" | "unmount" | "eject", path: string }
     | { op: "session_act", kind: "activate" | "invoke" | "close", id: string }
+    | { op: "environment" }
     | { op: "info" }
     | { op: "fs", request: Fs_Request }
     | { op: "drives" }
@@ -53,6 +54,8 @@ export type Desktop_Request =
     | { op: "audio_start", source: "system" | "microphone" }
     | { op: "audio_read", id: string }
     | { op: "audio_stop", id?: string }
+// Public mode identity contains no account, paths or native device capabilities.
+export type Desktop_Environment = { session: boolean }
 export type Desktop_Info = { platform: string, home: string, root: string, user: string, wm: Wm_Backend | null, audio: boolean, input: boolean, audio_capture?: boolean,
     // The Host Computer: "computer" lists drives at "/" (Windows), "directory" is one tree; shell is what terminals start; agent says scripts and sites can run here
     layout?: "computer" | "directory", drives?: Host_Drive[], hostname?: string, shell?: string, agent?: boolean, views?: boolean, session?: boolean }
@@ -74,7 +77,7 @@ export function parse_desktop_request(value: unknown): Desktop_Request {
             if (raw.op === "browser_read" && (raw.page === "index" || browser_page_names.includes(raw.page)) && (raw.query === undefined || typeof raw.query === "string" && raw.query.length <= 200)) return { op: raw.op, ...context, page: raw.page, query: raw.query }
             break
         }
-        case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": case "apps": case "battery": case "devices": case "session_state": case "input": case "input_focus": case "input_screenshot": return { op: raw.op }
+        case "environment": case "info": case "windows": case "clipboard_read": case "drives": case "network": case "sound": case "apps": case "battery": case "devices": case "session_state": case "input": case "input_focus": case "input_screenshot": return { op: raw.op }
         case "input_set":
             if ((raw.grid === undefined || typeof raw.grid === "boolean") && (raw.method === undefined || typeof raw.method === "string" && raw.method.length <= 100)) return { op: raw.op, grid: raw.grid, method: raw.method }
             break

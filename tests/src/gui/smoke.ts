@@ -212,3 +212,38 @@ test("Electron pins the local TLS certificate without adding certificate UI", { 
         assert.equal(await page.evaluate(() => window.isSecureContext), true)
     } finally { await app?.close(); await server?.close(); await rm(root, { recursive: true, force: true }) }
 })
+
+
+test("Electron guest footer identifies its app connection while privileged host access stays locked", { timeout: 90000 }, async () => {
+    const root = process.cwd(), require = createRequire(resolve(root, "package.json"))
+    const native_root = await mkdtemp(join(tmpdir(), "jazu-native-footer-"))
+    const server = await static_serve_command(root, { host: "127.0.0.1", port: "0", out: process.env.JAZU_TEST_OUT || "dist" })
+    if (!server.listening) await once(server, "listening")
+    const directory = await build_gui(root)
+    const env: NodeJS.ProcessEnv = { ...process.env, JAZU_GUI_PROCESS: "1", JAZU_GUI_RUNTIME: directory, JAZU_GUI_PROFILE: join(native_root, "profile"), JAZU_APP_ROOT: native_root, JAZU_GUI_ACCOUNT_LOGIN: "1", JAZU_APP_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}/privacy/` }
+    delete env.ELECTRON_RUN_AS_NODE; delete env.JAZU_PROCESS_WORKER
+    let app: Awaited<ReturnType<typeof _electron.launch>> | undefined
+    try {
+        app = await _electron.launch({ executablePath: require("electron"), args: [resolve(root, "src/main.ts")], env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)), timeout: 45000 })
+        const page = await app.firstWindow()
+        await page.waitForFunction(() => document.querySelector('.site_foot_source')?.textContent === 'app' && document.querySelector('.site_foot_environment')?.getAttribute('data-state') === 'ready')
+        assert.equal(await page.locator('[data-native-desktop]').count(), 0)
+        const access = await page.evaluate<string>(`new Promise(resolve => {
+            const listener = event => {
+                if (event.data?.direction !== 'to_page' || event.data.message?.type !== 'desktop_result' || event.data.message.id !== 100000) return
+                window.removeEventListener('message', listener); resolve(event.data.message.error?.code)
+            }
+            window.addEventListener('message', listener)
+            window.postMessage({ channel: 'jazu-host', direction: 'to_host', message: { type: 'desktop', id: 100000, request: { op: 'info' } } }, location.origin)
+        })`)
+        assert.equal(access, 'EACCES')
+        await page.evaluate(() => document.dispatchEvent(new Event('jazu:auth')))
+        assert.equal(await page.locator('.site_foot_source').textContent(), 'app')
+        await page.reload()
+        await page.waitForFunction(() => document.querySelector('.site_foot_source')?.textContent === 'app' && document.querySelector('.site_foot_environment')?.getAttribute('data-state') === 'ready')
+    } finally {
+        await app?.close()
+        await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections() })
+        await rm(native_root, { recursive: true, force: true })
+    }
+})

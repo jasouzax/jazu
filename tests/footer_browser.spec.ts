@@ -212,3 +212,63 @@ test('cached outline and project settings keep the visible node source across me
     await page.locator('.site_foot_editor .site_page_editor').getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(source).toHaveText('node home')
 })
+
+
+for (const session of [false, true]) test(`native guest ${session ? 'desktop' : 'app'} identity survives auth changes and IPC loss`, async ({ page }) => {
+    await page.clock.install()
+    await page.route('**/api/_/session*', route => route.fulfill({ json: { user: null, csrf: '', google_enabled: false, host_login: true } }))
+    await page.addInitScript(session => {
+        Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' Electron/45.8.2' })
+        ;(window as any).nativeResponsive = true
+        window.addEventListener('message', event => {
+            if (event.source !== window || event.data?.channel !== 'jazu-host' || event.data.direction !== 'to_host' || event.data.message?.type !== 'desktop') return
+            const { id, request } = event.data.message
+            if (request.op === 'environment' && !(window as any).nativeResponsive) return
+            window.postMessage({ channel: 'jazu-host', direction: 'to_page', message: { type: 'desktop_result', id, ...(request.op === 'environment' ? { result: { session } } : { error: { code: 'EACCES', message: 'Host login required' } }) } }, location.origin)
+        })
+    }, session)
+    let sockets = 0; page.on('websocket', () => sockets++)
+    await page.goto('/privacy/')
+    const source = page.locator('.site_foot_source'), state = page.locator('.site_foot_environment')
+    await expect(source).toHaveText(session ? 'desktop' : 'app'); await expect(state).toHaveAttribute('data-state', 'ready')
+    await expect(page.locator('[data-native-desktop]')).toHaveCount(0)
+    await page.evaluate(() => document.dispatchEvent(new Event('jazu:auth')))
+    await expect(source).toHaveText(session ? 'desktop' : 'app'); await expect(state).toHaveAttribute('data-state', 'ready')
+    await page.evaluate(() => { (window as any).nativeResponsive = false })
+    await page.clock.fastForward(30000); await page.clock.fastForward(15000)
+    await expect(state).toHaveAttribute('data-state', 'offline'); await expect(source).toHaveText(session ? 'desktop' : 'app')
+    await page.evaluate(() => { (window as any).nativeResponsive = true })
+    await page.clock.fastForward(30000)
+    await expect(state).toHaveAttribute('data-state', 'ready')
+    expect(sockets).toBe(0)
+})
+
+test('a web guest footer follows the existing messaging connection', async ({ page }) => {
+    await public_host(page)
+    await page.route('**/api/_/session*', route => route.fulfill({ json: { user: null, csrf: '', google_enabled: false } }))
+    await page.route('**/api/_/work/session', route => route.fulfill({ json: { csrf: '', owner_email: 'owner@example.com', owner_key: null, room: null, guest_room: null } }))
+    let socket: import('@playwright/test').WebSocketRoute | undefined
+    await page.routeWebSocket('**/api/_/realtime', value => { socket = value })
+    await page.goto('https://jasouza.test/privacy/')
+    const state = page.locator('.site_foot_environment')
+    await expect(state).toHaveAttribute('data-state', 'idle'); expect(socket).toBeUndefined()
+    if (!await page.locator('#head_menu').evaluate(node => (node as HTMLDetailsElement).open)) await page.locator('#head_menu > summary').click()
+    await page.locator('.desk_side_tabs_drop[data-path^="im:"] > summary').click()
+    await page.getByRole('button', { name: 'Message owner', exact: true }).click()
+    await expect.poll(() => !!socket).toBe(true)
+    await expect(state).toHaveAttribute('data-state', 'connecting')
+    socket!.send(JSON.stringify({ type: 'ready' }))
+    await expect(state).toHaveAttribute('data-state', 'ready')
+    socket!.close({ code: 1000 })
+    await expect(state).toHaveAttribute('data-state', 'offline')
+    await expect(page.locator('.site_foot_source')).toHaveText('jasouza.test')
+})
+
+
+test('an HTTP guest with an Electron user agent has no native identity or connection', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' Electron/45.8.2' }))
+    await page.route('**/api/_/session*', route => route.fulfill({ json: { user: null, csrf: '', google_enabled: false } }))
+    await page.goto('/privacy/')
+    await expect(page.locator('.site_foot_source')).toHaveText(new URL(page.url()).host)
+    await expect(page.locator('.site_foot_environment')).toHaveAttribute('data-state', 'idle')
+})

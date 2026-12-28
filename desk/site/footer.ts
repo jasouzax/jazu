@@ -1,8 +1,8 @@
 /* Footer slots, grouped editor controls and displayed-content provenance.
- * Observe existing authenticated transports; the footer never opens a guest connection.
+ * Observe existing website and native transports; the footer never opens a guest connection.
  */
 import { text } from '../index.ts'
-import { desktop_environment } from '../host/desktop.ts'
+import { desktop_environment, desktop_connection } from '../host/desktop.ts'
 import { owner_link, on_owner_link, hosted_computer } from '../server/owner.ts'
 import { realtime_state } from '../work/realtime.ts'
 import { account_key, get_auth } from '../work/sign.ts'
@@ -98,8 +98,8 @@ function paint_environment(): void {
     const server = node ? link?.servers.find(server => server.id === node) : undefined
     const live = realtime_state()
     let state: Connection_State = node ? server ? link?.connected && server.online ? 'ready' : 'offline' : connections.get(node) || 'connecting'
-        : live !== 'idle' ? live : native || link?.connected && link.online ? 'ready' : signed_in ? 'connecting' : 'idle'
-    if (state !== 'idle' && !navigator.onLine) state = 'offline'
+        : native ? desktop_connection() : live !== 'idle' ? live : link?.connected && link.online ? 'ready' : signed_in ? 'connecting' : 'idle'
+    if (state !== 'idle' && !navigator.onLine && (!native || !!node)) state = 'offline'
     environment.dataset.state = state
     environment.title = text(`site_connection_${state}`)
     const label = environment.querySelector('.site_foot_source')!
