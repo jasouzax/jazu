@@ -198,9 +198,9 @@ function render_window_template(ctx: render_ctx): child {
     )
 }
 
-// Glyphs of the Files tools (the bar and the item tools), by name.
+// Built-in menu, map and Files controls reuse configured theme glyphs.
 function action_icons(ctx: render_ctx): Record<string, string> {
-    const names = new Set(["save", "home", "compute", "disk", "file_new", "folder_new", "upload", "rename", "copy", "cut", "paste", "download", "delete", "view", "edit", "pause", "window", "menu", "refresh", "audio", "mute", ...Object.values(collection_icons)])
+    const names = new Set(["account", "code", "globe", "theme", "image", "file", "folder", "page", "link_out", "plus", "minimize", "fullscreen", "save", "home", "compute", "disk", "file_new", "folder_new", "upload", "rename", "copy", "cut", "paste", "download", "delete", "view", "edit", "pause", "window", "menu", "refresh", "audio", "mute", ...Object.values(collection_icons)])
     return Object.fromEntries([...names].map((name) => [name, icon(ctx, `[${name}]`)]))
 }
 

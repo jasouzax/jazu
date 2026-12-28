@@ -28,7 +28,8 @@ import { connect_flow, process_connections, disconnect_processes } from "./conne
 const svg_ns = "http://www.w3.org/2000/svg"
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, name = "", value = ""): HTMLElementTagNameMap[K] { const node = document.createElement(tag); node.className = name; node.textContent = value; return node }
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string>): SVGElementTagNameMap[K] { const node = document.createElementNS(svg_ns, tag); for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value); return node }
-const paths: Record<string, string> = { color: "M4 20l7-16h2l7 16M7 14h10M4 23h16", border: "M4 4h16v16H4zM8 8h8v8H8z", fill: "M4 12l8-8 8 8-8 8zM4 12h16", align: "M4 5h16M7 10h10M4 15h16M7 20h10", style: "M5 5h14M12 5v15M8 20h8M17 14l3 6", edit: "M4 16l12-12 4 4L8 20H4zM13 7l4 4", view: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0", out: "M5 12h14", in: "M5 12h14M12 5v14", reset: "M3 10a9 9 0 1 1 2 8M3 3v7h7", text: "M4 5h16M12 5v15M8 20h8", elbow: "M3 5h9v14h9M17 15l4 4-4 4", rectangle: "M3 5h18v14H3z", image: "M3 3h18v18H3zM3 16l6-6 5 5 3-3 4 4M15 7h1", delete: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15", settings: "M4 5h16M4 12h16M4 19h16M8 2v6M16 9v6M9 16v6", eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0", resize: "M8 20l12-12M14 20l6-6" }
+// Action names are component-local; artwork comes from the configured icon registry.
+const tool_icons: Record<string, string> = { retry_save: "save", download_unsaved: "download", color: "theme", border: "window", fill: "image", align: "menu", style: "code", edit: "edit", view: "view", out: "minimize", in: "plus", reset: "refresh", text: "page", elbow: "link_out", rectangle: "window", image: "image", delete: "delete", settings: "menu", eye: "view", resize: "fullscreen" }
 type Sized = Map_Node & { x: number, y: number, width: number, height: number }
 type Hooks = { graph(map: HTMLElement, page: HTMLElement): Map_Graph }
 const decoration_defaults = new Map<Decoration['kind'], Partial<Decoration>>()
@@ -89,7 +90,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     const report = (error: unknown) => { if (!signal.aborted) status.textContent = error instanceof Error ? error.message : String(error) }
     function tool(action: string, label: string, run: () => void): HTMLButtonElement {
         const button = el("button", "desk_map_tool"); button.type = "button"; button.dataset.mapAction = action; button.title = button.ariaLabel = text(label)
-        button.append(svg("svg", { viewBox: "0 0 24 24", width: "20", height: "20", "aria-hidden": "true" })); button.firstElementChild!.append(svg("path", { d: paths[action] || paths.settings, fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" }))
+        button.append(control_icon(action))
         button.addEventListener("click", run, { signal }); tools.append(button); return button
     }
     const transform = () => {
@@ -261,7 +262,11 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     const viewport_tools = group("map_tools_viewport"), new_tools = group("map_tools_new"), focus_tools = group("map_tools_focus"), recovery_tools = group("map_tools_recovery"), mode_tools = group("map_tools_mode")
     viewport_tools.append(...["out", "in", "reset"].map(action => tools.querySelector<HTMLElement>(`[data-map-action="${action}"]`)!))
     new_tools.append(...drawing_tools.values(), flow)
-    function control_icon(name: string): SVGSVGElement { const icon = svg("svg", { viewBox: "0 0 24 24", width: "20", height: "20", "aria-hidden": "true" }); icon.append(svg("path", { d: paths[name], fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" })); return icon }
+    function control_icon(name: string): HTMLSpanElement {
+        const icon = el("span", "desk_files_icon", state.data?.icons?.[tool_icons[name]] || "")
+        icon.setAttribute("aria-hidden", "true")
+        return icon
+    }
     function paint_field(label: string, icon: string, ...children: HTMLElement[]) { const field = el("label", "desk_map_paint_field"); field.title = text(label); field.append(control_icon(icon), ...children); focus_tools.append(field); return field }
     const color_field = paint_field("map_color", "color", foreground, color), border_field = paint_field("map_border", "border", border, border_color), fill_field = paint_field("map_fill", "fill", fill, fill_color)
     recovery_tools.append(retry_save, download_unsaved); recovery_tools.classList.add("desk_map_recovery"); const feedback = el("div", "desk_map_feedback"); feedback.append(status, recovery_tools); viewport.append(feedback); mode_tools.append(view_button)
@@ -487,13 +492,13 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
             }
             const icon = el("span", "desk_map_icon"); icon.setAttribute("aria-hidden", "true"); icon.textContent = node.icon || state.data?.icons?.[node.kind === "folder" || node.kind === "desktop" ? "folder" : kind === "computes" ? "compute" : "file"] || ""
             if (!node.commit) {
-                if (kind === "computes" && node_kind_icon(node.kind)) head.append(node_kind_icon(node.kind)!)
+                if (kind === "computes") { const kind_icon = node_kind_icon(node.kind); if (kind_icon) head.append(kind_icon) }
                 else if (node.icon && map_image_icon(node.icon)) { const image = el("img", "desk_map_icon"); image.src = node.icon; image.alt = ""; head.append(image) } else head.append(icon)
             }
             const label = el(node.link ? "a" : "span", "desk_map_node_name", node.name); if (label instanceof HTMLAnchorElement) label.href = node.kind === "desktop" ? "#map-desktop" : safe_link(node.link!); label.title = node.name; head.append(label)
             if (node.info && !["files", "people", "chats", "sessions"].includes(kind)) head.append(el("p", "desk_map_node_info", node.info))
             if (kind === "files") {
-                const preview = el("button", "desk_map_preview_toggle"); preview.type = "button"; preview.ariaLabel = text("map_preview"); preview.setAttribute("aria-pressed", String(document_state.positions[node.id]?.preview === true)); preview.append(svg("svg", { viewBox: "0 0 24 24", width: "15", height: "15", "aria-hidden": "true" })); preview.firstElementChild!.append(svg("path", { d: paths.eye, fill: "none", stroke: "currentColor", "stroke-width": "1.6" })); head.append(preview)
+                const preview = el("button", "desk_map_preview_toggle"); preview.type = "button"; preview.ariaLabel = text("map_preview"); preview.setAttribute("aria-pressed", String(document_state.positions[node.id]?.preview === true)); preview.append(control_icon("eye")); head.append(preview)
                 preview.disabled = readonly || !editing
                 preview.addEventListener("click", () => { if (!editing || readonly) return; const at = document_state.positions[node.id] || { x: node.x, y: node.y }; at.preview = !at.preview; if (at.preview) at.height = Math.max(at.height || node.height, cell * 3); document_state.positions[node.id] = at; force(); save_now() }, { signal })
                 if (document_state.positions[node.id]?.preview) { card.classList.add("desk_map_has_preview"); if (node.kind === "folder") folder_preview(card, node); else file_preview(card, node) }
@@ -513,7 +518,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         if (editing && fit_pending) { fit_pending = false; fit_nodes() }
         transform(); focus_controls()
     }
-    function resizer(): HTMLElement { const handle = el("button", "desk_map_resize"); handle.type = "button"; handle.ariaLabel = text("map_resize"); handle.append(svg("svg", { viewBox: "0 0 24 24", width: "16", height: "16", "aria-hidden": "true" })); handle.firstElementChild!.append(svg("path", { d: paths.resize, stroke: "currentColor", fill: "none" })); return handle }
+    function resizer(): HTMLElement { const handle = el("button", "desk_map_resize"); handle.type = "button"; handle.ariaLabel = text("map_resize"); handle.append(control_icon("resize")); return handle }
     type Subview = { offset: Point, restore(): void, update: (offset: Point) => void, persist: () => void }
     const subviews = new WeakMap<HTMLElement, Subview>()
     function folder_preview(card: HTMLElement, node: Sized, depth = 0, owner = document_state, persist = save_now): void {

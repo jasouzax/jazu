@@ -145,12 +145,12 @@ test("re-entering edit after a camera change stays clean without saving",async({
 
 test("paint and text icons expose tooltips and style panels open above without resizing the toolbar",async({page})=>{
     await prepare(page);await edit(page);await page.locator('[data-map-decoration="note"]').getByRole("textbox",{name:"Map annotation",exact:true}).focus()
-    for(const title of ["Color","Border","Fill"]) { const field=page.locator(`.desk_map_paint_field[title="${title}"]`);await expect(field.locator(":scope > svg")).toHaveCount(1);expect(await field.evaluate(node=>Array.from(node.childNodes).filter(child=>child.nodeType===3).map(child=>child.textContent).join("").trim())).toBe("") }
+    for(const title of ["Color","Border","Fill"]) { const field=page.locator(`.desk_map_paint_field[title="${title}"]`);await expect(field.locator(":scope > .desk_files_icon")).toHaveCount(1);expect(await field.evaluate(node=>Array.from(node.childNodes).filter(child=>child.nodeType===3).map(child=>child.textContent).join("").trim())).toBe("") }
     await page.getByRole("combobox",{name:"Color",exact:true}).selectOption("custom");await page.getByLabel("Color (Custom)",{exact:true}).fill("#aa2244");await saved(page)
     expect(JSON.parse((await raw(page)).text).decorations.find((item:any)=>item.id==="note").color).toBe("#aa2244")
     await page.getByRole("combobox",{name:"Color",exact:true}).selectOption("primary");await expect(page.getByLabel("Color (Custom)",{exact:true})).toBeHidden()
     const toolbar=await page.locator(".desk_map_tools").boundingBox()
-    for(const [title,panel] of [["Text alignment",".desk_map_alignment_grid"],["Text style",".desk_map_style_panel"]]) { const summary=page.locator(`summary[title="${title}"]`);await expect(summary).toHaveText("");await expect(summary).toHaveCSS("list-style-type","none");await summary.click();await expect(page.locator(panel)).toBeVisible();const bounds=(await page.locator(panel).boundingBox())!;expect(bounds.y+bounds.height).toBeLessThan(toolbar!.y);expect(await page.locator(".desk_map_tools").boundingBox()).toEqual(toolbar);await summary.click() }
+    for(const [title,panel,token] of [["Text alignment",".desk_map_alignment_grid","menu"],["Text style",".desk_map_style_panel","code"]]) { const summary=page.locator(`summary[title="${title}"]`);await expect(summary).toHaveText(await page.locator("#desk_data").evaluate((node,token) => JSON.parse(node.textContent!).icons[token],token));await expect(summary).toHaveCSS("list-style-type","none");await summary.click();await expect(page.locator(panel)).toBeVisible();const bounds=(await page.locator(panel).boundingBox())!;expect(bounds.y+bounds.height).toBeLessThan(toolbar!.y);expect(await page.locator(".desk_map_tools").boundingBox()).toEqual(toolbar);await summary.click() }
     await page.locator('summary[title="Text style"]').click();await page.screenshot({path:".cache/map-compact-toolbar.png"})
 })
 

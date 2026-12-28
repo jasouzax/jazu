@@ -91,6 +91,8 @@ Every kernel process publishes stdout/stderr events, including child processes f
 
 `desk/plugin/loader.ts` loads the plugin manifest, picks the first matching plugin/case via `shared/content/plugin.ts`, and asks `desk/window/index.ts` for the body (`text`, `hex`, `folder`, `media`, `shell`, `markdown`, `default`) or a plugin script's `render`. Plugin scripts can contribute through `host.state.desk` / `host.state.windows`.
 
+Built-in People, Versions, Computes node-kind and map toolbar icons use `state.data.icons`, serialized from the configured theme vocabulary. Component action names select existing glyph tokens; they do not carry a separate SVG artwork catalog. Map connector/shape SVG remains authored geometry.
+
 ## Public resources
 
 `engine/routes/assets/fs/public.json.tsx` publishes a bounded catalog of public `/srv` resources and project/event/blog directories. `desk/fs/public.ts` merges it into the shared virtual root once per page session, preserving the same tree across SPA desks. Files load only when opened or explicitly previewed, with size and SHA-256 verification; directory listings and permission checks use published metadata without downloading file bodies. Failed byte verification is retryable, and a full reload refreshes the catalog snapshot. Private objects and confidential project code never enter the catalog. Public files are read-only to ordinary users, so editing uses Save to choose a copy destination. Root writes/deletes affect only the in-memory imitation. Authenticated persistent collaborator writes remain unfinished. Catalogs are limited to 2 MiB/10,000 files and browser file reads to 128 MiB.
@@ -134,8 +136,10 @@ node src/action/build/program_artifacts.ts restore
 Recipe edits deliberately invalidate an old bootstrap manifest. Do not bypass its
 integrity checks or substitute dummy WASM. Upstream rebuilds require Linux/WSL,
 Emscripten and the package's existing recipe; see [rebuilding packages](desk-commands.md#rebuilding-these-packages).
-The older common/TinyCC build recipes still need the path fixes tracked in
-[REPORT.md F13](../../REPORT.md#f13--build-recipes-still-refer-to-the-previous-layout).
+`desk/program/common/build.sh` rebuilds Fastfetch, htop, TinyCC and jq into
+that same layout; TinyCC target runtime inputs and their helper live under
+`desk/program/tcc/`. Build workspaces are configurable and require no developer
+home directory.
 
 ## Adding another compiled program
 
