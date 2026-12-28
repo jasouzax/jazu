@@ -1,50 +1,32 @@
+import { createHash } from "node:crypto"
+import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync, readdirSync, statSync, copyFileSync, existsSync } from "node:fs"
-import { dirname, join, relative } from "node:path"
+import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-const root = dirname(fileURLToPath(import.meta.url)), artifact = join(root, "artifacts")
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../.."), artifact = join(root, "build")
 const work = process.argv[2], sdk = process.argv[3]
-const sysroot_json_path = join(artifact, "tcc-sysroot.json")
-if (!work || !sdk) {
-    if (existsSync(sysroot_json_path)) {
-        const files = JSON.parse(readFileSync(sysroot_json_path, "utf8"))
-        const runtime = join(root, "sources/group19/runtime")
-        if (existsSync(runtime)) {
-            for (const [key, filename] of [
-                ["lib/crt1.o", "crt1.o"],
-                ["lib/crti.o", "crti.o"],
-                ["lib/crtn.o", "crtn.o"],
-                ["lib/libc.a", "libc.a"],
-                ["lib/tcc/libtcc1.a", "libtcc1.a"],
-                ["lib/x86_64-linux-gnu/crt1.o", "x86_64-crt1.o"],
-                ["lib/x86_64-linux-gnu/crti.o", "x86_64-crti.o"],
-                ["lib/x86_64-linux-gnu/crtn.o", "x86_64-crtn.o"],
-                ["lib/x86_64-linux-gnu/libc.so", "x86_64-libc.so"],
-                ["lib/x86_64-linux-gnu/libc_nonshared.a", "x86_64-libc_nonshared.a"],
-                ["lib/tcc/x86_64-libtcc1.a", "x86_64-libtcc1.a"],
-            ]) {
-                const file_path = join(runtime, filename)
-                if (existsSync(file_path)) files[key] = readFileSync(file_path, "base64")
-            }
-        }
-        writeFileSync(sysroot_json_path, JSON.stringify(files))
-        console.log(`Updated runtime sysroot with ${Object.keys(files).length} files`)
-        process.exit(0)
-    }
-    throw new Error("Usage: package.ts WORK EMSDK")
-}
+if (!work || !sdk) throw new Error("Usage: package.ts WORK EMSDK")
 for (const [name, source, archive, extension, license] of [
     ["fastfetch", "fastfetch-2.40.4", "fastfetch.tar.gz", "tar.gz", "LICENSE"],
     ["htop", "htop-3.4.1", "htop.tar.gz", "tar.gz", "COPYING"],
     ["tcc", "tcc-0.9.27", "tcc.tar.bz2", "tar.bz2", "COPYING"],
     ["jq", "jq-1.7.1", "jq.tar.gz", "tar.gz", "COPYING"],
 ]) {
-    if (!existsSync(join(artifact, `${name}.wasm`))) throw new Error(`Missing compiled program: ${name}`)
-    copyFileSync(join(work, archive), join(artifact, `${name}-source.${extension}`))
+    if (!existsSync(join(artifact, name, `${name}.wasm`))) throw new Error(`Missing compiled program: ${name}`)
+    copyFileSync(join(work, archive), join(artifact, name, `${name}-source.${extension}`))
     let text = readFileSync(join(work, source, license), "utf8")
     if (name === "htop") text += "\n\nNcurses 6.5:\n" + readFileSync(join(work, "ncurses-6.5/COPYING"), "utf8")
-    writeFileSync(join(artifact, `${name}-LICENSE`), text)
+    writeFileSync(join(artifact, name, `${name}-LICENSE`), text)
+    const manifest_file = join(root, "desk/program", name, "program.json")
+    const manifest = JSON.parse(readFileSync(manifest_file, "utf8"))
+    manifest.sha256 = createHash("sha256").update(readFileSync(join(artifact, name, `${name}.wasm`))).digest("hex")
+    writeFileSync(manifest_file, JSON.stringify(manifest, null, 4) + "\n")
+    writeFileSync(join(artifact, name, `${name}.d.ts`), "declare function createProgram(options?: any): Promise<any>;\nexport default createProgram;\n")
+    const ports = ["desk/program/common/build.sh", "desk/program/common/port.py", "desk/program/common/compat.c", "desk/program/common/package.ts", "desk/program/busybox/host.c", "desk/program/htop/htop_processes.c"]
+    if (name === "tcc") ports.push("desk/program/tcc/build_runtime.sh", "desk/program/tcc/runtime")
+    execFileSync("tar", ["-czf", join(artifact, name, `${name}-port.tar.gz`), "-C", root, ...ports])
 }
-copyFileSync(join(work, "ncurses.tar.gz"), join(artifact, "ncurses-source.tar.gz"))
+copyFileSync(join(work, "ncurses.tar.gz"), join(artifact, "htop/ncurses-source.tar.gz"))
 const headers = join(sdk, "upstream/emscripten/cache/sysroot/include"), files: Record<string, string> = {}
 const selected = new Set(["assert.h", "ctype.h", "errno.h", "features.h", "float.h", "inttypes.h", "limits.h", "math.h", "setjmp.h", "signal.h", "stdalign.h", "stdarg.h", "stdbool.h", "stddef.h", "stdint.h", "stdio.h", "stdlib.h", "stdnoreturn.h", "string.h", "strings.h", "time.h", "unistd.h", "wchar.h", "wctype.h", "sys", "bits"])
 function add(base: string, path: string, prefix: string) {
@@ -63,25 +45,24 @@ const target: Record<string, string> = {
     __INTPTR_MAX__: "2147483647", __UINTPTR_MAX__: "4294967295U", __PTRDIFF_MAX__: "2147483647", __SIZE_MAX__: "4294967295U",
 }
 for (const name of ["bits/alltypes.h", "bits/stdint.h"]) for (const [macro, value] of Object.entries(target)) files[name] = files[name].replaceAll(macro, value)
-const runtime = join(root, "sources/group19/runtime")
-if (existsSync(runtime)) {
-    for (const [key, filename] of [
-        ["lib/crt1.o", "crt1.o"],
-        ["lib/crti.o", "crti.o"],
-        ["lib/crtn.o", "crtn.o"],
-        ["lib/libc.a", "libc.a"],
-        ["lib/tcc/libtcc1.a", "libtcc1.a"],
-        ["lib/x86_64-linux-gnu/crt1.o", "x86_64-crt1.o"],
-        ["lib/x86_64-linux-gnu/crti.o", "x86_64-crti.o"],
-        ["lib/x86_64-linux-gnu/crtn.o", "x86_64-crtn.o"],
-        ["lib/x86_64-linux-gnu/libc.so", "x86_64-libc.so"],
-        ["lib/x86_64-linux-gnu/libc_nonshared.a", "x86_64-libc_nonshared.a"],
-        ["lib/tcc/x86_64-libtcc1.a", "x86_64-libtcc1.a"],
-    ]) {
-        const file_path = join(runtime, filename)
-        if (existsSync(file_path)) files[key] = readFileSync(file_path, "base64")
-    }
+const runtime = join(root, "desk/program/tcc/runtime")
+for (const [key, filename] of [
+    ["lib/crt1.o", "crt1.o"],
+    ["lib/crti.o", "crti.o"],
+    ["lib/crtn.o", "crtn.o"],
+    ["lib/libc.a", "libc.a"],
+    ["lib/tcc/libtcc1.a", "libtcc1.a"],
+    ["lib/x86_64-linux-gnu/crt1.o", "x86_64-crt1.o"],
+    ["lib/x86_64-linux-gnu/crti.o", "x86_64-crti.o"],
+    ["lib/x86_64-linux-gnu/crtn.o", "x86_64-crtn.o"],
+    ["lib/x86_64-linux-gnu/libc.so", "x86_64-libc.so"],
+    ["lib/x86_64-linux-gnu/libc_nonshared.a", "x86_64-libc_nonshared.a"],
+    ["lib/tcc/x86_64-libtcc1.a", "x86_64-libtcc1.a"],
+]) {
+    const file_path = join(runtime, filename)
+    if (!existsSync(file_path)) throw new Error(`Missing TinyCC runtime input: ${file_path}`)
+    files[key] = readFileSync(file_path, "base64")
 }
-writeFileSync(join(artifact, "tcc-sysroot.json"), JSON.stringify(files))
-writeFileSync(join(artifact, "tcc-sysroot-LICENSE"), readFileSync(join(sdk, "upstream/emscripten/system/lib/libc/musl/COPYRIGHT"), "utf8") + "\nTinyCC headers:\n" + readFileSync(join(work, "tcc-0.9.27/COPYING"), "utf8"))
+writeFileSync(join(artifact, "tcc/tcc-sysroot.json"), JSON.stringify(files))
+writeFileSync(join(artifact, "tcc/tcc-sysroot-LICENSE"), readFileSync(join(sdk, "upstream/emscripten/system/lib/libc/musl/COPYRIGHT"), "utf8") + "\nTinyCC headers:\n" + readFileSync(join(work, "tcc-0.9.27/COPYING"), "utf8"))
 console.log(`Packaged 4 native WASM programs and ${Object.keys(files).length} compiler headers`)

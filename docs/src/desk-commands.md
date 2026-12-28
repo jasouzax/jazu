@@ -190,6 +190,29 @@ npm run pkgbuild
 npm run make
 ```
 
+The existing common recipe builds Fastfetch, htop (with ncurses), TinyCC and jq:
+
+```sh
+bash desk/program/common/build.sh all
+# Rebuild one after a complete build, retaining the other outputs:
+bash desk/program/common/build.sh jq
+```
+
+It pins Emscripten 4.0.20, verifies upstream source hashes, writes the same
+`build/<package>` layout and updates manifest integrity hashes. It also needs
+CMake, Autoconf/Automake, Libtool, make, curl, tar and a native C compiler.
+`JAZU_EMSDK` selects the SDK; `JAZU_PROGRAM_BUILD` selects its work cache.
+Missing compiled outputs or TinyCC runtime inputs fail packaging. Link errors
+are not suppressed as undefined-symbol warnings.
+
+TinyCC's existing target runtime helper is
+`desk/program/tcc/build_runtime.sh`; `JAZU_TCC_RUNTIME_BUILD` selects its separate
+cache. It reads the verified `build/tcc/tcc-source.tar.bz2` and writes the
+TinyCC-owned `runtime/` inputs. These include a small custom i386 runtime and
+pre-existing x86-64 snapshots, not a complete reproducible native Linux sysroot.
+The helper is separate from the WASM compiler build and does not rebuild every
+snapshot. The common packager includes these inputs, its port files and licenses.
+
 Audio CLI builds also need Autoconf/Automake, Libtool, make, a native C compiler
 and pkg-config. `JAZU_PROGRAM_BUILD` selects a build cache outside the checkout
 (use the Ubuntu filesystem for faster WSL builds); outputs still go to `build/`.

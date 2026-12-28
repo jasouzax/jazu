@@ -7,18 +7,6 @@
       "width": 320,
       "height": 40
     },
-    "file:./build_tcc_runtime.sh": {
-      "x": 440,
-      "y": 160,
-      "width": 320,
-      "height": 40
-    },
-    "file:./runtime": {
-      "x": 40,
-      "y": 320,
-      "width": 320,
-      "height": 40
-    },
     "file:./runtime.ts": {
       "x": 440,
       "y": 320,
@@ -114,34 +102,6 @@
       "width": 320,
       "height": 120,
       "text": "Commands/version and the active\nTypeScript runtime adapter.\nNo nominal WASM image.",
-      "color": "primary",
-      "border": "none",
-      "background": "none",
-      "fill": false,
-      "align": "nw"
-    },
-    {
-      "id": "program-gcc-about-build_tcc_runtime.sh",
-      "kind": "text",
-      "x": 440,
-      "y": 200,
-      "width": 320,
-      "height": 120,
-      "text": "Prepares TCC startup objects\nand runtime library/link\ninputs.",
-      "color": "primary",
-      "border": "none",
-      "background": "none",
-      "fill": false,
-      "align": "nw"
-    },
-    {
-      "id": "program-gcc-about-runtime",
-      "kind": "text",
-      "x": 40,
-      "y": 360,
-      "width": 320,
-      "height": 120,
-      "text": "Packaged x86/x86_64 compiler\nstartup objects and link\nlibraries.",
       "color": "primary",
       "border": "none",
       "background": "none",

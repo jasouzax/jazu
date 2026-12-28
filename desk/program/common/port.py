@@ -13,7 +13,7 @@ p.write_text('#include "localip.h"\nconst char* ffDetectLocalIps(const FFLocalIp
 htop = root / 'htop-3.4.1/unsupported'
 p = htop / 'UnsupportedProcessTable.c'
 s = p.read_text()
-s = s[:s.index('void ProcessTable_goThroughEntries(')] + (Path(__file__).parent / 'htop_processes.c').read_text()
+s = s[:s.index('void ProcessTable_goThroughEntries(')] + (Path(__file__).parent.parent / 'htop/htop_processes.c').read_text()
 p.write_text('#include <dirent.h>\n#include <stdio.h>\n' + s)
 p = htop / 'UnsupportedMachine.c'
 s = p.read_text().replace('#include <stdlib.h>', '#include <stdlib.h>\n#include <sys/sysinfo.h>')
