@@ -1,6 +1,94 @@
 import { page_pathname } from "../shared/site_url.ts"
 import { test, expect } from "./desk_fixture.ts"
 
+for (const portrait of [false, true]) test(`Sites navigation preserves disclosure and ${portrait ? 'slides the portrait drawer away' : 'keeps the landscape menu and keyboard focus'}`, async ({ page }) => {
+    if (portrait) await page.setViewportSize({ width: 390, height: 900 })
+    await page.goto('/privacy')
+    const menu = page.locator('#head_menu')
+    if (!await menu.evaluate(node => (node as HTMLDetailsElement).open)) await menu.locator(':scope > summary').click()
+    const sites = page.locator('.desk_side_page[data-path="site:pages"]')
+    const projects = sites.locator('[data-entry-id="site:/projects"] > details')
+    const summary = projects.locator(':scope > summary')
+    let requested = false, release!: () => void
+    const pending = new Promise<void>(done => { release = done })
+    await page.route('**/projects/index.json', async route => { requested = true; await pending; await route.continue() })
+    try {
+        await summary.focus()
+        await summary.press('Space')
+        await expect(projects).toHaveAttribute('open', '')
+        await expect(page).toHaveURL(/\/privacy\/?$/)
+        await summary.press('Space')
+        await expect(projects).not.toHaveAttribute('open', '')
+        await summary.press('Enter')
+        await expect(projects).toHaveAttribute('open', '')
+        await expect.poll(() => requested).toBe(true)
+        await expect(page.locator('html')).toHaveAttribute('data-spa', '')
+        if (portrait) {
+            await expect(menu).not.toHaveAttribute('open', '')
+            await expect.poll(() => page.locator('.desk_side').evaluate(side => side.getBoundingClientRect().left)).toBeGreaterThan(350)
+        } else {
+            await expect(summary).toBeFocused()
+            await expect(page.locator('#page_skeleton')).toBeAttached()
+            expect(await summary.evaluate(node => {
+                for (let parent: Element | null = node; parent; parent = parent.parentElement) {
+                    const style = getComputedStyle(parent)
+                    if (style.visibility === 'hidden' || style.maskImage !== 'none' || style.opacity === '0' || parent.hasAttribute('inert')) return false
+                }
+                return true
+            })).toBe(true)
+            // The visitor can continue browsing while the requested page is downloading.
+            await summary.press('ArrowDown')
+        }
+        const focused_entry = await page.evaluate(() => (document.activeElement?.closest('.desk_side_item') as HTMLElement)?.dataset.entryId)
+        release()
+        await expect(page).toHaveURL(/\/projects\/?$/)
+        await expect(page.locator('html')).not.toHaveAttribute('data-spa', '')
+        await expect(projects).toHaveAttribute('open', '')
+        if (portrait) await expect(page.locator('#main-content')).toBeFocused()
+        else {
+            await expect(menu).toHaveAttribute('open', '')
+            await expect(sites.locator(`[data-entry-id="${focused_entry}"] > details > summary`)).toBeFocused()
+            await page.keyboard.press('Tab')
+            await page.keyboard.press('Shift+Tab')
+            await expect(sites.locator(`[data-entry-id="${focused_entry}"] > details > summary`)).toBeFocused()
+        }
+    } finally { release() }
+})
+
+test("Sites stays visible and focused while destination styles load", async ({ page }) => {
+    await page.goto('/privacy')
+    const menu = page.locator('#head_menu')
+    if (!await menu.evaluate(node => (node as HTMLDetailsElement).open)) await menu.locator(':scope > summary').click()
+    let release!: () => void
+    const pending = new Promise<void>(done => { release = done })
+    await page.route('**/sites-focus.css', async route => { await pending; await route.fulfill({ contentType: 'text/css', body: ':root {}' }) })
+    await page.route('**/sitemap/index.json', async route => {
+        const response = await route.fetch(), payload = await response.json()
+        payload.styles = [...(payload.styles ?? []), { href: '/sites-focus.css', media: 'all' }]
+        await route.fulfill({ response, json: payload })
+    })
+    await page.evaluate(() => {
+        (window as any).sites_loading = new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+                if (document.documentElement.dataset.skeleton !== 'loading') return
+                const side = document.querySelector<HTMLElement>('.desk_side')!
+                resolve({ visible: getComputedStyle(side).visibility, inert: !!side.closest('[inert]'), focused: (document.activeElement?.closest('.desk_side_item') as HTMLElement)?.dataset.entryId,
+                    placeholders: document.querySelectorAll('[data-skeleton-group^="menu-"]').length })
+                observer.disconnect()
+            })
+            observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-skeleton'] })
+        })
+    })
+    const link = page.locator('[data-entry-id="site:/sitemap"] > details > summary a')
+    try {
+        await link.click()
+        expect(await page.evaluate(() => (window as any).sites_loading)).toEqual({ visible: 'visible', inert: false, focused: 'site:/sitemap', placeholders: 0 })
+        release()
+        await expect(page.locator('html')).not.toHaveAttribute('data-spa', '')
+        await expect(link).toBeFocused()
+    } finally { release() }
+})
+
 test("every page opens Sites, discards untouched windows across navigation and restores its map", async ({ page }) => {
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message))
     await page.goto("/")

@@ -1071,7 +1071,15 @@ export function preserve_site_desk(next: Node): void {
     for (const selector of [".desk_site_map", '.desk_side_page[data-path="site:pages"]']) {
         const replacement = incoming.querySelector(selector), previous = desk.querySelector(selector)
         if (replacement && previous) {
-            if (selector.startsWith(".desk_side_page")) previous.replaceChildren(...replacement.childNodes)
+            if (selector.startsWith(".desk_side_page")) {
+                const expanded = new Map([...previous.querySelectorAll<HTMLDetailsElement>('.desk_side_item > details')]
+                    .map(box => [(box.parentElement as HTMLElement).dataset.entryId, box.open]))
+                for (const box of replacement.querySelectorAll<HTMLDetailsElement>('.desk_side_item > details')) {
+                    const open = expanded.get((box.parentElement as HTMLElement).dataset.entryId)
+                    if (open !== undefined) box.open = open
+                }
+                previous.replaceChildren(...replacement.childNodes)
+            }
             else previous.replaceWith(replacement)
         }
     }

@@ -45,7 +45,9 @@ Verify with `npm run make` followed by `npm run test:loading:browser` (needs Pla
 
 Same-page fragment links keep native navigation and CSS `:target` updates. Shared layout enables smooth scrolling when reduced motion is off; the router honors that CSS behavior for fragment navigation while restoring saved history positions and new pages instantly.
 
-Eligible click = plain left click on a same-origin link (`should_intercept`): modified clicks, `target`, `download` and `/api` links are never intercepted. It fetches `{path}/index.json` (bounded timeout; on failure it navigates normally), swaps title/SEO tags/breadcrumbs/tabs/actions and main (built with `to_dom` from the vnode tree), updates history, moves focus to the main heading with a polite announcement, restores scroll, never replays the intro, rehydrates desk and expertise, and prefetches on hover/focus when allowed.
+Eligible click = plain left click on a same-origin link (`should_intercept`): modified clicks, `target`, `download` and `/api` links are never intercepted. It fetches `{path}/index.json` (bounded timeout; on failure it navigates normally), swaps title/SEO tags/breadcrumbs/tabs/actions and main (built with `to_dom` from the vnode tree), updates history, preserves Sites row focus in an open landscape menu (otherwise focuses main content) with a polite announcement, restores scroll, never replays the intro, rehydrates desk and expertise, and prefetches on hover/focus when allowed.
+
+Sites navigation keeps the landscape menu visible and interactive during wipes and loading skeletons, retains expanded rows by entry ID, and restores the focused row after replacing the page DOM. Browsing to another Sites row during a request retains that row’s focus. Portrait navigation closes the drawer through its existing slide transition. The shared menu keyboard owner assigns Enter to caption activation plus expansion and Space to disclosure alone.
 
 ## Header menus and search
 

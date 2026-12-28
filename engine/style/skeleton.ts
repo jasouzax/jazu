@@ -5,7 +5,8 @@ export const skeleton_css = `
 :root[data-mode="dark"] { --loading-ink: #e6f1fb; --loading-bg: #000; --loading-gray: 166 175 188; }
 @media (prefers-color-scheme: dark) { :root:not([data-mode="light"]) { --loading-ink: #e6f1fb; --loading-bg: #000; --loading-gray: 166 175 188; } }
 :root[data-skeleton="loading"]:not([data-spa]) { background: var(--loading-bg) !important; }
-:root[data-skeleton="loading"] :is(#main-content,.site_foot,#head > :not(#head_signature):not(#head_tray)), :root[data-skeleton="loading"] :is(#main-content,.site_foot,#head > :not(#head_signature):not(#head_tray)) * { visibility: hidden !important; }
+:root[data-skeleton="loading"]:not([data-spa]) :is(#main-content,.site_foot,#head > :not(#head_signature):not(#head_tray)), :root[data-skeleton="loading"]:not([data-spa]) :is(#main-content,.site_foot,#head > :not(#head_signature):not(#head_tray)) * { visibility: hidden !important; }
+:root[data-spa][data-skeleton="loading"] :is(#main-content:not(:has(.desk[data-site-desk])), .desk[data-site-desk] > :not(.desk_side):not(.desk_gap), .site_foot, #head > :not(#head_signature):not(#head_tray):not(#head_path):not(#head_menu)), :root[data-spa][data-skeleton="loading"] :is(#main-content:not(:has(.desk[data-site-desk])), .desk[data-site-desk] > :not(.desk_side):not(.desk_gap), .site_foot, #head > :not(#head_signature):not(#head_tray):not(#head_path):not(#head_menu)) * { visibility: hidden !important; }
 :root[data-skeleton="loading"]:not([data-spa]) #head_tray > *, :root[data-skeleton="loading"]:not([data-spa]) #head_tray > * * { visibility: hidden !important; }
 :root[data-skeleton]:not([data-spa]) .memory_bg, :root[data-background-wait] .memory_bg, :root[data-skeleton]:not([data-spa]) #theme_background, :root[data-background-wait] #theme_background { visibility: hidden !important; }
 :root[data-spa] #loading_overlay::before { display: none; }

@@ -2,7 +2,7 @@
 
 - [?] [Default background quality](themes.md): slow rendering reduces contour/globe quality while preserving the live canvas in later GUI and browser sessions.
 
-- [?] [Keyboard workspace and research editing](desk.md): modifier-aware window actions, grouped menu keyboard navigation with Enter disclosure/Space activation, roving focus, site-footer editing controls and WYSIWYG fields and contextual section insertion; shared graph tools support direct labels, clipboard/history and keyboard selection. Desktop-session shortcut acceptance and the wider WCAG audit remain human review work.
+- [?] [Keyboard workspace and research editing](desk.md): modifier-aware window actions, grouped menu keyboard navigation with Enter activation and expansion, Space disclosure, roving focus, site-footer editing controls and WYSIWYG fields and contextual section insertion; shared graph tools support direct labels, clipboard/history and keyboard selection. Desktop-session shortcut acceptance and the wider WCAG audit remain human review work.
 
 CMS continuation: [implementation status, verification and remaining failures](cms-handoff.md).
 

@@ -129,6 +129,7 @@ function swap_header(tree: serialized_node): void {
     const signature = document.getElementById("head_signature")!
     const tray = document.getElementById("head_tray")!
     const next = to_dom(deserialize(tree)) as HTMLElement
+    next.querySelector("#head_menu")?.toggleAttribute("open", menu_open && !matchMedia("(orientation: portrait)").matches)
     // Keep the SVG attached to the same header. Moving it into a replacement
     // header would restart the signature's SMIL timeline in some browsers.
     for (const child of Array.from(header.childNodes)) if (child !== signature && child !== tray) child.remove()
@@ -143,7 +144,6 @@ function swap_header(tree: serialized_node): void {
         } else if (before_signature) header.insertBefore(child, signature)
         else header.append(child)
     }
-    document.getElementById("head_menu")?.toggleAttribute("open", menu_open && !matchMedia("(orientation: portrait)").matches)
 }
 
 const perf_on = (): boolean => { try { return location.search.includes("perf") || !!localStorage.getItem("jazu_perf") } catch { return false } }
@@ -156,6 +156,10 @@ function timed<T>(name: string, run: () => T): T {
 }
 
 function swap_page(payload: page_payload, prepared?: Node, retain_desk = true): Promise<unknown[]> {
+    // Capture at swap time so browsing another Sites row during the download keeps that focus.
+    const focused = document.activeElement as HTMLElement | null
+    const sites_focus = focused?.closest('.desk_side_page[data-path="site:pages"]')
+        ? focused.closest<HTMLElement>('.desk_side_item')?.dataset.entryId : undefined
     document.title = payload.title
     // switching language swaps the page without a reload: keep <html lang> (fonts, hyphenation, screen readers) and the spinner label in step
     if (payload.loading) document.documentElement.dataset.loading = payload.loading
@@ -174,6 +178,11 @@ function swap_page(payload: page_payload, prepared?: Node, retain_desk = true): 
     const next_main = prepared ?? to_dom(deserialize(payload.main))
     if (retain_desk) timed("preserve_site_desk", () => preserve_site_desk(next_main))
     timed("replaceChildren", () => document.getElementById("main-content")!.replaceChildren(next_main))
+    if (sites_focus && document.getElementById("head_menu")?.hasAttribute("open")) {
+        const row = [...document.querySelectorAll<HTMLElement>('.desk_side_page[data-path="site:pages"] .desk_side_item')]
+            .find(row => row.dataset.entryId === sites_focus)
+        row?.querySelector<HTMLElement>(focused?.matches('a') ? 'summary a[href]' : 'summary')?.focus({ preventScroll: true })
+    }
     if (payload.footer !== undefined) {
         const footer = to_dom(deserialize(payload.footer)), previous = document.querySelector(".site_foot")
         if (previous) previous.replaceWith(footer); else document.body.append(footer)
@@ -321,6 +330,7 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
     cancel_navigation = () => preview.restore()
     if (!await prepare_navigation()) { if (mine === navigation) { preview.restore(); cancel_navigation = () => {}; if (!push) history.replaceState(history.state, "", current_path) } return }
     if (mine !== navigation) return
+    if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open")
     const root = document.documentElement, controller = new AbortController(), signature = page_signature()
     let outgoing: ReturnType<typeof wipe_page> | undefined
     let incoming: ReturnType<typeof wipe_page> | undefined
@@ -402,7 +412,8 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
         cancel_navigation = () => {}
         announce(payload.title)
         setTimeout(() => requestIdleCallback?.(() => { if (current_path.split("?")[0] === url.pathname) record_shape(url.pathname) }), 900)
-        document.getElementById("main-content")!.focus({ preventScroll: true })
+        if (!document.activeElement?.closest('.desk_side') || !document.getElementById("head_menu")?.hasAttribute("open"))
+            document.getElementById("main-content")!.focus({ preventScroll: true })
     } catch {
         if (mine !== navigation) return
         cancel_navigation()

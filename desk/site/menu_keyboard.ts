@@ -76,10 +76,19 @@ export function init_menu_keyboard(): void {
         const index = list.indexOf(row)
         if (index < 0) return
         const tree = group.matches('.desk_side_page'), box = row.matches('summary') ? row.parentElement as HTMLDetailsElement : null
-        if (tree && box && event.key === 'Enter') {
+        if (tree && box && event.key === ' ') {
             event.preventDefault(); box.open = !box.open; rove(); return
         }
-        if (event.key === ' ' && (box || row.matches('a[href]'))) {
+        if (event.key === 'Enter' && tree && box) {
+            event.preventDefault()
+            box.open = true
+            const action = row.querySelector<HTMLElement>('a[href], button:not(:disabled)') ?? row
+            action.click()
+            // Native summary activation toggles disclosure; Enter always leaves it expanded.
+            box.open = true
+            rove(); return
+        }
+        if (event.key === ' ' && !tree && (box || row.matches('a[href]'))) {
             event.preventDefault()
             // Summary captions can expose a link/button; other rows already have delegated click actions.
             const action = box ? row.querySelector<HTMLElement>('a[href], button:not(:disabled)') ?? row : row

@@ -395,7 +395,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         disclosures.set(id, box.open)
         box.addEventListener("toggle", () => { disclosures.set(id, box.open) }, { signal: drawing.signal })
         head.addEventListener("keydown", event => {
-            if (event.target !== head || event.key !== " " || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+            if (event.target !== head || event.key !== "Enter" || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
             event.preventDefault(); picked = id; disclosures.set(id, true); draw(); activate()
         }, { signal: drawing.signal })
     }

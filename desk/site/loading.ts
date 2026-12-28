@@ -8,13 +8,15 @@ function busy(value: boolean): void {
     const main = document.getElementById("main-content")
     if (main) {
         main.setAttribute("aria-busy", String(value))
-        main.inert = value
+        const spa = document.documentElement.hasAttribute("data-spa") && main.querySelector('.desk[data-site-desk]')
+        main.inert = value && !spa
+        if (spa) for (const child of main.querySelectorAll<HTMLElement>('.desk[data-site-desk] > :not(.desk_side):not(.desk_gap)')) child.inert = value
     }
 }
 
 const content_targets = "#main-content, #head > :not(#head_signature):not(#head_tray), #head_tray > *, .site_foot"
-// #head_path is excluded so the breadcrumbs, updated at click time, stay put while the page wipes
-const page_targets = "#main-content, #head > :not(#head_signature):not(#head_tray):not(#head_path), .site_foot"
+// Wipe route content while the persistent sidebar, menu toggle and updated breadcrumbs stay interactive.
+const page_targets = '#main-content:not(:has(.desk[data-site-desk])), #main-content > .desk[data-site-desk] > :not(.desk_side):not(.desk_gap), #head > :not(#head_signature):not(#head_tray):not(#head_path):not(#head_menu), .site_foot'
 
 // During a page change a second, translucent signature draws itself in the middle of the screen while the page wipes away,
 // then scales to 0.9 and fades out. The header signature is never touched, so nothing jumps between header and center.
@@ -177,6 +179,7 @@ export function capture_skeleton(): void {
     }
     for (const side of document.querySelectorAll<HTMLElement>(".desk_side")) {
         covered.add(side)
+        if (document.documentElement.hasAttribute("data-spa")) continue
         const bounds = side.getBoundingClientRect(), head = side.querySelector(".desk_side_head")?.getBoundingClientRect()
         if (!head || bounds.width < 1 || bounds.height < 1) continue
         add_box(new DOMRect(bounds.left, bounds.top, bounds.width, head.bottom - bounds.top), "menu-head")
@@ -433,6 +436,12 @@ const current_shape_path = (): string => location.pathname
 export function show_shape(boxes: shape): () => void {
     const overlay = document.createElement("div")
     overlay.id = "page_skeleton"
+    const side = document.querySelector<HTMLElement>('.desk[data-site-desk] > .desk_side')
+    if (side && !matchMedia("(orientation: portrait)").matches && document.getElementById("head_menu")?.hasAttribute("open")) {
+        const bounds = side.getBoundingClientRect()
+        if (bounds.left < innerWidth / 2) overlay.style.left = `${bounds.right}px`
+        else overlay.style.right = `${innerWidth - bounds.left}px`
+    }
     overlay.setAttribute("aria-hidden", "true")
     const shapes = document.createElement("div")
     shapes.className = "loading_shapes"
