@@ -4,12 +4,14 @@ import { account_key, get_auth } from "../work/sign.ts"
 import { site_page_path } from "./root.ts"
 import { navigate } from "./spa.ts"
 import { set_draft_payload } from "./drafts.ts"
+import { footer_badge, displayed_source } from './footer.ts'
 import type { Editor_Command, Editor_Draft_Status } from "../../shared/content/editor.ts"
 
 type Command = (input: Editor_Command, polling?: boolean, endpoint?: string) => Promise<any>
 let started = false, endpoint = "", identity = "", generation = 0, busy = false, message = ""
 let status: Editor_Draft_Status = { pending: 0, revision: "", projects: [], owner: false }
 let send: Command
+let publisher = false
 const t = (key: string) => text(`site_${key}`)
 const address = (url = new URL(location.href)) => {
     const site = document.querySelector<HTMLElement>(".desk_site_map"), prefix = site?.dataset.sitePrefix || ""
@@ -18,21 +20,27 @@ const address = (url = new URL(location.href)) => {
 }
 
 function paint(): void {
-    document.querySelector(".site_drafts")?.remove()
-    if (!identity || !status.pending) return
-    const footer = document.querySelector(".site_foot")
+    const previous = document.querySelector<HTMLElement>('.site_drafts')
+    if (!identity || !publisher && !status.pending) { previous?.remove(); return }
+    const footer = document.querySelector(".site_foot_publish")
     if (!footer) return
-    const bar = document.createElement("span"), label = document.createElement("span")
-    bar.className = "site_drafts"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", t("draft_pending").replace("{count}", String(status.pending)))
-    label.setAttribute("role", "status"); label.textContent = message || t("draft_pending").replace("{count}", String(status.pending))
-    bar.append(label)
-    for (const action of ["publish", "discard"] as const) {
-        const button = document.createElement("button"); button.type = "button"
-        button.textContent = t(action === "publish" ? "publish" : "discard_drafts"); button.disabled = busy || status.publishing === true
-        button.addEventListener("click", () => { void perform(action) })
-        bar.append(button)
+    const bar = previous || document.createElement('span')
+    if (!previous) {
+        bar.className = 'site_drafts site_foot_group'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', t('publish'))
+        for (const action of ['discard', 'publish'] as const) {
+            const button = document.createElement('button'); button.type = 'button'; button.dataset.action = action
+            button.addEventListener('click', () => { void perform(action) }); bar.append(button)
+        }
+        const label = document.createElement('span'); label.setAttribute('role', 'status'); label.className = 'site_foot_message'; bar.append(label)
+        footer.append(bar)
     }
-    footer.append(bar)
+    bar.querySelector('[role="status"]')!.textContent = message
+    for (const action of ['discard', 'publish'] as const) {
+        const button = bar.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!
+        button.textContent = t(action === 'publish' ? 'publish' : 'discard_drafts')
+        button.disabled = busy || status.publishing === true || !status.pending
+        if (action === 'publish') footer_badge(button, status.pending, 'site_draft_count')
+    }
 }
 function install(): void {
     const mine = generation
@@ -40,7 +48,7 @@ function install(): void {
         try {
             const data = await send({ action: "preview", path: site_page_path(url.pathname), lang: address().lang }, false, endpoint)
             if (mine !== generation) return null
-            return data?.payload || null
+            return data?.payload ? { ...data.payload, source_node: data.source_node } : null
         } catch (error) {
             if (mine === generation) { message = error instanceof Error ? error.message : String(error); paint() }
             return null
@@ -65,7 +73,7 @@ async function reload_public(): Promise<void> {
     await navigate(url, false)
 }
 async function perform(action: "publish" | "discard"): Promise<void> {
-    if (busy) return
+    if (busy || !status.pending) return
     const cancel = document.documentElement.lang.startsWith("ja") ? "キャンセル" : "Cancel"
     if (action === "discard" && (!await confirm_box(t("discard_drafts_confirm"), t("discard_drafts"), cancel) || busy)) return
     const user = identity
@@ -73,6 +81,7 @@ async function perform(action: "publish" | "discard"): Promise<void> {
     try {
         await send({ action, ...address(), revision: status.revision }, false, endpoint)
         if (user !== identity) return
+        if (action === 'discard') document.dispatchEvent(new Event('jazu:discard-edits'))
         message = ""; await reload_public()
     } catch (error) { message = error instanceof Error ? error.message : String(error) }
     finally { busy = false; paint() }
@@ -85,6 +94,7 @@ export function init_cms(command: Command, select_endpoint: () => string): void 
         if (mine !== generation) return
         const changed = identity !== next, had_drafts = status.pending > 0
         identity = next
+        publisher = auth.user?.role === 'owner' && !auth.user.step_up
         if (changed) { endpoint = ""; status = { pending: 0, revision: "", projects: [], owner: false }; message = ""; set_draft_payload(); paint() }
         if (!next || auth.user?.step_up) { status = { pending: 0, revision: "", projects: [], owner: false }; set_draft_payload(); paint(); if (had_drafts) await reload_public(); return }
         endpoint ||= select_endpoint()
@@ -100,9 +110,26 @@ export function init_cms(command: Command, select_endpoint: () => string): void 
     }
     document.addEventListener("jazu:auth", () => { void refresh().catch(() => {}) })
     document.addEventListener("jazu:signed-out", () => {
+        publisher = false
         const pending = status.pending; generation++; identity = ""; endpoint = ""; status = { pending: 0, revision: "", projects: [], owner: false }
         set_draft_payload(); paint(); if (pending) void reload_public().catch(() => {})
     })
     document.addEventListener("jazu:page", paint)
+    document.addEventListener('jazu:editor-rights', event => { publisher = (event as CustomEvent<boolean>).detail; paint() })
+    // Only a visible authenticated view that depends on a node needs a liveness check.
+    // Reuse the authorized editor status request; do not open a guest socket or refresh the page.
+    let probing = false
+    const probe = async () => {
+        const node = displayed_source()
+        if (probing || document.hidden || !identity || !node) return
+        probing = true
+        try {
+            const project = /^\/projects\/([^/]+)$/.exec(address().path)?.[1]
+            await send({ action: 'drafts', ...address(), ...(project ? { project } : {}) }, false, `/api/_/editor?node=${encodeURIComponent(node)}`)
+        } catch { /* command reports loss to the source indicator; the current document remains readable. */ }
+        finally { probing = false }
+    }
+    setInterval(() => { void probe() }, 30000)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void probe() })
     void refresh().catch(() => {})
 }

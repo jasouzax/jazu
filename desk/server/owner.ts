@@ -107,7 +107,7 @@ async function start_owner(): Promise<void> {
         for (const type of ["windows", "window_added", "window_updated", "window_removed"]) current.on(type, message => owner_windows.apply(message))
         current.on("disconnected", () => owner_windows.clear())
         current.on_state(() => { void on_link_state(current) })
-        current.open()
+        announce(); current.open()
     } finally { starting = false }
 }
 

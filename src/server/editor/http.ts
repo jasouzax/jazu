@@ -18,6 +18,7 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
     if (!await verify_origin(request, secret, seen)) return api_error("unauthorized", "Invalid editor signature", 401)
     try {
         const input = await request.json() as Editor_Command
+        if (input.action === 'preview' && input.blocks !== undefined && purpose !== 'editor-owner') return api_error('forbidden', 'Owner required', 403)
         if (typeof input.editor_user !== "string" || !input.editor_user || input.editor_user.length > 512) return api_error("forbidden", "Verified editor identity required; reload the page", 403)
         if (is_owner_action(input.action) && (purpose !== "editor-owner" || input.target !== undefined)) return api_error("forbidden", "Only the site owner manages content, packages and plugins", 403)
         const private_action = ["drafts", "preview", "publish", "discard"].includes(input.action)

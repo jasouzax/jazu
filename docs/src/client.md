@@ -19,7 +19,7 @@ matching owners; they do not own replacement implementations of those features.
 | Group | Canonical files | Role |
 |---|---|---|
 | Boot and loading | `desk/site/boot.ts`, `loading.ts`, `page.ts` | Initial state, resource readiness and page lifecycle |
-| Navigation and header | `desk/site/spa.ts`, `root.ts`, `navigation.ts`, `header.ts`, `menus.ts`, `menu_keyboard.ts` | SPA navigation, portable URLs, menus and keyboard groups |
+| Navigation, header and footer | `desk/site/spa.ts`, `root.ts`, `navigation.ts`, `header.ts`, `footer.ts`, `menus.ts`, `menu_keyboard.ts` | SPA navigation, portable URLs, source status, editor slots, menus and keyboard groups |
 | Expertise | `desk/site/expertise.ts`, `search.ts`, `pager.ts` | Timeline, filtering and slide paging |
 | Themes | `desk/site/theme_switch.ts`; `engine/style/` | Lazy theme activation/rollback and generated fonts/styles |
 | Accounts | `desk/work/sign.ts`, `accounts.ts`, `passkeys.ts`; `desk/fs/personal.ts`, `home.ts` | Sessions, account dialogs and explicit home connections |
@@ -48,6 +48,12 @@ Same-page fragment links keep native navigation and CSS `:target` updates. Share
 Eligible click = plain left click on a same-origin link (`should_intercept`): modified clicks, `target`, `download` and `/api` links are never intercepted. It fetches `{path}/index.json` (bounded timeout; on failure it navigates normally), swaps title/SEO tags/breadcrumbs/tabs/actions and main (built with `to_dom` from the vnode tree), updates history, preserves Sites row focus in an open landscape menu (otherwise focuses main content) with a polite announcement, restores scroll, never replays the intro, rehydrates desk and expertise, and prefetches on hover/focus when allowed.
 
 Sites navigation keeps the landscape menu visible and interactive during wipes and loading skeletons, retains expanded rows by entry ID, and restores the focused row after replacing the page DOM. Browsing to another Sites row during a request retains that row’s focus. Portrait navigation closes the drawer through its existing slide transition. The shared menu keyboard owner assigns Enter to caption activation plus expansion and Space to disclosure alone.
+
+## Footer environment and controls
+
+`engine/tags/page.tsx` renders three slots: `.site_foot_environment`, centered Privacy/Sitemap navigation, and `.site_foot_controls` containing editor and publication slots. `desk/site/footer.ts` owns mounting, button groups, badges and displayed-content provenance. Shared geometry lives in `content/themes/init/footer.scss`; each named theme paints its controls and status dot. The existing header ResizeObserver reserves the footer's full responsive height.
+
+Public content identifies its current host. Local serving shows the serving address and port; verified native host information selects `app` or `desktop` inside Electron. Authenticated node-generated previews and editors retain the actual node from the editor response, independently of the selected Compute. Controllers mark rendered node-backed surfaces with `view_source`; hidden cached views do not override the page source or cause liveness checks. The footer observes workspace visibility and reuses the cached surface provenance when it becomes visible again. The indicator observes existing owner/realtime connections; a visible authenticated node-dependent document also reuses the authorized editor status request every thirty seconds. Guests acquire no transport for the footer. Gray means no required connection, orange connecting, green ready and red a lost required connection. Labels expose the state without relying on color.
 
 ## Header menus and search
 

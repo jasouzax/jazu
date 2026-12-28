@@ -8,12 +8,12 @@ test("certificate information is absent from site chrome", async ({ page }) => {
     await expect(page.locator("#jazu-lan-certificate")).toHaveCount(0)
 })
 
-test("Sites Edit remains below the header before selecting Overview", async ({ page }) => {
+test("Sites Edit stays in the footer before selecting Overview", async ({ page }) => {
     await page.route("**/api/_/session*", route => route.fulfill({ json: { user: { email: "owner@example.invalid", name: "Owner", role: "owner" }, csrf: "test", google_enabled: false } }))
     await page.goto("/privacy/")
-    const edit = page.locator(".desk_site_map > .desk_site_tools button")
+    const edit = page.locator(".site_foot_editor .site_page_edit")
     await expect(edit).toBeVisible()
-    expect(await edit.evaluate(node => getComputedStyle(node.parentElement!).position)).toBe("fixed")
+    expect(await edit.evaluate(node => getComputedStyle(node.closest(".site_foot")!).position)).toBe("fixed")
     expect(await edit.evaluate(node => { const rect = node.getBoundingClientRect(); return rect.top >= document.getElementById("head")!.getBoundingClientRect().bottom && node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) })).toBe(true)
     expect(await edit.evaluate(node => { const height = document.documentElement.scrollHeight; node.parentElement!.style.display = "none"; return document.documentElement.scrollHeight === height })).toBe(true)
 })
@@ -29,7 +29,7 @@ for (const width of [1440, 390]) test(`empty outline exposes footer Edit, sectio
     })
     await page.goto("/projects/jazu/")
     if (!await page.locator("#head_menu").evaluate(node => (node as HTMLDetailsElement).open)) await page.locator("#head_menu > summary").click()
-    await expect(page.locator('[data-path="desk:people"] > summary svg')).toHaveCount(1)
+    await expect(page.locator('[data-path="desk:people"] > summary .desk_menu_tab_icon')).not.toHaveText('')
     await page.locator('.desk_side_tabs_drop[data-path="desk:overview"] > summary').click()
     if (width < 600 && await page.locator("#head_menu").evaluate(node => (node as HTMLDetailsElement).open)) await page.locator("#head_menu > summary").click()
     const outline = page.locator(".desk_overview"), edit = page.locator(".site_foot .desk_overview_edit")

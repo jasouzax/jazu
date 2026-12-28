@@ -23,6 +23,7 @@ test("editor BFF requires owner and CSRF and signs bounded commands without forw
     }
     assert.equal((await editor_route(post(), fixture(false), upstream)).status, 404)
     assert.equal((await editor_route(post(), fixture(true, true), upstream)).status, 404)
+    assert.equal((await editor_route(post({ action: "preview", path: "/", lang: "en", blocks: [] }), fixture(false), upstream)).status, 404)
     const forged = post(); forged.headers.delete("x-jazu-csrf")
     assert.equal((await editor_route(forged, env, upstream)).status, 403)
     assert.equal((await editor_route(post({ payload: "x".repeat(524288) }), env, upstream)).status, 413)

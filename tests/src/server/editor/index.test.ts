@@ -346,3 +346,24 @@ test("a failed build rolls research edits back", async () => {
         assert.equal(readFileSync(join(f.root, "content/projects.xml"), "utf8"), before); assert.equal(f.git(["rev-parse", "HEAD"]), head)
     } finally { f.cleanup() }
 })
+
+
+test("unsaved page preview renders validated changes without creating a draft or writing content", async () => {
+    const f = fixture()
+    try {
+        const editor = new Editor(f.root, async () => { throw new Error("Preview must not build") })
+        await editor.ready
+        mkdirSync(editor.out, { recursive: true })
+        writeFileSync(join(editor.out, "index.json"), JSON.stringify({ styles: [], theme_styles: {} }))
+        const before = readFileSync(join(f.root, "content/pages.xml"), "utf8")
+        const input = { action: "preview" as const, path: "/privacy", lang: "en", name: "Unsaved page title", info: "Preview only", blocks: [{ tag: "hero", attrs: { name: "Unsaved hero" }, text: "", children: [] }] }
+        const result = await editor.command(input) as any
+        assert.match(JSON.stringify(result.payload.main), /Unsaved hero/)
+        assert.match(result.payload.title, /Unsaved page title/)
+        assert.equal((await editor.command({ action: "drafts", path: "/", lang: "en" }) as any).pending, 0)
+        assert.equal(readFileSync(join(f.root, "content/pages.xml"), "utf8"), before)
+        await assert.rejects(editor.command({ ...input, actor: "collaborator@example.com" }), /Only the owner/)
+        await assert.rejects(editor.command({ ...input, blocks: [{ tag: "hero", attrs: { onclick: "alert(1)" }, text: "", children: [] }] }))
+        await assert.rejects(editor.command({ ...input, blocks: [{ tag: "script", attrs: {}, text: "alert(1)", children: [] }] }), /Only hero/)
+    } finally { f.cleanup() }
+})

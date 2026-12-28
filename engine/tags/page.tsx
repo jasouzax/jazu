@@ -108,8 +108,10 @@ function main_content(ctx: render_ctx): { body: child; tabs: tab[]; has_desk: bo
 function footer(ctx: render_ctx): child {
     return (
         <footer class="site_foot">
-            <a href={localize(ctx.model, ctx.lang, "/privacy")}>{t(ctx, "privacy")}</a>{" "}
-            <a href={localize(ctx.model, ctx.lang, "/sitemap")}>{t(ctx, "sitemap")}</a>
+            <span class="site_foot_environment" data-state="idle"><span class="site_foot_dot" aria-hidden="true"/><span class="site_foot_source">{new URL(ctx.model.config.base_url).host}</span></span>
+            <nav class="site_foot_navigation" aria-label={t(ctx, "site_footer_navigation")}><a href={localize(ctx.model, ctx.lang, "/privacy")}>{t(ctx, "privacy")}</a>{" "}
+            <a href={localize(ctx.model, ctx.lang, "/sitemap")}>{t(ctx, "sitemap")}</a></nav>
+            <div class="site_foot_controls"><div class="site_foot_editor"/><div class="site_foot_publish"/></div>
             <noscript>
                 <p class="site_foot_note">{t(ctx, "cookie_note")}</p>
             </noscript>

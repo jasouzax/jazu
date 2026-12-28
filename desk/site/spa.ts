@@ -6,9 +6,11 @@ import { deserialize, to_dom, type serialized_node } from "../../shared/vnode/vn
 import { site_url, site_page_path, link_url, site_root, is_file_site } from "./root.ts"
 import { dist_connected } from "./dist.ts"
 import { draft_payload, draft_epoch } from "./drafts.ts"
+import { content_source } from './footer.ts'
 import { default_shape, record_shape, show_shape, stored_shape, begin_loading, finish_loading, cancel_page_loading, mark_media_loading, wipe_page, page_signature, motion_reduced, reveal_login_page } from "./loading.ts"
 
 type page_payload = {
+    source_node?: string
     path: string
     lang?: string
     loading?: string
@@ -188,6 +190,7 @@ function swap_page(payload: page_payload, prepared?: Node, retain_desk = true): 
         if (previous) previous.replaceWith(footer); else document.body.append(footer)
     }
     timed("sync_theme_radios", sync_theme_radios)
+    content_source(payload.source_node)
     // Page scripts (desk, header, expertise...) start after the new page has had a chance to paint.
     requestAnimationFrame(() => setTimeout(() => document.dispatchEvent(new Event("jazu:page"))))
     return styles

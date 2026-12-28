@@ -59,8 +59,7 @@ export async function project_settings_form(options: Project_Settings_Options): 
     const save = el("button", text("site_save")), cancel = el("button", text("site_cancel")), remove = el("button", text("site_project_delete"))
     save.type = "submit"; cancel.type = remove.type = "button"
     actions.append(save, cancel, remove, status); form.append(actions)
-    let changed = false
-    const mark = (value: boolean) => { changed = value; options.dirty(value) }
+    const mark = (value: boolean) => options.dirty(value)
     form.addEventListener("input", () => mark(true))
     const run = async (task: () => Promise<void>) => {
         form.inert = true; status.textContent = text("site_saving")
@@ -68,7 +67,7 @@ export async function project_settings_form(options: Project_Settings_Options): 
         catch (error) { status.textContent = error instanceof Error ? error.message : String(error) }
         finally { form.inert = false }
     }
-    cancel.addEventListener("click", () => { if (!changed || window.confirm(text("site_discard"))) { mark(false); form.remove() } })
+    cancel.addEventListener("click", () => { mark(false); form.remove() })
     remove.addEventListener("click", () => {
         if (!window.confirm(text("site_project_remove_confirm"))) return
         void run(async () => { await options.command({ ...request, action: "delete", revision: state.revision }); mark(false); form.remove(); options.removed() })

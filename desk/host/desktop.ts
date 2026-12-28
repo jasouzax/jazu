@@ -20,6 +20,7 @@ let sync_queue: Promise<void> = Promise.resolve()
 let identity_revision = 0
 let stop_native_windows: (() => void) | null = null
 export const desktop_session = (): boolean => info?.session === true
+export const desktop_environment = (): string => info ? info.session ? 'desktop' : 'app' : ''
 let stop_audio_controls: (() => void) | null = null
 let tray: ReturnType<typeof native_tray> | null = null
 // Every desk page of the desktop, not only /desk (embedded fixed desks and the personal server's own pages excluded)
@@ -128,7 +129,7 @@ function load_info(): void {
     starting = true
     void desktop_request<Desktop_Info>({ op: "info" }).then(value => {
         if (revision !== identity_revision) return
-        info = value; return sync_desktop()
+        info = value; document.dispatchEvent(new Event('jazu:desktop')); return sync_desktop()
     }).catch(error => { if (revision === identity_revision) console.error("Desktop:", error) }).finally(() => {
         starting = false
         if (revision !== identity_revision) load_info()
@@ -156,6 +157,7 @@ export function init_native_desktop(): void {
         if (!in_electron()) return
         identity_revision++; generation++
         leave_desktop(); tray?.dispose(); tray = null; info = null
+        document.dispatchEvent(new Event('jazu:desktop'))
         load_info()
     })
     // The bridge answers without a hello, so the desktop does not depend on a handshake that may have happened before this page's script ran

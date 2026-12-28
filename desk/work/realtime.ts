@@ -8,6 +8,7 @@ const requests = new Map<string, { resolve(value: any): void, reject(error: Erro
 const watches = new Map<string, Set<AbortSignal>>()
 const seen_notifications = new Set<string>()
 export const realtime_connected = () => connected
+export const realtime_state = (): 'idle' | 'connecting' | 'ready' | 'offline' => connected ? 'ready' : socket ? 'connecting' : identity ? 'offline' : 'idle'
 export const realtime_replaced = () => replaced
 function state(value: boolean): void { connected = value; document.dispatchEvent(new CustomEvent("jazu:realtime-state", { detail: { connected: value, replaced } })) }
 function stop(): void {
@@ -21,11 +22,13 @@ async function refresh(): Promise<void> {
     account = auth.user?.email ?? ""
     if (identity !== next) { stop(); identity = next; attempt = 0; replaced = false }
     if (identity && !socket && !replaced) connect()
+    else if (!identity) state(false)
 }
 function connect(): void {
     if (!identity || socket || replaced) return
     const revision = generation, url = new URL("/api/_/realtime", location.href); url.protocol = location.protocol === "https:" ? "wss:" : "ws:"
     const ws = socket = new WebSocket(url)
+    state(false)
     ws.addEventListener("message", event => {
         if (socket !== ws || revision !== generation) return
         if (event.data === "pong") { pong_at = Date.now(); return }

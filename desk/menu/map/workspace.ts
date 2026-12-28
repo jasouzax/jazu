@@ -978,7 +978,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     function mode(on: boolean): void {
         if (!on && drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
         const was_hidden = viewport.hidden, visible = on && !!map && kind !== "options", site = desk.querySelector<HTMLElement>(".desk_site_map")
-        const project_outline = !!site?.hasAttribute("data-site-outline") && (kind === "sites" || kind === "overview")
+        const project_outline = !!site?.hasAttribute("data-site-outline") && !site.querySelector(':scope > .desk_site_editor') && (kind === "sites" || kind === "overview")
         const outline_map = project_outline ? desk.querySelector<HTMLElement>('.desk_side_page[data-path="desk:overview"] .desk_map') : map
         const site_visible = visible && kind === "sites" && !project_outline, was_site_visible = !!site && !site.hidden
         if (was_site_visible && !site_visible) remember_map_scroll(site)

@@ -230,7 +230,7 @@ export function capture_skeleton(): void {
     // scroll controls must not add smaller boxes on top of those sections.
     const expertise = document.getElementById("expertise")
     if (expertise) covered.add(expertise)
-    const selector = "h1,h2,h3,p,button,input,textarea,summary,.landing_contact,.landing_btn,#head_path > a,#head_tabs > a,.site_foot > a"
+    const selector = "h1,h2,h3,p,button,input,textarea,summary,.landing_contact,.landing_btn,#head_path > a,#head_tabs > a,.site_foot_navigation a"
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
         if (element.closest("#head_signature, [hidden]")) continue
         if (document.documentElement.hasAttribute("data-spa") && element.closest("#head_tray")) continue

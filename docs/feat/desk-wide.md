@@ -11,4 +11,6 @@
 - [?] The editor role validates owner/CSRF/signed requests and persists private, identity-scoped drafts without builds or commits. Footer Publish builds the accumulated overlay once, commits its content and swaps local served output. Discard and failed publication retain project code files.
 - [?] Existing print layouts work through the Sites map container, including when windows cover that map.
 
+- [?] Three-part footer: displayed-source connection status, centered navigation, grouped page/project editing controls with unsaved-change badges, and authorized Discard/Publish controls with draft counts. See [footer runtime](../src/client.md#footer-environment-and-controls) and [editing lifecycle](../src/editor.md).
+
 Implementation and local commands: [editor guide](../src/editor.md). Verification entry points: `tests/desk_sites.spec.ts`, `tests/blog_media.spec.ts`, `tests/src/server/editor/index.test.ts`, `tests/cloud/api/editor.test.ts`, and `tests/shared/desk/menus.test.ts`.

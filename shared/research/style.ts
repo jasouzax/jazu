@@ -62,8 +62,6 @@ ${indents}
 export const research_screen_css = `
 .desk_overview { grid-area: 1 / 2 / -1 / -1; box-sizing: border-box; min-width: 0; min-height: 0; overflow: auto; position: relative; isolation: isolate; padding: 0 1.25rem 4rem; --rv-offset: 0px; }
 /* Overview owns these controls; the site's persistent footer owns their placement. */
-.site_foot:has(> .desk_overview_tools:not([hidden])) { height: auto; flex-wrap: wrap; align-items: center; overflow: visible; }
-.site_foot > .desk_overview_tools { display: flex; align-items: center; justify-content: flex-end; min-width: 0; max-width: 100%; margin-inline-start: auto; }
 .desk_overview_tools[hidden] { display: none !important; }
 .desk_overview_tools > .desk_overview_edit { padding: .3em .7rem; border: 0; background: none; }
 .desk_overview_tools > .desk_overview_edit { font: inherit; color: inherit; text-transform: uppercase; cursor: pointer; }
@@ -137,7 +135,7 @@ export const research_screen_css = `
 .desk_overview_bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .4rem; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 0; padding: .2rem .4rem; }
 .desk_overview_bar button, .desk_overview_form button:not(.desk_map_view button), .desk_overview_kind { min-height: 2rem; box-sizing: border-box; font: inherit; font-size: .85em; padding: .3em .65em; border: 1px solid transparent; border-radius: .35rem; background: transparent; color: inherit; cursor: pointer; }
 .desk_overview_bar button:disabled { opacity: .4; cursor: default; }
-.desk_overview_bar .desk_overview_save { border-color: currentColor; font-weight: 700; }
+.desk_overview_bar .desk_overview_save { font-weight: 700; }
 .desk_overview_bar .desk_overview_undo, .desk_overview_bar .desk_overview_redo { width: 2rem; padding: 0; font: 1.4rem/1 sans-serif; }
 .desk_overview_status { flex: 1; min-width: 8rem; margin: 0; padding-inline: .4rem; font-size: .75em; }
 .desk_overview_row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: .35rem 0 1.15rem; position: relative; }
