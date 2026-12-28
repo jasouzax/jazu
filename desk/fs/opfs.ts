@@ -69,7 +69,7 @@ export function toggle_hidden(): void {
 // Uploads stay in a memory directory until explicitly saved into /home/user.
 const temporary_files = memory_directory("tmp")
 let home_node: fs_node | null = null
-let account_node: fs_node | null = null
+let account_mount: { name: string, handle: dir_handle } | null = null
 let filesystem_ready: Promise<void> = Promise.resolve()
 const public_roots = new WeakSet<fs_node>()
 export function filesystem_initialized(): Promise<void> { return filesystem_ready }
@@ -1433,20 +1433,28 @@ async function mount_account_home(root: fs_node): Promise<void> {
     if (mount === undefined) return
     // Root-owned provider mounts replace system aliases; never seed account files into a device folder.
     if (!home || typeof (home.handle as memory_handle | null)?.mount !== "function") return
-    if (!mount && account_node === null) return
-    if (account_node) {
-        const previous = account_node
-        home.children = (home.children ?? []).filter(child => child !== previous)
+    if (!mount && account_mount === null) return
+    if (account_mount) {
+        const previous = account_mount, owner = previous.handle
+        const current = await (home.handle as dir_handle).getDirectoryHandle(previous.name)
+        if ((current.native_handle ?? current) !== (owner.native_handle ?? owner)) throw new Error("Account home conflicts with an existing folder")
         await (home.handle as dir_handle).removeEntry(previous.name, { recursive: true })
-        account_node = null
+        // Directory reads can replace cached node objects while removal awaits.
+        // Clear this owned alias by path after unmounting, preserving unrelated folders.
+        home.children = (home.children ?? []).filter(child => child.name !== previous.name)
+        account_mount = null
     }
     if (mount) {
         const { identity, handle, writable } = mount
-        if (home.children?.some(child => child.name === identity.name)) throw new Error("Account home conflicts with an existing folder")
-        account_node = { name: identity.name, path: identity.home, kind: "dir", info: identity.email, parent: home, children: null, handle, writable }
+        // Cached children may still describe an unmounted alias. Check the owning
+        // directory before mounting, and never replace an existing provider folder.
+        for await (const child of (home.handle as dir_handle).values()) if (child.name === identity.name) throw new Error("Account home conflicts with an existing folder")
+        home.children = (home.children ?? []).filter(child => child.name !== identity.name)
+        const node: fs_node = { name: identity.name, path: identity.home, kind: "dir", info: identity.email, parent: home, children: null, handle, writable }
         provider_writes.set(handle, writable)
         ;(home.handle as memory_handle).mount(identity.name, handle)
-        ;(home.children ??= []).push(account_node)
+        account_mount = { name: identity.name, handle }
+        ;(home.children ??= []).push(node)
     }
     const etc = find_node("/etc", root)?.handle as dir_handle | null
     if (etc) {

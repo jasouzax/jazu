@@ -91,7 +91,9 @@ Every kernel process publishes stdout/stderr events, including child processes f
 
 `desk/plugin/loader.ts` loads the plugin manifest, picks the first matching plugin/case via `shared/content/plugin.ts`, and asks `desk/window/index.ts` for the body (`text`, `hex`, `folder`, `media`, `shell`, `markdown`, `default`) or a plugin script's `render`. Plugin scripts can contribute through `host.state.desk` / `host.state.windows`.
 
-Built-in People, Versions, Computes node-kind and map toolbar icons use `state.data.icons`, serialized from the configured theme vocabulary. Component action names select existing glyph tokens; they do not carry a separate SVG artwork catalog. Map connector/shape SVG remains authored geometry.
+Computes labels, creation defaults and connection messages use configured `compute_*` language keys, together with existing file-action labels. Serialized owner text also supplies mount/Drive controls and router status templates. Map actions delegate by stable `data-compute-action` values instead of translated button titles. Personal home controls reuse `desk/fs/account.ts` (`set_account_home`) to select a connected Google Drive folder or return to browser storage, preserving both sources. Existing saved names and network addresses remain data. Account remount ownership tracks the live handle separately from cached tree nodes: directory reads can replace those nodes while removal awaits. Verify the owned handle before unmounting and check real directory entries for name collisions. Save failures retain their provider error in the window status.
+
+Built-in People, Versions, Computes node-kind and map toolbar icons use `state.data.icons`, serialized from the configured theme vocabulary. Dialog close controls receive the configured close glyph explicitly, including the existing non-Desk account/header data path. Component action names select existing glyph tokens; they do not carry a separate SVG artwork catalog. Map connector/shape SVG remains authored geometry.
 
 ## Public resources
 

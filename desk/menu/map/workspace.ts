@@ -479,13 +479,13 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
                 if (node.active || node.picked) {
                     // Bottom: add a child (router -> computer, computer -> filesystem). Top right: delete this entity.
                     const actions: [string, string, string, string][] = []
-                    if (node.kind === "router") actions.push(["add", "+", "Add computer", "Compute"])
-                    else if (node.kind === "computer") actions.push(["add", "+", "Add filesystem", "Filesystem"])
-                    actions.push(["delete", "\u2212", `Delete ${node.name}`, "Delete"])
-                    for (const [type, glyph, label, title] of actions) {
+                    if (node.kind === "router") actions.push(["add", state.data?.icons?.plus || "", text("compute_add_computer"), "create"])
+                    else if (node.kind === "computer") actions.push(["add", state.data?.icons?.plus || "", text("compute_add_filesystem"), "filesystem"])
+                    actions.push(["delete", state.data?.icons?.delete || "", text("compute_delete_label").replace("{name}", node.name), "delete"])
+                    for (const [type, glyph, label, action] of actions) {
                         const button = el("button", `desk_map_action desk_map_action_${type}`, glyph); button.type = "button"; button.ariaLabel = label; button.title = label
                         button.addEventListener("pointerdown", event => event.stopPropagation(), { signal })
-                        button.addEventListener("click", event => { event.stopPropagation(); const real = proxy(title); if (real && !real.disabled) real.click() }, { signal })
+                        button.addEventListener("click", event => { event.stopPropagation(); const real = proxy(action); if (real && !real.disabled) real.click() }, { signal })
                         card.append(button)
                     }
                 }
@@ -576,7 +576,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         card.append(form)
     }
     // The list's own New / Delete buttons do the real work (create, confirm, persist); the map's buttons press them for the picked node.
-    const proxy = (title: string): HTMLButtonElement | null => desk.querySelector<HTMLButtonElement>(`.desk_menu_options[data-options-for="desk:computes"] button[title="${title}"]`)
+    const proxy = (action: string): HTMLButtonElement | null => desk.querySelector<HTMLButtonElement>(`.desk_menu_options[data-options-for="desk:computes"] button[data-compute-action="${action}"]`)
     // View mode: drag a computer onto a router, or a filesystem onto a computer. The layout stays automatic; only the parent changes.
     function begin_move(card: HTMLElement, node: Map_Node, start: PointerEvent): void {
         const parent_kind = node.kind === "computer" ? "router" : "computer"
