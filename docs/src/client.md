@@ -1,31 +1,39 @@
-# Browser runtime (`src/web/client`)
+# Browser runtime (`desk/`)
 
-Plain TypeScript bundled by esbuild into IIFE scripts (classic scripts, not modules, so a wrong MIME type on `.js` cannot break them). No framework. Bundles produced by `bundle_runtime()` in `build.ts`: `page` (main), `theme_switch` (lazy), `desk_shell` (lazy shell registration), one `wasm_worker*` per program, and the inline `boot`. Back to [site developer guide](README.md).
+`engine/build/bundle.ts` owns runtime output. It bundles the page entry, theme
+switcher and lazy shell registration as classic scripts, the shared kernel worker
+and program loaders/adapters as their required modules, and boot as inline code.
+All require the correct asset MIME/cache policy in `shared/http/assets.ts`.
+Back to the [site developer guide](README.md).
 
-> Some file headers still say `client_desk_*.ts`, `jazu.config.ts` or `client_proc_types.ts`: those are generation-11 names. The files are now `desk_*.ts` and `proc_types.ts`. Google sign-in uses the Worker's configured client/secret and `/api/_/session`; browser profile data is not trusted as authentication. See [the Work sign-in guide](../feat/work.md#google-sign-in).
+Google sign-in uses the Worker's configured client/secret and `/api/_/session`;
+browser profile data is not authentication. See the [Work guide](../feat/work.md#google-sign-in).
 
 The inline boot entry normalizes canonical directory URLs before starting its loading lifecycle. After requesting a trailing-slash redirect it returns normally; navigation is not signalled with an uncaught sentinel exception.
 
 ## File map
 
-| Group | Files | Role |
+Directory prefixes below are relative to the repository root; adjacent filenames share that directory. Entry points compose the
+matching owners; they do not own replacement implementations of those features.
+
+| Group | Canonical files | Role |
 |---|---|---|
-| Boot & loading | `boot.ts`, `loading.ts` | Inline first-paint state; skeleton lifecycle |
-| Navigation | `spa.ts`, `page.ts`, `scroll.ts`, `menus.ts`, `menu_keyboard.ts`, `search.ts`, `pager.ts` | SPA swaps, tab spy, dropdown filters, grouped keyboard focus, clipboard, expertise search, slide pager |
-| Expertise | `expertise.ts` | Scroll-snap slider ↔ URL fragment state (CSS `:target` is the state machine) |
-| Themes | `theme_switch.ts` | Lazy theme load, fade, rollback |
-| Accounts | `sign.ts`, `connect_folder.ts`, `home_directory.ts`, `memory_fs.ts` | Google sign-in popup, local folder mount, OPFS home, memory-only handles |
-| Live transport | `realtime.ts`, `realtime_time.ts` | Site-wide account sockets, Work-only guest acquisition, channel-neutral events, opt-in notifications and a local presence clock |
-| Personal server desk | `desk_server.ts`, `desk_server_owner.ts`, `server_*.ts` | `/server`: public fastfetch, the owner's Pi filesystem, terminal, script log and live site feed (contract: [../feat/server.md](../feat/server.md)) |
-| Work messaging | `desk_messages.ts`, `work_session.ts`, `../work_profile.ts` | Encrypted conversations, Files-style client entities, account avatars and shared Google profile-image URL validation (also used by the Worker) |
-| Desk windows | `desk.ts`, `desk_view.ts`, `desk_folder*.ts`, `desk_media.ts`, `desk_markdown.ts`, `desk_previews.ts`, `desk_syntax.ts`, `desk_mime.ts`, `desk_navigation.ts`, `desk_selection.ts`, `desk_files_util.ts`, `desk_paths.ts`, `desk_plugins.ts`, `desk_flow.ts`, `desk_flow_rules.ts` | See [desk.md](desk.md) |
-| Filesystem | `desk_fs.ts`, `desk_fs_permissions.ts`, `desk_vfs.ts` | The file tree and its POSIX-like view for processes |
-| Processes | `kernel.ts`, `proc_types.ts`, `desk_proc.ts`, `desk_shell.ts`, `desk_users.ts`, `wasm_*.ts` | Kernel, shell, WASM workers |
-| Print | `print.ts` | Date/age refresh on `beforeprint` |
+| Boot and loading | `desk/site/boot.ts`, `loading.ts`, `page.ts` | Initial state, resource readiness and page lifecycle |
+| Navigation and header | `desk/site/spa.ts`, `root.ts`, `navigation.ts`, `header.ts`, `menus.ts`, `menu_keyboard.ts` | SPA navigation, portable URLs, menus and keyboard groups |
+| Expertise | `desk/site/expertise.ts`, `search.ts`, `pager.ts` | Timeline, filtering and slide paging |
+| Themes | `desk/site/theme_switch.ts`; `engine/style/` | Lazy theme activation/rollback and generated fonts/styles |
+| Accounts | `desk/work/sign.ts`, `accounts.ts`, `passkeys.ts`; `desk/fs/personal.ts`, `home.ts` | Sessions, account dialogs and explicit home connections |
+| Live messaging | `desk/work/realtime.ts`, `session.ts`, `files.ts`, `drive.ts`; `desk/site/notice_tray.ts` | Work transport, private records/storage and notifications |
+| Personal server | `desk/server/desk.ts`, `owner.ts`, `sessions.ts`, `windows.ts`, `link.ts` | Connected compute windows, terminals and owner controls; see [Server](server.md) |
+| Workspace windows | `desk/index.ts`, `desk/window/`, `desk/action/`, `desk/menu/` | Window lifecycle, viewers, actions and contextual menus; see [Desk](desk.md) |
+| Filesystems | `desk/fs/opfs.ts`, `vfs.ts`, `public.ts`, `memory.ts`, `permissions.ts`, `drive.ts`, `system.ts` | Shared filesystem tree, mounts, permissions and system metadata |
+| Processes | `desk/kernel/`, `desk/program/<name>/program.json`, `desk/window/shell.ts` | Shared worker ABI and executable registration; [command guide](desk-commands.md) |
+| CMS | `desk/site/cms_manager.ts` and its `cms_*` modules; `desk/menu/sites.ts` | Content manager and Sites editing; [Editor](editor.md) |
+| Print and blog media | `desk/site/print.ts`, `desk/blog/player.ts` | Date/age updates, scene playback and export |
 
 ## Boot, theme and loading lifecycle
 
-1. The **inline boot script** (`boot.ts`, hashed into the CSP) adds the `js` class, marks the intro, restores `data-theme`/`data-mode` from local storage, and loads the real theme stylesheet **without blocking**. It fails open if a stylesheet is unavailable (restrictive extensions): the inline layout stays usable with system fonts.
+1. The **inline boot script** (`boot.ts`, hashed into the CSP) adds the `js` class, marks the intro, restores the stored color mode and observes the generated theme stylesheet without blocking parsing. Theme selection and activation stay with `theme_switch.ts` and `loading.ts`. It fails open if a stylesheet is unavailable (restrictive extensions): the inline layout stays usable with system fonts.
 2. Inline boot captures fixed placeholder rectangles **before** the theme activates, so fonts and theme geometry cannot move the skeleton. Each placeholder has its own moving shine layer.
 3. When resources settle, complementary diagonal masks remove the placeholders and reveal the content while the neutral backdrop fades into the theme colour; the background renderer starts afterwards. Content already in view skips its entrance animation. Visible images and fonts get a bounded readiness wait.
 4. **SPA page swaps** preserve the existing signature SVG. **Theme changes** pass through the neutral layout, remove the previous font stylesheet, and restore the previous theme on failure. Reduced motion and paused motion stop shimmer/wipes. Without JavaScript pages use ordinary stylesheet links.
@@ -33,24 +41,34 @@ The inline boot entry normalizes canonical directory URLs before starting its lo
 
 Verify with `npm run make` followed by `npm run test:loading:browser` (needs Playwright's Chromium).
 
-## SPA navigation (`spa.ts`)
+## SPA navigation (`desk/site/spa.ts`)
 
 Same-page fragment links keep native navigation and CSS `:target` updates. Shared layout enables smooth scrolling when reduced motion is off; the router honors that CSS behavior for fragment navigation while restoring saved history positions and new pages instantly.
 
-Eligible click = plain left click on a same-origin link (`should_intercept`): modified clicks, `target`, `download` and `/api` links are never intercepted. It fetches `{path}/index.json` (3 s timeout; on failure it navigates normally), swaps title/SEO tags/breadcrumbs/tabs/actions and main (built with `to_dom` from the vnode tree), updates history, moves focus to the main heading with a polite announcement, restores scroll, never replays the intro, rehydrates desk and expertise, and prefetches on hover/focus when allowed.
+Eligible click = plain left click on a same-origin link (`should_intercept`): modified clicks, `target`, `download` and `/api` links are never intercepted. It fetches `{path}/index.json` (bounded timeout; on failure it navigates normally), swaps title/SEO tags/breadcrumbs/tabs/actions and main (built with `to_dom` from the vnode tree), updates history, moves focus to the main heading with a polite announcement, restores scroll, never replays the intro, rehydrates desk and expertise, and prefetches on hover/focus when allowed.
 
 ## Header menus and search
 
 Dropdowns order by recent visits (local only, up to 50). Search reads `assets/nav_index.json` (path, name, info, rank, language) with a scored subsequence match; the expertise search (`search.ts`) filters timeline, dots and slides client-side across all skills.
 
-## Filesystem and accounts
+## Filesystems, accounts and capability limits
 
-- `/home/user` belongs to the visitor: browser private storage (OPFS) by default. **Connect with Folder** (account menu) mounts a chosen local folder through the File System Access API. Existing home entries are copied into it; collisions get ` (N)` before the extension; existing directory trees stay intact; originals remain in private storage as backup. New files, saves, uploads, moves, deletes, shell writes and preview caches then use the chosen folder. Connections are remembered in IndexedDB; a browser may require re-selecting the folder. Missing permission disables file creation instead of falling back to stale private storage. Browsers without the directory picker show the action disabled. Requires a secure context (HTTPS or localhost).
-- `/tmp` is **memory only**; uploads land there (`memory_fs.ts` opens no OPFS/IndexedDB/localStorage/network).
-- `/srv` is public published resources (read-only; in-memory overlay for edits). Consistent browser mounting of `/srv` is unfinished ([status](../feat/filesystem.md)).
-- `/proc`, `/dev`, `/bin` come from the kernel.
-- Previews: PNGs under `/home/user/.cache/previews`, lazily generated, limited to 256 entries; never cached for their own cache folder.
+`desk/fs/home.ts` owns the visitor home and explicit folder connection; its
+permission state controls writes. `desk/fs/drive.ts` implements Drive-backed
+storage with the account/session owners in `desk/work/`. These implementations
+exist; their remaining limits are tracked in [COMPONENTS.md](../../COMPONENTS.md)
+and the [filesystem](../feat/filesystem.md)/[Work](../feat/work.md) guides.
 
-## Known gaps
+`/tmp` uses `desk/fs/memory.ts`. Published `/srv` resources come from the public
+filesystem manifest; connected project and device mounts use their own providers
+and permissions. `/proc`, `/dev` and executable `/bin` records belong to the
+kernel. Do not seed defaults after an arbitrary storage error: reuse
+`desk/fs/system.ts` only during filesystem creation. The [Desk guide](desk.md)
+owns the detailed mount and preview-cache behavior.
 
-`innerHTML` assignments remain in `pager.ts`, `search.ts`, `desk.ts`, `desk_markdown.ts` (Markdown is rendered with HTML disabled). Cloud features (Google Drive storage, Work client) are unimplemented ([status](../feat/filesystem.md), [work](../feat/work.md)).
+HTTP(S) worker execution needs cross-origin isolation. A `file://` site has no
+SPA, service worker or terminal workers; use the supported local server for those
+capabilities. Native browser pages additionally need a connected compute-bound
+browser client. The [command guide](desk-commands.md) documents actual program
+capabilities and unsupported operations; a MIME entry or tool name is not proof
+that a corresponding runtime feature exists.
