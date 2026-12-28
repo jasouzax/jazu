@@ -4,6 +4,8 @@ Plain TypeScript bundled by esbuild into IIFE scripts (classic scripts, not modu
 
 > Some file headers still say `client_desk_*.ts`, `jazu.config.ts` or `client_proc_types.ts`: those are generation-11 names. The files are now `desk_*.ts` and `proc_types.ts`. Google sign-in uses the Worker's configured client/secret and `/api/_/session`; browser profile data is not trusted as authentication. See [the Work sign-in guide](../feat/work.md#google-sign-in).
 
+The inline boot entry normalizes canonical directory URLs before starting its loading lifecycle. After requesting a trailing-slash redirect it returns normally; navigation is not signalled with an uncaught sentinel exception.
+
 ## File map
 
 | Group | Files | Role |

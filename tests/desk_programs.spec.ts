@@ -3,7 +3,9 @@ import { PDFDocument } from "pdf-lib"
 const expect = base_expect.configure({ timeout: 30000 })
 
 async function terminal(page: Page) {
-    await page.locator(".desk_wbox").last().getByRole("button", { name: "Open terminal", exact: true }).click()
+    const open = page.locator(".desk_wbox").last().getByRole("button", { name: "Open terminal", exact: true })
+    if (!await open.count()) await page.keyboard.press("Control+Enter")
+    await open.click()
     const screen = page.locator(".xterm-rows")
     await expect(screen).toContainText("user@jasouza:")
     const send = async (command: string) => { await page.locator(".xterm-helper-textarea").pressSequentially(command); await page.keyboard.press("Enter") }
@@ -117,7 +119,8 @@ test("project desks focus their project directory and share commands and the vis
 test("real additional WASMs run against the shared browser kernel and filesystem", async ({ page }) => {
     test.setTimeout(180000)
     const failures: string[] = [], wasm: string[] = []
-    page.on("pageerror", error => failures.push(error.message))
+    let stage = "boot"
+    page.on("pageerror", error => failures.push(`${stage}: ${error.stack || error.message}`))
     page.on("request", request => { if (request.url().endsWith(".wasm")) wasm.push(request.url()) })
     await page.goto("/desk")
     const registry = await (await page.request.get("/assets/wasm/manifest.json")).json()
@@ -130,25 +133,31 @@ test("real additional WASMs run against the shared browser kernel and filesystem
     for (const image of registry) expect((await page.request.get(image.worker)).headers()["cross-origin-embedder-policy"]).toBe("require-corp")
     expect(wasm).toHaveLength(0)
     const { screen, send, line } = await terminal(page)
+    stage = "identity"
     await send("whoami; id; echo IDENTITY_OK")
     await expect(line("IDENTITY_OK")).toBeVisible()
     await expect(line("user")).toBeVisible()
     await expect(screen).toContainText("uid=1000(user)")
+    stage = "fastfetch"
     await send("fastfetch --version; fastfetch --logo none --structure OS:Kernel:Uptime:CPU:Memory --pipe true; echo FASTFETCH_OK")
     await expect(line("FASTFETCH_OK")).toBeVisible({ timeout: 30000 })
     await expect(screen).toContainText("2.40.4")
     await expect(screen).toContainText("Jazu Browser Desktop")
+    stage = "htop version"
     await send("htop --version; echo HTOP_VERSION_OK")
     await expect(line("HTOP_VERSION_OK")).toBeVisible()
     await expect(screen).toContainText("3.4.1")
+    stage = "htop interactive"
     await send("htop")
     await expect(screen).toContainText("Tasks:", { timeout: 15000 })
     await expect(screen).toContainText("htop")
     await page.screenshot({ path: ".cache/desk-browser-results/htop-browser.png" })
     await page.locator(".xterm-helper-textarea").pressSequentially("q")
     await expect(screen).toContainText("user@jasouza:/home/user$")
+    stage = "htop exit"
     await send("echo HTOP_EXIT_OK")
     await expect(line("HTOP_EXIT_OK")).toBeVisible()
+    stage = "tcc"
     await send("printf '#include <stdio.h>\\nint hello(int x) { return x + 7; }\\n' > /home/user/hello.c; tcc -c /home/user/hello.c -o /home/user/hello.o; echo TCC_STATUS_$?")
     await expect(line("TCC_STATUS_0")).toBeVisible({ timeout: 30000 })
     expect(await page.evaluate(async () => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle("hello.o")).getFile()).slice(0, 4).arrayBuffer())])).toEqual([0x7f, 69, 76, 70])
@@ -190,7 +199,7 @@ test("su changes real process credentials and only home file changes survive rel
 test("additional language, database and image executables share persistent Desk files", async ({ page }) => {
     test.setTimeout(180000)
     const failures: string[] = []
-    page.on("pageerror", error => failures.push(error.message))
+    page.on("pageerror", error => failures.push(error.stack || error.message))
     await page.goto("/desk")
     await page.evaluate(async () => {
         const root = await navigator.storage.getDirectory()
