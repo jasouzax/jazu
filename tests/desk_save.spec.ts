@@ -3,7 +3,8 @@ import { test, expect, type Page } from "./desk_fixture.ts"
 
 async function readonly_editor(page: Page): Promise<void> {
     await page.route("**/readonly.txt", route => route.fulfill({ status: 200, contentType: "text/plain", body: "original read-only source" }))
-    await page.goto("/desk")
+    await page.goto("/desk/")
+    await page.locator('#head_tabs a[href^="#desk_win_"]').first().click()
     const source = page.locator(".desk_wbox_head_path").first()
     await source.fill("/readonly.txt"); await source.press("Enter")
     await expect(page.locator(".desk_wbox_body_text_input").first()).toHaveValue("original read-only source")
