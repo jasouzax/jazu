@@ -126,6 +126,8 @@ These systems enable packages, binaries, virtual filesystems, and compilers to i
 | **`postscript_suite`** (`enscript`, `a2ps`) | **`custom`** | Custom C plain text to PostScript converter (`group13/postscript_suite.c`). |
 | **`doc_suite`** (`antiword`, `docx2txt`, `odt2txt`) | **`custom`** | Custom C document stream and XML text extractor (`group13/doc_suite.c`). |
 | **`image_suite`** (`pngtopnm`, `pnmtopng`, `jpegtopnm`, `pnmtojpeg`, `jpegoptim`) | **`custom`** | Custom C image converters built on `stb_image.h` and `stb_image_write.h` (`group14/image_suite.c`). |
-| **`audio_suite`** (`sox`, `soxi`, `oggdec`, `oggenc`, `opusdec`, `opusenc`) | **`custom`** | Custom C WAV synthesizer and audio header parser using `stb_vorbis.h` (`group15/audio_suite.c`). |
+| **`audio_suite`** (`sox`, `soxi`) | **`custom`** | JAZU PCM16 WAV synthesis, inspection and transforms (`desk/program/audio_suite/audio_suite.c`); no upstream SoX identity. |
+| **`opusenc`, `opusdec`** | **`upstream`** | opus-tools 0.2, Opus 1.6.1, libopusenc 0.3, opusfile 0.12 and libogg 1.3.6; local files/pipes, no HTTP or FLAC input. |
+| **`oggenc`, `oggdec`** | **`upstream`** | vorbis-tools 1.4.3, libvorbis 1.3.7 and libogg 1.3.6; real Vorbis encoding/decoding. |
 | **`disk_archive_suite`** (`iat`, `7z`, `p7zip`) | **`custom`** | Custom C ISO 9660 and 7z archive header extractor (`group16/disk_archive_suite.c`). |
 

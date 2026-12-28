@@ -28,6 +28,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         const command = JSON.parse(body) as Record<string, unknown> | null
         if (!command || typeof command !== "object" || Array.isArray(command)) return api_error("invalid_request", "Command required", 400)
         if (!owner && is_owner_action(command.action)) return api_error("not_found", "Not found", 404)
+        if (!owner && command.action === 'preview' && command.blocks !== undefined) return api_error('not_found', 'Not found', 404)
         delete command.resource
         delete command.editor_user; delete command.draft_grants
         command.editor_user = session.subject
@@ -65,7 +66,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
             command.draft_grants = grants
             const response = await forward(command, purpose, origin)
             if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
-            return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", ...(context?.node ? { "x-jazu-editor-node": context.node } : {}) } })
+            return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", "x-jazu-editor-node": context?.node || new URL(request.url).searchParams.get("node") || Object.entries(JSON.parse(env.NODE_ORIGINS || "{}")).find(([, value]) => value === origin)?.[0] || "personal" } })
         }
         // Catalog-managed codebases keep their independent grants and native roots; site-owner CMS authority cannot bypass them.
         if (command.target === "project" && (await resource_catalog(env)).resources.some(resource => resource.project === command.project)) return api_error("not_found", "Use the project's resource controls", 404)
@@ -95,7 +96,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         deadline = AbortSignal.timeout(20000)
         const response = await upstream(new Request(target, { method: "POST", headers, body: signed_body, redirect: "manual", signal: deadline }))
         if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
-        return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", ...(project_node ? { "x-jazu-editor-node": project_node } : {}) } })
+        return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", "x-jazu-editor-node": project_node || new URL(request.url).searchParams.get("node") || Object.entries(JSON.parse(env.NODE_ORIGINS || "{}")).find(([, value]) => value === origin)?.[0] || "personal" } })
     } catch (error) {
         if (deadline?.aborted || error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)) return api_error("editor_timeout", "Editor node did not respond in time; the save may still be running", 504)
         return api_error("editor_offline", "Could not reach the Editor node; check that its Editor service is running", 503)

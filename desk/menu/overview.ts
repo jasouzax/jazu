@@ -15,6 +15,7 @@ import { structured_field, structured_block } from "./overview_fields.ts"
 import { figure_drawing } from "../../shared/research/drawing.ts"
 import { project_visibility_control } from "./project_settings.ts"
 import { project_id } from "./projects.ts"
+import { mount_footer_editor, footer_group, footer_badge, change_count, view_source } from '../site/footer.ts'
 
 type live = { project: string, lang: string, name: string, authors?: string[], revision: string, blocks: Content_Block[], dirty: boolean }
 const t = (key: string) => text(`site_overview_${key}`)
@@ -46,8 +47,7 @@ export function init_overview(desk: HTMLElement): () => void {
     const edit_tools = el("div", "desk_overview_tools")
     edit_tools.hidden = true
     const mount_tools = () => {
-        const footer = document.querySelector('.site_foot')
-        if (footer && edit_tools.parentElement !== footer) footer.append(edit_tools)
+        mount_footer_editor(edit_tools)
         edit_tools.hidden = !visible
     }
     document.addEventListener('jazu:page', mount_tools, { signal })
@@ -176,7 +176,12 @@ export function init_overview(desk: HTMLElement): () => void {
         }
         const where = locate(path), form = el("form", "desk_overview_form"), error = el("p", "desk_overview_error"); error.setAttribute("role", "alert")
         const visual = visual_block(where.node) && !source
-        const dirty = () => { pending_edit = true; say(text("unsaved")); for (const control of edit_tools.querySelectorAll<HTMLButtonElement>(".desk_overview_save, .desk_overview_discard, .desk_overview_undo")) control.disabled = false }
+        const dirty = () => {
+            pending_edit = true
+            for (const control of edit_tools.querySelectorAll<HTMLButtonElement>('.desk_overview_save, .desk_overview_undo')) control.disabled = false
+            const save = edit_tools.querySelector<HTMLButtonElement>('.desk_overview_save')
+            if (save) footer_badge(save, change_count(JSON.parse(saved), doc!.blocks) + 1)
+        }
         const custom = !source && structured_block(where.node) ? structured_field(where.node, dirty) : null
         if (custom) dispose_field = custom.dispose
         const field = custom?.element ?? (where.node.tag === "point" ? el("input") : visual ? inline_field(where.node, document) : el("textarea")), apply = el("button", "", t("apply")), cancel = button(text("site_cancel"), "", () => { render(); focus_block(path) })
@@ -313,14 +318,14 @@ export function init_overview(desk: HTMLElement): () => void {
         const bar = el("div", "desk_overview_bar")
         bar.setAttribute('role', 'toolbar'); bar.ariaLabel = t('edit')
         status = el("p", "desk_overview_status"); status.setAttribute("role", "status")
-        const save = button(text("site_save"), "desk_overview_save", () => void persist()), discard = button(text("site_cancel"), "desk_overview_discard", () => { if (doc!.dirty || pending_edit) { if (!window.confirm(text("site_discard"))) return }; editing = false; clear_field(); apply_edit = undefined; pending_edit = false; doc!.blocks = JSON.parse(saved); doc!.dirty = false; undo.length = redo.length = 0; mount_static() })
+        const save = button(text("site_save"), "desk_overview_save", () => void persist()), discard = button(text("site_cancel"), "desk_overview_discard", cancel_edit)
         save.disabled = !doc.dirty
+        footer_badge(save, change_count(JSON.parse(saved), doc.blocks))
         const back = button("↶", "desk_overview_undo", () => history(true), text("note_undo")), forward = button("↷", "desk_overview_redo", () => history(false), text("note_redo"))
         back.disabled = !undo.length; forward.disabled = !redo.length
-        const toggle = button(preview ? text("mode_edit") : t("preview"), "desk_overview_preview", () => { if (apply_edit && !apply_edit()) return; preview = !preview; render() })
+        const toggle = button(t("preview"), "desk_overview_preview", () => { if (apply_edit && !apply_edit()) return; preview = !preview; render() })
         toggle.setAttribute("aria-pressed", String(preview))
-        bar.append(back, forward, toggle)
-        bar.append(status, discard, save); status.textContent = doc.dirty ? text("unsaved") : t("saved")
+        bar.append(footer_group(back, forward), footer_group(discard, toggle, save), status)
         const paper = to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), env(), "research-live")) as HTMLElement
         paper.tabIndex = -1
         if (!preview) decorate(paper)
@@ -350,6 +355,8 @@ export function init_overview(desk: HTMLElement): () => void {
             const result = await command({ action: "read", target: "research", project, lang, path: "/" }) as Editor_Research
             if (mine !== token || !visible) return
             if (!result.editable || !result.blocks || !result.revision) { doc = undefined; editing = false; availability("unavailable"); mount_static(); return }
+            view_source(host, (result as Editor_Research & { source_node?: string }).source_node)
+            document.dispatchEvent(new CustomEvent('jazu:editor-rights', { detail: true }))
             doc = { project, lang, name: result.name ?? project, authors: result.authors, revision: result.revision, blocks: result.blocks, dirty: false }; saved = JSON.stringify(doc.blocks); undo.length = redo.length = 0; availability("ready"); editing ? render() : mount_static()
         } catch { if (mine === token) { doc = undefined; editing = false; availability("unavailable"); mount_static() } }
         finally { if (mine === token) loading = false }
@@ -361,10 +368,16 @@ export function init_overview(desk: HTMLElement): () => void {
         const draft = doc; saving = true; host.inert = edit_tools.inert = true; say(text("site_saving"))
         try {
             await command({ action: "edit", target: "research", project: draft.project, lang: draft.lang, path: "/", revision: draft.revision, blocks: draft.blocks })
-            await load(); say(text("site_saved"))
+            editing = false; preview = false; await load()
         } catch (problem) { say(problem instanceof Error ? problem.message : text("site_operation_failed")) }
         finally { saving = false; host.inert = edit_tools.inert = false }
     }
+    function cancel_edit(): void {
+        editing = false; preview = false; clear_field(); apply_edit = undefined; pending_edit = false
+        if (doc) { doc.blocks = JSON.parse(saved); doc.dirty = false }
+        undo.length = redo.length = 0; mount_static()
+    }
+    document.addEventListener('jazu:discard-edits', cancel_edit, { signal })
     function mount_static(): void {
         const keep = host.scrollTop
         host.dataset.editing = edit_tools.dataset.editing = 'false'
@@ -379,6 +392,7 @@ export function init_overview(desk: HTMLElement): () => void {
     }
     function show(map: HTMLElement | null): void {
         if (map !== current) {
+            view_source(host)
             clear_field()
             paper_position = undefined
             token++; loading = false; doc = undefined
@@ -401,7 +415,7 @@ export function init_overview(desk: HTMLElement): () => void {
     }
     desk.addEventListener("jazu:overview", event => { const detail = (event as CustomEvent<{ visible: boolean, map: HTMLElement | null }>).detail; detail.visible ? show(detail.map) : hide() }, { signal })
 
-    document.addEventListener("jazu:auth", () => { void get_auth().then(auth => { if (signal.aborted || identity_of(auth) === identity) return; identity = identity_of(auth); token++; loading = false; doc = undefined; editing = false; clear_field(); apply_edit = undefined; pending_edit = false; if (visible) { mount_static(); void load() } }).catch(() => {}) }, { signal })
+    document.addEventListener("jazu:auth", () => { void get_auth().then(auth => { if (signal.aborted || identity_of(auth) === identity) return; identity = identity_of(auth); token++; loading = false; doc = undefined; editing = false; view_source(host); clear_field(); apply_edit = undefined; pending_edit = false; if (visible) { mount_static(); void load() } }).catch(() => {}) }, { signal })
 
     let printing: HTMLElement | undefined
     window.addEventListener("beforeprint", () => {

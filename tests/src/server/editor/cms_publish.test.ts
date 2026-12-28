@@ -5,7 +5,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { new_entry, translate_entry } from "../../../../desk/site/cms_templates.ts"
-import { starter_files, zip_files } from "../../../../desk/site/cms_plugin.ts"
+import { starter_files } from "../../../../desk/site/cms_plugin.ts"
+import { zip_blob } from "../../../../desk/window/folder/files.ts"
 import { install_package } from "../../../../src/server/editor/packages.ts"
 import { serialize_content } from "../../../../src/server/editor/index.ts"
 import { build_site } from "../../../../engine/build/build.ts"
@@ -17,7 +18,7 @@ test("new entries, translations and a feature page are published", { timeout: 25
     writeFileSync(join(root, "config.json"), JSON.stringify({ languages: { en: {}, ja: {} }, default_language: "en", themes: ["basic"], default_theme: "basic" }))
     writeFileSync(join(root, "content/pages.xml"), '<page path="/" lang="en" name="Home"/>')
     writeFileSync(join(root, "content/theme.xml"), '<theme name="basic"><style>body{color:black}</style></theme>')
-    await install_package(root, Buffer.from(zip_files(starter_files("team_block"))), "t.zip")
+    await install_package(root, Buffer.from(await zip_blob(Object.entries(starter_files("team_block")).map(([name, text]) => ({ name, data: new TextEncoder().encode(text) }))).arrayBuffer()), "t.zip")
     for (const tag of ["page", "project", "event", "blog"]) {
         const entry = new_entry(tag, `Zed ${tag}`, "en", "2026-12-23", rules[tag].required, new Set())
         for (const s of entry.starters) { mkdirSync(join(root, s.file, ".."), { recursive: true }); writeFileSync(join(root, s.file), `# Body of ${tag}\n`) }

@@ -1,6 +1,6 @@
 {
     "name": "lang_suite",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "lisp",
@@ -10,7 +10,7 @@
         "wasm": "build/lang_suite/lang_suite.wasm",
         "loader": "build/lang_suite/lang_suite.js"
     },
-    "sha256": "c472b7175df637cff298133470ce9bbc99d8da586cd8d607adb7d94502f4661d",
+    "sha256": "a305693df0192c4849a3f7ce707ae353ea7b97190f6261c2f63a3ee256fa4785",
     "flags": {
         "applet": false
     }

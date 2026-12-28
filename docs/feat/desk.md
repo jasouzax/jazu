@@ -8,7 +8,7 @@
 
 ## Status
 
-- [?] Keyboard workspace navigation uses Ctrl in web/app mode and Super in a GUI desktop session, with roving toolbar/tab focus and inert hidden menus. Overview adds site-footer editing, contextual empty-block/section cycling, WYSIWYG abstracts/lists/algorithms, history and Apply-on-Escape; shared maps add one-shot tools, direct shape labels, remembered formatting, multi-element clipboard/history and keyboard movement/selection. See [keyboard behavior](../src/desk.md) and [research editing](../src/editor.md).
+- [?] Keyboard workspace navigation uses Ctrl in web/app mode and Super in a GUI desktop session, with one Tab stop per menu list, arrow/Home/End browsing, one focus stop per combined item header, Enter activation with expansion, Space disclosure, roving toolbar/tab focus and inert hidden menus. Overview adds site-footer editing, contextual empty-block/section cycling, WYSIWYG abstracts/lists/algorithms, history and Apply-on-Escape; shared maps add one-shot tools, direct shape labels, remembered formatting, multi-element clipboard/history and keyboard movement/selection. See [keyboard behavior](../src/desk.md) and [research editing](../src/editor.md).
 
 - [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Ordinary empty windows use one upload area and expose Terminal only on computers.
 
@@ -186,6 +186,7 @@ A real deployment from Docker on the Pi published the split prototype to staging
 
 - [?] Upstream Lua, QuickJS and TinyScheme runtimes share the shell filesystem and pipes.
 - [?] Upstream SQLite shell supports persistent database files, SQL input, JSON, FTS5 and R-tree (sequential access; no WAL).
+- [?] Upstream QPDF checks/rewrites PDF structure and selects pages; upstream standalone 7-Zip creates, tests and extracts interoperable archives. Custom imitation handlers are removed; supported variants are documented in the command guide.
 - [?] Image CLI converts PNG/JPEG/BMP/TGA with cropping, resizing, rotation, flipping and grayscale; command catalog includes language and image tools.
 - [?] Pinned source builds and integrity manifests; see [command guide](../src/desk-commands.md).
 

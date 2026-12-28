@@ -1,0 +1,18 @@
+{
+    "name": "oggenc",
+    "version": "1.4.3-jazu.1",
+    "extension": "tar.gz",
+    "commands": [
+        "oggenc"
+    ],
+    "files": {
+        "wasm": "build/oggenc/oggenc.wasm",
+        "loader": "build/oggenc/oggenc.js"
+    },
+    "sha256": "315be07550215642fb13167baf133ef9ba82eac99d7fcc590d64c2704af054cc",
+    "flags": {
+        "applet": false
+    },
+    "source_url": "https://downloads.xiph.org/releases/vorbis/vorbis-tools-1.4.3.tar.gz",
+    "source_sha256": "a1fe3ddc6777bdcebf6b797e7edfe0437954b24756ffcc8c6b816b63e0460dde"
+}

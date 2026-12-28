@@ -4,6 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { join } from "node:path"
 import { Frame_Reader, encode_frame } from "../../../shared/host/frame.ts"
 import { parse_request } from "../../../shared/host/protocol.ts"
+import { parse_desktop_request } from "../../../shared/host/desktop.ts"
 import { desktop_service } from "./desktop.ts"
 import { create_host_fs, host_layout } from "../../../shared/host/computer.ts"
 import { has_automation, host_agent, navigation_detaches } from "./agent.ts"
@@ -29,6 +30,14 @@ export function attach_host(window: BrowserWindow, origin: string, directory: st
     const close = () => { generation++; host?.stdin.end(); host = null }
     const receive = async (event: Electron.IpcMainEvent, message: unknown) => {
         if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || new URL(event.senderFrame.url).origin !== origin) return
+        const public_request = message as { type?: string, id?: number, request?: { op?: string } }
+        // Mode and IPC liveness belong to the window, not its account. No OS capability is granted.
+        if (public_request?.type === "desktop" && public_request.request?.op === "environment") {
+            if (!Number.isSafeInteger(public_request.id) || public_request.id! < 1) return
+            const result = await desktop(parse_desktop_request(public_request.request))
+            send({ type: "desktop_result", id: public_request.id, result })
+            return
+        }
         if (required) {
             if (active >= 32) return
             const epoch = generation

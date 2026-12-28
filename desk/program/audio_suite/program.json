@@ -1,20 +1,16 @@
 {
     "name": "audio_suite",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "sox",
-        "soxi",
-        "oggdec",
-        "oggenc",
-        "opusdec",
-        "opusenc"
+        "soxi"
     ],
     "files": {
         "wasm": "build/audio_suite/audio_suite.wasm",
         "loader": "build/audio_suite/audio_suite.js"
     },
-    "sha256": "803e638987b2522d5c76ec196de21dc7f704c11810409472e8fc5840cc156492",
+    "sha256": "aeba3a36073666dc6c7b48f693c5e0d8389749ad71d241a5f7dc9133236905d0",
     "flags": {
         "applet": false
     }

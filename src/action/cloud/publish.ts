@@ -18,6 +18,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { output_file } from "../../../shared/paths.ts"
 import { fileURLToPath } from "node:url"
+import { asset_content_type } from "../../../shared/http/assets.ts"
 
 function wrangler_arguments(entry: string, args: string[]): string[] {
     return [...(process.versions.electron ? ["--require", fileURLToPath(new URL("./node_mode.cjs", import.meta.url))] : []), entry, ...args]
@@ -28,8 +29,6 @@ export type Asset_Upload = { key: string, file: string, size: number, content_ty
 export type Staged_Pages = { stage: string, pages: string, uploads: Asset_Upload[] }
 export type Publish_Options = { overlay_dir?: string, state_file?: string, dry_run?: boolean, force?: boolean, commit?: string, message?: string, branch?: string, limit?: number, assets_bucket?: string }
 export type Publish_Result = { deployed: boolean, reason: "changed" | "unchanged" | "forced" | "dry_run", fingerprint: string, files: number, large_assets: string[] }
-
-const mime: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", png: "image/png", jpg: "image/jpeg", avif: "image/avif", wasm: "application/wasm", mp3: "audio/mpeg", woff2: "font/woff2", js: "text/javascript", json: "application/json", zip: "application/zip", whl: "application/octet-stream" }
 
 function walk(dir: string, found: string[] = []): string[] {
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -57,7 +56,7 @@ function fill_stage(out: string, pages: string, limit: number, uploads: Asset_Up
         const size = statSync(source).size
         if (size > limit) {
             if (!name.startsWith("assets/media/") && !name.startsWith("assets/wasm/")) throw new Error(`Oversized asset ${name} must be published under assets/media or assets/wasm`)
-            uploads.push({ key: name, file: source, size, content_type: mime[name.split(".").pop()!] ?? "application/octet-stream" })
+            uploads.push({ key: name, file: source, size, content_type: asset_content_type(name) })
         } else {
             mkdirSync(resolve(pages, name, ".."), { recursive: true })
             cpSync(source, join(pages, name))

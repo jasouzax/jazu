@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "recipes": "6cd0f8c9141ea44dd0d42b146c45bb3f5a5fd06352fed9afa2d958e209fd4071",
-  "url": "https://staging.jasouza.com/assets/wasm/bootstrap/programs-31c53ee93339b29a46d7f222030ea53f13be8054612fa107e4809d7da69d2fa6.tar.gz",
-  "bytes": 104737739,
-  "sha256": "31c53ee93339b29a46d7f222030ea53f13be8054612fa107e4809d7da69d2fa6",
+  "recipes": "6fc714425f2b38d1a3ff275ae237009cdc8b482621510797737c97b57b17436b",
+  "url": "https://staging.jasouza.com/assets/wasm/bootstrap/programs-8e35483020ad814cc4d99ac69aa6a3be6bc400ffd2ed9cb38fabe35e8b67f55c.tar.gz",
+  "bytes": 158341006,
+  "sha256": "8e35483020ad814cc4d99ac69aa6a3be6bc400ffd2ed9cb38fabe35e8b67f55c",
   "files": [
     {
       "path": "build/atob/atob-LICENSE",
@@ -11,39 +11,49 @@
       "sha256": "c2ebfbed625c82d59b0e80d11cd97663606066e02945cddc1bdc4f2909d86d02"
     },
     {
+      "path": "build/atob/atob-port.tar.gz",
+      "bytes": 10342,
+      "sha256": "069347b02a91779767dc95a70d2a9cb0de9fc8e89fdfdb730ef91e325ff4669b"
+    },
+    {
       "path": "build/atob/atob-source.tar.gz",
-      "bytes": 1833,
-      "sha256": "37634dd4226428120caaf2d7a52708b4fd9df3904b0d87fbd037fa5da0405e59"
+      "bytes": 10342,
+      "sha256": "069347b02a91779767dc95a70d2a9cb0de9fc8e89fdfdb730ef91e325ff4669b"
     },
     {
       "path": "build/atob/atob.js",
-      "bytes": 60572,
-      "sha256": "ee18c464691101939a891f1959005ef4499cefb1da060d4fbce3570879781cc7"
+      "bytes": 60512,
+      "sha256": "4f009548d96f320b77897204ed33bfd401a10b086e42e372f117b5b969e1a8aa"
     },
     {
       "path": "build/atob/atob.wasm",
-      "bytes": 16690,
-      "sha256": "0206008e959e1559b84eaf28429cecb9f80c5e3b332d268b26a02452bd7c80d8"
+      "bytes": 19471,
+      "sha256": "6ffdb02fe9ef8d5b6251d5ef5ac61b898d1f77c6f38cec729acfa5ec06b81abc"
     },
     {
       "path": "build/audio_suite/audio_suite-LICENSE",
-      "bytes": 1183,
-      "sha256": "98d1947b67307986688e01ced07b7b6a968bd00635d594b2afc67888007bc9e6"
+      "bytes": 1114,
+      "sha256": "0f7121a33c5fcde1a45d9de8197464a877c63ba302bde6514e4ed22650b32eb6"
+    },
+    {
+      "path": "build/audio_suite/audio_suite-port.tar.gz",
+      "bytes": 9690,
+      "sha256": "de3ed9c7fae1e23a596df7ef83937baa4b321072b2e92220e903518e6a9e769c"
     },
     {
       "path": "build/audio_suite/audio_suite-source.tar.gz",
-      "bytes": 55992,
-      "sha256": "8c0ae2fce58456892cfc2c92f577847e625dcdb6ca8e7c4e79504f425d9cd2a3"
+      "bytes": 9690,
+      "sha256": "de3ed9c7fae1e23a596df7ef83937baa4b321072b2e92220e903518e6a9e769c"
     },
     {
       "path": "build/audio_suite/audio_suite.js",
-      "bytes": 63558,
-      "sha256": "16993dfa609d895c5fb5abfb817d76dc1dcd4c9e83159f6bca44c0de47f0b4cd"
+      "bytes": 63269,
+      "sha256": "08fd0f0a894c479d876630b02893ff0ac523555b6a92b7de40ea9cbc8f95369a"
     },
     {
       "path": "build/audio_suite/audio_suite.wasm",
-      "bytes": 95166,
-      "sha256": "803e638987b2522d5c76ec196de21dc7f704c11810409472e8fc5840cc156492"
+      "bytes": 47183,
+      "sha256": "aeba3a36073666dc6c7b48f693c5e0d8389749ad71d241a5f7dc9133236905d0"
     },
     {
       "path": "build/banner/banner-LICENSE",
@@ -106,26 +116,6 @@
       "sha256": "8ba2e3429ce1770336819c264887e3119959d12a34435dc3daafc9491245e188"
     },
     {
-      "path": "build/btoa/btoa-LICENSE",
-      "bytes": 1083,
-      "sha256": "c2ebfbed625c82d59b0e80d11cd97663606066e02945cddc1bdc4f2909d86d02"
-    },
-    {
-      "path": "build/btoa/btoa-source.tar.gz",
-      "bytes": 1833,
-      "sha256": "37634dd4226428120caaf2d7a52708b4fd9df3904b0d87fbd037fa5da0405e59"
-    },
-    {
-      "path": "build/btoa/btoa.js",
-      "bytes": 60572,
-      "sha256": "01e3ed34c682a7e160cdae2ff6723f69749bfeb9e45689976bc4e3a8188a8ce0"
-    },
-    {
-      "path": "build/btoa/btoa.wasm",
-      "bytes": 16690,
-      "sha256": "0206008e959e1559b84eaf28429cecb9f80c5e3b332d268b26a02452bd7c80d8"
-    },
-    {
       "path": "build/busybox/LICENSE",
       "bytes": 18348,
       "sha256": "bbfc9843646d483c334664f651c208b9839626891d8f17604db2146962f43548"
@@ -137,18 +127,18 @@
     },
     {
       "path": "build/busybox/busybox.config",
-      "bytes": 37498,
-      "sha256": "689c94e90b1558cb9042a5447014b7acba516be7dc80394e2e2daeb6b6df1272"
+      "bytes": 37467,
+      "sha256": "d7e1138e6d385a6a7ee7cabe27de49964d87971e232a17e99df838090cc7cd5f"
     },
     {
       "path": "build/busybox/busybox.js",
-      "bytes": 89621,
-      "sha256": "82445f87698e4e699588ccff036790a3640c771371f7870e62ae0e512f0ccb87"
+      "bytes": 89399,
+      "sha256": "8f678b45cf0d942fbb004fa7bbe264a05587a115279a7ea77685d8ff6fd13b75"
     },
     {
       "path": "build/busybox/busybox.wasm",
-      "bytes": 399542,
-      "sha256": "8d0cb39caf17cb52f0e5c94efd1bef40beda6cdc8d523c01d3152082aa100b7f"
+      "bytes": 399929,
+      "sha256": "53b834dafec5bc240752f4eb25d848734a757f26602865aaeac656bc889fff86"
     },
     {
       "path": "build/busybox/commands.json",
@@ -226,19 +216,24 @@
       "sha256": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
     },
     {
+      "path": "build/csv_json/csv_json-port.tar.gz",
+      "bytes": 30210,
+      "sha256": "eed41195c7d3a91eb3e6401c31e84dd8ac8327e99829056a233574ac7b4723e4"
+    },
+    {
       "path": "build/csv_json/csv_json-source.tar.gz",
-      "bytes": 21755,
-      "sha256": "7c4bc6c976a7251f1536abb01f4b4fbb276e9a0447fd8d26c028f7cf9e12c492"
+      "bytes": 30210,
+      "sha256": "eed41195c7d3a91eb3e6401c31e84dd8ac8327e99829056a233574ac7b4723e4"
     },
     {
       "path": "build/csv_json/csv_json.js",
-      "bytes": 63323,
-      "sha256": "c0721eb5fc4899538be420c6eba501eaac93d6b2b473cfbaa97ec7afad4cef10"
+      "bytes": 63263,
+      "sha256": "23031c349c671b55348298b833262152a7c8bdcc889f81268d61f5903d04bb48"
     },
     {
       "path": "build/csv_json/csv_json.wasm",
-      "bytes": 52711,
-      "sha256": "27969416cdbc919aa906065df6cbb79f379076ed6a193eecb342ae4f3396e475"
+      "bytes": 52699,
+      "sha256": "559649d92a7b744f8810721ffac15aa4e8a8085faf5f42c9ea7957c11fa85a64"
     },
     {
       "path": "build/csv_suite/csv_suite-LICENSE",
@@ -246,19 +241,24 @@
       "sha256": "b40e77f30ad491f039e517f5f14bc22bae890be8b8fc7d9ed79821e09c72f6b2"
     },
     {
+      "path": "build/csv_suite/csv_suite-port.tar.gz",
+      "bytes": 30323,
+      "sha256": "5b870f464a0b01f488fa3cd123783d61d0f193d7750f401c73ab2538a7678ad2"
+    },
+    {
       "path": "build/csv_suite/csv_suite-source.tar.gz",
-      "bytes": 21886,
-      "sha256": "44e8788afdfe899cf78b63aa40791b21b0c2d53b999fb23a63b0d279ceeb9432"
+      "bytes": 30323,
+      "sha256": "5b870f464a0b01f488fa3cd123783d61d0f193d7750f401c73ab2538a7678ad2"
     },
     {
       "path": "build/csv_suite/csv_suite.js",
-      "bytes": 63325,
-      "sha256": "8a325f769e7bd9b34152cead003972c1eb716a36d883850f3b9540958a28e033"
+      "bytes": 63265,
+      "sha256": "62421b0be08b4e0316dd4ef52f12c85905c973e859eacbb10f91fd6389af754c"
     },
     {
       "path": "build/csv_suite/csv_suite.wasm",
-      "bytes": 52519,
-      "sha256": "5d8943e369b8ac7598baf02edc78e0b913ebd99898d5271faf0f12bebb5a462a"
+      "bytes": 52308,
+      "sha256": "0b9b87b96fa79ac80f23190c294149db6c682e6c6d807b21cf5270064ba088f9"
     },
     {
       "path": "build/cwebp/cwebp-LICENSE",
@@ -302,23 +302,28 @@
     },
     {
       "path": "build/disk_archive_suite/disk_archive_suite-LICENSE",
-      "bytes": 1241,
-      "sha256": "50817fca94017dba96149b00774690183e8228109c00a9caad6245f0d1928521"
+      "bytes": 1242,
+      "sha256": "c8be9889523aec37f0fdf04bc064569179e1d61c1092c5b4b8e6420a1292ad13"
+    },
+    {
+      "path": "build/disk_archive_suite/disk_archive_suite-port.tar.gz",
+      "bytes": 9813,
+      "sha256": "69ea6a15b92fe678936fa3416bc51c832f3384be68da8ae2c8fedd0ba2df7774"
     },
     {
       "path": "build/disk_archive_suite/disk_archive_suite-source.tar.gz",
-      "bytes": 4780,
-      "sha256": "125c6bab3591e54c6b915fa3236f087689588908f70c9b4447370a7cf3b699bf"
+      "bytes": 9813,
+      "sha256": "69ea6a15b92fe678936fa3416bc51c832f3384be68da8ae2c8fedd0ba2df7774"
     },
     {
       "path": "build/disk_archive_suite/disk_archive_suite.js",
-      "bytes": 63406,
-      "sha256": "734c46746f84e8805341af16528d651f766b1f813d40752b2bf9dee13069a707"
+      "bytes": 63283,
+      "sha256": "2c852ffbbec863d8b4900ac5dd82cd4890f74d4984e727f58d8eb835e52d17af"
     },
     {
       "path": "build/disk_archive_suite/disk_archive_suite.wasm",
-      "bytes": 24778,
-      "sha256": "0596870d8dd1a541dddfb02541aba41ff745b4ce17a4f97d5d970c897bec31bb"
+      "bytes": 20123,
+      "sha256": "76153fb9bb4b7b628ebfcc26e753ed5fe2522710fee404b07fa40ee6839dc2db"
     },
     {
       "path": "build/doc_suite/doc_suite-LICENSE",
@@ -406,6 +411,11 @@
       "sha256": "9851f2c99ef372ea603fb02b67dc02e0b4aca7fa8026d1c84683ba65402aabde"
     },
     {
+      "path": "build/fastfetch/fastfetch-port.tar.gz",
+      "bytes": 10563,
+      "sha256": "01f7b800782cdd8f16730fdb9430276d5ce92a01c79d3ec0343fdb2bc82b3e99"
+    },
+    {
       "path": "build/fastfetch/fastfetch-source.tar.gz",
       "bytes": 1274693,
       "sha256": "cf24ffaf4729c6878b1d3a758a208905952d8b25c056bac27eb76af00ebbdb43"
@@ -418,7 +428,7 @@
     {
       "path": "build/fastfetch/fastfetch.wasm",
       "bytes": 1083834,
-      "sha256": "63aacc8755ca802d4c09b1ef8a95254be5474dd6a7e3d5ec430f8f644df91edf"
+      "sha256": "79cdb473777f838673b0afb161f4153615b85f22454618f9db13df203234239c"
     },
     {
       "path": "build/file_analysis/file_analysis-LICENSE",
@@ -462,23 +472,18 @@
     },
     {
       "path": "build/gcc/gcc-LICENSE",
-      "bytes": 951,
-      "sha256": "0956199618c5a4e569f6ae69833e027cb6a53a25d052ef682541fd745365c8c0"
+      "bytes": 36215,
+      "sha256": "13b281479351ce246f07f852488e031483f774534edcb5e74fc706015b0271a9"
+    },
+    {
+      "path": "build/gcc/gcc-port.tar.gz",
+      "bytes": 26559,
+      "sha256": "77c587a9bcef6e2e99f0af70eaa9b27212ed22c5b877f4eaeefc76166d347426"
     },
     {
       "path": "build/gcc/gcc-source.tar.gz",
-      "bytes": 3762,
-      "sha256": "1b24de705909002e43f01f87566ead2a74a9a3dd4a97b32878a091cfc2f8e91a"
-    },
-    {
-      "path": "build/gcc/gcc.js",
-      "bytes": 68895,
-      "sha256": "1c42e1a17f002e395924309debcdec948c2f545027111a4125fd935b1dfbec9f"
-    },
-    {
-      "path": "build/gcc/gcc.wasm",
-      "bytes": 201999,
-      "sha256": "928879f509a519c90bfef95998911a1187f70a05fbe9a69b30db4b5052c4452d"
+      "bytes": 26559,
+      "sha256": "77c587a9bcef6e2e99f0af70eaa9b27212ed22c5b877f4eaeefc76166d347426"
     },
     {
       "path": "build/htmlencode/htmlencode-LICENSE",
@@ -506,6 +511,11 @@
       "sha256": "97f772d8bfe27b83b6b22fc213eebf4959a66511442cda9e381cce727dad78a8"
     },
     {
+      "path": "build/htop/htop-port.tar.gz",
+      "bytes": 10563,
+      "sha256": "01f7b800782cdd8f16730fdb9430276d5ce92a01c79d3ec0343fdb2bc82b3e99"
+    },
+    {
       "path": "build/htop/htop-source.tar.gz",
       "bytes": 427538,
       "sha256": "af9ec878f831b7c27d33e775c668ec79d569aa781861c995a0fbadc1bdb666cf"
@@ -517,8 +527,8 @@
     },
     {
       "path": "build/htop/htop.wasm",
-      "bytes": 276249,
-      "sha256": "a41376093831d45359a7e7892d57910c7a748f52442f4c86cb6115c75f278bcb"
+      "bytes": 275186,
+      "sha256": "a155d69d5946c9663fc08f650b63919a422c63f762144d716f2a38c8bc1b19b3"
     },
     {
       "path": "build/htop/ncurses-source.tar.gz",
@@ -576,24 +586,34 @@
       "sha256": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
     },
     {
+      "path": "build/ini_env_json/ini_env_json-port.tar.gz",
+      "bytes": 29786,
+      "sha256": "b523f94e9935f679923b117da614aa12331016ccda46915403638498f905232f"
+    },
+    {
       "path": "build/ini_env_json/ini_env_json-source.tar.gz",
-      "bytes": 21366,
-      "sha256": "1929c8458f405c5a5c60ee95c0770a19aca12cc3d0cc06ef831335b53da0e50e"
+      "bytes": 29786,
+      "sha256": "b523f94e9935f679923b117da614aa12331016ccda46915403638498f905232f"
     },
     {
       "path": "build/ini_env_json/ini_env_json.js",
-      "bytes": 63331,
-      "sha256": "26a05b506fbd90d60dc23d1ead87a5a6e94167ebdbd95632459f883c0de5622c"
+      "bytes": 63271,
+      "sha256": "bcf08e51fe4d8d0a8515cf491f10775f337c3849bc03868cd89349b0f202a883"
     },
     {
       "path": "build/ini_env_json/ini_env_json.wasm",
-      "bytes": 51480,
-      "sha256": "b2fa2aa3e2448a862732131cf3448ebfa7582bb449ee7b9d17b82e19fa214d1c"
+      "bytes": 51468,
+      "sha256": "7131df22c7e5b1a90bbf0759f0a32737140b493573628ea164ea6c5e0ac109d6"
     },
     {
       "path": "build/jq/jq-LICENSE",
       "bytes": 6026,
       "sha256": "10e974638a41fadfd72357f2f3a4325e20b856c563365128f72feaa406f8c92d"
+    },
+    {
+      "path": "build/jq/jq-port.tar.gz",
+      "bytes": 10563,
+      "sha256": "01f7b800782cdd8f16730fdb9430276d5ce92a01c79d3ec0343fdb2bc82b3e99"
     },
     {
       "path": "build/jq/jq-source.tar.gz",
@@ -616,19 +636,24 @@
       "sha256": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
     },
     {
+      "path": "build/json2yaml/json2yaml-port.tar.gz",
+      "bytes": 29464,
+      "sha256": "30382313abe9823370ae790b8278f8a20da86adae10a866f648c2167fb39ecca"
+    },
+    {
       "path": "build/json2yaml/json2yaml-source.tar.gz",
-      "bytes": 21137,
-      "sha256": "7e7eda133b7ed44432b67b57cc75e01e9bad337f3fa63b140ac65c966a4a7501"
+      "bytes": 29464,
+      "sha256": "30382313abe9823370ae790b8278f8a20da86adae10a866f648c2167fb39ecca"
     },
     {
       "path": "build/json2yaml/json2yaml.js",
-      "bytes": 63325,
-      "sha256": "6854ebbc39610ea42bf2e7a3c47f8788381d8f75769aea1d0d27b6618d203547"
+      "bytes": 63265,
+      "sha256": "a05ae93f2576ad6250556310b9fbac57e9fc4836941511991350864817524c33"
     },
     {
       "path": "build/json2yaml/json2yaml.wasm",
-      "bytes": 40433,
-      "sha256": "b31e1850000d5447daffd3edcb62eb4f854c111124e3055f2f280d27e7901059"
+      "bytes": 40421,
+      "sha256": "b4d43c5cd97ede46768d82be1294991af7c14990e4b71e8e22fe59bdafc88a4b"
     },
     {
       "path": "build/json_flatten/json_flatten-LICENSE",
@@ -636,19 +661,24 @@
       "sha256": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
     },
     {
+      "path": "build/json_flatten/json_flatten-port.tar.gz",
+      "bytes": 29228,
+      "sha256": "d05b90b80349a84720542e78360a0ed8ba17fc663dfd01f45981184da677d9ce"
+    },
+    {
       "path": "build/json_flatten/json_flatten-source.tar.gz",
-      "bytes": 20874,
-      "sha256": "b91d05b7bd1e9133280c768463aa079cd7243db74fa79c84ab3f771c618b26a6"
+      "bytes": 29228,
+      "sha256": "d05b90b80349a84720542e78360a0ed8ba17fc663dfd01f45981184da677d9ce"
     },
     {
       "path": "build/json_flatten/json_flatten.js",
-      "bytes": 63331,
-      "sha256": "61a588d7e2af9ae06aec3eb3574a9e10fe8cfaf3af4132e314740963f2009f79"
+      "bytes": 63271,
+      "sha256": "649226f90a3c85268ba85f7cc87f2e2e15994a31dc49d066c93c44ca62ca9c64"
     },
     {
       "path": "build/json_flatten/json_flatten.wasm",
-      "bytes": 48894,
-      "sha256": "e7292342775cf42a8e0b8b32da6ee8d324f264386a124bc55a21520a1b4c2c9a"
+      "bytes": 48882,
+      "sha256": "3015d7d836161f5ea92dc397ef945bb94ba20fc55220f53fe9ccd3c5defbfb9c"
     },
     {
       "path": "build/jvm_suite/jvm_suite-LICENSE",
@@ -692,23 +722,28 @@
     },
     {
       "path": "build/lang_suite/lang_suite-LICENSE",
-      "bytes": 1714,
-      "sha256": "628784e9beeaf1ade3efbce2ad962aa5d0861cabf6866364a740f4c7b62a7377"
+      "bytes": 890,
+      "sha256": "bd316a37f7ca3cde2beeaf30726c401c8b71243f9e1811e66e6a8024512e9bf5"
+    },
+    {
+      "path": "build/lang_suite/lang_suite-port.tar.gz",
+      "bytes": 9444,
+      "sha256": "a3a3894c123541ffd538188b3966ca69c5b213d34cbb6d8ed1cfea8ba4a05dca"
     },
     {
       "path": "build/lang_suite/lang_suite-source.tar.gz",
-      "bytes": 637797,
-      "sha256": "449fc244f162dce5791584232a70747904a57bd08c1ac4874f473a9a413da4ff"
+      "bytes": 9444,
+      "sha256": "a3a3894c123541ffd538188b3966ca69c5b213d34cbb6d8ed1cfea8ba4a05dca"
     },
     {
       "path": "build/lang_suite/lang_suite.js",
-      "bytes": 71337,
-      "sha256": "ea84dc73bfb7ffd4a7a02cb2e6c20804c6e603da29c3f40d1dfecf7554fb3881"
+      "bytes": 59807,
+      "sha256": "ad5108ce1a676be4a0b48e80124ca9300395c427cb546f70faa3a003cb522b34"
     },
     {
       "path": "build/lang_suite/lang_suite.wasm",
-      "bytes": 267612,
-      "sha256": "c472b7175df637cff298133470ce9bbc99d8da586cd8d607adb7d94502f4661d"
+      "bytes": 19437,
+      "sha256": "a305693df0192c4849a3f7ce707ae353ea7b97190f6261c2f63a3ee256fa4785"
     },
     {
       "path": "build/linux_suite/linux_suite-LICENSE",
@@ -881,19 +916,24 @@
       "sha256": "c43716841783aacf500ef8fdc5359174f199a669a880ee2ac1e731d18a26a748"
     },
     {
+      "path": "build/net_tools/net_tools-port.tar.gz",
+      "bytes": 14470,
+      "sha256": "367880529ca942b5d01e6010283bd20833089a17861ecb94a0def0a43601b508"
+    },
+    {
       "path": "build/net_tools/net_tools-source.tar.gz",
-      "bytes": 3925,
-      "sha256": "d372d9fe90c20dd062fe3464d90496d253eb27c08a6763fd51240b8f356b90f4"
+      "bytes": 14470,
+      "sha256": "367880529ca942b5d01e6010283bd20833089a17861ecb94a0def0a43601b508"
     },
     {
       "path": "build/net_tools/net_tools.js",
-      "bytes": 60366,
-      "sha256": "d9ff9b74cae0774255610d88fb99466961e390fc955216d2a049a8de978d19bc"
+      "bytes": 60306,
+      "sha256": "27ef7906b2f4521491b0a4cac9a77ab4f0d5620d4884d7a0ff9898321be55249"
     },
     {
       "path": "build/net_tools/net_tools.wasm",
-      "bytes": 15931,
-      "sha256": "683bc03d9f1a21c37475bd38e1cb46b16548f20aae60572d6feaee5b5e276411"
+      "bytes": 16730,
+      "sha256": "ff1b195da985e8455e8d810455102d9a5f023f1d208916eaf28eb47286053dcc"
     },
     {
       "path": "build/numbase/numbase-LICENSE",
@@ -916,6 +956,56 @@
       "sha256": "3696d56ae0eca85befa58b5483c760c1b97a79518f6a80467ad2573d1921833c"
     },
     {
+      "path": "build/oggdec/oggdec-LICENSE",
+      "bytes": 20980,
+      "sha256": "ed6ecad45e21ee2914ff0867e5efd6fbcee24f3099dc11452a5a3dc497e0e646"
+    },
+    {
+      "path": "build/oggdec/oggdec-port.tar.gz",
+      "bytes": 2271646,
+      "sha256": "32f23fad57bbdfc0be464802aa4dc9fe1f4d2fcbc721386e5dfa87df99b04c3f"
+    },
+    {
+      "path": "build/oggdec/oggdec-source.tar.gz",
+      "bytes": 1804238,
+      "sha256": "a1fe3ddc6777bdcebf6b797e7edfe0437954b24756ffcc8c6b816b63e0460dde"
+    },
+    {
+      "path": "build/oggdec/oggdec.js",
+      "bytes": 66262,
+      "sha256": "2dd1b01cfe79bcd44608de5ab3898b154cde74c8801f3247a51e623387d2a455"
+    },
+    {
+      "path": "build/oggdec/oggdec.wasm",
+      "bytes": 360692,
+      "sha256": "fd99a3b967aa388da2e95609b16acd1244bcde41c2b35976b5626b3e912730c6"
+    },
+    {
+      "path": "build/oggenc/oggenc-LICENSE",
+      "bytes": 20980,
+      "sha256": "ed6ecad45e21ee2914ff0867e5efd6fbcee24f3099dc11452a5a3dc497e0e646"
+    },
+    {
+      "path": "build/oggenc/oggenc-port.tar.gz",
+      "bytes": 2271646,
+      "sha256": "7418734fb5a164a98d63788318240ebc5843b094cc90baa086e75314404010b7"
+    },
+    {
+      "path": "build/oggenc/oggenc-source.tar.gz",
+      "bytes": 1804238,
+      "sha256": "a1fe3ddc6777bdcebf6b797e7edfe0437954b24756ffcc8c6b816b63e0460dde"
+    },
+    {
+      "path": "build/oggenc/oggenc.js",
+      "bytes": 67244,
+      "sha256": "517a76e968c8cbda4a80c89382a3fe921b2830b990c2e9c7a65b53a919253b47"
+    },
+    {
+      "path": "build/oggenc/oggenc.wasm",
+      "bytes": 709326,
+      "sha256": "315be07550215642fb13167baf133ef9ba82eac99d7fcc590d64c2704af054cc"
+    },
+    {
       "path": "build/optipng/optipng-LICENSE",
       "bytes": 1016,
       "sha256": "d93216b2db30979d7fe124aee9470365d7e5b3ed35157e70352f4c66fd822750"
@@ -936,24 +1026,79 @@
       "sha256": "b82eb69d2a5fd3f0e4bd6ca63ab24d4a7a9de5019f8516f2b8eebb2f9b964667"
     },
     {
+      "path": "build/opusdec/opusdec-LICENSE",
+      "bytes": 26059,
+      "sha256": "f0788f8efcf2f14be641a6a691f9cdef1d75f710b48b51bca0a9226debe24fa8"
+    },
+    {
+      "path": "build/opusdec/opusdec-port.tar.gz",
+      "bytes": 11970382,
+      "sha256": "f93bd919b14444392f2f1505f10ceed2cf16a2a805225e7e54c903c512ecbb8d"
+    },
+    {
+      "path": "build/opusdec/opusdec-source.tar.gz",
+      "bytes": 457680,
+      "sha256": "b4e56cb00d3e509acfba9a9b627ffd8273b876b4e2408642259f6da28fa0ff86"
+    },
+    {
+      "path": "build/opusdec/opusdec.js",
+      "bytes": 63328,
+      "sha256": "53e16257039efb38bc057af0193bafde52b07c58c66f8f5df2556b250d68dbc7"
+    },
+    {
+      "path": "build/opusdec/opusdec.wasm",
+      "bytes": 195185,
+      "sha256": "345e0e1470528ab2e32a9e0bd157345d31ddbbbaea43e00cd588a3a99c960507"
+    },
+    {
+      "path": "build/opusenc/opusenc-LICENSE",
+      "bytes": 26059,
+      "sha256": "f0788f8efcf2f14be641a6a691f9cdef1d75f710b48b51bca0a9226debe24fa8"
+    },
+    {
+      "path": "build/opusenc/opusenc-port.tar.gz",
+      "bytes": 11970379,
+      "sha256": "754c42cb89b43496562ab514ec61db3a61bd45f90a86bdf3312dd8e21a1a617f"
+    },
+    {
+      "path": "build/opusenc/opusenc-source.tar.gz",
+      "bytes": 457680,
+      "sha256": "b4e56cb00d3e509acfba9a9b627ffd8273b876b4e2408642259f6da28fa0ff86"
+    },
+    {
+      "path": "build/opusenc/opusenc.js",
+      "bytes": 63620,
+      "sha256": "a7b26e134af4f5fc162a24c4e584b9e1ed45d54b1e5eebe3fc720ee586e6be07"
+    },
+    {
+      "path": "build/opusenc/opusenc.wasm",
+      "bytes": 311843,
+      "sha256": "1147a5854301dabc4dad74b59bc87b68ba150aa2bdee1b69b119bfe28b5c51a6"
+    },
+    {
       "path": "build/pdf_suite/pdf_suite-LICENSE",
       "bytes": 1075,
       "sha256": "f5563f0b250f9d39bce12e580ebb49c4ac31ff7dbe1885d4a60e7bf4a503e7ef"
     },
     {
+      "path": "build/pdf_suite/pdf_suite-port.tar.gz",
+      "bytes": 14492,
+      "sha256": "45ee0547b7bfc866eef4c50971f5b8a57ab7ef59be54df59acbc80551c3ee03e"
+    },
+    {
       "path": "build/pdf_suite/pdf_suite-source.tar.gz",
-      "bytes": 7843,
-      "sha256": "2e7ee2966c89f79ad41ca0d2ed15b4ad97405489ac82c856f7fedf7b18b9addf"
+      "bytes": 14492,
+      "sha256": "45ee0547b7bfc866eef4c50971f5b8a57ab7ef59be54df59acbc80551c3ee03e"
     },
     {
       "path": "build/pdf_suite/pdf_suite.js",
-      "bytes": 63325,
-      "sha256": "185b999d7999d513f3fe9c8f915b830fe008c4d6149e5819c0d26a52bb7591be"
+      "bytes": 63265,
+      "sha256": "ece3d2136889c1bf2d8ef589e494e215710de4f9d2cd77365e50958c983b8388"
     },
     {
       "path": "build/pdf_suite/pdf_suite.wasm",
-      "bytes": 81618,
-      "sha256": "f982643d3009db463c3ba9589a44a549dfe99071a38c8a6ca4bc2dc62d7b2b20"
+      "bytes": 80420,
+      "sha256": "42a5686d80548b0c0699b055ffd19f2308a33b935ddb1bc2494cf677f5aaa5b8"
     },
     {
       "path": "build/perl_suite/perl_suite-LICENSE",
@@ -1062,23 +1207,43 @@
     },
     {
       "path": "build/python_suite/python_suite-LICENSE",
-      "bytes": 1024,
-      "sha256": "6cac293d4b1dbd11672a798053b2db73ae1e4bcb5d30450668e34bd0bc1fdfdf"
+      "bytes": 34845,
+      "sha256": "1ca404f0874491ab6e064bdc8912b0a95e5f1403a207f50e8eb32dbd0005e855"
+    },
+    {
+      "path": "build/python_suite/python_suite-port.tar.gz",
+      "bytes": 25252,
+      "sha256": "2e0b84f6c19c91d0105d1e129582f06e5d50e83b06215cc8029c01b79bf61696"
     },
     {
       "path": "build/python_suite/python_suite-source.tar.gz",
-      "bytes": 11741,
-      "sha256": "3a8443147810385081050611053b36c20f79529e599615a5debe33b403eb8101"
+      "bytes": 25252,
+      "sha256": "2e0b84f6c19c91d0105d1e129582f06e5d50e83b06215cc8029c01b79bf61696"
     },
     {
-      "path": "build/python_suite/python_suite.js",
-      "bytes": 64043,
-      "sha256": "34e79aa00414613294c4fa418dae29167eb0646258c2fb20b3c5c466e374589b"
+      "path": "build/qpdf/qpdf-LICENSE",
+      "bytes": 35398,
+      "sha256": "d0831a559ad91d8f58291f0b23fe0c8f43a65135e5ffe64115f65d737ad4e194"
     },
     {
-      "path": "build/python_suite/python_suite.wasm",
-      "bytes": 10105545,
-      "sha256": "92160102d09feeb8c738a07c870bde47fd4c141fd70b5376188bdd951df9ea23"
+      "path": "build/qpdf/qpdf-port.tar.gz",
+      "bytes": 1391434,
+      "sha256": "bf2125375a9fd896feaea2b2bedc7483be40bfcd3413ffebdf6827200f095722"
+    },
+    {
+      "path": "build/qpdf/qpdf-source.tar.gz",
+      "bytes": 19774164,
+      "sha256": "a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef"
+    },
+    {
+      "path": "build/qpdf/qpdf.js",
+      "bytes": 83230,
+      "sha256": "d2abdd77da15f0fe3e145c1eb7aee0d52305528573c602378fd87190d2d06589"
+    },
+    {
+      "path": "build/qpdf/qpdf.wasm",
+      "bytes": 2243153,
+      "sha256": "e50572dcf8da0db5e462fd92c2612e431929123c3f68bb0c47cc118f99c5e11d"
     },
     {
       "path": "build/qr/qr-LICENSE",
@@ -1211,6 +1376,31 @@
       "sha256": "8aec8b95d1c9aef600f819084ea1e615ed8e54d2f0d691ad3a26381d7739dc44"
     },
     {
+      "path": "build/sevenzip/sevenzip-LICENSE",
+      "bytes": 43540,
+      "sha256": "5d351181e6b934974685602d199c5bb3a14fe5fd9014c76edd778811c76aa63a"
+    },
+    {
+      "path": "build/sevenzip/sevenzip-port.tar.gz",
+      "bytes": 21030,
+      "sha256": "6963f37afb5c190be84bf11f724a58e530e52625a7c092e9c30bff11bae743b9"
+    },
+    {
+      "path": "build/sevenzip/sevenzip-source.7z",
+      "bytes": 1554409,
+      "sha256": "e0364d39e8208557d939472c9a12d02ed1c12f45ca402e3b408bcaa63b36dd93"
+    },
+    {
+      "path": "build/sevenzip/sevenzip.js",
+      "bytes": 88541,
+      "sha256": "f61e7d3e2fb20bbda2b19da4b54f7c83c51974bb293b6bd0286c117266a04987"
+    },
+    {
+      "path": "build/sevenzip/sevenzip.wasm",
+      "bytes": 1139629,
+      "sha256": "c5f3a248846519161fff284ff1b38430c2e85d765d3489779ed954b135c6ea98"
+    },
+    {
       "path": "build/sha384sum/sha384sum-LICENSE",
       "bytes": 1567,
       "sha256": "6a64e1e07a60d5d60fcd3cfd74b666a821648de677536a570f76ba9e142128f4"
@@ -1279,6 +1469,11 @@
       "path": "build/tcc/tcc-LICENSE",
       "bytes": 26428,
       "sha256": "512d2d21b6b3384ba64781abb0208a1b87740bc31e2df48e2b206ddb7e4d5779"
+    },
+    {
+      "path": "build/tcc/tcc-port.tar.gz",
+      "bytes": 96099,
+      "sha256": "325f50c5513c358be64ff7fd2ebb56058d716247a5df45cfc943c7dbaa763ecb"
     },
     {
       "path": "build/tcc/tcc-source.tar.bz2",
@@ -1476,19 +1671,24 @@
       "sha256": "b40e77f30ad491f039e517f5f14bc22bae890be8b8fc7d9ed79821e09c72f6b2"
     },
     {
+      "path": "build/xml_suite/xml_suite-port.tar.gz",
+      "bytes": 11643,
+      "sha256": "b275258ab672b3b34260fe21019068b0fc1067a6dc2530553dc4cb2ce0d420fe"
+    },
+    {
       "path": "build/xml_suite/xml_suite-source.tar.gz",
-      "bytes": 3380,
-      "sha256": "492e20927d87cfa9af6a25d1b228defdcf81cc5a6c3af461db7bf697186297c2"
+      "bytes": 11643,
+      "sha256": "b275258ab672b3b34260fe21019068b0fc1067a6dc2530553dc4cb2ce0d420fe"
     },
     {
       "path": "build/xml_suite/xml_suite.js",
-      "bytes": 63325,
-      "sha256": "b9d155dfa9ee2b05635ad0e0ff89a8a1c8b3a1f142ef52b03707c504092de7a9"
+      "bytes": 63265,
+      "sha256": "0aecb82f8acc432a704a6b9497c5b07746bce40d90a42d40b2dd00ecf5f5dad1"
     },
     {
       "path": "build/xml_suite/xml_suite.wasm",
-      "bytes": 29909,
-      "sha256": "f44ab05f681b8feb2744ccebcabf2fb0831b76551270b701f8a993d8c9ddc53e"
+      "bytes": 29699,
+      "sha256": "35590053655b83ce4bd095faa4096f2e436e022e4e8e48c48c867b1a74b4d132"
     },
     {
       "path": "build/yq/yq-LICENSE",
@@ -1496,19 +1696,24 @@
       "sha256": "b40e77f30ad491f039e517f5f14bc22bae890be8b8fc7d9ed79821e09c72f6b2"
     },
     {
+      "path": "build/yq/yq-port.tar.gz",
+      "bytes": 30142,
+      "sha256": "84867f539d42bbf6ea74a898ac6d075687689912d211b8c3f134a67f76bf86eb"
+    },
+    {
       "path": "build/yq/yq-source.tar.gz",
-      "bytes": 21732,
-      "sha256": "079e49403ce8bce3f94120902a6bcc634c02e9ab6e10af03078d468c6fe25d74"
+      "bytes": 30142,
+      "sha256": "84867f539d42bbf6ea74a898ac6d075687689912d211b8c3f134a67f76bf86eb"
     },
     {
       "path": "build/yq/yq.js",
-      "bytes": 63311,
-      "sha256": "cc8413a2344bcf79d75d0bc2302a9a00d76636c45163340b128f7c18533d7769"
+      "bytes": 63251,
+      "sha256": "be799a128f6218c558c1132b43137ec75a86e25cfe8bc517fed92d3d8defdd8a"
     },
     {
       "path": "build/yq/yq.wasm",
-      "bytes": 53907,
-      "sha256": "ff7c106877bc5a1457d3d88908bb0d2f7594d943542423dc3e47bdf58ac0a2b9"
+      "bytes": 53692,
+      "sha256": "e55e89f694c033809a9f695d0ffe10f71c5c174ffb4cb4795f103cf5c1fb683d"
     }
   ]
 }

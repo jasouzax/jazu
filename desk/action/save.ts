@@ -63,7 +63,8 @@ export async function save_window(item: desk_window): Promise<void> {
         accept_save(root, file, bytes)
         item.dirty = is_dirty(item)
         announce(item, text("text_saved"))
-    } catch {
-        announce(item, text("files_failed"))
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        announce(item, `${text("files_failed")}: ${message}`)
     } finally { pending.delete(root); sync_save(item) }
 }

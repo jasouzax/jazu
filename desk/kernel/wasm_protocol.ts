@@ -9,9 +9,12 @@ export type fork_state = {
     descriptors: descriptor[]
     cwd: string
 }
-export type wasm_image = { id: string, version: string, worker: string, loader?: string, runtime?: string, applet?: boolean, wasm: string, sha256: string, commands: string[], license?: string, source?: string }
+export type wasm_image = { id: string, version: string, worker: string, commands: string[], replaces?: Record<string, string>, license?: string, source?: string } & (
+    { runtime: string, loader?: never, applet?: never, wasm?: never, sha256?: never } |
+    { runtime?: undefined, loader?: string, applet?: boolean, wasm: string, sha256: string }
+)
 export type worker_start = {
-    loader?: string, runtime?: string, applet?: boolean, shared: SharedArrayBuffer, module: WebAssembly.Module, pid: number, ppid: number,
+    loader?: string, runtime?: string, applet?: boolean, shared: SharedArrayBuffer, module?: WebAssembly.Module, pid: number, ppid: number,
     argv: string[], env: Record<string, string>, cwd: string, descriptors: descriptor[], snapshot?: fork_state,
 }
 export type rpc_request = { op: string, args: any }

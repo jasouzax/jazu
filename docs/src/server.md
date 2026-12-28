@@ -16,4 +16,6 @@ The desktop's compiled automation bundle also exports `create_browser_records` f
 
 Configuration uses `SERVER_AGENT_SECRET`, `JAZU_ORIGIN`, `SERVER_ROOT`, `FASTFETCH_STRUCTURE` and optional repository/listener settings documented in the root `.env.example`. Origin credentials and non-loopback plaintext Worker origins are refused. Filesystem roots accept POSIX paths and native absolute Windows paths. Native terminals use the host account and require a supported PTY backend.
 
+`shared/host/pty.ts` owns the default Python shim at `shared/host/pty_shim.py`; server entry points use that default. Bash startup remains a server asset (`src/server/assets/terminal.bashrc`), independent of transport overrides. Native staging preserves both source paths; the bundled GUI copies the shared shim beside its runtime.
+
 Unit tests mirror source under `tests/src/server/`. Run `node --import tsx --test tests/src/server/**/*.test.ts`; the optional real Electron readiness check is `node --import tsx --test tests/src/server/browser/smoke.ts`. The source restart acceptance script is `node tests/src/server/smoke/restart.smoke.mjs`. Linux native terminal and Electron interaction checks are the adjacent `terminal.smoke.mjs` and `interaction.smoke.mjs` scripts; the latter runs with Electron and a display. Selector design is in [selector.md](server/selector.md).

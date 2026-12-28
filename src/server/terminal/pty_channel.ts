@@ -12,7 +12,8 @@
  *   Opens only the account's own shell, in a folder that exists; one-off commands are explicit owner requests and stay within that account.
  */
 import { existsSync, statSync } from "fs"
-import { basename, dirname, join, delimiter, isAbsolute } from "path"
+import { basename, join, delimiter, isAbsolute } from "path"
+import { fileURLToPath } from "node:url"
 import { userInfo } from "os"
 import type { Agent_Message, Client_Message, Relayed, Routed } from "../../../shared/protocol/wire.ts"
 import { from_base64, to_base64 } from "../../../shared/protocol/codec.ts"
@@ -24,8 +25,8 @@ export const backlog_limit_bytes = 1024 * 1024
 
 export type Open_Pty = (options: Pty_Options, events: Pty_Events) => Pty_Session
 export type Pty_Channel_Options = {
-    // Where pty_shim.py lives
-    shim: string
+    // Optional transport override; shared/host/pty.ts owns the default helper.
+    shim?: string
     send: (message: Routed<Agent_Message>, to: string) => boolean
     // Bytes waiting on the link to the Worker
     buffered: () => number
@@ -101,7 +102,7 @@ export class Pty_Channel {
         }
         try {
             const name = basename(shell).toLowerCase(), powershell = /^(pwsh|powershell)(\.exe)?$/.test(name)
-            const shell_args = message.command !== undefined ? powershell ? ["-NoLogo", "-NonInteractive", "-Command", message.command] : /^(cmd)(\.exe)?$/.test(name) ? ["/d", "/s", "/c", message.command] : ["-lc", message.command] : name === "bash" ? ["--rcfile", join(dirname(this.#options.shim), "terminal.bashrc"), "-i"] : powershell ? ["-NoLogo", "-NoExit", "-Command", 'function global:prompt {[Console]::Write(([char]27).ToString()+"]133;A"+[char]7); [Environment]::UserName+"@"+$env:JAZU_NODE_ID+".jasouza:"+(Get-Location).Path+"> "}'] : undefined
+            const shell_args = message.command !== undefined ? powershell ? ["-NoLogo", "-NonInteractive", "-Command", message.command] : /^(cmd)(\.exe)?$/.test(name) ? ["/d", "/s", "/c", message.command] : ["-lc", message.command] : name === "bash" ? ["--rcfile", fileURLToPath(new URL("../assets/terminal.bashrc", import.meta.url)), "-i"] : powershell ? ["-NoLogo", "-NoExit", "-Command", 'function global:prompt {[Console]::Write(([char]27).ToString()+"]133;A"+[char]7); [Environment]::UserName+"@"+$env:JAZU_NODE_ID+".jasouza:"+(Get-Location).Path+"> "}'] : undefined
             const session = open({ shell_args, cols: clamp(message.cols, 1, 500, 80), rows: clamp(message.rows, 1, 300, 24), cwd, shell, env, backend: this.#options.backend ?? pick_backend(), shim: this.#options.shim, helper: this.#options.helper }, events)
             this.#sessions.set(key, { session, peer, id, paused: false })
         } catch (error) {

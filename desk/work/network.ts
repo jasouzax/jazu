@@ -1,3 +1,4 @@
+import { current_compute } from "../menu/computes/selection.ts"
 import type { proc_api, program } from "../kernel/types.ts"
 import {
     Virtual_Network,
@@ -42,18 +43,6 @@ function is_ipv4(value: string): boolean {
     try { ipv4(value); return true } catch { return false }
 }
 
-function default_current_id(p: proc_api): string {
-    if (p.env.JAZU_COMPUTE) return p.env.JAZU_COMPUTE
-    if (typeof window !== "undefined") {
-        const snap = (window as unknown as { jazu_computes_snapshot?: { selected?: string } }).jazu_computes_snapshot
-        if (snap?.selected) return snap.selected
-    }
-    try {
-        if (typeof sessionStorage !== "undefined") return sessionStorage.getItem("jazu:compute") || "vfs"
-    } catch {}
-    return "vfs"
-}
-
 function default_computes(network: Virtual_Network): Compute_Info[] {
     if (typeof window !== "undefined") {
         const snap = (window as unknown as { jazu_computes_snapshot?: { list?: Compute_Info[] } }).jazu_computes_snapshot
@@ -83,7 +72,7 @@ export function create_network_programs(deps: Network_Deps = {}): Record<string,
     const net = deps.network ?? virtual_network
     const load = deps.load ?? (() => load_network(true))
     const save = deps.save ?? save_network
-    const current_id = deps.current_id ?? default_current_id
+    const current_id = deps.current_id ?? current_compute
     const computes = deps.computes ?? (() => default_computes(net))
     const do_fetch = deps.fetch ?? (typeof fetch !== "undefined" ? fetch.bind(globalThis) : undefined)
     const now = deps.now ?? (() => performance.now())

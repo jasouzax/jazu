@@ -1,0 +1,20 @@
+{
+    "name": "sevenzip",
+    "version": "26.06-jazu.1",
+    "extension": "7z",
+    "commands": [
+        "7z",
+        "7za",
+        "p7zip"
+    ],
+    "files": {
+        "wasm": "build/sevenzip/sevenzip.wasm",
+        "loader": "build/sevenzip/sevenzip.js"
+    },
+    "sha256": "c5f3a248846519161fff284ff1b38430c2e85d765d3489779ed954b135c6ea98",
+    "flags": {
+        "applet": false
+    },
+    "source_url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.7z",
+    "source_sha256": "e0364d39e8208557d939472c9a12d02ed1c12f45ca402e3b408bcaa63b36dd93"
+}

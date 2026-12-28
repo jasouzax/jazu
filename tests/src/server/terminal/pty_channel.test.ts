@@ -1,4 +1,3 @@
-import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { terminal_helper } from "../../../../src/action/serve/terminal.ts"
@@ -80,7 +79,7 @@ test("a real shell on a real pty echoes input and reports its exit", { skip: (()
     let output = ""
     const windows = process.platform === "win32", helper = await terminal_helper(process.cwd())
     const done = new Promise<number>(resolve => {
-        const session = open_pty({ cols: 80, rows: 24, cwd: tmpdir(), shell: windows ? process.env.COMSPEC! : "/bin/sh", env: { ...process.env, TERM: "dumb", JAZU_TEST_NUMBER: "42" }, backend: pick_backend(), helper, shim: fileURLToPath(new URL("../../../../src/server/assets/pty_shim.py", import.meta.url)) }, { on_data: chunk => { output += chunk.toString() }, on_exit: resolve })
+        const session = open_pty({ cols: 80, rows: 24, cwd: tmpdir(), shell: windows ? process.env.COMSPEC! : "/bin/sh", env: { ...process.env, TERM: "dumb", JAZU_TEST_NUMBER: "42" }, backend: pick_backend(), helper }, { on_data: chunk => { output += chunk.toString() }, on_exit: resolve })
         session.write(Buffer.from(windows ? "echo jazu-%JAZU_TEST_NUMBER%\rexit /b 3\r" : "echo jazu-$((20+22))\nexit 3\n"))
     })
     assert.equal(await done, 3)
@@ -91,8 +90,8 @@ test("a real shell on a real pty echoes input and reports its exit", { skip: (()
 
 test("bash loads the terminal rcfile while other account shells retain their own startup", () => {
     const opened: any[] = []
-    const channel = new Pty_Channel({ shim: "/app/assets/pty_shim.py", send: () => true, buffered: () => 0, backend: "python", shell: "/bin/bash", home: "/tmp", open: (options) => { opened.push(options); return { write() {}, resize() {}, close() {}, pause() {}, resume() {} } } })
+    const channel = new Pty_Channel({ send: () => true, buffered: () => 0, backend: "python", shell: "/bin/bash", home: "/tmp", open: (options) => { opened.push(options); return { write() {}, resize() {}, close() {}, pause() {}, resume() {} } } })
     channel.handle({ t: "pty_open", id: 1, cols: 80, rows: 24, peer: "owner" })
-    assert.deepEqual(opened[0].shell_args, ["--rcfile", join("/app/assets", "terminal.bashrc"), "-i"])
+    assert.deepEqual(opened[0].shell_args, ["--rcfile", fileURLToPath(new URL("../../../../src/server/assets/terminal.bashrc", import.meta.url)), "-i"])
     assert.equal(opened[0].env.HOME, "/tmp")
 })

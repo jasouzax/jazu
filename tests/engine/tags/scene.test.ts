@@ -8,6 +8,7 @@ import { parseHTML } from "linkedom"
 import { load_config } from "../../../shared/config.ts"
 import { new_diagnostics } from "../../../shared/diag.ts"
 import { load_site } from "../../../engine/load/model.ts"
+import { render_page } from "../../../engine/tags/page.tsx"
 import { render_desk } from "../../../engine/tags/desk.tsx"
 import { window_infos } from "../../../engine/tags/window.tsx"
 import { scene_timeline } from "../../../engine/tags/scene.tsx"
@@ -46,6 +47,21 @@ test("nested scenes render semantic headings, readable windows, safe JSON and a 
     const book = parseHTML(to_html(render_book(ctx))).document
     assert(book.querySelector(".book_chapter")?.textContent.includes("source code"))
     assert.equal(book.querySelector(".blog_scene_heading h4")?.textContent, "Second")
+    const theme = ctx.model.config.default_theme
+    const published = render_page(ctx.model, ctx.page, {
+        themes: { [theme]: { name: theme, label: theme, css: "/theme.css", js: null, fonts: [], colors: ["#fff", "#000"], background: "" } },
+        runtime_page: "/page.js", runtime_theme_switch: "/theme.js", runtime_desk_shell: "/shell.js",
+        boot_script: "", nav_index: "[]", page_styles: new Map()
+    }, { expertise: ctx.expertise })
+    const live = parseHTML(published.html).document.querySelector(".desk[data-site-desk]")!
+    assert(live.hasAttribute("data-blog-scenes"))
+    assert(live.hasAttribute("data-fixed"))
+    assert(!live.hasAttribute("data-map-initial"))
+    assert(live.querySelector(".desk_site_map"))
+    assert.equal(live.querySelector(".blog_scene_heading h2")?.textContent, "First")
+    assert.equal(live.querySelector(".blog_scene_heading h3")?.textContent, "Second")
+    assert.equal(live.querySelectorAll(":scope > .desk_wbox").length, 3)
+    assert.equal(JSON.parse(live.querySelector("[data-blog-timeline]")!.textContent!).segments[0].text, "</script>\n\n# Published source\n\nAuthored text")
 })
 
 test("media projections publish local assets, omit network/runtime sources and invalidate on source edits", async t => {

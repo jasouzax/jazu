@@ -2,6 +2,10 @@
 import { test, expect, type Page } from "@playwright/test"
 import { build } from "esbuild"
 import { fileURLToPath } from "node:url"
+import { readFileSync } from "node:fs"
+
+const config = JSON.parse(readFileSync(new URL("../config.json", import.meta.url), "utf8"))
+const cms_text = config.languages.en, cms_close_icon = String.fromCodePoint(parseInt(config.icons.close, 16))
 
 const stand_in = `
 import { open_manager } from "./desk/site/cms_manager.ts"
@@ -16,8 +20,9 @@ open_manager(async input => {
     if (input.action === "cms_read") return { revision: "r", block: structuredClone(post), xml: "<blog/>" }
     if (input.action === "file_read") return { revision: "r", text: files[input.file] }
     if (input.action === "file_write") files[input.file] = input.text
+    if (input.action === "settings_read") return { revision: "r", values: { site_name: "Example" }, themes: ["default"] }
     return {}
-})`
+}, key => window.cms_text["cms_" + key] ?? key, window.cms_close_icon)`
 let script = ""
 test.beforeAll(async () => {
     const out = await build({ stdin: { contents: stand_in, resolveDir: fileURLToPath(new URL("../", import.meta.url)), loader: "js" }, bundle: true, write: false, jsx: "automatic",
@@ -30,14 +35,31 @@ test.beforeAll(async () => {
 test.beforeEach(async ({ page }) => {
     await page.route("https://cms.test/**", route => route.fulfill({ contentType: "text/html", body: '<html lang="en"><body></body></html>' }))
     await page.goto("https://cms.test/")
+    await page.evaluate(({ labels, glyph }) => { (window as any).cms_text = labels; (window as any).cms_close_icon = glyph }, { labels: cms_text, glyph: cms_close_icon })
     await page.addScriptTag({ content: script })
 })
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).last()
 const sent = (page: Page, action: string) => page.evaluate(name => (window as any).log.filter((item: any) => item.action === name), action)
 const open_blog = async (page: Page) => { await page.locator(".cms_body li button").click(); await expect(page.locator(".cms_node").first()).toBeVisible() }
 
+test("a configured third language supplies manager/settings labels and command locale", async ({ page }) => {
+    await page.evaluate(labels => {
+        document.querySelector(".cms_dialog")?.remove()
+        document.documentElement.lang = "fr"
+        ;(window as any).cms_text = { ...labels, cms_title: "Gérer le contenu", cms_site: "Paramètres", cms_setting_site_name: "Nom du site" }
+    }, cms_text)
+    await page.addScriptTag({ content: script })
+    await expect(page.getByRole("dialog", { name: "Gérer le contenu", exact: true })).toBeVisible()
+    await expect.poll(async () => (await sent(page, "cms_list"))[0]?.lang).toBe("fr")
+    await button(page, "Paramètres").click()
+    await expect(page.getByLabel("Nom du site")).toHaveValue("Example")
+    expect((await sent(page, "settings_read"))[0].lang).toBe("fr")
+})
+
 test("a new entry is named, gets a starter file and saves", async ({ page }) => {
     await page.locator(".cms_body select").selectOption("blog")
+    await expect(page.locator("dialog[data-value-dialog] .desk_dialog_close")).toHaveText(cms_close_icon)
+    await expect(page.locator("dialog[data-value-dialog] .desk_dialog_close svg")).toHaveCount(0)
     await page.locator("dialog[data-value-dialog] input").fill("My Post")
     await button(page, "Continue").click()
     await button(page, "Save").click()

@@ -116,7 +116,7 @@ test("workflow groups preserve nested guides and remain separate from command sy
     for (const action of actions) {
         const groups = action.modifiers.map(child => child.group).filter((group, index, all) => index === 0 || group !== all[index - 1])
         assert.equal(new Set(groups).size, groups.length, action.word + " repeats a group")
-        if (action.modifiers.length > 1 && action.word !== "help") assert(action.modifiers.every(child => child.group))
+        if (action.modifiers.some(child => child.group)) assert(action.modifiers.every(child => child.group), action.word)
     }
     assert.throws(() => parse_cli(["test", "architecture review"]), /Unexpected/)
     assert(!completion_words().some(word => word.includes("review")))

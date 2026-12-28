@@ -40,6 +40,24 @@ test("clean checkouts restore only pinned public inputs, then reuse verified loc
         assert.equal(readFileSync(join(f.root, "build/demo/demo.js"), "utf8"), "export default 1")
     } finally { f.cleanup() }
 })
+
+test("runtime adapters package source and licenses without nominal binaries", () => {
+    const f = fixture()
+    try {
+        const runtime = "desk/program/demo/runtime.ts"
+        writeFileSync(join(f.root, runtime), "export async function run_program() {}\n")
+        writeFileSync(join(f.root, "desk/program/demo/program.json"), JSON.stringify({ name: "demo", extension: "tar.gz", runtime }))
+        execFileSync("git", ["add", "desk/program"], { cwd: f.root })
+        const packed = pack_programs(f.root)
+        assert.deepEqual(packed.manifest.files.map(file => file.path).sort(), ["build/demo/demo-LICENSE", "build/demo/demo-source.tar.gz"])
+        validate_manifest(f.root, packed.manifest)
+        for (const extra of [{ sha256: "0".repeat(64) }, { files: { wasm: "build/demo/demo.wasm" } }]) {
+            writeFileSync(join(f.root, "desk/program/demo/program.json"), JSON.stringify({ name: "demo", extension: "tar.gz", runtime, ...extra }))
+            execFileSync("git", ["add", "desk/program"], { cwd: f.root })
+            assert.throws(() => pack_programs(f.root), /nominal compiled artifacts/)
+        }
+    } finally { f.cleanup() }
+})
 test("download corruption, size overflow and unsafe archives leave existing build outputs untouched", async () => {
     const f = fixture()
     try {

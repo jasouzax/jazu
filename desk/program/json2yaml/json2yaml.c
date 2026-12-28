@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "cJSON.h"
+#include "../common/cjson/cJSON.h"
 
 static void print_indent(int level) {
     for (int i = 0; i < level * 2; i++) putchar(' ');

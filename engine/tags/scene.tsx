@@ -1,4 +1,5 @@
 /* Scene reading headings and build-time media projections use only authored, published content. */
+import { json_script_text } from "../../shared/util.ts"
 import { jsx, raw_text, type child } from "../../shared/vnode/vnode.tsx"
 import type { xml_node } from "../../shared/content/xml.ts"
 import { make_timeline, type Scene, type Timeline } from "../../shared/blog/timeline.ts"
@@ -47,6 +48,6 @@ export function scene_player(ctx: render_ctx, timeline: Timeline): child {
             <button type="button" data-blog-cancel="" hidden="">{t("blog_cancel")}</button>
             <output aria-live="polite" data-blog-status=""/>
         </div>
-        <script type="application/json" data-blog-timeline="">{raw_text(JSON.stringify({ ...timeline, text }).replace(/[<>&]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`))}</script>
+        <script type="application/json" data-blog-timeline="">{raw_text(json_script_text(JSON.stringify({ ...timeline, text })))}</script>
     </section>
 }

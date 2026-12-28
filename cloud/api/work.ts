@@ -3,6 +3,7 @@
  * Automatic guest cookies or verified Google sessions authenticate participants.
  * D1 stores cookie hashes, public/wrapped keys, ciphertext and separately sealed client recovery keys.
  */
+import { bounded_json } from "../../shared/http/json.ts"
 import { api_error } from "../security/headers.ts"
 import { decode_key, encode_key, type Work_Envelope } from "../../shared/work/crypto.ts"
 import { read_session, valid_csrf, auth_hash } from "./auth.ts"
@@ -47,25 +48,6 @@ type Room = { id: string, email: string, token_hash: string, created_at: number,
 export type Work_Message = { seq: number, id: string, author: "owner" | "client", envelope: string, created_at: number }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const reply = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } })
-
-async function read_json(request: Request): Promise<Record<string, unknown>> {
-    if (!request.headers.get("content-type")?.startsWith("application/json")) throw new Error("Expected application/json")
-    const reader = request.body?.getReader()
-    if (!reader) throw new Error("Missing body")
-    let bytes = new Uint8Array(0)
-    try {
-        while (true) {
-            const { value, done } = await reader.read()
-            if (done) break
-            if (bytes.length + value.length > 12000) throw new Error("Request is too large")
-            const next = new Uint8Array(bytes.length + value.length)
-            next.set(bytes); next.set(value, bytes.length); bytes = next
-        }
-    } finally { await reader.cancel() }
-    const data = JSON.parse(new TextDecoder().decode(bytes))
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Expected a JSON object")
-    return data
-}
 
 function valid_envelope(value: unknown): value is Work_Envelope {
     if (!value || typeof value !== "object") return false
@@ -129,14 +111,14 @@ export async function work_route(request: Request, env: Work_Env, dependencies: 
     if (request.method === "POST" && (session ? !valid_csrf(request, session) : request.headers.get("x-jazu-csrf") !== (dependencies.actor?.csrf ?? await auth_hash(`guest-csrf\n${guest}`)))) return api_error("forbidden", "Refresh the messaging window", 403)
     if (url.pathname === "/api/_/work/unstored-key" && request.method === "POST") {
         let data: Record<string, unknown>
-        try { data = await read_json(request) } catch { return api_error("invalid_request", "Invalid recovery storage request", 400) }
+        try { data = await bounded_json(request, 12000) } catch { return api_error("invalid_request", "Invalid recovery storage request", 400) }
         return unstored_route(request, env, session, guest_row?.id, data, dependencies.fetch)
     }
     if (url.pathname === "/api/_/work/key-file") {
         if (!session) return api_error("forbidden", "Sign in to use private Google Drive storage", 403)
         if (request.method === "POST") {
             try {
-                const data = await read_json(request)
+                const data = await bounded_json(request, 12000)
                 if (typeof data.file_id !== "string" || !/^[A-Za-z0-9_-]{10,200}$/.test(data.file_id)) throw new Error("Invalid file id")
                 await env.DB.prepare("INSERT OR IGNORE INTO work_key_files (subject, file_id) VALUES (?, ?)").bind(session.subject, data.file_id).run()
             } catch { return api_error("invalid_request", "Invalid private key file", 400) }
@@ -146,7 +128,7 @@ export async function work_route(request: Request, env: Work_Env, dependencies: 
     if (url.pathname === "/api/_/work/owner-key" && request.method === "POST") {
         if (!owner) return api_error("forbidden", "Owner access required", 403)
         try {
-            const data = await read_json(request)
+            const data = await bounded_json(request, 12000)
             const jwk = await public_key(data.public_jwk)
             const serialized = JSON.stringify(jwk), key_id = await auth_hash(serialized)
             if (owner_key && owner_key.key_id !== key_id) return api_error("owner_key_exists", "Restore the owner's existing private key from Google Drive; replacing it would lose access to messages", 409)
@@ -169,7 +151,7 @@ export async function work_route(request: Request, env: Work_Env, dependencies: 
         if (owner) return api_error("forbidden", "Open a client from the Clients panel", 403)
         if (!owner_key) return api_error("owner_not_ready", "The owner is setting up encrypted messaging. Please try again shortly.", 503)
         try {
-            const data = await read_json(request)
+            const data = await bounded_json(request, 12000)
             if (typeof data.id !== "string" || !uuid.test(data.id) || data.key_id !== owner_key.key_id) return api_error("invalid_key", "Refresh the owner's encryption key", 400)
             const wrap = data.owner_wrap as { v: number, iv: string, ciphertext: string, public_jwk: unknown }
             if (!wrap || wrap.v !== 1 || decode_key(wrap.iv).length !== 12 || decode_key(wrap.ciphertext).length !== 48) return api_error("invalid_key", "Invalid encrypted conversation key", 400)
@@ -207,7 +189,7 @@ export async function work_route(request: Request, env: Work_Env, dependencies: 
     }
     if (room.revoked) return api_error("revoked", "This conversation has been closed", 403)
     try {
-        const data = await read_json(request)
+        const data = await bounded_json(request, 12000)
         if (typeof data.id !== "string" || !uuid.test(data.id) || !valid_envelope(data.envelope) || Object.keys(data).sort().join(",") !== "envelope,id") return api_error("invalid_message", "Expected an encrypted message envelope", 400)
         const author = owner ? "owner" : "client"
         const envelope = JSON.stringify(data.envelope)

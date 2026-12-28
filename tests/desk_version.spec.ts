@@ -55,7 +55,8 @@ test("Version displays merge groups, refs and a read-only graph; failed refresh 
     await expect(merge.locator(':scope > details > .desk_side_item_body time')).toBeVisible()
     await expect(merge.locator(':scope > details > .desk_side_item_body time')).toContainText('2023')
     await expect(merge.locator(':scope > details > .desk_side_item_body')).toContainText(oid('f'))
-    await expect(page.locator('[data-menu-kind="versions"]:not([hidden]) [data-version-icon] svg')).toHaveCount(1)
+    await expect(page.locator('[data-menu-kind="versions"]:not([hidden]) [data-version-icon]')).toHaveCount(1)
+    await expect(page.locator('[data-menu-kind="versions"]:not([hidden]) [data-version-icon]')).toHaveText(await page.locator("#desk_data").evaluate(node => JSON.parse(node.textContent!).icons.code))
     await expect(page.locator('[data-menu-kind="versions"]:not([hidden]) summary > [aria-hidden="true"]')).toHaveCount(1)
     const ratios = await page.locator('.desk_side_tabs_ul').evaluate(tabs => {
         const previous = (tabs as HTMLElement).dataset.labels

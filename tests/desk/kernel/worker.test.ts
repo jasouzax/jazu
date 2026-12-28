@@ -1,15 +1,23 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync, mkdirSync } from "node:fs"
-import { resolve } from "node:path"
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { resolve, join } from "node:path"
+import { tmpdir } from "node:os"
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { Worker } from "node:worker_threads"
 import { build } from "esbuild"
+import { PDFDocument } from "pdf-lib"
+import { mime_table } from "../../../shared/mime.ts"
 import { register_wasm, registered_programs } from "../../../desk/kernel/wasm_host.ts"
 import type { worker_factory } from "../../../desk/kernel/wasm_host.ts"
 import { kernel, reset_kernel, start_process, make_sink, make_stream, interrupt, kill } from "../../../desk/kernel/process.ts"
 import { cleanup_llvm } from "../../../desk/program/gcc/service.ts"
 import type { fs_api } from "../../../desk/kernel/types.ts"
+
+const native_path = (file: string) => process.platform === "win32" ? file.replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`).replace(/\\/g, "/") : file
+const native = (program: string, args: string[]) => execFileSync(process.platform === "win32" ? "wsl.exe" : program,
+    process.platform === "win32" ? ["-d", "Ubuntu", "--", program, ...args] : args, { windowsHide: true, maxBuffer: 8 * 1024 * 1024 })
 
 // ARM personal servers run the compiler and interpreter WASMs substantially slower than desktop CPUs.
 test("compiled BusyBox shares binary files, forks shells and connects real pipes", { timeout: 600000 }, async t => {
@@ -17,7 +25,9 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
     mkdirSync(resolve(".cache"), { recursive: true })
     await build({ stdin: { contents: `import {parentPort} from 'node:worker_threads'; import {run_worker} from './desk/kernel/worker.ts'; import create from './build/busybox/busybox.js'; parentPort.on('message', data => run_worker(data, value => parentPort.postMessage(value), create, true));`, resolveDir: process.cwd() }, outfile: worker_file, platform: "node", format: "cjs", bundle: true, logLevel: "silent" })
     const factory: worker_factory = (url: string) => {
-        const node = new Worker(url)
+        // These entries are bundled JavaScript. Test-runner TS loaders must not
+        // be inherited by them or by the SDK's own nested JavaScript workers.
+        const node = new Worker(url, { execArgv: [] })
         const adapter: ReturnType<worker_factory> = { postMessage: value => node.postMessage(value), terminate: () => node.terminate(), onmessage: null, onerror: null }
         node.on("message", data => adapter.onmessage?.({ data } as MessageEvent))
         node.on("error", error => adapter.onerror?.(error))
@@ -63,7 +73,7 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         }
     }
     const wasm = readFileSync(resolve("build/busybox/busybox.wasm"))
-    register_wasm({ id: "busybox-test", version: "1", worker: worker_file, wasm: "data:application/wasm;base64," + wasm.toString("base64"), sha256: createHash("sha256").update(wasm).digest("hex"), commands: JSON.parse(readFileSync(resolve("build/busybox/commands.json"), "utf8")) }, factory)
+    register_wasm({ id: "busybox", version: "1", worker: worker_file, wasm: "data:application/wasm;base64," + wasm.toString("base64"), sha256: createHash("sha256").update(wasm).digest("hex"), commands: JSON.parse(readFileSync(resolve("build/busybox/commands.json"), "utf8")) }, factory)
     async function register_program(name: string, commands: string[] = [name]) {
         const worker_path = resolve(`.cache/desk-test-${name}-worker.cjs`)
         await build({
@@ -77,12 +87,18 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
             logLevel: "silent",
             external: ["@wasmer/sdk", "pyodide"]
         })
-        const wasm_bytes = readFileSync(resolve(`build/${name}/${name}.wasm`))
-        register_wasm({ id: name, version: "1.0.0", worker: worker_path, wasm: "data:application/wasm;base64," + wasm_bytes.toString("base64"), sha256: createHash("sha256").update(wasm_bytes).digest("hex"), commands }, factory)
+        const metadata = JSON.parse(readFileSync(resolve(`desk/program/${name}/program.json`), "utf8"))
+        const image = { id: name, version: "1.0.0", worker: worker_path, commands, replaces: metadata.replaces }
+        if (["gcc", "python_suite"].includes(name)) register_wasm({ ...image, runtime: resolve(`desk/program/${name}/runtime.ts`) }, factory)
+        else {
+            const wasm_bytes = readFileSync(resolve(`build/${name}/${name}.wasm`))
+            register_wasm({ ...image, wasm: "data:application/wasm;base64," + wasm_bytes.toString("base64"), sha256: createHash("sha256").update(wasm_bytes).digest("hex") }, factory)
+        }
     }
-    for (const prog of ["jq", "caesar", "morse", "optipng", "cwebp", "dwebp", "potrace", "flac", "bchunk", "mkbitmap", "metaflac", "bin2iso", "tree", "pwgen", "lame", "urlencode", "htmlencode", "rot13", "atob", "btoa", "sha384sum"]) {
+    for (const prog of ["jq", "caesar", "morse", "optipng", "cwebp", "dwebp", "potrace", "flac", "bchunk", "mkbitmap", "metaflac", "bin2iso", "tree", "pwgen", "lame", "urlencode", "htmlencode", "rot13", "sha384sum"]) {
         await register_program(prog)
     }
+    await register_program("atob", JSON.parse(readFileSync(resolve("desk/program/atob/program.json"), "utf8")).commands)
     await register_program("json_flatten", ["json-flatten"])
     await register_program("csv_json", ["csv2json", "json2csv", "tsv2json", "json2tsv"])
     await register_program("json2yaml", ["json2yaml"])
@@ -108,12 +124,17 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
     await register_program("xml_suite", ["xmlstarlet", "xq"])
     await register_program("yq", ["yq"])
     await register_program("csv_suite", ["csvsql", "csvformat", "xlsx2csv", "csvjson", "in2csv"])
-    await register_program("pdf_suite", ["pdfinfo", "pdftotext", "pdfimages", "img2pdf", "qpdf"])
+    await register_program("pdf_suite", ["pdfinfo", "pdftotext", "pdfimages", "img2pdf"])
+    await register_program("qpdf", ["qpdf"])
     await register_program("postscript_suite", ["enscript", "a2ps"])
     await register_program("doc_suite", ["antiword", "docx2txt", "odt2txt"])
     await register_program("image_suite", ["pngtopnm", "pnmtopng", "jpegtopnm", "pnmtojpeg", "jpegoptim"])
-    await register_program("audio_suite", ["sox", "soxi", "oggdec", "oggenc", "opusdec", "opusenc"])
-    await register_program("disk_archive_suite", ["iat", "7z", "p7zip"])
+    for (const name of ["audio_suite", "oggenc", "oggdec", "opusenc", "opusdec"]) {
+        const manifest = JSON.parse(readFileSync(resolve(`desk/program/${name}/program.json`), "utf8"))
+        await register_program(name, manifest.commands)
+    }
+    await register_program("disk_archive_suite", ["iat"])
+    await register_program("sevenzip", ["7z", "7za", "p7zip"])
     await register_program("linux_suite", ["file", "readelf"])
     await register_program("exec_suite", ["box86", "linux-exec", "box64", "linux64-exec", "wine", "win-exec"])
     await register_program("tcc", ["tcc", "cc"])
@@ -130,10 +151,9 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         await register_program(name, manifest.commands)
     }
     kernel.hooks = { programs: async () => registered_programs, fs: () => fs }
-    t.after(() => {
+    t.after(async () => {
         reset_kernel()
-        cleanup_llvm()
-        setTimeout(() => process.exit(0), 500)
+        await cleanup_llvm()
     })
     const run = async (script: string) => {
         let stdout = "", stderr = ""
@@ -143,6 +163,20 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         clearTimeout(timer)
         return { stdout, stderr, code }
     }
+    await t.test("BusyBox resolves named-user groups and rejects unsupported hostname mutation", async () => {
+        dirs.add("/etc");
+        files.set("/etc/passwd", new TextEncoder().encode("member:x:1234:1234:Member:/home/user:/bin/sh\n"))
+        files.set("/etc/group", new TextEncoder().encode("primary:x:1234:member\nextra:x:4321:member\nalias:x:4321:member\n"))
+        try {
+            const groups = await run("id -G member")
+            assert.equal(groups.code, 0, groups.stderr)
+            assert.equal(groups.stdout.trim(), "1234 4321")
+            assert.notEqual((await run("id absent-user")).code, 0)
+            const hostname = await run("hostname")
+            assert.notEqual((await run("hostname changed-host")).code, 0)
+            assert.equal((await run("hostname")).stdout, hostname.stdout)
+        } finally { files.delete("/etc/passwd"); files.delete("/etc/group"); dirs.delete("/etc") }
+    })
     await t.test("TinyScheme runs recursive functions, standard-library maps and shared files", async () => {
         const result = await run(`scheme -e '(define (fact n) (if (= n 0) 1 (* n (fact (- n 1))))) (display (fact 6)) (newline) (display (map (lambda (n) (* n 2)) (quote (1 2 3)))) (newline)'; printf '(display (+ 20 22)) (newline)\\n' > /tmp/test.scm; tinyscheme /tmp/test.scm`)
         assert.deepEqual(result, { stdout: "720\n(2 4 6)\n42\n", stderr: "", code: 0 })
@@ -336,6 +370,15 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         const b_res = await run("printf 'hello' | btoa; printf 'aGVsbG8=' | atob")
         assert.equal(b_res.code, 0)
         assert.equal(b_res.stdout, "aGVsbG8=\nhello")
+        const binary = Uint8Array.from({ length: 65539 }, (_, index) => (index * 37) % 256)
+        const reference = Buffer.from(binary).toString("base64")
+        files.set("/tmp/base64-source.bin", binary)
+        const encoded = await run("btoa < /tmp/base64-source.bin")
+        assert.equal(encoded.code, 0)
+        assert.equal(encoded.stdout.trim(), reference)
+        files.set("/tmp/base64-reference.txt", new TextEncoder().encode(reference))
+        assert.equal((await run("atob < /tmp/base64-reference.txt > /tmp/base64-decoded.bin")).code, 0)
+        assert.deepEqual(files.get("/tmp/base64-decoded.bin"), binary)
     })
     await t.test("native sha384sum computes exact SHA-384 message digest in kernel shell", async () => {
         const res = await run("printf 'test' | sha384sum")
@@ -493,6 +536,11 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.equal(unit_res.stdout.trim(), "1 km")
     })
     await t.test("native group 9 web, network, and file analysis wasms parse urls, generate qr, lookup http status and mime, and analyze files", async () => {
+        const pairs = mime_table.flatMap(info => info.extensions.map(extension => [extension, info.mime] as const))
+        const projection = await run(pairs.map(([extension]) => `mime-type ${extension}`).join("; "))
+        assert.equal(projection.code, 0)
+        assert.deepEqual(projection.stdout.trim().split("\n"), pairs.map(([, mime]) => mime))
+        assert.notEqual((await run("mime-type no-such-extension")).code, 0)
         const url_res = await run("url-parse 'https://user:pass@example.com:8080/path/test?foo=bar&baz=1#section'")
         assert.equal(url_res.code, 0)
         assert.match(url_res.stdout, /Protocol:\s*https/)
@@ -589,9 +637,23 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.equal(txt_res.code, 0)
         assert.match(txt_res.stdout, /Hello PDF/)
 
-        const qpdf_res = await run("qpdf --show-npages /tmp/sample.pdf")
+        const independent_pdf = await PDFDocument.create()
+        for (let page = 0; page < 3; page++) independent_pdf.addPage().drawText(`Independent page ${page + 1}`)
+        files.set("/tmp/object-streams.pdf", await independent_pdf.save())
+        const qpdf_res = await run("qpdf --show-npages /tmp/object-streams.pdf")
         assert.equal(qpdf_res.code, 0)
-        assert.equal(qpdf_res.stdout.trim(), "1")
+        assert.equal(qpdf_res.stdout.trim(), "3")
+        files.set("/tmp/fake.pdf", new TextEncoder().encode("%PDF-1.4\n/Type /Pages /Count 99\n%%EOF"))
+        assert.notEqual((await run("qpdf --check /tmp/fake.pdf")).code, 0)
+        const rewritten = await run("qpdf /tmp/object-streams.pdf /tmp/rewritten.pdf --pages . 3,1 --")
+        assert.equal(rewritten.code, 0, rewritten.stderr)
+        const pdf_dir = mkdtempSync(join(tmpdir(), "jazu-qpdf-"))
+        try {
+            const path = join(pdf_dir, "rewritten.pdf")
+            writeFileSync(path, files.get("/tmp/rewritten.pdf")!)
+            native("qpdf", ["--check", native_path(path)])
+            assert.equal(native("qpdf", ["--show-npages", native_path(path)]).toString().trim(), "2")
+        } finally { rmSync(pdf_dir, { recursive: true, force: true }) }
 
         const ps_res = await run("printf 'Hello PostScript World\\n' | enscript -p /tmp/out.ps; cat /tmp/out.ps")
         assert.equal(ps_res.code, 0)
@@ -645,15 +707,78 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.match(stat_res.stderr, /Samples read:\s+4410/)
         assert.match(stat_res.stderr, /Maximum amplitude:/)
 
-        const ogg_res = await run("oggenc /tmp/tone.wav -o /tmp/tone.ogg; cat /tmp/tone.ogg | xxd -p | head -n 1 | cut -c1-8")
-        assert.equal(ogg_res.code, 0)
-        assert.equal(ogg_res.stdout.trim(), "4f676753")
-
-        const opus_res = await run("opusenc /tmp/tone.wav /tmp/tone.opus; cat /tmp/tone.opus | xxd -p | head -n 1 | cut -c1-8")
-        assert.equal(opus_res.code, 0)
-        assert.equal(opus_res.stdout.trim(), "4f676753")
+        const dir = mkdtempSync(join(tmpdir(), "jazu-codec-"))
+        const check_audio = (file: string, channels: number, duration: number, codec: string, reference?: string) => {
+            const path = native_path(file)
+            const info = JSON.parse(native("ffprobe", ["-v", "error", "-show_entries", "stream=channels,codec_name,duration", "-of", "json", path]).toString())
+            assert.equal(info.streams[0].channels, channels)
+            assert.equal(info.streams[0].codec_name, codec)
+            const pcm = native("ffmpeg", ["-v", "error", "-i", path, "-f", "s16le", "-ar", "48000", "-ac", "1", "pipe:1"])
+            const count = pcm.length / 2
+            if (codec === "vorbis") {
+                assert(Math.abs(Number(info.streams[0].duration) - duration) < 1 / 44100, "Vorbis granule duration matches the input")
+                assert(reference)
+                // FFmpeg drops the initial Vorbis overlap. Check its PCM length
+                // against independently encoded native output, not the untrimmed granule count.
+                const expected = native("ffmpeg", ["-v", "error", "-i", native_path(reference), "-f", "s16le", "-ar", "48000", "-ac", "1", "pipe:1"])
+                assert.equal(count, expected.length / 2)
+            } else {
+                assert(Math.abs(count - duration * 48000) <= 48, `decoded ${count} frames, expected ${duration * 48000}`)
+            }
+            let energy = 0, cosine = 0, sine = 0
+            for (let i = 0; i < count; i++) {
+                const sample = pcm.readInt16LE(i * 2), phase = 2 * Math.PI * 440 * i / 48000
+                energy += sample * sample; cosine += sample * Math.cos(phase); sine += sample * Math.sin(phase)
+            }
+            const rms = Math.sqrt(energy / count), amplitude = 2 * Math.hypot(cosine, sine) / count
+            assert(rms > 1000, "decoded audio must contain the nonzero input signal")
+            assert(amplitude > rms * 1.2, "decoded energy must retain the input's 440 Hz frequency")
+        }
+        try {
+            const input = join(dir, "input.wav")
+            writeFileSync(input, files.get("/tmp/tone.wav")!)
+            for (const [encoder, codec] of [["oggenc", "vorbis"], ["opusenc", "opus"]]) {
+                const target = `/tmp/tone.${codec}`
+                const result = await run(encoder === "oggenc" ? `oggenc /tmp/tone.wav -o ${target}` : `opusenc /tmp/tone.wav ${target}`)
+                assert.equal(result.code, 0, result.stderr)
+                const output = join(dir, `wasm.${codec}`)
+                writeFileSync(output, files.get(target)!)
+                const reference = join(dir, `reference-${codec}.ogg`)
+                native("ffmpeg", ["-v", "error", "-i", native_path(input), "-c:a", codec === "vorbis" ? "libvorbis" : "libopus", "-f", "ogg", native_path(reference)])
+                check_audio(output, 1, 0.1, codec, reference)
+            }
+            // Encode independently generated stereo PCM, including a non-frame-aligned duration.
+            const stereo = join(dir, "stereo.wav")
+            native("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=0.137", "-ac", "2", native_path(stereo)])
+            files.set("/tmp/stereo.wav", readFileSync(stereo))
+            for (const [encoder, decoder, codec, native_codec] of [["opusenc", "opusdec", "opus", "libopus"], ["oggenc", "oggdec", "ogg", "libvorbis"]]) {
+                const encoded = await run(encoder === "oggenc" ? `oggenc /tmp/stereo.wav -o /tmp/stereo.${codec}` : `opusenc /tmp/stereo.wav /tmp/stereo.${codec}`)
+                assert.equal(encoded.code, 0, encoded.stderr)
+                const output = join(dir, `stereo.${codec}`)
+                writeFileSync(output, files.get(`/tmp/stereo.${codec}`)!)
+                const independent = join(dir, `native.${codec}`)
+                native("ffmpeg", ["-v", "error", "-i", native_path(stereo), "-c:a", native_codec, native_path(independent)])
+                check_audio(output, 2, 0.137, codec === "ogg" ? "vorbis" : "opus", independent)
+                files.set(`/tmp/native.${codec}`, readFileSync(independent))
+                const decoded = await run(decoder === "oggdec" ? `oggdec /tmp/native.${codec} -o /tmp/decoded-${codec}.wav` : `opusdec /tmp/native.${codec} /tmp/decoded-${codec}.wav`)
+                assert.equal(decoded.code, 0, decoded.stderr)
+                const wave = join(dir, `decoded-${codec}.wav`)
+                writeFileSync(wave, files.get(`/tmp/decoded-${codec}.wav`)!)
+                check_audio(wave, 2, 0.137, "pcm_s16le")
+            }
+            const fake_ogg = new Uint8Array(64)
+            fake_ogg.set(new TextEncoder().encode("OggS"))
+            files.set("/tmp/invalid.ogg", fake_ogg)
+            files.set("/tmp/invalid.wav", new TextEncoder().encode("RIFF is not a PCM WAV stream"))
+            for (const script of ["opusdec /tmp/invalid.ogg /tmp/rejected.wav", "oggdec /tmp/invalid.ogg -o /tmp/rejected.wav", "opusenc /tmp/invalid.wav /tmp/rejected.opus", "oggenc /tmp/invalid.wav -o /tmp/rejected.ogg", "soxi /tmp/invalid.wav"])
+                assert.notEqual((await run(script)).code, 0, script)
+            const malformed = files.get("/tmp/tone.wav")!.slice()
+            malformed[22] = 0; malformed[23] = 0
+            files.set("/tmp/bad-channels.wav", malformed)
+            assert.notEqual((await run("soxi /tmp/bad-channels.wav")).code, 0)
+        } finally { rmSync(dir, { recursive: true, force: true }) }
     })
-    await t.test("native group 16 disk and archive suite wasms analyze disk images and create/extract 7z archives", async () => {
+    await t.test("upstream 7-Zip interoperates with independent archives and rejects corrupt payloads", async () => {
         const iat_help = await run("iat --help")
         assert.equal(iat_help.code, 0)
         assert.match(iat_help.stdout, /Iso9660 Analyzer Tool/)
@@ -666,18 +791,32 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.match(z_add.stdout, /Creating archive/)
         assert.match(z_add.stdout, /Everything is Ok/)
 
-        const z_sig = await run("cat /tmp/hello.7z | xxd -p | head -n 1 | cut -c1-12")
-        assert.equal(z_sig.code, 0)
-        assert.equal(z_sig.stdout.trim(), "377abcaf271c")
-
         const z_list = await run("7z l /tmp/hello.7z")
         assert.equal(z_list.code, 0)
         assert.match(z_list.stdout, /Listing archive/)
-        assert.match(z_list.stdout, /\/tmp\/hello\.txt/)
+        assert.match(z_list.stdout, /hello\.txt/)
 
-        const z_extract = await run("rm /tmp/hello.txt; 7z x /tmp/hello.7z; cat /tmp/hello.txt")
+        const z_extract = await run("rm /tmp/hello.txt; 7z x -o/tmp /tmp/hello.7z; cat /tmp/hello.txt")
         assert.equal(z_extract.code, 0)
         assert.match(z_extract.stdout, /Hello 7z Compressed World/)
+        const archive_dir = mkdtempSync(join(tmpdir(), "jazu-sevenzip-"))
+        try {
+            const path = join(archive_dir, "wasm.7z"), payload = Uint8Array.from({ length: 40000 }, (_, i) => (i * 37) % 256)
+            writeFileSync(path, files.get("/tmp/hello.7z")!)
+            native("7z", ["t", native_path(path)])
+            assert.equal(native("7z", ["x", "-so", native_path(path), "hello.txt"]).toString(), "Hello 7z Compressed World\n")
+            const binary = join(archive_dir, "independent.bin"), reference = join(archive_dir, "native.7z")
+            writeFileSync(binary, payload)
+            native("7z", ["a", "-mx=9", native_path(reference), native_path(binary)])
+            files.set("/tmp/native.7z", readFileSync(reference))
+            const extracted = await run("7z x -y -o/tmp /tmp/native.7z")
+            assert.equal(extracted.code, 0, extracted.stderr)
+            assert.deepEqual(files.get("/tmp/independent.bin"), payload)
+            const corrupt = readFileSync(reference)
+            corrupt[40] ^= 0xff
+            files.set("/tmp/corrupt.7z", corrupt)
+            assert.notEqual((await run("7z t /tmp/corrupt.7z")).code, 0)
+        } finally { rmSync(archive_dir, { recursive: true, force: true }) }
     })
     await t.test("native group 17 linux essentials wasms inspect file types and decode elf binary headers", async () => {
         const ver_res = await run("file --version")
@@ -741,20 +880,20 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.match(tcc_ver.stdout, /tcc version 0\.9\.27/)
 
         const gcc_ver = await run("gcc -v")
-        assert.equal(gcc_ver.code, 0)
-        assert.match(gcc_ver.stdout, /gcc version 14\.2\.0/)
+        assert.equal(gcc_ver.code, 0, gcc_ver.stderr + gcc_ver.stdout)
+        assert.match(gcc_ver.stdout + gcc_ver.stderr, /clang version/)
 
         const gcc_version = await run("gcc --version")
         assert.equal(gcc_version.code, 0)
-        assert.match(gcc_version.stdout, /gcc \(GCC\) 14\.2\.0/)
+        assert.match(gcc_version.stdout, /clang version/)
 
         const gxx_ver = await run("g++ --version")
         assert.equal(gxx_ver.code, 0)
-        assert.match(gxx_ver.stdout, /g\+\+ \(GCC\) 14\.2\.0/)
+        assert.match(gxx_ver.stdout, /clang version/)
 
         const clang_ver = await run("clang --version")
         assert.equal(clang_ver.code, 0)
-        assert.match(clang_ver.stdout, /clang version 16\.0\.0/)
+        assert.match(clang_ver.stdout, /clang version/)
 
         const make_ver = await run("make --version")
         assert.equal(make_ver.code, 0)
@@ -855,12 +994,13 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.match(py_np.stdout, /\[2 4 6\]/)
 
         const pip_ver = await run("pip --version")
-        assert.equal(pip_ver.code, 0)
-        assert.match(pip_ver.stdout, /pip 24\.0/)
+        assert.equal(pip_ver.code, 1)
+        assert.match(pip_ver.stderr, /unsupported/)
 
-        const venv_res = await run("venv /tmp/testenv; cat /tmp/testenv/pyvenv.cfg")
-        assert.equal(venv_res.code, 0)
-        assert.match(venv_res.stdout, /version = 3\.12\.0/)
+        const venv_res = await run("venv /tmp/testenv")
+        assert.equal(venv_res.code, 1)
+        assert.match(venv_res.stderr, /unsupported/)
+        assert.equal(files.has("/tmp/testenv/pyvenv.cfg"), false)
     })
     await t.test("native group 21 rust toolchain compiles and executes rust packages with cargo", async () => {
         const rust_ver = await run("rustc --version")

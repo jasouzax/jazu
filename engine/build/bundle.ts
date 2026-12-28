@@ -6,6 +6,7 @@ import { build as esbuild_build } from "esbuild"
 import type { page } from "../load/model.ts"
 import type { output_files } from "../style/theme.ts"
 import { sha256 } from "../../shared/util.ts"
+import { command_owners } from "../../shared/desk/programs.ts"
 import { source_root } from "./source.ts"
 const runtime_entries: Record<string, string> = {
     "boot": "desk/site/boot.ts",
@@ -158,31 +159,32 @@ async function build_static_assets(root: string, build_dir: string, mode: string
         static_files.set(path, Buffer.from(bytes))
         return "/" + path
     }
-    const busybox_image = { id: "busybox", loader: await loader("busybox"), applet: true, version: "1.36.1-jazu.2", worker, wasm: "/" + wasm_path, sha256: hash,
-        commands: JSON.parse(readFileSync(join(bb_dir, "commands.json"), "utf8")) as string[], license: "/assets/wasm/busybox-LICENSE", source: "/assets/wasm/busybox-source.tar.bz2" }
+    const busybox_program = JSON.parse(readFileSync(join(root, "desk/program/busybox/program.json"), "utf8"))
+    if (hash !== busybox_program.sha256) throw new Error("BusyBox integrity differs from its program manifest")
+    const busybox_image = { id: "busybox", loader: await loader("busybox"), applet: true, version: busybox_program.version, worker, wasm: "/" + wasm_path, sha256: hash,
+        commands: busybox_program.commands as string[], license: "/assets/wasm/busybox-LICENSE", source: "/assets/wasm/busybox-source.tar.bz2" }
     const programs = readdirSync(join(root, "desk/program"), { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== "busybox" && existsSync(join(root, "desk/program", entry.name, "program.json"))).map(entry => JSON.parse(readFileSync(join(root, "desk/program", entry.name, "program.json"), "utf8")))
     const program_images = await Promise.all(programs.map(async program => {
         const { name, version, extension, commands: cmd_list } = program
         const pkg_dir = join(build_dir, name)
-        const bytes = readFileSync(join(pkg_dir, `${name}.wasm`)), prog_hash = sha256(bytes)
-        if (prog_hash !== program.sha256) throw new Error(`Program integrity differs from desk/program/${name}/program.json`)
-        const path = `assets/wasm/${name}-${prog_hash.slice(0, 10)}.wasm`
-        static_files.set(path, bytes)
         const lic_path = existsSync(join(pkg_dir, `${name}-LICENSE`)) ? join(pkg_dir, `${name}-LICENSE`) : join(pkg_dir, "LICENSE")
         static_files.set(`assets/wasm/${name}-LICENSE`, readFileSync(lic_path))
         static_files.set(`assets/wasm/${name}-source.${extension}`, readFileSync(join(pkg_dir, `${name}-source.${extension}`)))
         const port = join(pkg_dir, `${name}-port.tar.gz`)
         if (existsSync(port)) static_files.set(`assets/wasm/${name}-port.tar.gz`, readFileSync(port))
-        const [runtime_path, loader_path] = await Promise.all([
-            program.runtime ? (async () => {
-                const compiled = await esbuild_build({ entryPoints: [join(root, program.runtime)], bundle: true, write: false, format: "esm", minify: mode === "production", external: ["node:*", "ws", "@wasmer/sdk"], logLevel: "silent" })
-                const rpath = `assets/wasm/${name}-runtime-${sha256(compiled.outputFiles[0].contents).slice(0, 10)}.mjs`
-                static_files.set(rpath, Buffer.from(compiled.outputFiles[0].contents))
-                return "/" + rpath
-            })() : Promise.resolve(undefined),
-            loader(name),
-        ])
-        return { runtime: runtime_path, id: name, version, worker, loader: loader_path, applet: false, wasm: "/" + path, sha256: prog_hash, commands: cmd_list ?? [name], license: `/assets/wasm/${name}-LICENSE`, source: `/assets/wasm/${name}-source.${extension}` }
+        const image = { id: name, version, worker, commands: cmd_list ?? [name], ...(program.replaces ? { replaces: program.replaces } : {}), license: `/assets/wasm/${name}-LICENSE`, source: `/assets/wasm/${name}-source.${extension}` }
+        if (program.runtime) {
+            if (program.sha256 !== undefined || program.files?.wasm !== undefined || program.files?.loader !== undefined) throw new Error(`Runtime adapter ${name} declares unused compiled artifacts`)
+            const compiled = await esbuild_build({ entryPoints: [join(root, program.runtime)], bundle: true, write: false, format: "esm", minify: mode === "production", external: ["node:*", "ws", "@wasmer/sdk"], logLevel: "silent" })
+            const path = `assets/wasm/${name}-runtime-${sha256(compiled.outputFiles[0].contents).slice(0, 10)}.mjs`
+            static_files.set(path, Buffer.from(compiled.outputFiles[0].contents))
+            return { ...image, runtime: "/" + path }
+        }
+        const bytes = readFileSync(join(pkg_dir, `${name}.wasm`)), prog_hash = sha256(bytes)
+        if (prog_hash !== program.sha256) throw new Error(`Program integrity differs from desk/program/${name}/program.json`)
+        const path = `assets/wasm/${name}-${prog_hash.slice(0, 10)}.wasm`
+        static_files.set(path, bytes)
+        return { ...image, loader: await loader(name), applet: false, wasm: "/" + path, sha256: prog_hash }
     }))
     const extra_assets: [string, string][] = [
         ["htop", "ncurses-source.tar.gz"],
@@ -219,6 +221,7 @@ async function build_static_assets(root: string, build_dir: string, mode: string
             }
         }
     }
+    command_owners([busybox_image, ...program_images], true)
     static_files.set("assets/wasm/manifest.json", JSON.stringify([busybox_image, ...program_images]))
     const tools_root = dirname(fileURLToPath(import.meta.resolve("pdf-lib/package.json")))
     const tools_version = JSON.parse(readFileSync(join(tools_root, "package.json"), "utf8")).version

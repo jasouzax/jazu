@@ -18,6 +18,7 @@ import { site_url, absolutize_document } from "./root.ts"
 import { init_dist } from "./dist.ts"
 import { init_sfx } from "./sfx.ts"
 import { enable_isolation } from "./isolation.ts"
+import { init_footer } from './footer.ts'
 import { set_url_resolver } from "../../shared/vnode/vnode.tsx"
 
 type theme_switch_api = {
@@ -80,6 +81,7 @@ init_blog_media()
 init_sfx()
 sync_theme_radios()
 init_header()
+init_footer()
 
 begin_loading("boot")
 void (async () => {

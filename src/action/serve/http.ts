@@ -1,15 +1,9 @@
 import { createServer } from "node:http"
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs"
-import { join, extname, resolve } from "node:path"
+import { join, resolve } from "node:path"
 import { inside } from "../../../shared/paths.ts"
 import { is_work_path } from "../../../shared/http.ts"
-
-const types: Record<string, string> = {
-    ".wasm": "application/wasm",
-    ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".cjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
-    ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".xml": "application/xml", ".txt": "text/plain; charset=utf-8", ".avif": "image/avif", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".md": "text/markdown; charset=utf-8",
-    ".zip": "application/zip", ".whl": "application/octet-stream", ".map": "application/json",
-}
+import { asset_content_type } from "../../../shared/http/assets.ts"
 
 function static_headers(out: string, path: string): Record<string, string> {
     const file = join(out, "_headers")
@@ -52,7 +46,7 @@ export function serve(out: string, port: number, host = "127.0.0.1") {
         const file = resolve_request(out, request.url ?? "/")
         if (!file || !existsSync(file)) {
             const missing = join(out, "404.html")
-            response.writeHead(404, { "content-type": types[".html"] })
+            response.writeHead(404, { "content-type": asset_content_type("404.html") })
             response.end(existsSync(missing) ? readFileSync(missing) : "Not found")
             return
         }
@@ -68,7 +62,7 @@ export function serve(out: string, port: number, host = "127.0.0.1") {
             if (start > end || start >= size || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) { response.writeHead(416, { "content-range": `bytes */${size}` }); response.end(); return }
             status = 206
         }
-        response.writeHead(status, { "content-type": types[extname(file)] ?? "application/octet-stream", ...static_headers(out, new URL(request.url ?? "/", "http://localhost").pathname), "content-length": Math.max(0, end - start + 1), "accept-ranges": "bytes", ...(status === 206 ? { "content-range": `bytes ${start}-${end}/${size}` } : {}), "x-content-type-options": "nosniff", "referrer-policy": work ? "no-referrer" : "strict-origin-when-cross-origin", ...(work ? { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" } : {}) })
+        response.writeHead(status, { "content-type": asset_content_type(file), ...static_headers(out, new URL(request.url ?? "/", "http://localhost").pathname), "content-length": Math.max(0, end - start + 1), "accept-ranges": "bytes", ...(status === 206 ? { "content-range": `bytes ${start}-${end}/${size}` } : {}), "x-content-type-options": "nosniff", "referrer-policy": work ? "no-referrer" : "strict-origin-when-cross-origin", ...(work ? { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" } : {}) })
         if (request.method === "HEAD" || size === 0) response.end()
         else {
             const stream = createReadStream(file, { start, end })

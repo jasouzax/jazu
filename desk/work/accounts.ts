@@ -45,7 +45,7 @@ export function account_dialog(title: string): {
     header.className = "desk_dialog_header"
     header.append(
         heading,
-        dialog_close_button(account_text("host_close"), () => dialog.close())
+        dialog_close_button(account_text("host_close"), () => dialog.close(), account_text("host_close_icon"))
     )
     status.setAttribute("role", "status")
     form.append(header, status)

@@ -1,4 +1,4 @@
-import type { fs_api, proc_api, text_stream } from "../../kernel/types.ts"
+import type { proc_api, text_stream } from "../../kernel/types.ts"
 import { runtime_root } from "../../site/root.ts"
 
 export interface LLVMCompileSource {
@@ -94,7 +94,8 @@ export async function compile_with_llvm(req: LLVMCompileRequest): Promise<LLVMCo
     }
 
     const outName = req.outputName ?? "a.out.wasm"
-    const guestOut = `/workspace/${outName.replace(/^\/+/, "")}`
+    const guestOut = outName === "-" ? "-" : `/workspace/${outName.replace(/^\/+/, "")}`
+    const expectsOutput = guestOut !== "-" && !req.args?.includes("-fsyntax-only")
 
     const clangArgs: string[] = []
     if (req.isCxx) {
@@ -111,7 +112,8 @@ export async function compile_with_llvm(req: LLVMCompileRequest): Promise<LLVMCo
         }
     }
 
-    clangArgs.push(...mappedSources, "-o", guestOut)
+    clangArgs.push(...mappedSources)
+    if (mappedSources.length) clangArgs.push("-o", guestOut)
 
     const sb = await wasmer.sandboxes.create({
         packages: [pkg],
@@ -126,10 +128,12 @@ export async function compile_with_llvm(req: LLVMCompileRequest): Promise<LLVMCo
         const stderr = decoder.decode(res.stderr.bytes)
 
         let outputBytes: Uint8Array | undefined
-        if (res.exitCode === 0) {
+        if (res.exitCode === 0 && expectsOutput) {
             try {
                 outputBytes = await sb.fs.readFile(guestOut)
-            } catch {}
+            } catch (error) {
+                return { exitCode: 1, stdout, stderr: `${stderr}\nCannot read compiler output ${guestOut}: ${error instanceof Error ? error.message : String(error)}\n` }
+            }
         }
 
         return {
@@ -287,11 +291,9 @@ export async function run_wasm_runner(p: proc_api): Promise<number> {
     })
 }
 
-export function cleanup_llvm(): void {
-    if (typeof process !== "undefined" && typeof (process as any)._getActiveHandles === "function") {
-        for (const h of (process as any)._getActiveHandles()) {
-            h.unref?.()
-        }
-    }
+export async function cleanup_llvm(): Promise<void> {
+    const instance = wasmerInstance
+    wasmerInstance = null
+    clangPackagePromise = null
+    if (instance) await instance.close()
 }
-

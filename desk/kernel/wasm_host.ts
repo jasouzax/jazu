@@ -2,6 +2,7 @@ import type { proc_api, program, stat_info } from "./types.ts"
 import type { descriptor, fork_state, wasm_image, worker_message, worker_start } from "./wasm_protocol.ts"
 import { rpc_capacity, errno, error_number } from "./wasm_protocol.ts"
 import { proc_record, browser_system } from "./procfs.ts"
+import { command_owners } from "../../shared/desk/programs.ts"
 import { run_wasm_runner } from "../program/gcc/service.ts"
 
 const encoder = new TextEncoder()
@@ -37,13 +38,23 @@ export type worker_factory = (url: string) => worker_like
 const make_worker: worker_factory = url => new Worker(url)
 
 export function register_wasm(image: wasm_image, factory: worker_factory = make_worker): void {
+    if (image.runtime !== undefined) {
+        if (!image.runtime.trim() || image.wasm !== undefined || image.loader !== undefined || image.sha256 !== undefined) throw new Error("Runtime adapters cannot declare a nominal WASM image")
+    } else if (!image.wasm || !/^[a-f0-9]{64}$/.test(image.sha256)) throw new Error("Compiled programs require WASM integrity metadata")
+    const previous = [...new Set(executables.values())].filter(item => item.id !== image.id)
+    const owners = command_owners([...previous, image])
+    // Validate the complete change before mutating either live command table.
+    for (const [path, old] of executables) if (old.id === image.id && !image.commands.includes(path.slice(5))) {
+        executables.delete(path); delete registered_programs[path.slice(5)]
+    }
     for (const name of image.commands) {
+        if (owners.get(name) !== image) continue
         executables.set(`/bin/${name}`, image)
         registered_programs[name] = p => run_wasm(p, image, factory)
     }
 }
 
-async function compiled(image: wasm_image): Promise<WebAssembly.Module> {
+async function compiled(image: Extract<wasm_image, { wasm: string }>): Promise<WebAssembly.Module> {
     const key = `${image.id}@${image.version}:${image.sha256}`
     let promise = modules.get(key)
     if (!promise) {
@@ -508,7 +519,7 @@ export async function run_wasm(p: proc_api, initial: wasm_image, factory: worker
         const launch = async (image: wasm_image, argv: string[], env: Record<string, string>, snapshot?: fork_state) => {
             // Programs run in workers that share memory with the kernel; browsers provide neither from a local file.
             if (typeof location !== "undefined" && location.protocol === "file:") throw new Error("WASM programs need a web server: browsers block workers and shared memory on file://. Serve the dist over http (for example `npx serve dist`) to use them.")
-            const module = await compiled(image)
+            const module = image.runtime !== undefined ? undefined : await compiled(image)
             if (stopped) return
             // exec replaces the worker/control buffer. Preserve an interrupt
             // received while its replacement image was still loading.

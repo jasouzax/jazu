@@ -1,4 +1,5 @@
 import { registration, node_id } from "../../shared/protocol/nodes.ts"
+import { to_base64 } from "../../shared/protocol/codec.ts"
 /*
  * Worker routes of the /server feature: who may do what, then a hand-off to the Server_Hub Durable Object.
  *
@@ -137,12 +138,6 @@ async function read_body(request: Request): Promise<Uint8Array | null> {
     if (Number(request.headers.get("content-length") ?? 0) > api_body_limit) return null
     const bytes = new Uint8Array(await request.arrayBuffer())
     return bytes.length > api_body_limit ? null : bytes
-}
-
-function to_base64(bytes: Uint8Array): string {
-    let binary = ""
-    for (let start = 0; start < bytes.length; start += 0x8000) binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000))
-    return btoa(binary)
 }
 
 export async function gateway_route(request: Request, env: Server_Env, name: string, rest: string): Promise<Response> {

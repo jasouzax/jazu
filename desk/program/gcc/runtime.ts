@@ -1,44 +1,21 @@
+import { worker_rpc, write_descriptor, write_output } from "../../kernel/rpc.ts"
+import { io_chunk } from "../../kernel/wasm_protocol.ts"
 import type { worker_start } from "../../kernel/wasm_protocol.ts"
-import { compile_with_llvm } from "../gcc/service.ts"
+import { compile_with_llvm } from "./service.ts"
 
 export async function run_program(start: worker_start, send: (value: unknown) => void): Promise<void> {
-    const control = new Int32Array(start.shared, 0, 4)
-    const payload = new Uint8Array(start.shared, 16)
-    const decoder = new TextDecoder()
-    const encoder = new TextEncoder()
 
+    const rpc = worker_rpc(start.shared, send, code => { throw Object.assign(new Error(`errno: ${code}`), { errno: code }) })
     function call(op: string, args: unknown = {}): any {
         if (op === "exec" || op === "spawn") args = { ...(args as object), descriptors: start.descriptors, cwd: start.cwd }
-        Atomics.store(control, 0, 0)
-        send({ op, args })
-        while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0)
-        const reply = JSON.parse(decoder.decode(payload.slice(0, Atomics.load(control, 1))))
-        if (reply.error) {
-            throw new Error(`errno: ${reply.error}`)
-        }
-        return reply.value
+        return rpc(op, args)
     }
 
     const stdout_desc = start.descriptors.find(d => d.fd === 1)
     const stderr_desc = start.descriptors.find(d => d.fd === 2)
 
-    function write_stdout(text: string) {
-        if (stdout_desc) {
-            const bytes = encoder.encode(text)
-            call("write", { handle: stdout_desc.handle, bytes: Array.from(bytes) })
-        } else {
-            send({ op: "diagnostic", args: { text } })
-        }
-    }
-
-    function write_stderr(text: string) {
-        if (stderr_desc) {
-            const bytes = encoder.encode(text)
-            call("write", { handle: stderr_desc.handle, bytes: Array.from(bytes) })
-        } else {
-            send({ op: "diagnostic", args: { text } })
-        }
-    }
+    const write_stdout = (text: string) => write_output(call, send, stdout_desc, text)
+    const write_stderr = (text: string) => write_output(call, send, stderr_desc, text)
 
     function norm_path(path: string): string {
         const parts: string[] = []
@@ -54,34 +31,35 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
         return norm_path((start.cwd.replace(/\/+$/, "") || "/") + "/" + p)
     }
 
-    function read_vfs_bytes(path: string): Uint8Array | null {
+    function read_vfs_bytes(path: string): Uint8Array {
+        const info = call("stat", { path })
+        if ((info.mode & 0o170000) !== 0o100000) throw new Error(`Not a regular file: ${path}`)
+        const handle = call("open", { path, flags: 0 })
         try {
-            const info = call("stat", { path })
-            if (!info) return null
-            if ((info.mode & 0o170000) === 0o040000) return null
-            const handle = call("open", { path, flags: 0 })
-            const bytes: number[] = call("read", { handle, length: info.size })
-            call("close", { handle })
-            return new Uint8Array(bytes)
-        } catch {
-            return null
-        }
+            const bytes = new Uint8Array(info.size)
+            let offset = 0
+            while (offset < bytes.length) {
+                const chunk = call("read", { handle, length: Math.min(io_chunk, bytes.length - offset) })
+                if (!chunk.length) throw new Error(`Unexpected end of file: ${path}`)
+                bytes.set(chunk, offset)
+                offset += chunk.length
+            }
+            return bytes
+        } finally { call("close", { handle }) }
     }
 
     function write_vfs_bytes(path: string, bytes: Uint8Array): void {
-        try {
-            call("create", { path, mode: 0o100755 })
-        } catch {}
+        call("create", { path, mode: 0o100755 })
         const handle = call("open", { path, flags: 1 })
-        call("write", { handle, bytes: Array.from(bytes) })
-        call("close", { handle })
+        try {
+            write_descriptor(call, handle, bytes)
+        } finally { call("close", { handle }) }
     }
 
     try {
         const prog = start.argv[0].split("/").pop() || "gcc"
         const args = start.argv.slice(1)
         const is_cxx = /g\+\+|c\+\+|clang\+\+/.test(prog)
-        const is_clang = /clang/.test(prog)
         const is_cpp = prog === "cpp"
 
         let outfile: string | null = null
@@ -96,7 +74,7 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
         let is_x86_64 = false
         const x86_args: string[] = []
         const input_files: string[] = []
-        const extra_flags: string[] = []
+        const extra_flags: string[] = is_cpp ? ["-E"] : []
         const inc_paths: string[] = []
 
         for (let i = 0; i < args.length; i++) {
@@ -154,9 +132,11 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             } else if (arg === "-I" && i + 1 < args.length) {
                 const inc = args[++i]
                 inc_paths.push(inc)
+                extra_flags.push("-I" + resolve_path(inc))
                 x86_args.push(inc)
             } else if (arg.startsWith("-I") && arg.length > 2) {
                 inc_paths.push(arg.slice(2))
+                extra_flags.push("-I" + resolve_path(arg.slice(2)))
             } else if ((arg === "-arch" || arg === "-x" || arg === "-sysroot" || arg === "--sysroot") && i + 1 < args.length) {
                 const val = args[++i]
                 extra_flags.push(arg, val)
@@ -174,45 +154,12 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             return
         }
 
-        if (dump_version) {
-            write_stdout("14.2.0\n")
-            send({ exit: 0 })
-            return
-        }
-
-        if (dump_machine) {
-            write_stdout("wasm32-unknown-wasi\n")
-            send({ exit: 0 })
-            return
-        }
-
-        if (print_dirs) {
-            write_stdout("install: /usr/lib/gcc/wasm32-wasi/14.2.0/\nprograms: =/usr/lib/gcc/wasm32-wasi/14.2.0/:/usr/bin/\nlibraries: =/usr/lib/gcc/wasm32-wasi/14.2.0/:/usr/lib/\n")
-            send({ exit: 0 })
-            return
-        }
-
-        if (show_version) {
-            if (is_clang) {
-                write_stdout(`clang version 16.0.0 (LLVM 16.0.0 for Jazu Desktop)\nTarget: wasm32-unknown-wasi\nThread model: posix\n`)
-            } else if (is_cxx) {
-                write_stdout(`g++ (GCC) 14.2.0 (LLVM 16.0.0 Clang backend for Jazu Desktop)\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n`)
-            } else if (is_cpp) {
-                write_stdout(`cpp (GCC) 14.2.0 (LLVM 16.0.0 Clang backend for Jazu Desktop)\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n`)
-            } else {
-                write_stdout(`gcc (GCC) 14.2.0 (LLVM 16.0.0 Clang backend for Jazu Desktop)\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n`)
-            }
-            send({ exit: 0 })
-            return
-        }
-
-        if (show_verbose && input_files.length === 0) {
-            if (is_clang) {
-                write_stderr(`clang version 16.0.0\nTarget: wasm32-unknown-wasi\nThread model: posix\n`)
-            } else {
-                write_stdout(`Using built-in specs.\nCOLLECT_GCC=${prog}\nCOLLECT_LTO_WRAPPER=/usr/libexec/gcc/wasm32-wasi/14.2.0/lto-wrapper\nTarget: wasm32-unknown-wasi\nConfigured with: ../llvm-project-16.0.0/clang -v --target=wasm32-unknown-wasi\nThread model: posix\ngcc version 14.2.0 (LLVM 16.0.0 Clang backend for Jazu Desktop)\n`)
-            }
-            send({ exit: 0 })
+        if (show_version || dump_version || dump_machine || print_dirs || (show_verbose && input_files.length === 0)) {
+            const flag = show_version ? "--version" : dump_version ? "-dumpversion" : dump_machine ? "-dumpmachine" : print_dirs ? "-print-search-dirs" : "--version"
+            const result = await compile_with_llvm({ sources: [], args: [flag], outputName: "-" })
+            if (result.stdout) write_stdout(result.stdout)
+            if (result.stderr) write_stderr(result.stderr)
+            send({ exit: result.exitCode })
             return
         }
 
@@ -228,9 +175,7 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             return
         }
 
-        if (show_verbose) {
-            write_stdout(`Using built-in specs.\nCOLLECT_GCC=${prog}\nCOLLECT_LTO_WRAPPER=/usr/libexec/gcc/wasm32-wasi/14.2.0/lto-wrapper\nTarget: wasm32-unknown-wasi\nConfigured with: ../llvm-project-16.0.0/clang -v --target=wasm32-unknown-wasi\nThread model: posix\ngcc version 14.2.0 (LLVM 16.0.0 Clang backend for Jazu Desktop)\n`)
-        }
+        if (show_verbose) extra_flags.push("-v")
 
         // Determine destination output file
         let target_out = outfile
@@ -241,6 +186,8 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             } else if (mode === "asm") {
                 const base = input_files[0].split("/").pop() || "a"
                 target_out = base.replace(/\.[^.]+$/, "") + ".s"
+            } else if (mode === "preprocess") {
+                target_out = "-"
             } else {
                 target_out = "a.out"
             }
@@ -251,31 +198,23 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
         for (const rel of input_files) {
             const abs = resolve_path(rel)
             const bytes = read_vfs_bytes(abs)
-            if (!bytes) {
-                write_stderr(`${prog}: error: ${rel}: No such file or directory\n`)
-                send({ exit: 1 })
-                return
-            }
-            const guest_name = rel.includes("/") ? rel.split("/").pop()! : rel
-            sources.push({ name: guest_name, content: bytes })
+            sources.push({ name: abs, content: bytes })
         }
 
-        // Read any user include directories from VFS
+        // Preserve source-relative headers and nested explicit include directories.
         const includes: Record<string, Uint8Array> = {}
-        for (const inc of inc_paths) {
-            const abs_inc = resolve_path(inc)
-            try {
-                const entries = call("readdir", { path: abs_inc }) as string[]
-                if (Array.isArray(entries)) {
-                    for (const entry of entries) {
-                        const file_bytes = read_vfs_bytes(`${abs_inc}/${entry}`)
-                        if (file_bytes) {
-                            includes[`${inc}/${entry}`] = file_bytes
-                        }
-                    }
-                }
-            } catch {}
+        const visited = new Set<string>()
+        function include_tree(path: string): void {
+            if (visited.has(path)) return
+            visited.add(path)
+            for (const name of call("list", { path }) as string[]) {
+                const child = resolve_path(`${path}/${name}`)
+                const info = call("stat", { path: child })
+                if ((info.mode & 0o170000) === 0o040000) include_tree(child)
+                else if (/\.(?:h|hh|hpp|hxx|inc|inl|tcc)$/i.test(name)) includes[child] = read_vfs_bytes(child)
+            }
         }
+        for (const dir of new Set([...inc_paths.map(resolve_path), ...sources.map(src => src.name.slice(0, src.name.lastIndexOf("/")) || "/")])) include_tree(dir)
 
         const out_basename = target_out.includes("/") ? target_out.split("/").pop()! : target_out
 
@@ -295,6 +234,7 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             return
         }
 
+        if (target_out !== "-" && !extra_flags.includes("-fsyntax-only") && !res.outputBytes) throw new Error("Compiler did not produce its requested output")
         if (res.outputBytes) {
             const abs_out = resolve_path(target_out)
             write_vfs_bytes(abs_out, res.outputBytes)

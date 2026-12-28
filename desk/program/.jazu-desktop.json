@@ -319,12 +319,6 @@
       "width": 200,
       "height": 40
     },
-    "file:./btoa": {
-      "x": 280,
-      "y": 800,
-      "width": 200,
-      "height": 40
-    },
     "file:./urlencode": {
       "x": 520,
       "y": 800,

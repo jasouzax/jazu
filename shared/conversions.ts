@@ -1,4 +1,5 @@
 /** Shared executable-format contract; implementations belong to the desk runtime. */
+import { mime_from_name } from "./mime.ts"
 export type Conversion_Edge = { id: string, from: string, to: string, extension: string }
 export type Conversion_Field = { key: string, label: string, value: string, type?: "number" | "text", min?: string, max?: string, step?: string }
 export const normalize_mime = (mime: string): string => mime.split(";", 1)[0].trim().toLowerCase()
@@ -31,10 +32,11 @@ export const table_routes: Conversion_Edge[] = table_formats.flatMap(([mime, , e
     { id: `json-${extension}`, from: "application/json", to: mime, extension },
 ])
 export const pdf_route: Conversion_Edge = { id: "pdf-pages", from: "application/pdf", to: "application/pdf", extension: "pdf" }
-export const media_formats = [
-    ["mp4", "video/mp4"], ["webm", "video/webm"], ["mov", "video/quicktime"], ["mkv", "video/x-matroska"],
-    ["mp3", "audio/mpeg"], ["wav", "audio/wav"], ["ogg", "audio/ogg"], ["flac", "audio/flac"], ["m4a", "audio/mp4"], ["gif", "image/gif"],
-] as const
+export const media_formats = ["mp4", "webm", "mov", "mkv", "mp3", "wav", "ogg", "flac", "m4a", "gif"].map(extension => {
+    const mime = mime_from_name(`asset.${extension}`)
+    if (!mime) throw new Error(`Missing MIME declaration for conversion format ${extension}`)
+    return [extension, mime] as const
+})
 export const media_routes: Conversion_Edge[] = media_formats.flatMap(([source, from]) => media_formats.filter(([target]) => {
     const audio = ["mp3", "wav", "ogg", "flac", "m4a"]
     return audio.includes(source) ? audio.includes(target) : source === "gif" ? !audio.includes(target) : true

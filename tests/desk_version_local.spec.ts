@@ -38,7 +38,8 @@ test('local Versions shows packed commit items and nests feature commits under t
         }
         await page.locator('.desk_side_item[data-path="/home/user/version-fixture"] > details > summary').click()
         const tab = page.locator('[data-menu-kind="versions"]:not([hidden])')
-        await expect(tab.locator('[data-version-icon] svg')).toHaveCount(1)
+        await expect(tab.locator('[data-version-icon]')).toHaveCount(1)
+        await expect(tab.locator('[data-version-icon]')).toHaveText(await page.locator("#desk_data").evaluate(node => JSON.parse(node.textContent!).icons.code))
         await tab.locator('summary').click()
         const panel = page.locator('.desk_side_page[data-path="desk:versions"]')
         await expect(panel.locator('.version_entries > .desk_side_item')).toHaveCount(2)

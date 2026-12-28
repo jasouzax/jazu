@@ -5,6 +5,7 @@ export const blog_css = `
 .desk[data-blog-scenes] > .desk_wbox { position:relative; grid-area:auto!important; width:100%; min-height:18rem; margin:1rem 0; }
 .desk[data-blog-scenes] > .desk_wbox:not([hidden]) { display:flex!important; flex-direction:column; }
 .desk[data-blog-scenes] > .desk_gap { display:none; }
+.desk[data-blog-scenes][data-display-mode="map"] > :is(.blog_scene_heading, .blog_media) { display:none; }
 .blog_scene_heading { margin:2rem 0 1rem; overflow-wrap:anywhere; }
 .blog_scene_heading p { white-space:pre-wrap; }
 .blog_scene_heading img { max-width:100%; max-height:32rem; object-fit:contain; }

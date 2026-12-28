@@ -2,12 +2,15 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORK="/home/jazo/tcc_build"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+WORK="${JAZU_TCC_RUNTIME_BUILD:-$HOME/.cache/jazu/tcc-runtime}"
 mkdir -p "$WORK"
 cd "$WORK"
 
 if [ ! -f "$WORK/i386-tcc" ]; then
-    tar -xjf "$SCRIPT_DIR/../../artifacts/tcc-source.tar.bz2" -C "$WORK"
+    SOURCE="$PROJECT_ROOT/build/tcc/tcc-source.tar.bz2"
+    echo "de23af78fca90ce32dff2dd45b3432b2334740bb9bb7b05bf60fdbfc396ceb9c  $SOURCE" | sha256sum -c -
+    tar -xjf "$SOURCE" -C "$WORK"
     cd "$WORK/tcc-0.9.27"
     ./configure --enable-cross
     make i386-tcc

@@ -2,7 +2,7 @@
 
 - [?] [Default background quality](themes.md): slow rendering reduces contour/globe quality while preserving the live canvas in later GUI and browser sessions.
 
-- [?] [Keyboard workspace and research editing](desk.md): modifier-aware window actions, roving focus, site-footer editing controls and WYSIWYG fields and contextual section insertion; shared graph tools support direct labels, clipboard/history and keyboard selection. Desktop-session shortcut acceptance and the wider WCAG audit remain human review work.
+- [?] [Keyboard workspace and research editing](desk.md): modifier-aware window actions, grouped menu keyboard navigation with Enter activation and expansion, Space disclosure, roving focus, site-footer editing controls and WYSIWYG fields and contextual section insertion; shared graph tools support direct labels, clipboard/history and keyboard selection. Desktop-session shortcut acceptance and the wider WCAG audit remain human review work.
 
 CMS continuation: [implementation status, verification and remaining failures](cms-handoff.md).
 
@@ -10,7 +10,8 @@ CMS continuation: [implementation status, verification and remaining failures](c
 
 - [?] JAZU account login and node/project ownership with separate read, write and execute rights, scoped file shares and approved project actions; [setup and policy guide](../src/resource-access.md).
 
-- [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; projects default to static research outlines with explicit Edit availability; content edits persist private user drafts on the editor node; footer Publish batches one build and one content commit.
+- [?] [Blog scenes](../content/blog.md#scenes-and-video): fixed readers and offline WebM export share the Sites desktop, retaining drafts across SPA navigation.
+- [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; projects default to static research outlines with explicit Edit availability; content edits persist private user drafts on the editor node; the footer groups environment, navigation, editing and publication controls, with native app/desktop identity before login; Save and Publish carry their respective change/draft counts.
 - [?] Project creation uses a themed project form, initializes its own codebase, opens Files and a host/shared terminal, and provides commits/branches/merges/tags in Versions; [CMS workflow](../src/editor.md).
 
 - [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Ordinary empty windows use one upload area and expose Terminal only on computers.

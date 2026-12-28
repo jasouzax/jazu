@@ -1,3 +1,4 @@
+import { init_menu_keyboard } from "./menu_keyboard.ts"
 import { site_page_path } from "./root.ts"
 import { init_menu_motion, init_menu_scroll } from "./menu_motion.ts"
 import { state } from "../index.ts"
@@ -9,33 +10,7 @@ export function init_header(): void {
     if (!header) return
     init_menu_motion()
     init_menu_scroll()
-    // Dynamic tab strips and toolbars each expose one Tab stop; arrows stay within the group.
-    const groups = '#head_tabs, .desk_side_tabs, [role="toolbar"], .desk_map_tool_group'
-    const controls = (group: Element) => [...group.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], summary, [role="tab"]')].filter(item => !item.closest('[hidden], [inert]') && item.getClientRects().length > 0)
-    const rove = () => {
-        for (const group of document.querySelectorAll(groups)) {
-            const list = controls(group), active = list.find(item => item === document.activeElement) ?? list.find(item => item.tabIndex === 0) ?? list[0]
-            for (const item of list) { const index = item === active ? 0 : -1; if (item.getAttribute('tabindex') !== String(index)) item.tabIndex = index }
-        }
-    }
-    new MutationObserver(rove).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'disabled', 'inert'] })
-    document.addEventListener('toggle', rove, true)
-    document.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-        const target = event.target as HTMLElement, group = target.closest(groups)
-        if (!group || target.closest('input, textarea, [contenteditable="true"]')) return
-        const list = controls(group), index = list.indexOf(target)
-        if (index < 0 || !list.length) return
-        event.preventDefault()
-        const next = list[event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : (index + (event.key === 'ArrowLeft' ? -1 : 1) + list.length) % list.length]
-        for (const item of list) item.tabIndex = item === next ? 0 : -1
-        next.focus()
-    })
-    document.addEventListener('focusin', event => {
-        const target = event.target as HTMLElement, group = target.closest(groups)
-        if (group) for (const item of controls(group)) item.tabIndex = item === target ? 0 : -1
-    })
-    rove()
+    init_menu_keyboard()
     let pending = false
     let footer: Element | null = null
     const sizing = new ResizeObserver(() => schedule())

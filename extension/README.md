@@ -13,7 +13,7 @@ background.js  (service worker)   approves the page origin, drops unknown messag
    │  native messaging (stdio)    Chrome starts the host only for this extension's id
 host/host.ts  (Node)              validates every request, owns the ptys
    │  pipes
-host/pty_shim.py  →  your shell on a pseudo-terminal
+shared/host/pty_shim.py  →  your shell on a pseudo-terminal
 ```
 
 | Path | What it is |
@@ -22,7 +22,7 @@ host/pty_shim.py  →  your shell on a pseudo-terminal
 | `allowed_origins.json` | The page origins that may use the bridge. Default `["http://localhost:8080"]` |
 | `content.js`, `background.js` | The relay (see above) |
 | `host/host.ts` | The native messaging host: framing, sessions, flow control |
-| `host/frame.ts`, `host/protocol.ts`, `host/pty.ts`, `host/pty_shim.py` | Framing, request validation, pty backends |
+| `shared/host/frame.ts`, `shared/host/protocol.ts`, `shared/host/pty.ts`, `shared/host/pty_shim.py` | Framing, request validation, pty backends |
 | `host/install.ts` | Writes the launcher and the native messaging manifests |
 | `xinitrc.example` | A kiosk `~/.xinitrc` |
 

@@ -1,8 +1,119 @@
 # Code reuse, implementation integrity and architecture audit
 
-Audited revision: **`62c33ed`**, branch **`feat/project-polishing`**. This report replaces the earlier, unfinished investigation with observations checked against this revision. It proposes cleanup; it does not implement it or change component acceptance.
+Audited revision: **`62c33ed`**, branch **`feat/project-polishing`**. The audit observations below describe that revision. The remediation status records subsequent code changes separately; original evidence and line references remain historical. Component acceptance is unchanged.
 
-The most consequential problem is **successful-looking behavior that does not perform the named operation**. Current artifacts accept invalid Rust/Java input, pass invalid archive/PDF checks, simulate Python installation, and produce silent or header-only audio. Newer CMS work also introduces a second browser ZIP implementation, separate translation dictionaries and a destructive plugin-menu replacement lifecycle.
+The most consequential problem is **successful-looking behavior that does not perform the named operation**. At the audited revision, artifacts accepted invalid Rust/Java input, passed invalid archive/PDF checks, simulated Python installation, and produced silent or header-only audio. CMS work also introduced a second browser ZIP implementation, separate translation dictionaries and a destructive plugin-menu replacement lifecycle.
+
+## Remediation status
+
+Cleanup base: `60df228` on `staging`, in `C:/Users/jazo/Documents/jazu` (not `jazu_2`).
+Active cleanup branch: `chore/codebase-cleanup`.
+These statuses cover only the changes described here; the audit is not a claim that
+all findings are resolved.
+
+| Findings | Status | Implemented change / remaining work |
+|---|---|---|
+| F05, F06 | Resolved for local codec operations | `opusenc`/`opusdec` and `oggenc`/`oggdec` are pinned upstream CLI builds with their real libraries, manifests, licenses and source archives. Fake headers/silence handlers and unused `stb_vorbis.h` are deleted. Native FFmpeg interoperability and Chromium decoding verify real mono/stereo signals and durations; malformed inputs fail. Optional HTTP/FLAC input and device playback are disabled. |
+| F07, F08 | Resolved for the declared browser ports | Pinned upstream QPDF 12.4.4 and 7-Zip 26.06 standalone `7za` replace the custom qpdf handler and private 7z container. Superseded handlers/registrations are deleted and their suites rebuilt. Worker tests read compressed PDF object streams, select/rewrite pages, reject malformed PDFs, exchange archives with native 7-Zip and reject corrupt payloads. Chromium verifies persistent files and failure statuses. Source, dependencies, port recipes and licenses accompany the artifacts. The archive variant/alias limits are documented in the command guide. |
+| F13 | Resolved for the reported builder paths | The existing BusyBox and common builders/packagers write `build/<package>`, read the htop patch from its owner, require runtime inputs and update manifest hashes. TinyCC owns its helper/runtime files with configurable caches. BusyBox and Fastfetch, htop/ncurses, TinyCC and jq rebuilt in WSL with pinned sources and strict link checks; ncurses uses native build generators. The custom i386 runtime and pre-existing x86-64 snapshot limits remain documented. |
+| F12 | Resolved | Deleted the superseded Lua parser, variables, evaluator and dispatch branches from `lang_suite.c`, plus its unregistered Scheme alias. Rebuilt Lisp/BASIC retain their custom implementations; Lua remains the existing upstream package. |
+| F11 | Resolved | Python/Clang images declare runtime adapters without nominal WASM, loader or checksum fields. Kernel launch skips unused compilation; the bundler, artifact checker and bootstrap inventory distinguish those contracts. Deleted the old C frontend sources and obsolete map entries; adapter recipes remove stale generated binaries and package the current TS source/licenses. Genuine Pyodide and Clang WebC assets remain required. Unit tests verify no adapter WASM fetch; Chromium runs real CPython and C workflows. |
+| F14 | Resolved | Cloud server and device host import `shared/protocol/codec.ts`; local codecs removed. |
+| F15 | Resolved for the reported copies | Server terminals reuse the shared PTY helper. Six consumers now compile the single `desk/program/common/cjson` copy; unused XML copies are deleted. Manifests declare shared source/header dependencies, retained with original notices in source archives. The existing `atob` package owns both Base64 aliases; the duplicate `btoa` package is removed. Bounded stdio buffers avoid excessive browser storage operations, and stream errors fail explicitly. Independent Node encoding and Chromium persistent binary/JSON checks cover the rebuilt commands. |
+| F16, F31 | Resolved | CMS uses the existing `zip_blob`; duplicate CRC/ZIP implementation and unused starter client module removed. All installer/publish test callers updated. |
+| F17 | Resolved for the reported transport/output copies | All three worker adapters use `desk/kernel/rpc.ts`; output is chunked and partial writes are checked. Runtime-specific path, descriptor and errno policy remains local. Shared reply bytes are copied before browser `TextDecoder` decoding; the browser regression covers this transport contract. |
+| F18 | Resolved | Account/network processes reuse `desk/menu/computes/selection.ts`; environment, live snapshot and storage precedence is unchanged. |
+| F19 | Resolved | Files tree and folder windows reuse `desk/fs/icons.ts`, using the configured MIME/theme data. |
+| F20 | Resolved | Work calls `bounded_json(request, 12000)`; its private reader is deleted. Authorization/CSRF policy stays in Work. |
+| F21 | Resolved | `desk/fs/system.ts` supplies shared virtual-system metadata and explicit account/hostname overrides. OPFS and persistent compute creation reuse its non-destructive seeder. Account commands only read the database; missing/denied reads never cause a default overwrite. Provider, type and quota errors propagate. Account remounts track live handle ownership separately from replaceable tree nodes, clear owned cached aliases after unmounting and check actual directory entries before replacement. Save status preserves provider errors. |
+| F26 | Resolved | Files, conversion-format identity and generated terminal lookup use `shared/mime.ts`. Static HTTP, R2 publication and Worker assets reuse `asset_content_type` in the existing shared HTTP asset policy. Physical transport suffixes/UTF-8 charsets are explicit; semantic compound names remain a Files/CLI concept, and unknown R2 metadata is retained. Conversion capability lists remain gated. Cross-consumer HTTP checks, complete worker-registry lookup and unknown-extension failures cover the projections. |
+| F24 | Resolved | Plugin replacement retains the original nodes and insertion positions; unload, failed mount and failing disposal restore them. Failed startup registrations are removed; refresh failures are logged. |
+| F28 | Resolved | Missing requested compiler output produces a failure with diagnostics. Preprocessing to stdout, syntax-only checks and version queries do not require an artifact. |
+| F29 | Resolved for the named dead functions | Deleted `bundle_js`, `pick_folder` and the latter's unreachable `add_mount`; no replacement wrappers. This is not a claim that every unused declaration is gone. |
+| F01, F02 | Active-adapter false success removed | Standalone and module pip/venv operations fail explicitly and create no state; fabricated versions/inventory/downloads/config files are deleted. Python versions come from the loaded interpreter. Real persistent package management remains unsupported. The obsolete C evaluator and nominal artifact path are removed under F11. |
+| F09 | Partial | GCC/Clang aliases now query the actual backend instead of printing invented GCC versions, installation paths and build transcripts. Custom WAV commands identify themselves as JAZU WAV tools; compressed audio uses the upstream identities. Other custom-tool banners remain open. |
+| F10 | Partial | Regression coverage now checks rejected Python operations, menu restoration, large/partial binary I/O, nested headers and missing compiler outputs. Removed the worker test's forced `process.exit(0)` and replaced global handle unref with `Wasmer.close()`. Native audio/archive interoperability, corrupt payload rejection and compressed PDF structure/page-selection checks replace magic-header assertions for the rebuilt ports. Rust/Java and other custom suites still need stronger compatibility/negative coverage. |
+| F27 | Partial | Source paths no longer collapse to basenames; `-I` paths are forwarded, nested common-header trees use the actual `list` RPC, file I/O is bounded and closed in `finally`, writes honor partial progress, and outputs are replaced. Extensionless/unusual headers, includes outside captured trees and additional include flag families remain work; see the command guide. |
+| F23 | Resolved for the reported catalogs | People, Versions, Computes node kinds and map toolbar controls reuse configured serialized glyphs; their inline SVG catalogs are deleted. SVG map geometry and authored artwork remain. Dialog primitives receive the configured close glyph explicitly; account/header serialization and standalone CMS callers supply it without importing Desk state. |
+| F22 | Partial | CMS manager and settings use configured `cms_*` labels through an injected lookup, with the actual document language in requests. Standalone CMS tests include a third-language regression. Computes creation, router/mount controls, status and connection messages also use configured text, with owner-supplied third-language browser coverage. The required Personal home controls again call the existing account-home service. Native/standalone browser dictionaries and lower-level network diagnostics remain open. |
+| F25 | Partial | Artifact validation discovers declared program manifests instead of maintaining a second package-name list. Build publication and kernel registration now share an order-independent ownership validator; Tree explicitly replaces BusyBox’s `tree`, while ambiguous/cyclic registrations fail before mutation. The bundler reads BusyBox aliases/version/hash from its refreshed manifest. The manual `tools` catalog, TypeScript overlays and broader provenance gaps remain open. |
+| F30 | Partial | Desk/audio build and test guides route to current owners. Stale catalog-MIME, portable-manifest-link, CLI grouping and environment-refresh assertions were corrected without restoring fallbacks. The client guide now maps current `desk/` owners and removes false unimplemented-feature claims. Other historical maps/commands remain open. |
+
+Remaining findings (including partially resolved scopes): **F03–F04, F09–F10, F22, F25, F27, F30**.
+The Rust/Java imitation WASMs have not been replaced. Their passing
+signature/banner tests do not establish compatibility. Do not treat TS adapter
+fixes as a correction to those artifacts.
+No new temporary production bypass or dummy runtime was introduced by this pass.
+
+Validation: typechecking; focused kernel RPC/compiler/JSON and plugin DOM
+regressions; existing CMS installation/publication, codec, host, Work,
+Python-filesystem and architectural checks. A separate real Wasmer probe compiled
+valid C with source-relative and nested include headers to WASM and rejected
+invalid C. These probes establish the exercised behavior, not complete upstream
+compatibility or full browser acceptance. Final broader-check results are recorded
+with the delivery rather than preserving transient test counts here.
+
+### Broader validation followups
+
+Repository and Chromium checks also exposed issues outside the codec changes.
+The stale MIME/link/CLI assertions were corrected and rerun. These failures remain
+open; their assertions have not been suppressed:
+
+- `tests/engine/check/motion_site.test.ts`: shared map-node styles transition
+  `left`/`top`, producing layout-motion findings in the authored themes.
+- `tests/engine/style/icons.test.ts`: independent decoding finds the vscodium
+  font missing registered glyph `U+F0056`. Numeric/token declaration mixtures are
+  accepted by the check; actual generated glyph coverage is still required.
+
+Resolved followups:
+
+- `tests/desk_shortcuts.spec.ts`: executable mounting resolves the current
+  tree node after preparing the catalog, and disclosure replaces a pending row
+  even if repository/map inspection already loaded its children. The browser
+  can browse `/bin/cat` and drag it into a window before opening a terminal.
+  Menu groups expose one Tab entry, arrow/Home/End travel, Enter disclosure and
+  Space activation; native input behavior is retained, and disclosure does not
+  select a different compute. The manual catalog, TypeScript overlays and
+  provenance gaps remain open under F25.
+
+- `tests/blog_media.spec.ts`: the existing scene renderer now runs alongside
+  Sites content. The reader publishes H2/H3 headings, timeline JSON and ordered
+  windows; SPA transitions transfer those nodes and fixed flags, retain drafts,
+  and restore ordinary controls on exit. The existing player owns cleanup.
+  Browser coverage includes portrait/landscape, Japanese, no-JS reading,
+  draft retention, 1080p VP9/Opus export, cancellation and unsupported encoders.
+  The export fixture follows the boot redirect to the trailing-slash URL and
+  asserts that its published audio reached the player before inspecting output.
+  Native decoding also verifies nonzero stereo samples and track duration,
+  bounding Opus padding by the file's final packet while keeping video timing
+  frame-exact. Sites regressions resolve portable links with `page_pathname`
+  and activate preset tabs from the authored network map state.
+
+- `tests/engine/tags/scene.test.ts`: embedded desk JSON escaped `<` alone;
+  serialization changed `>` and `&` into literal HTML entities. The existing
+  shared JSON helper is extended/renamed to `json_script_text` and reused by
+  desk, scenes and SEO. Exact HTML equality and decoded values are preserved;
+  script-closing text, entities, icon glyphs and emoji have regression coverage.
+- `tests/src/action/serve.test.ts`: the test sent a native Windows path instead
+  of a desktop virtual path. It now uses `create_host_fs(...).virtual(...)` and
+  rejects `fs_err` replies with their real error rather than timing out. The
+  complete local-serving suite passes, including supervisor restart/persistence
+  and logout revocation. Production filesystem validation remains intact.
+
+The desk browser harness now uses an explicit public environment fixture instead
+of loading owner accounts/cloud credentials. It creates a window through the UI
+before opening a terminal. This preserves production authentication rules while
+making HTTP browser regressions independent of local account configuration.
+
+Rebuilt binaries are present locally. The local candidate
+[artifact manifest](desk/program/artifacts.json) describes 342 verified files in
+an archive of 158,341,006 bytes (SHA-256
+`8e35483020ad814cc4d99ac69aa6a3be6bc400ffd2ed9cb38fabe35e8b67f55c`).
+The archive is prepared under `.cache/program-artifacts/`; staging publication
+awaits operator approval through the
+[existing workflow](docs/feat/cicd.md#provisioning). The candidate manifest must
+remain uncommitted until its public bytes are verified. Clean CI restoration of
+the newer recipes is not ready while that publication is pending.
 
 ## Scope and interpretation
 

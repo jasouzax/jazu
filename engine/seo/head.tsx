@@ -5,7 +5,7 @@ import { robots_txt } from "../routes/robots.txt.tsx"
 import { jsx, fragment, raw_text, type child } from "../../shared/vnode/vnode.tsx"
 import type { page, site_model } from "../load/model.ts"
 import { page_url, in_menu, crumb_chain } from "../load/model.ts"
-import { sha256, split_list, unique } from "../../shared/util.ts"
+import { json_script_text, sha256, split_list, unique } from "../../shared/util.ts"
 import { page_title, page_description, canonical_url, indexable, page_lastmod, text_direction } from "./model.tsx"
 import { cover_of, has_icon } from "./cover.tsx"
 
@@ -216,7 +216,7 @@ export function managed_head(model: site_model, page: page, theme_colors: [strin
         twitter.length > 1 ? meta("name", "twitter:creator", twitter, true) : "",
         <>
             <script type={"application/ld+json"} data-seo={""}>
-                {raw_text(JSON.stringify(json_ld(model, page, theme_colors)).replace(/</g, "\\u003c"))}
+                {raw_text(json_script_text(JSON.stringify(json_ld(model, page, theme_colors))))}
             </script>
         </>
     )

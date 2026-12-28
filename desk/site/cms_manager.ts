@@ -1,7 +1,8 @@
 /* The owner's content manager: every page, project, event and blog, resource files, and uploaded packages. */
 import { render_form, button, picker, type Cms_Schema } from "./cms_form.ts"
 import { check_required, confirm_box } from "./cms_fields.ts"
-import { plugin_tag, starter_files, zip_files } from "./cms_plugin.ts"
+import { plugin_tag, starter_files } from "./cms_plugin.ts"
+import { zip_blob } from "../window/folder/files.ts"
 import { settings_view } from "./cms_settings.ts"
 import { files_for, pick_file } from "./cms_pick.ts"
 import { markdown_dialog, markdown_pane } from "./cms_markdown.ts"
@@ -11,25 +12,14 @@ import { navigate } from "./spa.ts"
 import { upload_file, type Editor_Client } from "./upload.ts"
 import type { Cms_Entry, Cms_Listing, Content_Block, Editor_Command } from "../../shared/content/editor.ts"
 
-const words: Record<string, Record<string, string>> = {
-    en: { title: "Manage content", content: "Content", files: "Files", packages: "Packages", close: "Close", search: "Filter", new: "New entry", back: "Back", save: "Save", delete: "Delete", form: "Form", xml: "XML",
-        upload: "Upload", folder: "Folder", add_attribute: "Add attribute…", add_child: "Add element…", text: "Text", move_up: "Move up", remove: "Remove", mixed: "Text is mixed with elements here; edit it in the XML view.",
-        discard: "Discard unsaved changes?", confirm_delete: "Delete {name}?", saved: "Saved. Use Publish in the footer to update the website.", working: "Working…", binary: "This file is not editable text. Delete it and upload a new one to replace it.",
-        install: "Upload package (.zip or .xml)", trust: "Packages contain code that runs on your editor machine and in browsers. Install only packages you trust.", private: "private", none: "Nothing here yet.", new_file: "New text file", preview: "Save and preview", required: "This field is required.", cancel: "Cancel", ok: "Continue", path_hint: "A path inside content/", title_label: "Title", title_hint: "Used to name the address and starter file. You can change it later.", translate: "Add translation", edit_text: "Edit text", preview_pane: "Text preview", text_note: "The file changes at once and Discard drafts does not undo it. Publish to update the website.", file_saved: "File saved.", choose: "Choose file", draft: "Draft", site: "Site", settings_note: "config.json changes at once and Discard drafts does not undo it. Publish to update the website.", feature: "New feature page", feature_hint: "Installs a starter plugin at once, then opens a draft page that uses it." },
-    ja: { title: "コンテンツ管理", content: "コンテンツ", files: "ファイル", packages: "パッケージ", close: "閉じる", search: "絞り込み", new: "新規作成", back: "戻る", save: "保存", delete: "削除", form: "フォーム", xml: "XML",
-        upload: "アップロード", folder: "フォルダー", add_attribute: "属性を追加…", add_child: "要素を追加…", text: "テキスト", move_up: "上へ", remove: "取り除く", mixed: "文章と要素が混在しています。XML表示で編集してください。",
-        discard: "未保存の変更を破棄しますか？", confirm_delete: "{name}を削除しますか？", saved: "保存しました。フッターの「公開」でサイトに反映します。", working: "処理中…", binary: "テキストとして編集できません。削除して新しいファイルをアップロードしてください。",
-        install: "パッケージをアップロード（.zip / .xml）", trust: "パッケージのコードは編集サーバーとブラウザーで実行されます。信頼できるものだけを導入してください。", private: "非公開", none: "まだありません。", new_file: "新しいテキストファイル", preview: "保存してプレビュー", required: "必須項目です。", cancel: "キャンセル", ok: "続行", path_hint: "content/内のパス", title_label: "タイトル", title_hint: "アドレスと最初のファイル名に使います。後で変更できます。", translate: "翻訳を追加", edit_text: "本文を編集", preview_pane: "本文のプレビュー", text_note: "ファイルはすぐに変更され、下書きの破棄では戻りません。サイトへの反映には公開が必要です。", file_saved: "ファイルを保存しました。", choose: "ファイルを選択", draft: "下書き", site: "サイト設定", settings_note: "config.jsonはすぐに変更され、下書きの破棄では戻りません。サイトへの反映には公開が必要です。", feature: "機能ページを新規作成", feature_hint: "雛形プラグインをすぐに導入し、それを使う下書きページを開きます。" },
-}
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => { const node = document.createElement(tag); node.textContent = text; return node }
 
 export function close_manager(): void { document.querySelector(".cms_dialog")?.remove() }
 
-export function open_manager(command: Editor_Client): void {
+export function open_manager(command: Editor_Client, t: (key: string) => string, close_icon: string): void {
     close_manager()
-    const language = document.documentElement.lang.startsWith("ja") ? "ja" : "en"
-    const t = (key: string) => words[language][key] ?? key
-    const send = (input: Omit<Editor_Command, "path" | "lang">) => command({ path: "/", lang: "en", ...input })
+    const language = document.documentElement.lang
+    const send = (input: Omit<Editor_Command, "path" | "lang">) => command({ path: "/", lang: language, ...input })
     const dialog = h("dialog"), head = h("header"), body = h("div"), status = h("p")
     let dirty = false, busy = false, schema: Cms_Schema | undefined
     dialog.className = "cms_dialog"; body.className = "cms_body"; status.setAttribute("role", "status")
@@ -41,15 +31,17 @@ export function open_manager(command: Editor_Client): void {
     // Keys typed in the manager must not reach the desktop's shortcuts behind it.
     dialog.addEventListener("keydown", event => event.stopPropagation())
     head.append(h("strong", t("title")), ...(["content", "files", "packages", "site"] as const).map(tab => button(t(tab), () => { void leave().then(yes => { if (yes) void run(() => show[tab]()) }) })), button(t("close"), close))
+    const navigation = [...head.querySelectorAll("button")]
     dialog.append(head, status, body)
     document.body.append(dialog); dialog.showModal()
 
     async function run(task: () => Promise<void>): Promise<void> {
         if (busy) return
         busy = true; body.inert = true; status.textContent = t("working")
+        for (const control of navigation) control.disabled = true
         try { await task(); if (status.textContent === t("working")) status.textContent = "" }
         catch (error) { status.textContent = error instanceof Error ? error.message : String(error) }
-        finally { busy = false; body.inert = false }
+        finally { busy = false; body.inert = false; for (const control of navigation) control.disabled = false }
     }
     const listing = async (): Promise<Cms_Listing> => send({ action: "cms_list" })
     async function store_upload(file: File, folder = "content/media"): Promise<string> {
@@ -81,7 +73,7 @@ export function open_manager(command: Editor_Client): void {
     }
 
     async function create(tag: string, data: Cms_Listing): Promise<void> {
-        const title = await ask_value({ title: t("new"), label: t("title_label"), hint: t("title_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), validate: () => null })
+        const title = await ask_value({ title: t("new"), label: t("title_label"), hint: t("title_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), close_icon, required: t("required"), validate: () => null })
         if (!title) { await run(content_list); return }
         const draft = new_entry(tag, title, schema!.languages[0], new Date().toISOString().slice(0, 10), schema!.rules[tag]?.required ?? [], new Set(data.entries.map(entry => entry.key)))
         await run(() => edit_entry(undefined, draft))
@@ -159,7 +151,7 @@ export function open_manager(command: Editor_Client): void {
         }))
         search.addEventListener("input", draw); draw()
         body.replaceChildren(folder, button(t("upload"), () => choose.click()), choose, button(t("new_file"), () => {
-            void ask_value({ title: t("new_file"), label: t("files"), hint: t("path_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), initial: `${folder.value}/note.md`, validate: value => value.startsWith("content/") ? null : t("path_hint") })
+            void ask_value({ title: t("new_file"), label: t("files"), hint: t("path_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), close_icon, required: t("required"), initial: `${folder.value}/note.md`, validate: value => value.startsWith("content/") ? null : t("path_hint") })
                 .then(name => { if (name) void run(() => edit_file(name, true)) })
         }), search, list)
     }
@@ -198,12 +190,12 @@ export function open_manager(command: Editor_Client): void {
         body.replaceChildren(h("p", t("trust")), button(t("install"), () => choose.click()), choose, button(t("feature"), () => { void feature_page(data) }), data.packages.length ? list : h("p", t("none")))
     }
     async function feature_page(data: Cms_Listing): Promise<void> {
-        const title = await ask_value({ title: t("feature"), label: t("title_label"), hint: t("feature_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), required: t("required"), validate: () => null })
+        const title = await ask_value({ title: t("feature"), label: t("title_label"), hint: t("feature_hint"), confirm: t("ok"), cancel: t("cancel"), close: t("close"), close_icon, required: t("required"), validate: () => null })
         if (!title) return
         await run(async () => {
             schema = await send({ action: "cms_schema" }) as Cms_Schema
             const tag = plugin_tag(title, data.packages.flatMap(unit => unit.items), Object.keys(schema.components))
-            const upload = await upload_file(command, new Blob([zip_files(starter_files(tag))]))
+            const upload = await upload_file(command, zip_blob(Object.entries(starter_files(tag)).map(([name, text]) => ({ name, data: new TextEncoder().encode(text) }))))
             await send({ action: "package_install", upload, name: `${tag}.zip` })
             const draft = new_entry("page", title, schema.languages[0], new Date().toISOString().slice(0, 10), schema.rules.page?.required ?? [], new Set(data.entries.map(entry => entry.key)))
             draft.block.children.push({ tag, attrs: { title }, text: "", children: [] })
@@ -212,7 +204,7 @@ export function open_manager(command: Editor_Client): void {
         })
     }
     async function site_settings(): Promise<void> {
-        body.replaceChildren(await settings_view(send, language === "ja", { save: t("save"), note: t("settings_note") }, task => { void run(task) }, value => { dirty = value },
+        body.replaceChildren(await settings_view(send, t, { save: t("save"), note: t("settings_note") }, task => { void run(task) }, value => { dirty = value },
             async () => { await site_settings(); status.textContent = t("saved") }))
     }
     const show = { site: site_settings, content: content_list, files: files_list, packages: package_list }

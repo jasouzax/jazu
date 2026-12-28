@@ -71,7 +71,7 @@
   "routes": {},
   "decorations": [
     {
-      "id": "program-gcc-runtime-title",
+      "id": "program-tcc-runtime-title",
       "kind": "text",
       "x": 40,
       "y": 0,
@@ -91,7 +91,7 @@
       ]
     },
     {
-      "id": "program-gcc-runtime-intro",
+      "id": "program-tcc-runtime-intro",
       "kind": "text",
       "x": 40,
       "y": 80,
@@ -105,7 +105,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-panel-files",
+      "id": "program-tcc-runtime-panel-files",
       "kind": "rectangle",
       "x": 0,
       "y": 120,
@@ -117,7 +117,7 @@
       "fill": false
     },
     {
-      "id": "program-gcc-runtime-group-files",
+      "id": "program-tcc-runtime-group-files",
       "kind": "text",
       "x": 40,
       "y": 120,
@@ -137,7 +137,7 @@
       ]
     },
     {
-      "id": "program-gcc-runtime-about-crt1.o",
+      "id": "program-tcc-runtime-about-crt1.o",
       "kind": "text",
       "x": 40,
       "y": 200,
@@ -151,7 +151,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-crti.o",
+      "id": "program-tcc-runtime-about-crti.o",
       "kind": "text",
       "x": 440,
       "y": 200,
@@ -165,7 +165,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-crtn.o",
+      "id": "program-tcc-runtime-about-crtn.o",
       "kind": "text",
       "x": 840,
       "y": 200,
@@ -179,7 +179,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-libc.a",
+      "id": "program-tcc-runtime-about-libc.a",
       "kind": "text",
       "x": 1240,
       "y": 200,
@@ -193,7 +193,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-libtcc1.a",
+      "id": "program-tcc-runtime-about-libtcc1.a",
       "kind": "text",
       "x": 40,
       "y": 360,
@@ -207,7 +207,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-x86_64-crt1.o",
+      "id": "program-tcc-runtime-about-x86_64-crt1.o",
       "kind": "text",
       "x": 440,
       "y": 360,
@@ -221,7 +221,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-x86_64-crti.o",
+      "id": "program-tcc-runtime-about-x86_64-crti.o",
       "kind": "text",
       "x": 840,
       "y": 360,
@@ -235,7 +235,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-x86_64-crtn.o",
+      "id": "program-tcc-runtime-about-x86_64-crtn.o",
       "kind": "text",
       "x": 1240,
       "y": 360,
@@ -249,7 +249,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-x86_64-libc.so",
+      "id": "program-tcc-runtime-about-x86_64-libc.so",
       "kind": "text",
       "x": 40,
       "y": 520,
@@ -263,7 +263,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-x86_64-libc_nonshared.a",
+      "id": "program-tcc-runtime-about-x86_64-libc_nonshared.a",
       "kind": "text",
       "x": 440,
       "y": 520,
@@ -277,7 +277,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-about-x86_64-libtcc1.a",
+      "id": "program-tcc-runtime-about-x86_64-libtcc1.a",
       "kind": "text",
       "x": 840,
       "y": 520,
@@ -291,7 +291,7 @@
       "align": "nw"
     },
     {
-      "id": "program-gcc-runtime-note",
+      "id": "program-tcc-runtime-note",
       "kind": "text",
       "x": 40,
       "y": 680,

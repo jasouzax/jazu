@@ -124,7 +124,11 @@ export class Editor {
         if (is_owner_action(input?.action)) return this.manage(input)
         if (input?.action === "drafts") return { ...this.drafts.summary(draft, user), publishing: this.publishing === user }
         if (input?.action === "discard") { if (this.publishing === user) throw new Error("Publication is in progress"); this.require_recovered(user); return { draft: true, ...this.drafts.clear(user, input.revision || "") } }
-        if (input?.action === "preview") { this.authorize_drafts(input, draft); return draft_preview(await this.model(input), this.out, input.path, input.lang) }
+        if (input?.action === "preview") {
+            this.authorize_drafts(input, draft)
+            if (input.blocks !== undefined && (input.actor || input.resource)) throw new Error('Only the owner may preview page edits')
+            return draft_preview(await this.model(input), this.out, input.path, input.lang, input)
+        }
         if (input?.target === "project" && input.action === "view") return project_view(this, input)
         if (input?.target === "project" && input.action === "list" && !input.actor) return private_projects(this, input)
         if (input?.target === "project") return this.project(input)

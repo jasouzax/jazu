@@ -6,6 +6,18 @@
       "y": 160,
       "width": 320,
       "height": 40
+    },
+    "file:./build_runtime.sh": {
+      "x": 440,
+      "y": 160,
+      "width": 320,
+      "height": 40
+    },
+    "file:./runtime": {
+      "x": 40,
+      "y": 320,
+      "width": 320,
+      "height": 40
     }
   },
   "routes": {},
@@ -99,6 +111,34 @@
       "height": 120,
       "text": "Output: build/tcc/\nengine/build/bundle.ts checks\nthe declared WASM hash\nwhen publishing assets.",
       "color": "#597753",
+      "border": "none",
+      "background": "none",
+      "fill": false,
+      "align": "nw"
+    },
+    {
+      "id": "program-tcc-about-build_runtime.sh",
+      "kind": "text",
+      "x": 440,
+      "y": 200,
+      "width": 320,
+      "height": 120,
+      "text": "Prepares TCC startup objects\nand runtime library/link\ninputs.",
+      "color": "primary",
+      "border": "none",
+      "background": "none",
+      "fill": false,
+      "align": "nw"
+    },
+    {
+      "id": "program-tcc-about-runtime",
+      "kind": "text",
+      "x": 40,
+      "y": 360,
+      "width": 320,
+      "height": 120,
+      "text": "Packaged x86/x86_64 compiler\nstartup objects and link\nlibraries.",
+      "color": "primary",
       "border": "none",
       "background": "none",
       "fill": false,

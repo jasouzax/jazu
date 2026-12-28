@@ -7,12 +7,6 @@
       "width": 320,
       "height": 40
     },
-    "file:./python_suite.c": {
-      "x": 440,
-      "y": 160,
-      "width": 320,
-      "height": 40
-    },
     "file:./runtime.ts": {
       "x": 840,
       "y": 160,
@@ -101,21 +95,7 @@
       "y": 200,
       "width": 320,
       "height": 120,
-      "text": "Commands/version and file paths.\nPins expected WASM hash;\nmay also pin upstream source.",
-      "color": "primary",
-      "border": "none",
-      "background": "none",
-      "fill": false,
-      "align": "nw"
-    },
-    {
-      "id": "program-python_suite-about-python_suite.c",
-      "kind": "text",
-      "x": 440,
-      "y": 200,
-      "width": 320,
-      "height": 120,
-      "text": "Compiled frontend source for\nPython-related command\nbehavior.",
+      "text": "Commands/version and the active\nTypeScript runtime adapter.\nNo nominal WASM image.",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -157,7 +137,7 @@
       "y": 520,
       "width": 1200,
       "height": 80,
-      "text": "Build output: build/python_suite/. Source/support files are separate from generated JS/WASM artifacts.",
+      "text": "Adapter source/license archives: build/python_suite/. Genuine backend binaries are distributed separately; there is no unused frontend WASM.",
       "color": "primary",
       "border": "none",
       "background": "none",

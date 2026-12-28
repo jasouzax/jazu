@@ -2,9 +2,9 @@ import { profile_of, views_client, views_ready } from "../host/views.ts"
 import { saved_computes, save_compute, forget_compute, computer_directory, computer_overlay_storage, delete_computer_files, type Saved_Compute } from "./computes/store.ts"
 import { overlay_directory } from "../fs/overlay.ts"
 import { restore_each } from "./computes/restore.ts"
-import { get_auth } from "../work/sign.ts"
+import { get_auth, account_key } from "../work/sign.ts"
 import { virtual_network, load_network, save_network, validate_router, normalize_hostname, can_hold_address, type Router } from "./computes/network.ts"
-import { account_identity } from "../fs/account.ts"
+import { account_identity, account_folder, set_account_home } from "../fs/account.ts"
 import { outlined_field } from "./outlined.ts"
 import { kernel, kill } from "../kernel/process.ts"
 import { drive_directory } from "../fs/drive.ts"
@@ -137,7 +137,7 @@ export async function select_compute(id: string): Promise<void> {
     serial = serial.catch(() => {}).then(async () => {
         const compute = computes.get(id)
         if (!compute) return
-        if (await permission !== "granted") throw new Error("Folder permission is required to reconnect this filesystem")
+        if (await permission !== "granted") throw new Error(text("compute_folder_permission"))
         if (compute.connect) { compute.connection = await compute.connect(); compute.connect = undefined; network(); await sync_mounts() }
         if (compute.saved?.parent) compute.home = computes.get(computer_ancestor(id))?.home
         await select_filesystem(compute.root, id === "vfs", compute.home)
@@ -151,8 +151,8 @@ export async function select_compute(id: string): Promise<void> {
 
 function filesystem_view(compute: Compute): dir_handle {
     return connected_directory(compute.name, async () => {
-        if (!compute.connection) throw new DOMException("Connect this filesystem first", "NotAllowedError")
-        if (compute.saved?.kind === "drive") { const email = (await get_auth()).user?.email; if (!email || email !== compute.saved.email) throw new DOMException("Sign in to reconnect this Drive", "NotAllowedError") }
+        if (!compute?.connection) throw new DOMException(text("compute_connect_first"), "NotAllowedError")
+        if (compute.saved?.kind === "drive") { const email = (await get_auth()).user?.email; if (!email || email !== compute.saved.email) throw new DOMException(text("compute_drive_signin"), "NotAllowedError") }
         return compute.connection
     })
 }
@@ -161,7 +161,7 @@ const child_bases = new Map<string, dir_handle>()
 export async function mount_device_folder(handle: dir_handle): Promise<void> {
     await initialized
     const computer = computes.get(selected)?.kind === "wasm" ? computes.get(selected)! : computes.get("vfs")
-    if (!computer) throw new Error("No virtual computer is available")
+    if (!computer) throw new Error(text("compute_no_virtual"))
     device_folders.set(computer.id, handle)
     await sync_mounts(); await select_compute(computer.id); changed()
 }
@@ -224,13 +224,14 @@ export function init_computes_menu(desk: HTMLElement): () => void {
     row.className = "desk_files_buttons"; notice.setAttribute("role", "status")
     const report = (error: unknown) => { notice.textContent = error instanceof Error ? error.message : String(error) }
     let renaming = "", drawing = new AbortController()
+    const disclosures = new Map<string, boolean>()
     const persist = async (compute: Compute) => { if (compute.saved) { compute.saved.name = compute.name; await save_compute(compute.saved) } else if (compute.id === "vfs") localStorage.setItem("jazu:computer-name", compute.name) }
     const next_name = (kind: string) => { let n = 1; while ([...computes.values()].some(c => c.name === `${kind} ${n}`)) n++; return `${kind} ${n}` }
-    const create = option_button("Compute", "compute", () => {
+    const create = option_button(text("compute_create"), "compute", () => {
         void (async () => {
             await restored
             const candidate = computes.get(picked), parent = candidate?.kind !== "filesystem" ? candidate : undefined
-            const name = next_name("Computer"), id = crypto.randomUUID()
+            const name = next_name(text("compute_computer")), id = crypto.randomUUID()
             const saved: Saved_Compute = { id, name, kind: "wasm", order: computes.size, ...(parent ? { parent: parent.id } : {}) }
             const handle = parent ? await child_root(saved) : await computer_directory(id, name, true)
             if (!parent) {
@@ -244,27 +245,27 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             renaming = id; network(); await select_compute(id)
         })().catch(report)
     })
-    const filesystem = option_button("Filesystem", "disk", () => {
+    const filesystem = option_button(text("compute_filesystem"), "disk", () => {
         void (async () => {
             const parent = computes.get(picked)
-            const id = crypto.randomUUID(), name = next_name("Filesystem"), saved: Saved_Compute = { id, name, kind: "filesystem", order: computes.size, mount_point: default_mount_point(name), mount_auto: true, computers: parent?.kind === "wasm" ? [parent.id] : [] }
+            const id = crypto.randomUUID(), name = next_name(text("compute_filesystem")), saved: Saved_Compute = { id, name, kind: "filesystem", order: computes.size, mount_point: default_mount_point(name), mount_auto: true, computers: parent?.kind === "wasm" ? [parent.id] : [] }
             const compute: Compute = { id, name, kind: "filesystem", root: filesystem_node(memory_directory(name)), removable: true, saved }
             compute.root = filesystem_node(filesystem_view(compute)); await save_compute(saved); computes.set(id, compute); picked = renaming = id; draw()
         })().catch(report)
     })
-    const rename = option_button("Rename", "rename", () => { renaming = picked; draw() })
-    const remove = option_button("Delete", "delete", () => {
+    const rename = option_button(text("files_rename"), "rename", () => { renaming = picked; draw() })
+    const remove = option_button(text("files_delete"), "delete", () => {
         void (async () => {
             const router = virtual_network.routers.find(router => `router:${router.id}` === picked)
             if (router) {
                 const fallback = virtual_network.routers.find(other => other !== router)
-                if (!fallback || !confirm(`Delete ${router.name}?`)) return
+                if (!fallback || !confirm(text("compute_delete_confirm").replace("{name}", router.name))) return
                 for (const [id, client] of Object.entries(virtual_network.clients)) if (client.router === router.id) virtual_network.connect(id, fallback.id)
                 virtual_network.routers = virtual_network.routers.filter(other => other !== router); save_network(); picked = selected; network(); draw(); return
             }
             const compute = computes.get(picked)
-            if (!compute?.removable || !confirm(`Delete ${compute.name}${compute.kind === "wasm" ? " and its saved files" : ""}?`)) return
-            if ([...computes.values()].some(child => child.saved?.parent === compute.id)) throw new Error("Delete this computer's children first")
+            if (!compute?.removable || !confirm(text(compute.kind === "wasm" ? "compute_delete_files_confirm" : "compute_delete_confirm").replace("{name}", compute.name))) return
+            if ([...computes.values()].some(child => child.saved?.parent === compute.id)) throw new Error(text("compute_delete_children"))
             if (selected === compute.id) await select_compute("vfs")
             compute.connection = undefined
             if (compute.kind === "wasm") { for (const proc of kernel.table.values()) if (proc.filesystem?.scope === compute.root) kill(proc.pid, 129); await delete_computer_files(compute.id) }
@@ -272,17 +273,45 @@ export function init_computes_menu(desk: HTMLElement): () => void {
             await forget_compute(compute.id); forget_browser_data(compute.id); computes.delete(compute.id); child_bases.delete(compute.id); device_folders.delete(compute.id); delete virtual_network.clients[compute.id]; save_network(); picked = selected; network(); await sync_mounts(); draw()
         })().catch(report)
     })
-    const router_button = option_button("Router", "compute", () => {
-        if (virtual_network.routers.length >= 64) return report(new Error("A network supports up to 64 routers."))
-        let n = 1; while (virtual_network.routers.some(router => router.name === `Router ${n}`)) n++
-        const id = crypto.randomUUID(); virtual_network.routers.push({ id, name: `Router ${n}`, internet: true, gateway: `192.168.${n}.1`, mask: "255.255.255.0" })
+    create.dataset.computeAction = "create"; filesystem.dataset.computeAction = "filesystem"; remove.dataset.computeAction = "delete"
+    const router_button = option_button(text("compute_router"), "compute", () => {
+        if (virtual_network.routers.length >= 64) return report(new Error(text("compute_router_limit")))
+        let n = 1; while (virtual_network.routers.some(router => router.name === `${text("compute_router")} ${n}`)) n++
+        const id = crypto.randomUUID(); virtual_network.routers.push({ id, name: `${text("compute_router")} ${n}`, internet: true, gateway: `192.168.${n}.1`, mask: "255.255.255.0" })
         picked = renaming = `router:${id}`; save_network(); draw()
     })
-    row.append(option_group("New", create, filesystem, router_button), option_group("Edit", rename, remove)); bar.append(row, notice)
+    const personal_drive = option_button(text("compute_personal_home"), "disk", () => {
+        void (async () => {
+            const compute = computes.get(picked), saved = compute?.saved
+            if (saved?.kind !== "drive" || !compute?.connection || !saved.folder) throw new Error(text("compute_choose_drive"))
+            await set_account_home(saved.folder); notice.textContent = text("compute_home_connected"); draw()
+        })().catch(report)
+    })
+    const personal_browser = option_button(text("compute_browser_home"), "home", () => {
+        void set_account_home(null).then(() => { notice.textContent = text("compute_home_disconnected"); draw() }).catch(report)
+    })
+    const personal = option_group(text("compute_home"), personal_drive, personal_browser)
+    personal.hidden = true
+    let home_revision = 0
+    async function home_controls(): Promise<void> {
+        const revision = ++home_revision
+        personal_drive.disabled = personal_browser.disabled = true
+        // The filesystem owner finishes account mounting before these private controls appear.
+        await filesystem_initialized()
+        if (signal.aborted || revision !== home_revision) return
+        if (!account_identity().email) { personal.hidden = true; return }
+        const auth = await get_auth()
+        if (signal.aborted || revision !== home_revision) return
+        personal.hidden = !auth.user
+        const compute = computes.get(picked), saved = compute?.saved
+        personal_drive.disabled = !auth.user || !!auth.user.account || saved?.kind !== "drive" || !compute?.connection || saved.email?.toLowerCase() !== auth.user.email.toLowerCase()
+        personal_browser.disabled = !auth.user || !account_folder(account_key(auth))
+    }
+    row.append(option_group(text("compute_new"), create, filesystem, router_button), option_group(text("mode_edit"), rename, remove), personal); bar.append(row, notice)
     const release = mount_options(panel, bar)
     function rename_input(head: HTMLElement, id: string, name: string, save: (name: string) => Promise<void>): void {
         if (renaming !== id) return
-        const input = document.createElement("input"); input.className = "desk_item_rename"; input.value = name; input.maxLength = 80; input.setAttribute("aria-label", "Name")
+        const input = document.createElement("input"); input.className = "desk_item_rename"; input.value = name; input.maxLength = 80; input.setAttribute("aria-label", text("files_name"))
         head.querySelector(".desk_side_item_name")!.replaceChildren(input)
         let done = false
         const finish = (cancel = false) => { if (done) return; done = true; renaming = ""; const value = input.value.trim(); void (cancel || !value ? Promise.resolve() : save(value)).then(draw).catch(report) }
@@ -290,9 +319,9 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         queueMicrotask(() => { if (input.isConnected) { input.focus(); input.select() } })
     }
     async function attach(fs: Compute, computer: Compute, grouping: "computers" | "filesystem"): Promise<void> {
-        if (!fs.saved || computer.kind !== "wasm") throw new Error("Mount filesystems in a virtual computer")
+        if (!fs.saved || computer.kind !== "wasm") throw new Error(text("compute_virtual_mount"))
         const point = mount_path(fs.saved.mount_point || default_mount_point(fs.name))
-        if ([...computes.values()].some(other => other !== fs && other.saved?.computers?.includes(computer.id) && mount_path(other.saved.mount_point || default_mount_point(other.name)) === point)) throw new Error(`Another filesystem uses ${point}. Choose a different mount point first.`)
+        if ([...computes.values()].some(other => other !== fs && other.saved?.computers?.includes(computer.id) && mount_path(other.saved.mount_point || default_mount_point(other.name)) === point)) throw new Error(text("compute_mount_conflict").replace("{path}", point))
         fs.saved.computers = [...new Set([...(fs.saved.computers || []), computer.id])]; fs.saved.grouping = grouping; await persist(fs)
         if (point === "/" || point === "/tmp") device_folders.delete(computer.id)
         await sync_mounts(); draw()
@@ -310,19 +339,19 @@ export function init_computes_menu(desk: HTMLElement): () => void {
                 return
             }
             const sources = dragged_entries(); if (!sources.length) return
-            void (async () => { const root = compute.root; if (root.children === null) await load_children(root); const target = root.children?.find(node => node.name === "tmp") || root; await perform_folder_action("copy", target, sources); await perform_folder_action("paste", target); notice.textContent = "Copied to " + compute.name })().catch(report)
+            void (async () => { const root = compute.root; if (root.children === null) await load_children(root); const target = root.children?.find(node => node.name === "tmp") || root; await perform_folder_action("copy", target, sources); await perform_folder_action("paste", target); notice.textContent = text("compute_copied").replace("{name}", compute.name) })().catch(report)
         }, { signal: drawing.signal })
     }
     function filesystem_body(compute: Compute, body: HTMLElement): void {
         const saved = compute.saved!, mount = document.createElement("input"), connections = document.createElement("div")
-        mount.value = saved.mount_point || default_mount_point(compute.name); mount.setAttribute("aria-label", "Mount point")
-        const mount_field = outlined_field("Mount point", mount), home = option_button(text("mount_home"), "home")
+        mount.value = saved.mount_point || default_mount_point(compute.name); mount.setAttribute("aria-label", text("compute_mount_point"))
+        const mount_field = outlined_field(text("compute_mount_point"), mount), home = option_button(text("mount_home"), "home")
         home.className = "desk_mount_home"; home.setAttribute("aria-label", text("mount_home")); home.querySelector("span:last-child")?.remove()
         const home_state = () => home.setAttribute("aria-pressed", String(mount.value === account_identity().home))
         home_state(); mount_field.querySelector(".desk_outlined_control")!.append(home); body.append(mount_field, connections)
         const apply_mount = async () => {
             const point = mount_path(mount.value)
-            if ([...computes.values()].some(other => other !== compute && other.saved?.computers?.some(id => saved.computers?.includes(id)) && (other.saved.mount_point || default_mount_point(other.name)) === point)) throw new Error("This mount point is already in use")
+            if ([...computes.values()].some(other => other !== compute && other.saved?.computers?.some(id => saved.computers?.includes(id)) && (other.saved.mount_point || default_mount_point(other.name)) === point)) throw new Error(text("compute_mount_used"))
             saved.mount_point = mount.value = point; saved.mount_auto = false; home_state(); await persist(compute)
             if (point === "/" || point === "/tmp") for (const id of saved.computers || []) device_folders.delete(id)
             await sync_mounts()
@@ -334,57 +363,69 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         const connect = async (handle: dir_handle, folder?: string) => {
             if (signal.aborted) return
             const email = folder ? (await get_auth()).user?.email : undefined
-            if (folder && !email) throw new Error("Sign in to connect Google Drive")
+            if (folder && !email) throw new Error(text("compute_drive_connect_signin"))
             compute.connection = handle; saved.kind = folder ? "drive" : "folder"; saved.handle = folder ? undefined : handle.native_handle || handle; saved.folder = folder; saved.email = email; compute.connect = undefined
             await persist(compute); await sync_mounts(); draw()
         }
         connections.className = "compute_connection"
         if (compute.connection) {
-            const status = document.createElement("span"); status.textContent = `Connected · ${compute.connection.name}`
-            connections.append(status, option_button("Disconnect", "delete", () => { void (async () => { compute.connection = undefined; saved.kind = "filesystem"; delete saved.handle; delete saved.folder; delete saved.email; await persist(compute); await sync_mounts(); draw() })().catch(report) }))
+            const status = document.createElement("span"); status.textContent = text("compute_connected").replace("{name}", compute.connection.name)
+            connections.append(status, option_button(text("compute_disconnect"), "delete", () => { void (async () => { compute.connection = undefined; saved.kind = "filesystem"; delete saved.handle; delete saved.folder; delete saved.email; await persist(compute); await sync_mounts(); draw() })().catch(report) }))
         } else {
-            connections.append(option_button("Connect to folder", "folder_new", () => {
+            connections.append(option_button(text("compute_connect_folder"), "folder_new", () => {
                 const picker = (window as unknown as { showDirectoryPicker?: (options: { mode: string }) => Promise<dir_handle> }).showDirectoryPicker
-                if (!picker) return report(new Error("Shared folders are unavailable in this browser"))
+                if (!picker) return report(new Error(text("compute_folder_unavailable")))
                 void picker.call(window, { mode: "readwrite" }).then(handle => connect(handle)).catch(error => { if (error.name !== "AbortError") report(error) })
             }))
             const drive = document.createElement("details"), title = document.createElement("summary"), url = document.createElement("input"), button = document.createElement("button")
-            title.append(...option_button("Connect Google Drive", "disk").childNodes); url.setAttribute("aria-label", "Google Drive folder URL or ID"); url.placeholder = "Folder URL or ID"; button.type = "button"; button.textContent = "Connect Drive"
+            title.append(...option_button(text("compute_connect_google"), "disk").childNodes); url.setAttribute("aria-label", text("compute_drive_url")); url.placeholder = text("compute_drive_placeholder"); button.type = "button"; button.textContent = text("compute_connect_drive")
             drive.append(title, url, button); connections.append(drive)
-            button.addEventListener("click", () => { const id = /\/folders\/([a-zA-Z0-9_-]+)/.exec(url.value)?.[1] || url.value.trim(); void drive_directory(id).then(handle => connect(handle, id)).catch(error => { if (error.message === "drive_consent_required") { google_sign_in(true, true); report(new Error("Allow Drive access, then connect again")) } else report(error) }) }, { signal: drawing.signal })
+            button.addEventListener("click", () => { const id = /\/folders\/([a-zA-Z0-9_-]+)/.exec(url.value)?.[1] || url.value.trim(); void drive_directory(id).then(handle => connect(handle, id)).catch(error => { if (error.message === "drive_consent_required") { google_sign_in(true, true); report(new Error(text("compute_drive_consent"))) } else report(error) }) }, { signal: drawing.signal })
         }
         for (const id of saved.computers || []) {
             const row = document.createElement("div"); row.className = "compute_connection"
-            const unmount = option_button("Unmount", "delete", () => { saved.computers = saved.computers!.filter(member => member !== id); void persist(compute).then(sync_mounts).then(draw).catch(report) })
-            unmount.title = `Unmount from ${computes.get(id)?.name || id}`
+            const unmount = option_button(text("native_tray_unmount"), "delete", () => { saved.computers = saved.computers!.filter(member => member !== id); void persist(compute).then(sync_mounts).then(draw).catch(report) })
+            unmount.title = text("compute_unmount_from").replace("{name}", computes.get(id)?.name || id)
             row.append(unmount); body.append(row)
         }
     }
+    // Disclosure changes expose settings; activating a row selects its resource independently.
+    function bind_item_keys(head: HTMLElement, id: string, activate: () => void): void {
+        const box = head.parentElement as HTMLDetailsElement
+        disclosures.set(id, box.open)
+        box.addEventListener("toggle", () => { disclosures.set(id, box.open) }, { signal: drawing.signal })
+        head.addEventListener("keydown", event => {
+            if (event.target !== head || event.key !== "Enter" || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+            event.preventDefault(); picked = id; disclosures.set(id, true); draw(); activate()
+        }, { signal: drawing.signal })
+    }
     function compute_entry(compute: Compute, seen = new Set<string>()): HTMLElement {
-        const item = settings_item(compute.name, compute.kind === "filesystem" ? "disk" : "compute", picked === compute.id || renaming === compute.id), head = item.article.querySelector<HTMLElement>("summary")!
+        const item = settings_item(compute.name, compute.kind === "filesystem" ? "disk" : "compute", renaming === compute.id || (disclosures.get(compute.id) ?? picked === compute.id)), head = item.article.querySelector<HTMLElement>("summary")!
         item.article.dataset.computeId = compute.id; head.toggleAttribute("data-selected", picked === compute.id); head.toggleAttribute("data-focused", picked === compute.id); head.toggleAttribute("data-active", selected === compute.id)
         rename_input(head, compute.id, compute.name, async name => {
             if (compute.kind === "filesystem" && compute.saved?.mount_auto) {
                 const point = default_mount_point(name)
-                if ([...computes.values()].some(other => other !== compute && other.saved?.computers?.some(id => compute.saved!.computers?.includes(id)) && mount_path(other.saved.mount_point || default_mount_point(other.name)) === point)) throw new Error("This mount point is already in use")
+                if ([...computes.values()].some(other => other !== compute && other.saved?.computers?.some(id => compute.saved!.computers?.includes(id)) && mount_path(other.saved.mount_point || default_mount_point(other.name)) === point)) throw new Error(text("compute_mount_used"))
                 compute.saved.mount_point = point
             }
             compute.name = name; await persist(compute); if (compute.kind === "filesystem") await sync_mounts()
         }); drop_target(head, compute)
-        head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); const focused = picked === compute.id; picked = focused ? "" : compute.id; draw(); if (!focused && (compute.kind !== "filesystem" || compute.connection || compute.connect || compute.parent)) void select_compute(compute.id).catch(report) }, { signal: drawing.signal })
+        const activate = () => { if (compute.kind !== "filesystem" || compute.connection || compute.connect || compute.parent) void select_compute(compute.id).catch(report) }
+        bind_item_keys(head, compute.id, activate)
+        head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); const focused = picked === compute.id; picked = focused ? "" : compute.id; disclosures.set(compute.id, !focused); draw(); if (!focused) activate() }, { signal: drawing.signal })
         if (compute.kind === "filesystem" && compute.saved) filesystem_body(compute, item.body)
-        else if (compute.kind === "filesystem") { const info = document.createElement("p"); info.textContent = "Connected filesystem"; item.body.append(info) }
+        else if (compute.kind === "filesystem") { const info = document.createElement("p"); info.textContent = text("compute_connected_filesystem"); item.body.append(info) }
         else {
             if (compute.saved?.parent) {
                 const info = document.createElement("p"); info.className = "desk_side_item_info"
-                info.textContent = `Persistent file overlay of ${computes.get(compute.saved.parent)?.name || compute.saved.parent}. Native terminals run on the parent machine.`
+                info.textContent = text("compute_parent_overlay").replace("{name}", computes.get(compute.saved.parent)?.name || compute.saved.parent)
                 item.body.append(info)
             }
-            if (compute.real || compute.parent) { const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = compute.real ? compute.detail || "Real machine" : "Reaches the network through its parent computer"; item.body.append(info) }
+            if (compute.real || compute.parent) { const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = compute.real ? compute.detail || text("compute_real_machine") : text("compute_parent_network"); item.body.append(info) }
             else {
-                const client = virtual_network.clients[compute.id], info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = client?.ip || "Disconnected"; item.body.append(info)
+                const client = virtual_network.clients[compute.id], info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = client?.ip || text("compute_disconnected"); item.body.append(info)
                 const form = document.createElement("form"), ip = document.createElement("input")
-                ip.setAttribute("aria-label", "IP address"); ip.value = client?.ip || ""; form.append(outlined_field("IP address", ip)); item.body.append(form)
+                ip.setAttribute("aria-label", text("compute_ip_address")); ip.value = client?.ip || ""; form.append(outlined_field(text("compute_ip_address"), ip)); item.body.append(form)
                 form.addEventListener("submit", event => { event.preventDefault(); ip.blur() }, { signal: drawing.signal })
                 ip.addEventListener("change", () => { try { virtual_network.connect(compute.id, client?.router || virtual_network.routers[0].id, ip.value || undefined); save_network(); network(); draw() } catch (error) { ip.setAttribute("aria-invalid", "true"); report(error) } }, { signal: drawing.signal })
             }
@@ -396,23 +437,26 @@ export function init_computes_menu(desk: HTMLElement): () => void {
     function draw(): void {
         if (signal.aborted) return
         publish_computes()
+        void home_controls().catch(report)
         drawing.abort(); drawing = new AbortController()
         const selected_router = virtual_network.routers.find(router => `router:${router.id}` === picked)
         remove.disabled = selected_router ? virtual_network.routers.length < 2 : !computes.get(picked)?.removable
         rename.disabled = !selected_router && !computes.has(picked)
         const grouped = new Set([...computes.values()].filter(fs => fs.saved?.grouping === "computers").flatMap(fs => fs.saved?.computers || []))
         const nodes = virtual_network.routers.map(router => {
-            const id = `router:${router.id}`, item = settings_item(router.name, "compute", true), head = item.article.querySelector<HTMLElement>("summary")!
+            const id = `router:${router.id}`, item = settings_item(router.name, "compute", disclosures.get(`router:${router.id}`) ?? true), head = item.article.querySelector<HTMLElement>("summary")!
             item.article.dataset.routerId = router.id; head.toggleAttribute("data-selected", picked === id)
             head.addEventListener("dragover", event => { if (event.dataTransfer?.types.includes("application/x-jazu-compute")) event.preventDefault() }, { signal: drawing.signal })
             head.addEventListener("drop", event => { const compute = computes.get(event.dataTransfer?.getData("application/x-jazu-compute") || ""); if (!compute || compute.kind === "filesystem" || compute.real) return; event.preventDefault(); event.stopPropagation(); try { virtual_network.connect(compute.id, router.id); save_network(); network(); draw() } catch (error) { report(error) } }, { signal: drawing.signal })
             rename_input(head, id, router.name, async name => { router.name = name; save_network() })
-            head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = picked === id ? selected : id; draw(); document.dispatchEvent(new Event("jazu:compute-selected")) }, { signal: drawing.signal })
-            const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = `Internet: ${router.internet ? "enabled" : "disabled"} · Gateway: ${router.gateway} · Subnet mask: ${router.mask}`
+            const activate = () => document.dispatchEvent(new Event("jazu:compute-selected"))
+            bind_item_keys(head, id, activate)
+            head.addEventListener("click", event => { if ((event.target as Element).closest("input")) return; event.preventDefault(); picked = picked === id ? selected : id; disclosures.set(id, picked === id); draw(); activate() }, { signal: drawing.signal })
+            const info = document.createElement("p"); info.className = "desk_side_item_info"; info.textContent = text("compute_router_status").replace("{internet}", text(router.internet ? "compute_enabled" : "compute_disabled")).replace("{gateway}", router.gateway).replace("{mask}", router.mask)
             item.body.append(info)
             if (picked === id) {
                 const form = document.createElement("form"), values = new Map<string, HTMLInputElement>()
-                for (const [key, caption] of [["internet", "Internet"], ["gateway", "Gateway"], ["mask", "Subnet mask"]]) { const label = document.createElement("label"), input = document.createElement("input"); label.textContent = caption; input.setAttribute("aria-label", caption); input.type = key === "internet" ? "checkbox" : "text"; if (key === "internet") input.checked = router.internet; else input.value = String(router[key as keyof Router]); label.append(input); label.className = "compute_toggle"; form.append(key === "internet" ? label : outlined_field(caption, input)); values.set(key, input) }
+                for (const [key, caption] of [["internet", text("compute_internet")], ["gateway", text("compute_gateway")], ["mask", text("compute_subnet_mask")]]) { const label = document.createElement("label"), input = document.createElement("input"); label.textContent = caption; input.setAttribute("aria-label", caption); input.type = key === "internet" ? "checkbox" : "text"; if (key === "internet") input.checked = router.internet; else input.value = String(router[key as keyof Router]); label.append(input); label.className = "compute_toggle"; form.append(key === "internet" ? label : outlined_field(caption, input)); values.set(key, input) }
                 item.body.append(form)
                 form.addEventListener("submit", event => { event.preventDefault(); (document.activeElement as HTMLElement)?.blur() }, { signal: drawing.signal })
                 form.addEventListener("change", () => { const previous = { ...router }, clients = structuredClone(virtual_network.clients); try { const update: Router = { ...router, internet: values.get("internet")!.checked, gateway: values.get("gateway")!.value, mask: values.get("mask")!.value }; validate_router(update); Object.assign(router, update); for (const [id, client] of Object.entries(clients)) if (client.router === router.id) virtual_network.connect(id, router.id); save_network(); network(); draw() } catch (error) { Object.assign(router, previous); virtual_network.clients = clients; report(error) } }, { signal: drawing.signal })
@@ -428,6 +472,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         for (const compute of computes.values()) if (compute.kind !== "filesystem" && !compute.parent && !grouped.has(compute.id) && !virtual_network.clients[compute.id]) nodes.push(compute_entry(compute))
         entries.replaceChildren(...nodes)
     }
+    document.addEventListener("jazu:auth", () => { void home_controls().catch(report) }, { signal })
     changed = draw; create.disabled = filesystem.disabled = true
     document.addEventListener("jazu:network-changed", () => { if (signal.aborted) return; load_network(true); draw() }, { signal })
     panel.addEventListener("jazu:map-connect", event => {
@@ -437,7 +482,7 @@ export function init_computes_menu(desk: HTMLElement): () => void {
         if (router && target && target.kind !== "filesystem") { try { virtual_network.connect(target.id, router.id); save_network(); network(); draw() } catch (error) { report(error) }; return }
         if (source?.kind === "filesystem" && target?.kind === "wasm") void attach(source, target, "filesystem").catch(report)
         else if (source?.kind === "wasm" && target?.kind === "filesystem") void attach(target, source, "computers").catch(report)
-        else report(new Error("Connect a router to a computer, or a filesystem to a computer"))
+        else report(new Error(text("compute_connect_kinds")))
     }, { signal })
     initialized = filesystem_initialized().then(async () => {
         if (signal.aborted) return

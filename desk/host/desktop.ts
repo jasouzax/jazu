@@ -1,5 +1,5 @@
 /* Local Electron desktop controls and filesystem mount. Ordinary browsers never receive a native capability. */
-import type { Desktop_Info, Desktop_Request, Native_Window } from "../../shared/host/desktop.ts"
+import type { Desktop_Environment, Desktop_Info, Desktop_Request, Native_Window } from "../../shared/host/desktop.ts"
 import { filesystem_initialized } from "../fs/opfs.ts"
 import { forget_host_computer, sync_host_computer } from "./computer.ts"
 import { start_host_agent, stop_host_agent } from "./agent.ts"
@@ -19,7 +19,23 @@ let panel: HTMLElement | null = null, generation = 0
 let sync_queue: Promise<void> = Promise.resolve()
 let identity_revision = 0
 let stop_native_windows: (() => void) | null = null
-export const desktop_session = (): boolean => info?.session === true
+let environment: Desktop_Environment | null = null
+let connection: 'idle' | 'connecting' | 'ready' | 'offline' = 'idle', probing = false
+export const desktop_session = (): boolean => environment?.session === true
+export const desktop_environment = (): string => environment ? environment.session ? 'desktop' : 'app' : ''
+export const desktop_connection = () => connection
+// The pinned native IPC is kept alive before login; privileged discovery remains separate.
+async function check_environment(): Promise<void> {
+    if (probing || !in_electron()) return
+    probing = true
+    if (!environment) { connection = 'connecting'; document.dispatchEvent(new Event('jazu:desktop')) }
+    try {
+        const value = await desktop_request<Desktop_Environment>({ op: 'environment' })
+        if (typeof value?.session !== 'boolean') throw new Error('Invalid desktop environment')
+        environment = value; connection = 'ready'
+    } catch { connection = 'offline' /* Retain verified mode while the native bridge is unavailable. */ }
+    finally { probing = false; document.dispatchEvent(new Event('jazu:desktop')) }
+}
 let stop_audio_controls: (() => void) | null = null
 let tray: ReturnType<typeof native_tray> | null = null
 // Every desk page of the desktop, not only /desk (embedded fixed desks and the personal server's own pages excluded)
@@ -128,7 +144,7 @@ function load_info(): void {
     starting = true
     void desktop_request<Desktop_Info>({ op: "info" }).then(value => {
         if (revision !== identity_revision) return
-        info = value; return sync_desktop()
+        info = value; document.dispatchEvent(new Event('jazu:desktop')); return sync_desktop()
     }).catch(error => { if (revision === identity_revision) console.error("Desktop:", error) }).finally(() => {
         starting = false
         if (revision !== identity_revision) load_info()
@@ -156,9 +172,13 @@ export function init_native_desktop(): void {
         if (!in_electron()) return
         identity_revision++; generation++
         leave_desktop(); tray?.dispose(); tray = null; info = null
+        document.dispatchEvent(new Event('jazu:desktop'))
         load_info()
     })
     // The bridge answers without a hello, so the desktop does not depend on a handshake that may have happened before this page's script ran
+    void check_environment()
+    setInterval(() => { void check_environment() }, 30000)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void check_environment() })
     load_info()
     // Retained SPA desks do not emit fs:init. Keep their native compute alive and refresh its controls.
     document.addEventListener("jazu:page", () => {

@@ -1,3 +1,5 @@
+import { system_files, seed_system_files } from "./system.ts"
+import { icon_of } from "./icons.ts"
 import { sfx, sfx_error } from "../../shared/sfx.ts"
 import { option_group, mount_options } from "../menu/options.ts"
 // The Files side of a file-system desk. The server renders a Linux root of empty folders (the markup in desk.xml); this reads that markup into a
@@ -5,7 +7,6 @@ import { option_group, mount_options } from "../menu/options.ts"
 // /home/user will be backed by the browser's private file system (OPFS) and folders the visitor picks by the File System Access API (see below).
 
 import type { desk_window } from "../index.ts"
-import { find_by_name } from "../../shared/mime.ts"
 import { state, text, new_window, focus_window, refresh_tab, working_directory } from "../index.ts"
 import { load_file, load_folder, open_source, head_part, upload_hooks, uri_handlers } from "../window/index.ts"
 import { resolve as resolve_node } from "./vfs.ts"
@@ -68,7 +69,7 @@ export function toggle_hidden(): void {
 // Uploads stay in a memory directory until explicitly saved into /home/user.
 const temporary_files = memory_directory("tmp")
 let home_node: fs_node | null = null
-let account_node: fs_node | null = null
+let account_mount: { name: string, handle: dir_handle } | null = null
 let filesystem_ready: Promise<void> = Promise.resolve()
 const public_roots = new WeakSet<fs_node>()
 export function filesystem_initialized(): Promise<void> { return filesystem_ready }
@@ -191,13 +192,7 @@ async function seed_system(node: fs_node): Promise<void> {
     node.handle = handle
     for (const child of node.children ?? []) { await seed_system(child); handle.mount(child.name, child.handle as dir_handle) }
     if (node.path === "/etc") {
-        const files: Record<string, string> = {
-            passwd: "root::0:0:Administrator:/root:/bin/sh\nuser::1000:1000:Browser user:/home/user:/bin/sh\n",
-            group: "root:x:0:\nuser:x:1000:\n",
-            "os-release": "NAME=Jazu\nPRETTY_NAME=\"Jazu Browser Desktop\"\nID=jazu\nVERSION_ID=0.12\n",
-            hostname: "jasouza\n", shells: "/bin/sh\n/bin/ash\n",
-        }
-        for (const [name, content] of Object.entries(files)) { const file = await handle.getFileHandle(name, { create: true }); const writer = await file.createWritable!(); await writer.write(content); await writer.close() }
+        await seed_system_files(handle)
         await load_children(node)
     }
 }
@@ -209,8 +204,6 @@ export async function mount_executables(names: string[]): Promise<void> {
     await filesystem_initialized()
     executable_names = names
     if (remote_active) return
-    const bin = find_node("/bin")
-    if (!bin) return
     const directory = memory_directory("bin")
     for (const name of names) {
         const file = await directory.getFileHandle(name, { create: true })
@@ -218,6 +211,10 @@ export async function mount_executables(names: string[]): Promise<void> {
         await writer.write(JSON.stringify({ executable: `/bin/${name}`, runtime: "desk" }))
         await writer.close()
     }
+    // Computes may rebuild the tree while the catalog is prepared. Publish to
+    // the current node, rather than retaining a node detached by that rebuild.
+    const bin = find_node("/bin")
+    if (!bin) return
     replace_directory(bin, directory, false)
     await load_children(bin)
     redraw()
@@ -245,10 +242,6 @@ export function find_node(path: string, from: fs_node | null = tree?.root ?? nul
     return null
 }
 
-function icon_of(node: fs_node): string {
-    if (node.kind === "dir") return state.data?.folder_icon ?? ""
-    return (state.data ? find_by_name(state.data.mimes, node.name)?.icon : undefined) ?? state.data?.file_icon ?? ""
-}
 
 // The row of a new item: its icon and a name field. Enter makes the item (when there is a name), Escape or an empty name drops it.
 function render_draft(draft: NonNullable<tree_state["draft"]>): HTMLElement {
@@ -344,7 +337,7 @@ function render_node(node: fs_node, current: tree_state): HTMLElement {
     const icon = document.createElement("span")
     icon.className = "desk_side_item_icon"
     icon.setAttribute("aria-hidden", "true")
-    icon.textContent = icon_of(node)
+    icon.textContent = icon_of(node, state.data)
     const name = document.createElement("h3")
     name.className = "desk_side_item_name"
     name.textContent = node.name
@@ -647,6 +640,9 @@ function on_toggle(event: Event): void {
     if (box.open) tree.open.add(node.path)
     else tree.open.delete(node.path)
     if (box.open && node.children === null) void load_children(node).then(redraw)
+    // Repository/map inspection may finish listing before this queued toggle.
+    // Replace a pending row even when another consumer already loaded the data.
+    else if (box.open && box.querySelector(":scope > .desk_side_item_sub > li[hidden]")) redraw()
 }
 
 // ---- the tool bar -----------------------------------------------------------------------------------------------------------------
@@ -773,40 +769,6 @@ async function restore_mounts(root: fs_node): Promise<void> {
     } catch {
         // no IndexedDB (a private window): folders last until the page closes
     }
-}
-
-async function add_mount(name: string, handle: dir_handle): Promise<void> {
-    const home = find_node("/home")
-    if (!home) return
-    if (!valid_name(name)) return sfx("error"), note(text("files_bad_name"))
-    if (exists_in(home, name)) return sfx("error"), note(text("files_exists"))
-    const node = mount_node(home, name, handle)
-    home.children!.push(node)
-    try {
-        await with_store("readwrite", store => store.put({ name, handle }))
-    } catch {
-        // kept for this visit only
-    }
-    clear_form()
-    note("")
-    if (tree) {
-        tree.open.add(home.path)
-        tree.selected = node
-    }
-    redraw()
-}
-
-async function pick_folder(): Promise<void> {
-    const picker = (window as unknown as { showDirectoryPicker?: (options: { mode: string }) => Promise<dir_handle> }).showDirectoryPicker
-    if (!picker) return note(text("files_cannot_edit"))
-    let handle: dir_handle
-    try {
-        handle = await picker.call(window, { mode: "readwrite" })
-    } catch {
-        // closed without choosing
-        return
-    }
-    show_form(text("files_username"), handle.name, [{ text: text("files_ok"), done: value => add_mount(value, handle) }])
 }
 
 async function forget_mount(node: fs_node): Promise<void> {
@@ -1471,28 +1433,35 @@ async function mount_account_home(root: fs_node): Promise<void> {
     if (mount === undefined) return
     // Root-owned provider mounts replace system aliases; never seed account files into a device folder.
     if (!home || typeof (home.handle as memory_handle | null)?.mount !== "function") return
-    if (!mount && account_node === null) return
-    if (account_node) {
-        const previous = account_node
-        home.children = (home.children ?? []).filter(child => child !== previous)
+    if (!mount && account_mount === null) return
+    if (account_mount) {
+        const previous = account_mount, owner = previous.handle
+        const current = await (home.handle as dir_handle).getDirectoryHandle(previous.name)
+        if ((current.native_handle ?? current) !== (owner.native_handle ?? owner)) throw new Error("Account home conflicts with an existing folder")
         await (home.handle as dir_handle).removeEntry(previous.name, { recursive: true })
-        account_node = null
+        // Directory reads can replace cached node objects while removal awaits.
+        // Clear this owned alias by path after unmounting, preserving unrelated folders.
+        home.children = (home.children ?? []).filter(child => child.name !== previous.name)
+        account_mount = null
     }
     if (mount) {
         const { identity, handle, writable } = mount
-        if (home.children?.some(child => child.name === identity.name)) throw new Error("Account home conflicts with an existing folder")
-        account_node = { name: identity.name, path: identity.home, kind: "dir", info: identity.email, parent: home, children: null, handle, writable }
+        // Cached children may still describe an unmounted alias. Check the owning
+        // directory before mounting, and never replace an existing provider folder.
+        for await (const child of (home.handle as dir_handle).values()) if (child.name === identity.name) throw new Error("Account home conflicts with an existing folder")
+        home.children = (home.children ?? []).filter(child => child.name !== identity.name)
+        const node: fs_node = { name: identity.name, path: identity.home, kind: "dir", info: identity.email, parent: home, children: null, handle, writable }
         provider_writes.set(handle, writable)
         ;(home.handle as memory_handle).mount(identity.name, handle)
-        ;(home.children ??= []).push(account_node)
+        account_mount = { name: identity.name, handle }
+        ;(home.children ??= []).push(node)
     }
     const etc = find_node("/etc", root)?.handle as dir_handle | null
     if (etc) {
         const account = account_identity()
-        for (const [name, lines] of Object.entries({
-            passwd: [`root::0:0:Administrator:/root:/bin/sh`, ...(account.email ? [`${account.name}::1000:1000:Signed-in user:${account.home}:/bin/sh`] : []), `user::1000:1000:Browser user:/home/user:/bin/sh`],
-            group: [`root:x:0:`, ...(account.email ? [`${account.name}:x:1000:`] : []), `user:x:1000:`],
-        })) {
+        const accounts = system_files({ account })
+        for (const name of ["passwd", "group"]) {
+            const lines = accounts[name].split("\n").filter(Boolean)
             const file = await etc.getFileHandle(name, { create: true })
             const existing = (await (await file.getFile()).text()).split("\n").filter(line => line && !["root", "user"].includes(line.split(":")[0]) && !line.includes(":1000:1000:Signed-in user:") && !(name === "group" && /:x:1000:$/.test(line)))
             const writer = await file.createWritable!(); await writer.write([...lines, ...existing, ""].join("\n")); await writer.close()

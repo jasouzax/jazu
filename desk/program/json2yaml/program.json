@@ -1,6 +1,6 @@
 {
     "name": "json2yaml",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "json2yaml"
@@ -9,8 +9,17 @@
         "wasm": "build/json2yaml/json2yaml.wasm",
         "loader": "build/json2yaml/json2yaml.js"
     },
-    "sha256": "b31e1850000d5447daffd3edcb62eb4f854c111124e3055f2f280d27e7901059",
+    "sha256": "b4d43c5cd97ede46768d82be1294991af7c14990e4b71e8e22fe59bdafc88a4b",
     "flags": {
         "applet": false
+    },
+    "build": {
+        "sources": [
+            "json2yaml.c",
+            "../common/cjson/cJSON.c"
+        ],
+        "headers": [
+            "../common/cjson/cJSON.h"
+        ]
     }
 }

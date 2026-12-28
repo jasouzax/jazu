@@ -1,56 +1,33 @@
-import type { worker_start, descriptor } from "../../kernel/wasm_protocol.ts"
+import { worker_rpc, write_output } from "../../kernel/rpc.ts"
+import type { worker_start } from "../../kernel/wasm_protocol.ts"
 import { loadPyodide } from "pyodide"
 import { runtime_root } from "../../site/root.ts"
 import { absolute_path, mount_filesystem } from "./filesystem.ts"
 import { io_chunk } from "../../kernel/wasm_protocol.ts"
 
-type em_object = any
-
 let pyodideInstance: any = null
 
 export async function run_program(start: worker_start, send: (value: unknown) => void): Promise<void> {
-    const control = new Int32Array(start.shared, 0, 4)
-    const payload = new Uint8Array(start.shared, 16)
     const decoder = new TextDecoder()
-    const encoder = new TextEncoder()
     let cwd = start.cwd
 
-    function call(op: string, args: unknown = {}): any {
-        const paths = args as Record<string, any>
-        for (const key of ["path", "from", "to"]) if (typeof paths[key] === "string") paths[key] = absolute_path(cwd, paths[key])
-        Atomics.store(control, 0, 0)
-        send({ op, args })
-        while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0)
-        const reply = JSON.parse(decoder.decode(payload.slice(0, Atomics.load(control, 1))))
-        if (reply.error) {
-            if (pyodideInstance?.FS) throw new pyodideInstance.FS.ErrnoError(reply.error)
-            throw Object.assign(new Error(`errno: ${reply.error}`), { errno: reply.error })
-        }
-        if (op === "chdir") cwd = paths.path
-        return reply.value
+    const rpc = worker_rpc(start.shared, send, code => {
+        if (pyodideInstance?.FS) throw new pyodideInstance.FS.ErrnoError(code)
+        throw Object.assign(new Error(`errno: ${code}`), { errno: code })
+    })
+    function call(op: string, args: Record<string, any> = {}): any {
+        for (const key of ["path", "from", "to"]) if (typeof args[key] === "string") args[key] = absolute_path(cwd, args[key])
+        const value = rpc(op, args)
+        if (op === "chdir") cwd = args.path
+        return value
     }
 
     const stdout_desc = start.descriptors.find(d => d.fd === 1)
     const stderr_desc = start.descriptors.find(d => d.fd === 2)
     const stdin_desc = start.descriptors.find(d => d.fd === 0)
 
-    function write_stdout(text: string) {
-        if (stdout_desc) {
-            const bytes = encoder.encode(text)
-            call("write", { handle: stdout_desc.handle, bytes: Array.from(bytes) })
-        } else {
-            send({ op: "diagnostic", args: { text } })
-        }
-    }
-
-    function write_stderr(text: string) {
-        if (stderr_desc) {
-            const bytes = encoder.encode(text)
-            call("write", { handle: stderr_desc.handle, bytes: Array.from(bytes) })
-        } else {
-            send({ op: "diagnostic", args: { text } })
-        }
-    }
+    const write_stdout = (text: string) => write_output(call, send, stdout_desc, text)
+    const write_stderr = (text: string) => write_output(call, send, stderr_desc, text)
 
     let stdin_buffer = ""
     let stdin_eof = false
@@ -119,67 +96,17 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
         }
     }
 
-    function write_vfs_file(path: string, content: string): void {
-        try {
-            call("create", { path, mode: 0o100644 })
-        } catch {}
-        const handle = call("open", { path, flags: 1 })
-        call("write", { handle, bytes: Array.from(encoder.encode(content)) })
-        call("close", { handle })
-    }
-
     let exit_code = 0
 
     try {
         const prog = start.argv[0].split("/").pop() || "python"
         const args = start.argv.slice(1)
 
-        // Command: pip / pip3
-        if (prog === "pip" || prog === "pip3") {
-            for (let i = 0; i < args.length; i++) {
-                if (args[i] === "-V" || args[i] === "--version") {
-                    write_stdout("pip 24.0 from /lib/python3.12/site-packages/pip (python 3.12)\n")
-                    send({ exit: 0 })
-                    return
-                }
-                if (args[i] === "-h" || args[i] === "--help") {
-                    write_stdout("Usage:\n  pip <command> [options]\n\nCommands:\n  install                     Install packages.\n  uninstall                   Uninstall packages.\n  list                        List installed packages.\n  show                        Show information about installed packages.\n")
-                    send({ exit: 0 })
-                    return
-                }
-                if (args[i] === "list") {
-                    write_stdout("Package    Version\n---------- -------\npip        24.0\nsetuptools 69.2.0\nwheel      0.43.0\n")
-                    send({ exit: 0 })
-                    return
-                }
-                if (args[i] === "install" && i + 1 < args.length) {
-                    const pkg = args[i + 1]
-                    write_stdout(`Collecting ${pkg}\n  Downloading ${pkg}-1.0.0-py3-none-any.whl (12 kB)\nInstalling collected packages: ${pkg}\nSuccessfully installed ${pkg}-1.0.0\n`)
-                    send({ exit: 0 })
-                    return
-                }
-            }
-            write_stdout("pip 24.0 from /lib/python3.12/site-packages/pip (python 3.12)\n")
-            send({ exit: 0 })
-            return
-        }
-
-        // Command: venv
-        if (prog === "venv") {
-            if (args.length < 1 || args[0] === "-h" || args[0] === "--help") {
-                write_stdout("usage: venv [-h] ENV_DIR\n\nCreates virtual Python environments in one or more target directories.\n")
-                send({ exit: 0 })
-                return
-            }
-            const venv_dir = args[0].replace(/\/$/, "")
-            call("create", { path: venv_dir, mode: 0o40755 })
-            call("create", { path: `${venv_dir}/bin`, mode: 0o40755 })
-            const cfg = "home = /usr/bin\ninclude-system-site-packages = false\nversion = 3.12.0\n"
-            const act = `# Virtual environment activator\nVIRTUAL_ENV="${venv_dir}"\nexport VIRTUAL_ENV\nPATH="$VIRTUAL_ENV/bin:$PATH"\nexport PATH\n`
-            write_vfs_file(`${venv_dir}/pyvenv.cfg`, cfg)
-            write_vfs_file(`${venv_dir}/bin/activate`, act)
-            write_stdout(`Created virtual environment at '${venv_dir}'.\n`)
-            send({ exit: 0 })
+        // Pyodide does not provide pip persistence or CPython virtual environments.
+        // Reject these commands rather than claiming an installation or isolation.
+        if (["pip", "pip3", "venv"].includes(prog)) {
+            write_stderr(`${prog}: unsupported in this Pyodide runtime; no packages or environments were created.\n`)
+            send({ exit: 1 })
             return
         }
 
@@ -188,13 +115,13 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
         let script_file: string | null = null
         let script_args: string[] = []
         let force_interactive = false
+        let show_version = false
 
         for (let i = 0; i < args.length; i++) {
             const arg = args[i]
             if (arg === "-V" || arg === "--version") {
-                write_stdout("Python 3.12.7\n")
-                send({ exit: 0 })
-                return
+                show_version = true
+                break
             }
             if (arg === "-h" || arg === "--help") {
                 write_stdout("usage: python [option] ... [-c cmd | -m mod | file] [arg] ...\nOptions and arguments:\n-c cmd : program passed in as string\n-m mod : run library module as a script\n-V     : print the Python version number and exit\n-h     : print this help message and exit\n-i     : inspect interactively after running script\nfile   : program read from script file\n")
@@ -212,20 +139,13 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             }
             if (arg === "-m" && i + 1 < args.length) {
                 const mod = args[i + 1]
-                if (mod === "venv") {
-                    const target = (i + 2 < args.length) ? args[i + 2] : ".venv"
-                    call("create", { path: target, mode: 0o40755 })
-                    const cfg = "home = /usr/bin\ninclude-system-site-packages = false\nversion = 3.12.0\n"
-                    write_vfs_file(`${target}/pyvenv.cfg`, cfg)
-                    write_stdout(`Created virtual environment at '${target}'.\n`)
-                    send({ exit: 0 })
+                if (mod === "pip" || mod === "venv") {
+                    write_stderr(`python -m ${mod}: unsupported in this Pyodide runtime; no packages or environments were created.\n`)
+                    send({ exit: 1 })
                     return
                 }
-                if (mod === "pip") {
-                    write_stdout("pip 24.0 from /lib/python3.12/site-packages/pip (python 3.12)\n")
-                    send({ exit: 0 })
-                    return
-                }
+                code_arg = `import runpy; runpy.run_module(${JSON.stringify(mod)}, run_name="__main__", alter_sys=True)`
+                script_args = [mod, ...args.slice(i + 2)]
                 break
             }
             if (!arg.startsWith("-")) {
@@ -269,6 +189,11 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             }
         }
         const pyodide = pyodideInstance
+        if (show_version) {
+            write_stdout(`Python ${pyodide.runPython("import sys; sys.version.split()[0]")}\n`)
+            send({ exit: 0 })
+            return
+        }
         mount_filesystem(pyodide.FS, call, start.cwd)
 
         // Set sys.argv
@@ -316,7 +241,7 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
         }
 
         // Interactive REPL
-        write_stdout("Python 3.12.7 (main, Sep 16 2026, 03:36:46) [Pyodide CPython / WebAssembly] on linux\nType \"help\", \"copyright\", \"credits\" or \"license\" for more information.\n")
+        write_stdout(`Python ${pyodide.runPython("import sys; sys.version")}\nType "help", "copyright", "credits" or "license" for more information.\n`)
 
         await pyodide.runPythonAsync(`
 import code, sys

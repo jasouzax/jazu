@@ -9,7 +9,7 @@
         "wasm": "build/htop/htop.wasm",
         "loader": "build/htop/htop.js"
     },
-    "sha256": "a41376093831d45359a7e7892d57910c7a748f52442f4c86cb6115c75f278bcb",
+    "sha256": "a155d69d5946c9663fc08f650b63919a422c63f762144d716f2a38c8bc1b19b3",
     "flags": {
         "applet": false
     }

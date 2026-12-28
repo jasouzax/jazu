@@ -1,17 +1,15 @@
 {
     "name": "disk_archive_suite",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
-        "iat",
-        "7z",
-        "p7zip"
+        "iat"
     ],
     "files": {
         "wasm": "build/disk_archive_suite/disk_archive_suite.wasm",
         "loader": "build/disk_archive_suite/disk_archive_suite.js"
     },
-    "sha256": "0596870d8dd1a541dddfb02541aba41ff745b4ce17a4f97d5d970c897bec31bb",
+    "sha256": "76153fb9bb4b7b628ebfcc26e753ed5fe2522710fee404b07fa40ee6839dc2db",
     "flags": {
         "applet": false
     }

@@ -7,24 +7,6 @@
       "width": 320,
       "height": 40
     },
-    "file:./build_tcc_runtime.sh": {
-      "x": 440,
-      "y": 160,
-      "width": 320,
-      "height": 40
-    },
-    "file:./gcc.c": {
-      "x": 840,
-      "y": 160,
-      "width": 320,
-      "height": 40
-    },
-    "file:./runtime": {
-      "x": 40,
-      "y": 320,
-      "width": 320,
-      "height": 40
-    },
     "file:./runtime.ts": {
       "x": 440,
       "y": 320,
@@ -119,49 +101,7 @@
       "y": 200,
       "width": 320,
       "height": 120,
-      "text": "Commands/version and file paths.\nPins expected WASM hash;\nmay also pin upstream source.",
-      "color": "primary",
-      "border": "none",
-      "background": "none",
-      "fill": false,
-      "align": "nw"
-    },
-    {
-      "id": "program-gcc-about-build_tcc_runtime.sh",
-      "kind": "text",
-      "x": 440,
-      "y": 200,
-      "width": 320,
-      "height": 120,
-      "text": "Prepares TCC startup objects\nand runtime library/link\ninputs.",
-      "color": "primary",
-      "border": "none",
-      "background": "none",
-      "fill": false,
-      "align": "nw"
-    },
-    {
-      "id": "program-gcc-about-gcc.c",
-      "kind": "text",
-      "x": 840,
-      "y": 200,
-      "width": 320,
-      "height": 120,
-      "text": "Compiler command frontend\nsource and argument/driver\nbehavior.",
-      "color": "primary",
-      "border": "none",
-      "background": "none",
-      "fill": false,
-      "align": "nw"
-    },
-    {
-      "id": "program-gcc-about-runtime",
-      "kind": "text",
-      "x": 40,
-      "y": 360,
-      "width": 320,
-      "height": 120,
-      "text": "Packaged x86/x86_64 compiler\nstartup objects and link\nlibraries.",
+      "text": "Commands/version and the active\nTypeScript runtime adapter.\nNo nominal WASM image.",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -241,7 +181,7 @@
       "y": 680,
       "width": 1200,
       "height": 80,
-      "text": "Build output: build/gcc/. Source/support files are separate from generated JS/WASM artifacts.",
+      "text": "Adapter source/license archives: build/gcc/. Genuine backend binaries are distributed separately; there is no unused frontend WASM.",
       "color": "primary",
       "border": "none",
       "background": "none",

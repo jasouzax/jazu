@@ -7,7 +7,8 @@ import { join } from "node:path"
 import { execFileSync } from "node:child_process"
 import { Editor } from "../../../../src/server/editor/index.ts"
 import { new_entry, translate_entry } from "../../../../desk/site/cms_templates.ts"
-import { starter_files, zip_files } from "../../../../desk/site/cms_plugin.ts"
+import { starter_files } from "../../../../desk/site/cms_plugin.ts"
+import { zip_blob } from "../../../../desk/window/folder/files.ts"
 import { upload_file } from "../../../../desk/site/upload.ts"
 import { rules } from "../../../../shared/content/schema.ts"
 
@@ -44,7 +45,7 @@ test("create, translate, publish, add a feature page and change settings", { tim
         await publish()
         assert.equal((await send({ action: "cms_list" })).entries.filter((item: any) => item.key === "new-blog").length, 2)
 
-        const upload = await upload_file(input => editor.command(input), new Blob([zip_files(starter_files("team_block"))]))
+        const upload = await upload_file(input => editor.command(input), zip_blob(Object.entries(starter_files("team_block")).map(([name, text]) => ({ name, data: new TextEncoder().encode(text) }))))
         await send({ action: "package_install", upload, name: "team_block.zip" })
         const page = new_entry("page", "Team", "en", "2026-12-23", rules.page.required, new Set())
         page.block.children.push({ tag: "team_block", attrs: { title: "Team" }, text: "", children: [] })

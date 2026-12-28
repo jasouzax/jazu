@@ -225,35 +225,9 @@ typedef struct {
     const char *mime;
 } mime_entry_t;
 
-static const mime_entry_t mime_table[] = {
-    {"html", "text/html"}, {"htm", "text/html"},
-    {"css", "text/css"},
-    {"js", "text/javascript"}, {"mjs", "text/javascript"},
-    {"json", "application/json"},
-    {"png", "image/png"},
-    {"jpg", "image/jpeg"}, {"jpeg", "image/jpeg"},
-    {"gif", "image/gif"},
-    {"svg", "image/svg+xml"},
-    {"webp", "image/webp"},
-    {"ico", "image/x-icon"},
-    {"pdf", "application/pdf"},
-    {"zip", "application/zip"},
-    {"tar", "application/x-tar"},
-    {"gz", "application/gzip"},
-    {"wasm", "application/wasm"},
-    {"mp3", "audio/mpeg"},
-    {"wav", "audio/wav"},
-    {"ogg", "audio/ogg"},
-    {"flac", "audio/flac"},
-    {"mp4", "video/mp4"},
-    {"webm", "video/webm"},
-    {"txt", "text/plain"},
-    {"xml", "application/xml"},
-    {"csv", "text/csv"},
-    {NULL, NULL}
-};
+#include "mime_table.h"
 
-static void do_mime_type(int argc, char **argv) {
+static int do_mime_type(int argc, char **argv) {
     int reverse = 0;
     const char *query = NULL;
 
@@ -264,7 +238,7 @@ static void do_mime_type(int argc, char **argv) {
 
     if (!query) {
         fprintf(stderr, "Usage: mime-type <extension|mime> [-r]\n");
-        return;
+        return 1;
     }
 
     if (reverse || strchr(query, '/')) {
@@ -276,31 +250,33 @@ static void do_mime_type(int argc, char **argv) {
                 found = 1;
             }
         }
-        if (!found) fprintf(stderr, "MIME type not found: %s\n", query);
+        if (!found) { fprintf(stderr, "MIME type not found: %s\n", query); return 1; }
     } else {
         if (*query == '.') query++;
         for (int i = 0; mime_table[i].ext != NULL; i++) {
             if (strcasecmp(mime_table[i].ext, query) == 0) {
                 printf("%s\n", mime_table[i].mime);
-                return;
+                return 0;
             }
         }
         fprintf(stderr, "Extension not found: .%s\n", query);
+        return 1;
     }
+    return 0;
 }
 
 int main(int argc, char **argv) {
+    int status = 0;
     char *prog = strrchr(argv[0], '/');
     prog = prog ? prog + 1 : argv[0];
 
     if (strstr(prog, "http-status") || strstr(prog, "httpstatus")) {
         do_http_status(argc, argv);
     } else if (strstr(prog, "mime-type") || strstr(prog, "mimetype")) {
-        do_mime_type(argc, argv);
+        status = do_mime_type(argc, argv);
     } else {
         do_url_parse(argc, argv);
     }
 
-    fflush(stdout);
-    return 0;
+    return fflush(stdout) == 0 ? status : 1;
 }

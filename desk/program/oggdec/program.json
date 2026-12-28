@@ -1,0 +1,18 @@
+{
+    "name": "oggdec",
+    "version": "1.4.3-jazu.1",
+    "extension": "tar.gz",
+    "commands": [
+        "oggdec"
+    ],
+    "files": {
+        "wasm": "build/oggdec/oggdec.wasm",
+        "loader": "build/oggdec/oggdec.js"
+    },
+    "sha256": "fd99a3b967aa388da2e95609b16acd1244bcde41c2b35976b5626b3e912730c6",
+    "flags": {
+        "applet": false
+    },
+    "source_url": "https://downloads.xiph.org/releases/vorbis/vorbis-tools-1.4.3.tar.gz",
+    "source_sha256": "a1fe3ddc6777bdcebf6b797e7edfe0437954b24756ffcc8c6b816b63e0460dde"
+}

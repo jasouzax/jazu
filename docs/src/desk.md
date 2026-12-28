@@ -2,7 +2,11 @@
 
 All routes now share this runtime. Sites maps, retained windows, contextual menu eligibility and owner page editing are described in the [website editor guide](editor.md). Rooms and authorized server Computes are independent of the current route.
 
+Scene pages reuse `engine/tags/scene.tsx` through `render_desk`, including when Sites content is present. `engine/style/blog.ts` owns their scrolling geometry. `preserve_site_desk` transfers the player, headings and presets in authored order while retaining changed windows; `new_window` hydrates attached presets without moving them. `sync_window_buttons` applies route-specific fixed behavior after navigation. The existing blog-player lifecycle handles playback/export disposal on `jazu:page`.
+
 The [QA review 00 changes](../feat/qa-review-00.md) cover shared menu geometry, adaptive labels/tools, available-width window layouts, preset upload policies and map navigation. `desk/menu/options.ts` measures tabs and toolbars against the side panel; window chrome uses an inline-size container. `desk/index.ts` switches to a single focused tile when equal columns would have less than 400px after reserving the open menu. Resizing one tile keeps that tile's own responsive header.
+
+Files tree and folder windows share configured MIME/theme icon selection in `desk/fs/icons.ts`. Process account/network commands share compute precedence in `desk/menu/computes/selection.ts`, without loading the menu controller.
 
 Files selection and map directories synchronize through `jazu:files:selection` and `select_file_path`, without recursively emitting navigation. Map view mode uses an 85% content scale. Resource cards stay connected across selection, geometry and camera updates, preserving animated image previews. Camera-only navigation never modifies the serialized map document; content changes still use guarded persistence and unsaved recovery. Multi-selection Delete removes decorations only.
 
@@ -36,30 +40,30 @@ For executable examples, supported languages, image commands, SQLite and reprodu
 
 Detailed, authoritative notes that live next to the code (read them before changing the shell or ports):
 
-- [`src/desk/README.md`](desk-commands.md) — BusyBox ash port, runtime boundary, rebuilding, current limits, verification.
-- [`src/desk/programs/README.md`](desk-commands.md) — fastfetch, htop, TinyCC, users/`su`, WSL rebuild.
+- [Desk commands](desk-commands.md) — language runtimes, upstream packages, rebuild commands and current limits.
 - [`content/plugins/README.md`](../../content/plugins/README.md) — plugin cases and scripts.
 
 ## Runtime architecture (summary)
 
 ```
- window (xterm.js, desk_proc.ts)
+ window (xterm.js, desk/host/proc.ts)
         │ text/bytes
- kernel.ts ── process table, pids, descriptors, pipes, signals
+ desk/kernel/process.ts ── process table, pids, descriptors, pipes, signals
         │ requests via SharedArrayBuffer mailbox (wasm_protocol.ts)
  wasm_host.ts ── registers executable images, verifies SHA-256, caches modules, services kernel calls
         │
- wasm_worker*.ts ── one Web Worker per process; Atomics.wait only inside Workers
+ desk/kernel/worker.ts ── one Web Worker per process; Atomics.wait only inside Workers
         │
- BusyBox ash / fastfetch / htop / tcc  (Emscripten output in src/desk/*/artifacts)
+ BusyBox ash / fastfetch / htop / tcc  (Emscripten output in build/<package>)
 ```
 
-- Filesystem calls from a program go to the main-thread kernel, which reads the **same tree as the file manager** (`desk_vfs.ts` over `desk_fs.ts`): `/home/user` (OPFS or connected folder), `/tmp` (memory), `/srv`, plus kernel-made `/proc`, `/dev`.
+- Filesystem calls from a program go to the main-thread kernel, which reads the **same tree as the file manager** (`desk/fs/vfs.ts` over `desk/fs/opfs.ts`): `/home/user` (OPFS or connected folder), `/tmp` (memory), `/srv`, plus kernel-made `/proc`, `/dev`.
 - BusyBox's fork sites are replaced by explicit C continuations: a child receives a copy of linear memory and inherited descriptors; `execve` replaces the Worker image but keeps the PID.
 - `/bin` holds executable **descriptors** (one image, many applets), not copies.
-- Users: terminals start as `user` (1000); `su root` starts a real root shell; accounts are browser-local (`desk_users.ts`).
+- `desk/fs/system.ts` owns virtual `/etc` defaults and explicit computer/account identities. Filesystem creation seeds only absent files; existing accounts remain authoritative. Account commands never reinitialize the database after a read failure. Permission, type and quota failures propagate instead of silently fabricating a usable root.
+- Users: terminals start as `user` (1000); `su root` starts a real root shell; accounts are browser-local (`desk/work/users.ts`).
 - COOP/COEP headers are required on desk documents (the local server and generated `_headers` provide them); navigation across the desk boundary is a full document navigation.
-- Desk documents permit xterm's generated `<style>` elements; script CSP is unchanged; no CDN is used.
+- Desk documents permit xterm's generated `<style>` elements; script CSP is unchanged. Pyodide currently has an upstream CDN recovery path if its local browser assets fail.
 
 ## Window bodies and plugins
 
@@ -85,7 +89,11 @@ Directory-relative node IDs keep file placement stable across folder moves and r
 
 Every kernel process publishes stdout/stderr events, including child processes forwarding into a terminal or shell pipe. Map connections listen without consuming the original output. When the producer exits, they send a single EOF to the consumer so an inherited terminal input remains available to its parent shell. New Windows/Computes views and Reset fit their resource nodes into the canvas; saved viewpoints are preserved.
 
-`desk_plugins.ts` loads the plugin manifest, picks the first matching plugin/case via `plugin_types.ts`, and asks `desk_view.ts` for the body (`text`, `hex`, `folder`, `media`, `shell`, `markdown`, `default`) or a plugin script's `render`. Plugin scripts can contribute through `host.state.desk` / `host.state.windows`.
+`desk/plugin/loader.ts` loads the plugin manifest, picks the first matching plugin/case via `shared/content/plugin.ts`, and asks `desk/window/index.ts` for the body (`text`, `hex`, `folder`, `media`, `shell`, `markdown`, `default`) or a plugin script's `render`. Plugin scripts can contribute through `host.state.desk` / `host.state.windows`.
+
+Computes labels, creation defaults and connection messages use configured `compute_*` language keys, together with existing file-action labels. Serialized owner text also supplies mount/Drive controls and router status templates. Map actions delegate by stable `data-compute-action` values instead of translated button titles. Personal home controls reuse `desk/fs/account.ts` (`set_account_home`) to select a connected Google Drive folder or return to browser storage, preserving both sources. Existing saved names and network addresses remain data. Account remount ownership tracks the live handle separately from cached tree nodes: directory reads can replace those nodes while removal awaits. Verify the owned handle before unmounting and check real directory entries for name collisions. Save failures retain their provider error in the window status.
+
+Built-in People, Versions, Computes node-kind and map toolbar icons use `state.data.icons`, serialized from the configured theme vocabulary. Dialog close controls receive the configured close glyph explicitly, including the existing non-Desk account/header data path. Component action names select existing glyph tokens; they do not carry a separate SVG artwork catalog. Map connector/shape SVG remains authored geometry.
 
 ## Public resources
 
@@ -113,38 +121,43 @@ Supported tools:
 
 ## <a id="artifacts"></a>Build artifacts (important)
 
-`npm run make` **requires prebuilt WebAssembly artifacts** that are ignored by `.gitignore` (`*.wasm`, `*.tar.bz2`, `*.tar.gz`) and therefore also omitted by `npm run pack` / `codebase.zip`:
-
-| Path | Needed file |
-|---|---|
-| `src/desk/busybox/artifacts/` | `busybox.wasm`, `busybox-source.tar.bz2` (plus `busybox.js`, `commands.json`, `LICENSE`, `busybox.config`, which are tracked) |
-| `src/desk/programs/artifacts/` | `fastfetch.wasm`, `htop.wasm`, `tcc.wasm`; `fastfetch-source.tar.gz`, `htop-source.tar.gz`, `tcc-source.tar.bz2`, `ncurses-source.tar.gz` (plus `.js`, `.d.ts`, licenses, `tcc-sysroot.json`, which are tracked) |
-
-If your clone lacks them, either restore them from the owner's repository/backup (the programs README calls them "checked-in artifacts", so the real repository force-tracks them) or rebuild on Linux/WSL:
+`npm run make` needs the ignored artifacts named by each
+`desk/program/<package>/program.json`: compiled programs have loaders and WASM
+under `build/<package>`; runtime adapters declare only their active TS entry.
+Both have licenses/source archives, with genuine backend assets distributed
+separately. Python/Clang adapters have no nominal frontend WASM to fetch or
+compile. Generated artifacts are not tracked
+source files. `src/action/build/program_artifacts.ts` owns the verified bootstrap
+inventory; the checked-in `desk/program/artifacts.json` pins a compatible bundle.
+For a clean checkout with matching committed recipes, restore it with:
 
 ```sh
-bash src/desk/programs/build.sh all      # fastfetch, htop, tcc (+ ncurses); installs pinned Emscripten 4.0.20 under ~/.cache/jazu
-source "$HOME/.cache/jazu/emsdk/emsdk_env.sh"
-JAZU_DESK_BUILD="$HOME/.cache/jazu/busybox" bash src/desk/busybox/build.sh
+node src/action/build/program_artifacts.ts restore
 ```
 
-Prerequisites: Bash, git, curl, Python 3, make, gcc, tar, bzip2, Node 22.18+, **network access** to download pinned upstream sources (SHA-256 verified).
+Recipe edits deliberately invalidate an old bootstrap manifest. Do not bypass its
+integrity checks or substitute dummy WASM. Upstream rebuilds require Linux/WSL,
+Emscripten and the package's existing recipe; see [rebuilding packages](desk-commands.md#rebuilding-these-packages).
+`desk/program/common/build.sh` rebuilds Fastfetch, htop, TinyCC and jq into
+that same layout; TinyCC target runtime inputs and their helper live under
+`desk/program/tcc/`. Build workspaces are configurable and require no developer
+home directory.
 
 ## Adding another compiled program
 
-1. Add its recipe and prepared artifacts under `src/desk/<program>/` (or `programs/`).
-2. Add a Worker adapter `src/web/client/wasm_worker_<name>.ts` (copy `wasm_worker_htop.ts`; it calls `run_worker_runtime`).
-3. Register it in `bundle_runtime()` (`engine/build/build.ts`): the list of programs with version and archive extension.
-4. The image entry in `assets/wasm/manifest.json` needs `id`, `version`, `commands`, `worker`, `wasm`, `sha256`; `register_wasm()` can also register at runtime.
-5. Files the program creates follow the existing `/tmp` and `/home/user` privacy rules.
+1. Put its recipe and port-specific source under `desk/program/<package>/`; write generated artifacts to `build/<package>/`.
+2. Declare its commands and source archive extension in that package's `program.json`. Compiled programs also declare files and a WASM integrity hash; adapters declare `runtime` and omit those compiled fields. `engine/build/bundle.ts` discovers these manifests.
+3. Reuse `desk/kernel/worker.ts` and `worker_runtime.ts` for Emscripten, or declare a `runtime` adapter when the execution model requires it. Worker transport and bounded output live in `desk/kernel/rpc.ts`; runtime-specific paths, descriptors and errno conversion stay in the adapter.
+4. Exercise actual valid and invalid inputs through the kernel, and use an independent reader/runtime for produced formats. Banners and magic bytes alone do not establish compatibility.
+5. Files the program creates follow the existing VFS permissions and persistence rules.
 
 ## Device shell (extension bridge)
 
-`host:` (or `pid://host`) in a window's source field starts **a shell on the machine running the browser**, through the Chromium extension in `extension/` and its native messaging host. Code: `desk_host.ts` (page side: handshake, sessions, the `host_sh` kernel program), `desk_proc.ts` (`new_host_shell`, `open_pid`; the terminal turns `convertEol` off for it), `desk_view.ts` (`terminal_hooks.uri`: "Open terminal" starts `host:` once the bridge answered, else `pid:`). `host_sh` is an ordinary process: its stdin/stdout are the window's streams, Ctrl+C is forwarded as data (`\x03`) so the device's line discipline raises SIGINT, and the terminal's size is forwarded to the pty. Without the extension the handshake fails after 2.5 s and nothing else changes. Protocol, install and threat model: [../../extension/README.md](../../extension/README.md).
+`host:` (or `pid://host`) in a window's source field starts **a shell on the machine running the browser**, through the Chromium extension in `extension/` and its native messaging host. Code: `desk/host/host.ts` (page side: handshake, sessions, the `host_sh` kernel program), `desk/host/proc.ts` (`new_host_shell`, `open_pid`; the terminal turns `convertEol` off for it), `desk/window/index.ts` (`terminal_hooks.uri`: "Open terminal" starts `host:` once the bridge answered, else `pid:`). `host_sh` is an ordinary process: its stdin/stdout are the window's streams, Ctrl+C is forwarded as data (`\x03`) so the device's line discipline raises SIGINT, and the terminal's size is forwarded to the pty. Without the extension the handshake fails after 2.5 s and nothing else changes. Protocol, install and threat model: [../../extension/README.md](../../extension/README.md).
 
 ## Limits to remember
 
-Browser userland, not a Linux kernel ABI: no arbitrary native binaries, no general fork outside ash, no process groups/stop-resume signals, sockets, hard links or symlinks; `/proc` CPU/memory are placeholders; ffmpeg/ImageMagick are not bundled; `timeout` and tar's compression subprocess modes are unsupported (use `tar | gzip`). TinyCC emits i386 ELF objects, not runnable WASM.
+Browser userland, not a Linux kernel ABI: no arbitrary native binaries, no general fork outside ash, no process groups/stop-resume signals, sockets, hard links or symlinks; `/proc` CPU/memory are placeholders; FFmpeg is bundled for browser conversions; the ImageMagick CLI is unavailable; `timeout` and tar's compression subprocess modes are unsupported (use `tar | gzip`). TinyCC emits i386 ELF objects, not runnable WASM.
 
 ## Verification
 
@@ -157,7 +170,7 @@ npm run test:desk:browser     # isolation, lazy loading, terminal, shared FS, ca
 
 ## Split document runtime
 
-`desk_flow_rules.ts` chooses compare > convert > mirror from child picks. `desk_flow.ts` owns parent/child links, canonical mirror documents, current byte buffers, dirty state and subscriptions. Ordinary renders retain drafts; explicit new resources discard only their own buffer. Resource snapshots avoid rerendering children for a parent mode change. `desk_plugins.ts` matches `child_*` cases with `select_flow_case`; the mirror host delegates back to ordinary selection without creating a second document registry.
+`desk/plugin/rules.ts` chooses compare > convert > mirror from child picks. `desk/plugin/flow.ts` owns parent/child links, canonical mirror documents, current byte buffers, dirty state and subscriptions. Ordinary renders retain drafts; explicit new resources discard only their own buffer. Resource snapshots avoid rerendering children for a parent mode change. `desk/plugin/loader.ts` matches `child_*` cases with `select_flow_case`; the mirror host delegates back to ordinary selection without creating a second document registry.
 
 `desk/window/text.ts` publishes text/hex edits and subscribes editors to shared bytes while retaining selection and scroll. Saves capture their source and write callback and clear dirty state only for the saved revision. `desk/plugin/compare.ts` uses bounded jsdiff line comparison. `desk/window/page.ts` owns HTML previews: shared draft bytes are filtered by `shared/html_preview.ts` and rendered in an opaque iframe without scripts, forms, popups, top navigation or same-origin privileges. `desk/window/preview.ts` owns cancellable image/PDF previews through the existing kernel and binary VFS. `desk/window/media/pdf.ts` dynamically imports the locally published PDF.js runtime, owns its worker/document/render lifecycle, and releases it on window replacement. `engine/build/bundle.ts` publishes versioned PDF.js assets plus a revalidated manifest; no PDF code is bundled into the normal page runtime.
 
@@ -210,6 +223,10 @@ Unmodified 1/2/3/4 toggle rectangle, elbow, text and image creation outside text
 
 Map paint controls use titled icons with Auto/Custom dropdowns and None for border/fill. Alignment and text styles open above their icon buttons. The View save badge is a plain colored dot; recovery actions sit outside the toolbar so saving does not shift controls. Delete removes a focused drawing object, while editable text keeps character deletion. Node head/body dividers have 50% opacity.
 
-Keyboard ownership stays with `desk/index.ts` for workspace actions and the active editor for contextual commands. Ctrl is the application modifier in web/app mode; the native desktop session capability selects Super instead. Bare modifier toggles the main menu and restores focus; keyboard, pointer and wheel chords do not trigger the bare-key action. Modifier+Enter creates a window, Shift+Enter toggles map/window view, Backspace closes, Shift+Backspace minimizes, Space maximizes, and Shift+Space toggles fullscreen. Browser tab shortcuts stay available. `site/header.ts` owns menu inertness and roving tab strips/toolbars. Escape closes local popovers while keeping the main menu open.
+Keyboard ownership stays with `desk/index.ts` for workspace actions and the active editor for contextual commands. Ctrl is the application modifier in web/app mode; the native desktop session capability selects Super instead. Bare modifier toggles the main menu and restores focus; keyboard, pointer and wheel chords do not trigger the bare-key action. Modifier+Enter creates a window, Shift+Enter toggles map/window view, Backspace closes, Shift+Backspace minimizes, Space maximizes, and Shift+Space toggles fullscreen. Browser tab shortcuts stay available. `site/header.ts` owns menu inertness and sizing; `site/menu_keyboard.ts` owns roving focus for menu lists, dropdowns, tab strips and toolbars. Escape closes local popovers while keeping the main menu open.
+
+Each menu list contributes one Tab stop and remembers its focused item. Up/Down browse visible items; Right expands a sidebar group or enters its children, Left collapses it or returns to its parent, and Home/End move to the first/last visible item. Nested caption links/buttons are pointer-accessible but share their summary's keyboard stop. Enter invokes a sidebar item's caption link or existing row action and expands its children; Space toggles only its disclosure. Computes keeps disclosure state separate from the selected resource, so opening settings does not select another compute. Focus survives redraws through the existing row IDs/paths. Native text/form editing keeps its own keys and Tab stops; radio/checkbox choices in dropdowns can be browsed without changing them until activation. Hidden, inert, disabled and collapsed content is excluded.
+
+This is the application's combined-row mapping, not a universal WCAG key rule. [WAI tree guidance](https://www.w3.org/WAI/ARIA/apg/patterns/treeview/) permits disclosure as a parent node's default action and distinguishes focus from selection. Full WCAG acceptance remains with the accessibility component. Browser regressions are in `tests/desk_shortcuts.spec.ts`.
 
 The map workspace retains bounded document undo/redo independently of the camera. Ctrl+Z/Y (and Ctrl+Shift+Z) restore content; Ctrl+arrows pan; arrows move the selected group, retaining dedicated resize/connector handle controls. Ctrl+Shift+arrows select intersecting objects between the starting viewport center and its moved center. Copy/paste uses a validated map clipboard payload within the directory store's 20 MB budget; figures also enforce their portable drawing budget. A failed clipboard write leaves Cut selections intact; copied resource nodes become drawing rectangles without filesystem mutations. Cut removes drawings, while resource deletion stays with its owning service. New drawings inherit the last per-kind paint, alignment and text style for the current runtime. Text inputs keep native caret, clipboard and undo behavior.

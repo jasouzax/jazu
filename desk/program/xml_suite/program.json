@@ -1,6 +1,6 @@
 {
     "name": "xml_suite",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "xmlstarlet",
@@ -10,8 +10,13 @@
         "wasm": "build/xml_suite/xml_suite.wasm",
         "loader": "build/xml_suite/xml_suite.js"
     },
-    "sha256": "f44ab05f681b8feb2744ccebcabf2fb0831b76551270b701f8a993d8c9ddc53e",
+    "sha256": "35590053655b83ce4bd095faa4096f2e436e022e4e8e48c48c867b1a74b4d132",
     "flags": {
         "applet": false
+    },
+    "build": {
+        "sources": [
+            "xml_suite.c"
+        ]
     }
 }

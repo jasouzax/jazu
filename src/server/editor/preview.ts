@@ -5,10 +5,30 @@ import { page_url, type site_model } from "../../../engine/load/model.ts"
 import { render_page, type page_assets } from "../../../engine/tags/page.tsx"
 import { build_expertise, scss_data } from "../../../engine/tags/expertise/model.ts"
 import { emit_page_styles } from "../../../engine/style/page.tsx"
+import type { Editor_Command } from '../../../shared/content/editor.ts'
+import { parse_xml } from '../../../shared/content/xml.ts'
+import { validate_roots } from '../../../shared/content/schema.ts'
+import { new_diagnostics, fail_on_errors } from '../../../shared/diag.ts'
+import { check_block, serialize_content, escape_xml } from './blocks.ts'
 
-export function draft_preview(model: site_model, out: string, path: string, lang: string): unknown {
+export function draft_preview(model: site_model, out: string, path: string, lang: string, edit?: Editor_Command): unknown {
     if (!model.config.languages[lang] || !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(path)) throw new Error("Invalid draft route")
-    const requested = model.pages.find(page => page_url(model, page) === path) || model.pages.find(page => page.path === path && page.lang === lang)
+    let requested = model.pages.find(page => page.lang === lang && page_url(model, page) === path) || model.pages.find(page => page.path === path && page.lang === lang)
+    if (edit?.blocks !== undefined) {
+        if (!Array.isArray(edit.blocks) || typeof edit.name !== 'string' || !edit.name.trim() || edit.name.length > 512 || typeof edit.info !== 'string') throw new Error('Page name and description are required')
+        for (const block of edit.blocks) { check_block(block); if (!['hero', 'expertise'].includes(block.tag)) throw new Error('Only hero and expertise blocks can be edited') }
+        const file = requested?.file || model.pages[0].file
+        const node = requested?.node || parse_xml(`<page path="${escape_xml(path)}" lang="${escape_xml(lang)}"/>`, file)[0]
+        node.attrs.name = edit.name; node.attrs.info = edit.info
+        const children = parse_xml(edit.blocks.map(serialize_content).join('\n'), file)
+        let index = 0
+        node.children = node.children.flatMap(child => ['hero', 'expertise'].includes(child.tag) ? children[index++] || [] : child)
+        node.children.push(...children.slice(index)); node.parts = undefined
+        for (const child of node.children) child.parent = node
+        const diag = new_diagnostics(); validate_roots([node], diag, model.extensions); fail_on_errors(diag)
+        if (requested) { requested.name = edit.name; requested.info = edit.info }
+        else { requested = { path, lang, name: edit.name, info: edit.info, node, file, rank: null, noindex: true, icon: '' }; model.pages.push(requested) }
+    }
     const page = requested || model.pages.find(page => page.path === "/404")
     if (!page) return { missing: true }
     const baseline = join(out, "index.json")

@@ -12,5 +12,8 @@
     "sha256": "35f69c96e7e9306c7661bb245d8a28d6c21a6d9b930af34cc155268f5e79ea2d",
     "flags": {
         "applet": false
+    },
+    "replaces": {
+        "tree": "busybox"
     }
 }

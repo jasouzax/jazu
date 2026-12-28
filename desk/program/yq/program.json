@@ -1,6 +1,6 @@
 {
     "name": "yq",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "yq"
@@ -9,8 +9,17 @@
         "wasm": "build/yq/yq.wasm",
         "loader": "build/yq/yq.js"
     },
-    "sha256": "ff7c106877bc5a1457d3d88908bb0d2f7594d943542423dc3e47bdf58ac0a2b9",
+    "sha256": "e55e89f694c033809a9f695d0ffe10f71c5c174ffb4cb4795f103cf5c1fb683d",
     "flags": {
         "applet": false
+    },
+    "build": {
+        "sources": [
+            "yq.c",
+            "../common/cjson/cJSON.c"
+        ],
+        "headers": [
+            "../common/cjson/cJSON.h"
+        ]
     }
 }
