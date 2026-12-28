@@ -163,8 +163,8 @@ export function init_sites(desk: HTMLElement): () => void {
         saving = true
         void (async () => { const address = current(), source = await command({ action: "read", ...address }); await command({ action: "delete", ...address, revision: source.revision }); dirty = false; saving = false; const url = new URL(location.href); url.pathname = url.pathname.slice(0, url.pathname.replace(/\/$/, "").lastIndexOf("/")) || "/"; await navigate(url, true) })().catch(report).finally(() => saving = false)
     })
-    const manage_label = () => document.documentElement.lang.startsWith("ja") ? "コンテンツ管理" : "Manage content"
-    const manage_button = option_button(manage_label(), "folder", () => { if (owner) { const endpoint = editor_endpoint(); open_manager(input => command(input, false, endpoint)) } })
+    const manage_label = () => text("cms_title")
+    const manage_button = option_button(manage_label(), "folder", () => { if (owner) { const endpoint = editor_endpoint(); open_manager(input => command(input, false, endpoint), key => text(`cms_${key}`)) } })
     const controls = option_group(t("menu"), edit_button, create_button, remove_button, manage_button)
     const codebase_button = option_button(t("open_repository"), "folder_new", () => { void open_codebase().catch(report) }), run_button = option_button(t("project_run"), "window", () => { void open_codebase(true).catch(report) })
     const settings_button = option_button(t("project_settings"), "edit", () => { void open_settings().catch(report) })

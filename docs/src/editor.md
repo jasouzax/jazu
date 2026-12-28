@@ -70,6 +70,8 @@ Publication build results include the rebuilt/skipped page counts and compiler w
 
 **Manage content** in the Sites tools opens `desk/site/cms_manager.ts`: entries (`page`, `project`, `event`, `blog`) as a form or XML, other files under `content/`, and [packages](../content/packages.md). All of its actions (`owner_actions` in `shared/content/editor.ts`) require the site owner and no research target; `cloud/api/editor.ts` and `src/server/editor/http.ts` enforce this again.
 
+Manager labels and Site setting names use the configured `cms_*` language keys, serialized by `engine/tags/desk.tsx`. The Sites menu injects the existing `text` lookup; standalone hosts must supply their own configured lookup. Requests retain the document language, including languages beyond English and Japanese. Navigation stays disabled while an operation runs, so an initial load cannot silently discard a tab change.
+
 Entry and file changes are private drafts, published by the footer's **Publish**. An entry write validates the whole site first and rewrites only the edited root, keeping the rest of the file byte for byte. New entries are stored in `content/cms/`. Package installs and removals apply at once, are checked against both the disk state and the author's drafts, roll back on failure, and leave a rebuild marker for Publish. Uploads travel in 256 KiB chunks through `.server/editor/uploads`.
 
 Publish commits only paths Git does not ignore, so ignored content is written and built without a commit.

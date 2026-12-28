@@ -3,11 +3,13 @@ import { test, expect, type Page } from "@playwright/test"
 import { build } from "esbuild"
 import { spawn, type ChildProcess } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { readFileSync } from "node:fs"
 
 const top = fileURLToPath(new URL("../", import.meta.url))
+const cms_text = JSON.parse(readFileSync(new URL("../config.json", import.meta.url), "utf8")).languages.en
 let script = "", server: ChildProcess
 test.beforeAll(async () => {
-    const out = await build({ stdin: { contents: `import { open_manager } from "./desk/site/cms_manager.ts"; open_manager(input => window.command(input))`, resolveDir: top, loader: "js" }, bundle: true, write: false, jsx: "automatic",
+    const out = await build({ stdin: { contents: `import { open_manager } from "./desk/site/cms_manager.ts"; open_manager(input => window.command(input), key => window.cms_text["cms_" + key] ?? key)`, resolveDir: top, loader: "js" }, bundle: true, write: false, jsx: "automatic",
         plugins: [{ name: "no-navigation", setup(b) {
             b.onResolve({ filter: /^\.\/spa\.ts$/ }, () => ({ path: "spa", namespace: "stub" }))
             b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export const navigate = async () => {}" }))
@@ -24,6 +26,7 @@ test.beforeEach(async ({ page }) => {
     }))
     await page.route("https://cms.test/**", route => route.fulfill({ contentType: "text/html", body: '<html lang="en"><body></body></html>' }))
     await page.goto("https://cms.test/")
+    await page.evaluate(labels => { (window as any).cms_text = labels }, cms_text)
     await page.addScriptTag({ content: "window.command = async input => { const reply = await window.ask(input); if (reply.error) throw new Error(reply.error); return reply.data }" })
     await page.addScriptTag({ content: script })
 })
