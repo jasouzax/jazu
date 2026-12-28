@@ -1,43 +1,44 @@
-import { kernel, start_process, make_sink, kill } from "../kernel/process.ts"
-export async function convert_image(file: Blob, signal: AbortSignal, prepared_jpeg = false): Promise<Blob> {
-    if (!kernel.hooks) throw new Error("Desk runtime is not ready")
-    let jpeg: Blob
-    if (prepared_jpeg && file.type === "image/jpeg") jpeg = file
-    else {
-        const image = await createImageBitmap(file)
-        try {
-            if (image.width * image.height > 40_000_000) throw new Error("Image exceeds 40 megapixels")
-            const canvas = document.createElement("canvas")
-            canvas.width = image.width; canvas.height = image.height
-            const context = canvas.getContext("2d")!
-            context.fillStyle = "white"; context.fillRect(0, 0, canvas.width, canvas.height)
-            context.drawImage(image, 0, 0)
-            jpeg = await new Promise<Blob>((done, fail) => canvas.toBlob(blob => blob ? done(blob) : fail(new Error("Image encoding failed")), "image/jpeg", .95))
-        } finally { image.close() }
-    }
-    await kernel.hooks.programs()
+/** Image PDFs use the existing lazy PDF library and canvas encoder, without starting a shell.
+ * One image per page; names determine batch order and only one decoded image is held at a time.
+ */
+import { encode_image, image_fields } from "./image.ts"
+import { load_pdf_tools } from "./pdf.ts"
+import type { Field, Options } from "./graph.ts"
+
+export const image_pdf_fields: Field[] = [
+    ...image_fields.map(field => field.key === "image_quality" ? { ...field, value: "0.82" } : field),
+    { key: "pdf_paper", label: "Paper size", value: "image", choices: [{ value: "image", label: "Fit image" }, { value: "a4", label: "A4" }, { value: "letter", label: "US Letter" }] },
+    { key: "pdf_margin", label: "Page margin (mm)", value: "0", type: "number", min: "0", max: "100", step: "1" },
+]
+
+export function image_pdf_page(width: number, height: number, options: Options): { width: number, height: number, x: number, y: number, image_width: number, image_height: number } {
+    const paper = options.pdf_paper || "image", margin = Number(options.pdf_margin || 0) * 72 / 25.4
+    if (!["image", "a4", "letter"].includes(paper) || !Number.isFinite(margin) || margin < 0 || margin > 100 * 72 / 25.4) throw new Error("Invalid PDF paper size or margin")
+    // At image size, use 96 pixels/inch; fixed paper fits proportionally inside the margins.
+    const [w, h] = paper === "a4" ? [595.28, 841.89] : paper === "letter" ? [612, 792] : [width * .75 + 2 * margin, height * .75 + 2 * margin]
+    if (w <= 2 * margin || h <= 2 * margin) throw new Error("Margins leave no room for the image")
+    const scale = Math.min((w - 2 * margin) / width, (h - 2 * margin) / height)
+    return { width: w, height: h, x: (w - width * scale) / 2, y: (h - height * scale) / 2, image_width: width * scale, image_height: height * scale }
+}
+
+export async function convert_images(files: { file: Blob, name: string }[], options: Options, signal: AbortSignal): Promise<Blob> {
     signal.throwIfAborted()
-    const fs = kernel.hooks.fs(1000, 1000), dir = `/tmp/image-pdf-${crypto.randomUUID()}`
-    if (!fs.write_bytes || !fs.read_bytes) throw new Error("Binary file system is unavailable")
-    await fs.mkdir(dir)
-    try {
-        await fs.write_bytes(`${dir}/input.jpg`, new Uint8Array(await jpeg.arrayBuffer()))
+    if (!files.length || files.length > 1000) throw new Error("Choose between 1 and 1000 images")
+    const { PDFDocument } = await load_pdf_tools(), pdf = await PDFDocument.create()
+    const ordered = [...files].sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" }) || a.name.localeCompare(b.name, "en"))
+    for (const { file } of ordered) {
         signal.throwIfAborted()
-        let errors = ""
-        const process = start_process(["img2pdf", "-o", `${dir}/output.pdf`, `${dir}/input.jpg`], {
-            cwd: dir, env: { PATH: "/bin", HOME: "/home/user" }, background: true,
-            stderr: make_sink(value => { errors = (errors + value).slice(-2000) }),
-        })
-        const cancel = () => { kill(process.pid) }
-        signal.addEventListener("abort", cancel, { once: true })
-        try {
-            if (signal.aborted) cancel()
-            const code = await process.done
-            signal.throwIfAborted()
-            if (code !== 0) throw new Error(errors || `img2pdf exited ${code}`)
-            const output = await fs.read_bytes(`${dir}/output.pdf`)
-            if (new TextDecoder().decode(output.slice(0, 5)) !== "%PDF-") throw new Error("img2pdf returned invalid PDF data")
-            return new Blob([new Uint8Array(output)], { type: "application/pdf" })
-        } finally { signal.removeEventListener("abort", cancel) }
-    } finally { await fs.remove(dir, true) }
+        const jpeg = await encode_image(file, "image/jpeg", { image_quality: "0.82", ...options }, signal)
+        const image = await pdf.embedJpg(await jpeg.arrayBuffer())
+        const page = image_pdf_page(image.width, image.height, options)
+        pdf.addPage([page.width, page.height]).drawImage(image, { x: page.x, y: page.y, width: page.image_width, height: page.image_height })
+    }
+    signal.throwIfAborted()
+    const bytes = await pdf.save()
+    signal.throwIfAborted()
+    return new Blob([new Uint8Array(bytes)], { type: "application/pdf" })
+}
+
+export function convert_image(file: Blob, signal: AbortSignal, options: Options = {}): Promise<Blob> {
+    return convert_images([{ file, name: "image" }], options, signal)
 }

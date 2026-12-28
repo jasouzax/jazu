@@ -281,20 +281,85 @@ test("folder conversions keep batches together and preview inputs and outputs wi
     await expect(output.getByRole("button", { name: "dropped.jpg", exact: true })).toBeEnabled()
 })
 
-test("PNG to PDF folders produce individual downloadable PDFs", async ({ page }) => {
+test("PNG to PDF combines images in natural name order and regenerates after adding inputs", async ({ page }) => {
     await page.goto("/desk/png-to-pdf")
-    const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 12; canvas.height = 8; return canvas.toDataURL().split(",")[1] })
+    const images = await page.evaluate(() => [30, 10, 20].map(width => { const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = 8; return canvas.toDataURL().split(",")[1] }))
     const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
-    await input.locator('input[type="file"]').setInputFiles(["one.png", "two.png"].map(name => ({ name, mimeType: "image/png", buffer: Buffer.from(png, "base64") })))
-    await expect(output.getByRole("button", { name: "two.pdf", exact: true })).toBeEnabled()
-    await output.getByRole("button", { name: "two.pdf", exact: true }).click()
+    await input.locator('input[type="file"]').setInputFiles(["page10.png", "page1.png", "page2.png"].map((name, index) => ({ name, mimeType: "image/png", buffer: Buffer.from(images[index], "base64") })))
+    await expect(output.getByRole("button", { name: "images.pdf", exact: true })).toBeEnabled()
+    await expect(output.locator(".desk_folder_tile")).toHaveCount(1)
+    await expect(output.getByRole("status")).toContainText("KB input")
+    await output.getByRole("button", { name: "images.pdf", exact: true }).click()
     await expect(output.locator('[data-pdf-ready="true"]')).toBeVisible()
     const pending = page.waitForEvent("download")
     await output.getByRole("link", { name: "Download PDF", exact: true }).click()
     const pdf = await PDFDocument.load(await readFile((await (await pending).path())!))
-    expect(pdf.getPageCount()).toBe(1)
+    expect(pdf.getPages().map(page => page.getWidth())).toEqual([7.5, 15, 22.5])
     await output.locator('[data-navigation="previous"]').click()
-    await expect(output.locator(".desk_folder_tile")).toHaveCount(2)
+    await expect(output.locator(".desk_folder_tile")).toHaveCount(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "page3.png", mimeType: "image/png", buffer: Buffer.from(images[0], "base64") })
+    await expect(output.locator(".desk_wbox_body_collection")).toHaveAttribute("data-collection-state", "output")
+    const download = page.waitForEvent("download"); await output.locator(".desk_collection_download").click()
+    const updated = await PDFDocument.load(await readFile((await (await download).path())!))
+    expect(updated.getPages().map(page => page.getWidth())).toEqual([7.5, 15, 22.5, 22.5])
+})
+
+test("folder JPEG options expose compression before upload and apply to every output", async ({ page }) => {
+    await page.goto("/desk/png-to-jpeg")
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await output.locator(".desk_wbox_head_icon").click()
+    await page.locator("#head_menu > summary").click()
+    const menu = page.locator(".desk_conversion_menu")
+    if (!await menu.isVisible()) await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
+    await menu.getByText("Compression", { exact: true }).click()
+    await expect(menu.locator('[name="image_quality"]')).toBeVisible()
+    await menu.locator('[name="image_quality"]').fill("0.3")
+    await menu.locator('[name="image_width"]').fill("40")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await page.locator("#head_menu > summary").click()
+    const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 20; canvas.height = 10; return canvas.toDataURL().split(",")[1] })
+    await input.locator('input[type="file"]').setInputFiles(["one.png", "two.png"].map(name => ({ name, mimeType: "image/png", buffer: Buffer.from(png, "base64") })))
+    for (const name of ["one.jpg", "two.jpg"]) {
+        await output.getByRole("button", { name, exact: true }).click()
+        await expect.poll(() => output.locator("img").evaluate(async image => { await (image as HTMLImageElement).decode(); return [(image as HTMLImageElement).naturalWidth, (image as HTMLImageElement).naturalHeight] })).toEqual([40, 20])
+        await output.locator('[data-navigation="previous"]').click()
+    }
+})
+
+test("Image to PDF accepts mixed formats, applies paper and compression options, and stays local", async ({ page }) => {
+    const uploads: string[] = []
+    page.on("request", request => { if (["POST", "PUT", "PATCH"].includes(request.method())) uploads.push(request.url()) })
+    await page.goto("/desk/image-to-pdf")
+    const images = await page.evaluate(() => {
+        const canvas = document.createElement("canvas"); canvas.width = 600; canvas.height = 400
+        const context = canvas.getContext("2d")!, data = context.createImageData(600, 400)
+        let seed = 1
+        for (let i = 0; i < data.data.length; i += 4) { seed = (seed * 1664525 + 1013904223) >>> 0; data.data[i] = seed & 255; data.data[i + 1] = (seed >>> 8) & 255; data.data[i + 2] = (seed >>> 16) & 255; data.data[i + 3] = 255 }
+        context.putImageData(data, 0, 0)
+        return [canvas.toDataURL("image/png"), canvas.toDataURL("image/jpeg")].map(url => url.split(",")[1])
+    })
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles(images.map((data, i) => ({ name: `image${i}.${i ? "jpg" : "png"}`, mimeType: i ? "image/jpeg" : "image/png", buffer: Buffer.from(data, "base64") })))
+    await expect(output.getByRole("button", { name: "images.pdf", exact: true })).toBeEnabled()
+    const download = async () => { const pending = page.waitForEvent("download"); await output.locator(".desk_collection_download").click(); return readFile((await (await pending).path())!) }
+    const original = await download()
+    await output.locator(".desk_wbox_head_icon").click()
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
+    const menu = page.locator(".desk_conversion_menu")
+    await menu.getByText("Compression", { exact: true }).click()
+    await menu.locator('[name="image_quality"]').fill("0.25")
+    await menu.getByText("Settings", { exact: true }).click()
+    await menu.getByLabel("Paper size", { exact: true }).selectOption("a4")
+    await menu.getByLabel("Page margin (mm)", { exact: true }).fill("10")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await page.locator("#head_menu > summary").click()
+    await expect(output.locator(".desk_wbox_body_collection")).toHaveAttribute("data-collection-state", "output")
+    const compressed = await download(), pdf = await PDFDocument.load(compressed)
+    expect(pdf.getPageCount()).toBe(2)
+    expect(pdf.getPages().every(page => Math.abs(page.getWidth() - 595.28) < .01 && Math.abs(page.getHeight() - 841.89) < .01)).toBe(true)
+    expect(compressed.length).toBeLessThan(original.length * .7)
+    expect(uploads.filter(url => !url.includes("/api/_/session"))).toEqual([])
 })
 
 test("ordinary empty windows offer folder, terminal and one upload area", async ({ page }) => {

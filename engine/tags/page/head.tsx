@@ -40,7 +40,7 @@ function search_row(ctx: render_ctx, label: string): child {
 function crumb_menu(ctx: render_ctx, container: page, id?: string): child {
     const desktop = container.path === "/desk"
     const main = id === "head_div"
-    const general = new Set(["/desk/convert", "/desk/edit", "/desk/view", "/desk/compare", "/desk/network", "/desk/python", "/desk/c"])
+    const general = new Set(["/desk/convert", "/desk/edit", "/desk/view", "/desk/compare", "/desk/image-to-pdf", "/desk/network", "/desk/python", "/desk/c"])
     const all = desktop ? ctx.model.pages.filter(page => page.lang === ctx.lang && page.path.startsWith("/desk/") && !page.path.slice(6).includes("/")) : menu_pages(ctx.model, container.path, ctx.lang),
         limit = ctx.model.config.dropdown_limit
     const group = (path: string) => ["/", "/privacy", "/sitemap"].includes(path) ? "main" : ["/desk", "/work", "/server"].includes(path) ? "public" : "personal"

@@ -1,6 +1,6 @@
 /* Shared item trees for working media operations; controls stay with their document, never in a menu toolbar. */
 import type { Field, Options } from "../conversion/graph.ts"
-import { state } from "../index.ts"
+import { state, text } from "../index.ts"
 
 export function settings_item(name: string, icon = "edit", open = false): { article: HTMLElement, body: HTMLElement, children: HTMLElement } {
     const article = document.createElement("article"), box = document.createElement("details"), head = document.createElement("summary"), mark = document.createElement("span"), title = document.createElement("h3"), body = document.createElement("div"), children = document.createElement("ul")
@@ -23,12 +23,19 @@ export function append_settings(parent: HTMLElement, fields: Field[], values: Op
     for (const [name, entries] of groups) {
         const section = settings_item(name, "edit", name === groups.keys().next().value), li = document.createElement("li")
         for (const field of entries) {
-            const label = document.createElement("label"), caption = document.createElement("span"), input = document.createElement("input")
+            const label = document.createElement("label"), caption = document.createElement("span"), input = field.choices ? document.createElement("select") : document.createElement("input")
             const captions: Record<string, string> = { image_width: "Width", image_height: "Height", image_rotation: "Angle (degrees)", image_quality: "Quality (0–1)", image_background: "Background", image_crop: "Region (x, y, width, height)", image_flip: "Flip", image_brightness: "Brightness (%)", image_saturation: "Saturation (%)" }
-            caption.textContent = captions[field.key] || field.label; input.name = field.key; input.type = field.type || "text"; input.value = values[field.key] ?? field.value; input.title = field.label
-            if (field.key === "image_crop") input.placeholder = "0,0,800,600"
-            if (field.key === "image_background") input.placeholder = "Transparent"
-            input.setAttribute("aria-label", field.label)
+            const label_key = `conversion_field_${field.key}`, translated = text(label_key), field_label = translated === label_key ? field.label : translated
+            caption.textContent = translated === label_key ? captions[field.key] || field.label : translated; input.name = field.key
+            if (input instanceof HTMLInputElement) input.type = field.type || "text"
+            if (input instanceof HTMLSelectElement) for (const choice of field.choices!) {
+                const option = document.createElement("option"), choice_key = `conversion_choice_${choice.value}`, translated = text(choice_key)
+                option.value = choice.value; option.textContent = translated === choice_key ? choice.label : translated; input.append(option)
+            }
+            input.value = values[field.key] ?? field.value; input.title = field_label
+            if (input instanceof HTMLInputElement && field.key === "image_crop") input.placeholder = "0,0,800,600"
+            if (input instanceof HTMLInputElement && field.key === "image_background") input.placeholder = "Transparent"
+            input.setAttribute("aria-label", field_label)
             for (const attr of ["min", "max", "step"] as const) if (field[attr]) input.setAttribute(attr, field[attr])
             label.append(caption, input); section.body.append(label)
         }

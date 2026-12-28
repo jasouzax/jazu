@@ -38,7 +38,7 @@ import { auto_script_body } from "./autojs.ts"
 import { auto_site_body } from "./autosite.ts"
 import { bind_window_controls, dispose_window_controls } from "../action/controls.ts"
 import { bind_specific_actions, dispose_specific_actions } from "../action/specific.ts"
-import { register_map_resources } from "../menu/map.ts"
+import { register_map_resources, show_windows } from "../menu/map.ts"
 import { site_url } from "../site/root.ts"
 
 // every child of the window except its head is the body
@@ -475,12 +475,12 @@ export const upload_hooks = {
 function take_files(item: desk_window, files: File[], open_window: () => desk_window | null): void {
     const accept = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
     if (accept?.length) files = files.filter(file => accept.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? file.type.startsWith(value.slice(0, -1)) : file.type === value))
-    if (files.length) item.interacted = true
+    if (files.length) { item.interacted = true; show_windows(); focus_window(item) }
     if (item.folder_view) { void add_uploads(item, files); return }
     files.forEach((file, index) => {
         const target = index === 0 ? item : open_window()
         if (!target) return
-        const ready = () => { if (state.desk?.dataset.options) { const child = state.windows.find(window => window.parent === target); if (child) focus_window(child) } }
+        const ready = () => { if (state.desk?.dataset.options || state.desk?.dataset.workflow) { const child = state.windows.find(window => window.parent === target); if (child) focus_window(child) } }
         if (target.files_only) { void load_file(target, file, file.name).then(ready); return }
         void upload_hooks.store(file).then(path => path ? open_source(target, `file://${path}`) : load_file(target, file, file.name)).then(ready)
     })

@@ -1,7 +1,7 @@
 /*
  * Local resource previews; no input is uploaded.
  * pdf_body delegates local bytes to the lazy PDF viewer.
- * image_pdf_body owns derived output and a cancellable img2pdf process in a private VFS directory.
+ * image_pdf_body owns derived output using the local image/PDF converter.
  * Browser-supported images are rasterized to JPEG on white; conversion is limited to 40 megapixels.
  */
 import { text, type desk_window } from "../index.ts"
@@ -20,8 +20,8 @@ export function pdf_body(item: desk_window, signal: AbortSignal): HTMLElement {
     return pdf_viewer(item.file!, item.name, signal)
 }
 
-type Conversion = { file: Blob, bytes: Uint8Array | null, result: Promise<Blob> }
-const outputs = new WeakMap<desk_window, { file: Blob, bytes: Uint8Array | null, output: Blob }>()
+type Conversion = { file: Blob, bytes: Uint8Array | null, options: string, result: Promise<Blob> }
+const outputs = new WeakMap<desk_window, { file: Blob, bytes: Uint8Array | null, options: string, output: Blob }>()
 const conversions = new WeakMap<desk_window, Conversion>()
 
 export function image_pdf_body(item: desk_window, signal: AbortSignal): HTMLElement {
@@ -30,19 +30,20 @@ export function image_pdf_body(item: desk_window, signal: AbortSignal): HTMLElem
     status.textContent = text("convert_pdf_loading")
     box.append(status)
     const parent = item.parent!, file = parent.file!, bytes = latest_bytes(parent)
+    const options = JSON.stringify(item.conversion ?? {})
     signal.addEventListener("abort", subscribe_edits(parent, () => render_window(item)), { once: true })
     const cached = outputs.get(item)
-    if (cached && cached.file === file && cached.bytes === bytes) {
+    if (cached && cached.file === file && cached.bytes === bytes && cached.options === options) {
         item.file = cached.output
         if (item.mode !== "edit") return pdf_body(item, signal)
         status.textContent = text("convert_pdf_noedit")
         return box
     }
-    // An aborted render never reuses an aborted worker, even for the same source.
+    // An aborted render never reuses an aborted conversion, even for the same source.
     const existing = conversions.get(item)
-    const result = existing && existing.file === file && existing.bytes === bytes ? existing.result
-        : convert_image(bytes ? new Blob([new Uint8Array(bytes)], { type: parent.mime }) : file, signal)
-    const entry = { file, bytes, result }
+    const result = existing && existing.file === file && existing.bytes === bytes && existing.options === options ? existing.result
+        : convert_image(bytes ? new Blob([new Uint8Array(bytes)], { type: parent.mime }) : file, signal, item.conversion)
+    const entry = { file, bytes, options, result }
     conversions.set(item, entry)
     signal.addEventListener("abort", () => { if (conversions.get(item) === entry) conversions.delete(item) }, { once: true })
     void result.then(output => {
@@ -50,8 +51,8 @@ export function image_pdf_body(item: desk_window, signal: AbortSignal): HTMLElem
         item.file = output; item.name = parent.name.replace(/\.[^.]+$/, "") + ".pdf"
         item.path = ""; item.save = null
         if (!item.mode) item.mode = "view"
-        outputs.set(item, { file, bytes, output })
-        item.el.dataset.converted = "img2pdf"
+        outputs.set(item, { file, bytes, options, output })
+        item.el.dataset.converted = "image-pdf"
         render_window(item)
     }).catch(error => { if (!signal.aborted) status.textContent = `${text("conversion_failed")} ${String(error)}` })
     return box

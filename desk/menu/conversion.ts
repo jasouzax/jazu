@@ -6,6 +6,8 @@ import { state, text, new_window, focus_window, type desk_window } from "../inde
 import { set_mime } from "../action/resource.ts"
 import { converters, available_converters } from "../conversion/index.ts"
 import { route } from "../conversion/graph.ts"
+import { collection_active, collection_entries } from "../window/collection.ts"
+import { mime_info_of } from "../../shared/mime.ts"
 export function init_conversion_menu(desk: HTMLElement): () => void {
     const side = desk.querySelector(".desk_side"), tabs = side?.querySelector(".desk_side_tabs_ul")
     if (!side || !tabs) return () => {}
@@ -27,37 +29,38 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
     const draw = () => {
         const item = state.focused, child = item?.parent && !item.picks.own ? item : null
         const source = child?.parent || item
+        const source_mime = source && collection_active(source) ? collection_entries(source).find(entry => entry.mime !== "inode/directory")?.mime || source.mime || source.el.dataset.accept?.split(",").find(value => value.includes("/") && !value.includes("*")) || "" : source?.mime || ""
         tab.hidden = !item
-        const next = JSON.stringify([item?.id, source?.mime, source?.path, source?.mode, child?.mime, child?.collection_mime, item?.conversion])
+        const next = JSON.stringify([item?.id, source_mime, source?.path, source?.mode, child?.mime, child?.collection_mime, item?.conversion])
         if (next === key && selected === item) return
         key = next; selected = item; options.replaceChildren()
         if (!item || !source) { availability(false); return }
-        const source_key = JSON.stringify([source.mime, source.path, source.mode])
+        const source_key = JSON.stringify([source_mime, source.path, source.mode])
         if (source_key !== graph_key) {
             graph_key = source_key; graph = converters
-            void available_converters({ mime: source.mime, path: source.path, mode: source.mode }).then(edges => {
+            void available_converters({ mime: source_mime, path: source.path, mode: source.mode }).then(edges => {
                 if (abort.signal.aborted || graph_key !== source_key) return
                 graph = edges; key = ""; draw()
             })
         }
         const heading = document.createElement("h3"); heading.textContent = child ? `window:${source.id} → window:${child.id}` : `window:${item.id} · ${item.mime || "Drop or upload a file"}`
         const form = document.createElement("form"), label = document.createElement("label"), select = document.createElement("select")
-        label.textContent = "Output MIME "; select.name = "mime"; select.setAttribute("aria-label", "Output MIME")
-        const targets = [...new Set(graph.map(edge => edge.to))].filter(mime => route(graph, source.mime, mime))
+        label.textContent = text("conversion_format") + " "; select.name = "mime"; select.setAttribute("aria-label", text("conversion_format"))
+        const targets = [...new Set(graph.map(edge => edge.to))].filter(mime => route(graph, source_mime, mime))
         const output_mime = child?.collection_mime || child?.mime || item.collection_mime || item.mime
         if (output_mime && !targets.includes(output_mime)) targets.unshift(output_mime)
-        const blank = document.createElement("option"); blank.value = ""; blank.textContent = "Choose a format"; select.append(blank)
-        for (const mime of targets) { const option = document.createElement("option"); option.value = option.textContent = mime; select.append(option) }
+        const blank = document.createElement("option"); blank.value = ""; blank.textContent = text("conversion_choose"); select.append(blank)
+        for (const mime of targets) { const option = document.createElement("option"); option.value = mime; option.textContent = `${mime_info_of(mime)?.label || mime} (${mime})`; select.append(option) }
         select.value = output_mime; label.append(select); form.append(label)
-        const path = route(graph, source.mime, output_mime), info = document.createElement("p")
+        const path = route(graph, source_mime, output_mime), info = document.createElement("p")
         info.dataset.conversionRoute = ""
-        info.textContent = !output_mime ? "Choose an output format." : path ? [source.mime, ...path.map(edge => edge.to)].join(" → ") : "No conversion route available."
+        info.textContent = !output_mime ? text("conversion_choose") : path ? [source_mime, ...path.map(edge => edge.to)].join(" → ") : text("conversion_unavailable").replace("{from}", source_mime).replace("{to}", output_mime)
         const fields = new Map(path?.flatMap(edge => edge.fields ?? []).map(field => [field.key, field]) ?? [])
         availability(targets.some(mime => mime !== source.mime) || fields.size > 0 || !!child)
         const output = settings_item("Output", "file_new", true)
         output.body.append(label, info); form.append(output.article)
         append_settings(form, [...fields.values()], item.conversion)
-        const apply = document.createElement("button"); apply.type = "submit"; apply.textContent = "Apply conversion"; apply.disabled = !output_mime || !path
+        const apply = document.createElement("button"); apply.type = "submit"; apply.textContent = text("conversion_apply"); apply.disabled = !output_mime || !path
         select.addEventListener("change", () => {
             const target = child || new_window(undefined, item)
             if (!target) return

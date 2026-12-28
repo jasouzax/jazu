@@ -76,9 +76,13 @@ test("selected-child conversion menu produces resized rotated images and exposes
     await page.locator("#head_menu > summary").click()
     await page.locator('.desk_side_tabs_drop[data-path="desk:windows"] > summary').click()
     const windows = page.locator('[data-options-for="desk:windows"]')
-    await windows.getByRole("textbox", { name: "Desktop name", exact: true }).fill("Image conversion")
     await windows.getByRole("button", { name: "Desktop", exact: true }).click()
+    const name = page.getByRole("textbox", { name: "Rename desktop", exact: true })
+    await name.fill("Image conversion"); await name.press("Enter")
     await expect(windows.getByRole("status")).toHaveText("Saved desktop: Image conversion")
+    const id = await page.locator(".desk_window_entry").first().getAttribute("data-window-id")
+    await page.locator(".desktop_group > details > summary").dispatchEvent("drop", { dataTransfer: await page.evaluateHandle(id => { const data = new DataTransfer(); data.setData("application/x-jazu-window", id!); return data }, id) })
+    await expect(page.locator(".desktop_group .desk_window_entry")).toHaveCount(2)
     await page.reload()
     await expect.poll(async () => page.locator(".desk_wbox").nth(1).locator("img").evaluate(async image => {
         await (image as HTMLImageElement).decode(); return [(image as HTMLImageElement).naturalWidth, (image as HTMLImageElement).naturalHeight]

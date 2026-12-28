@@ -1,7 +1,7 @@
 /** Shared executable-format contract; implementations belong to the desk runtime. */
 import { mime_from_name } from "./mime.ts"
 export type Conversion_Edge = { id: string, from: string, to: string, extension: string }
-export type Conversion_Field = { key: string, label: string, value: string, type?: "number" | "text", min?: string, max?: string, step?: string }
+export type Conversion_Field = { key: string, label: string, value: string, type?: "number" | "text", min?: string, max?: string, step?: string, choices?: { value: string, label: string }[] }
 export const normalize_mime = (mime: string): string => mime.split(";", 1)[0].trim().toLowerCase()
 function accepts(pattern: string, mime: string): boolean {
     if (!pattern.includes("*")) return pattern === mime

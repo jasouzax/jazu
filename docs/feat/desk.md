@@ -192,6 +192,8 @@ A real deployment from Docker on the Pi published the split prototype to staging
 
 ## Navigation and menu consistency
 
+- [?] Public conversion pages have icons and input/result labels. Folder Options expose processing controls; Image to PDF combines mixed images in natural filename order with quality, paper and margin settings, and reports input/output sizes. Uploading on the root desktop reveals its windows.
+
 - [?] Opaque inverse window heads, header downloads, floating-label resource fields and a home shortcut inside mount inputs; root-owned mounts and Shared Computer naming are implemented.
 - [?] Authored file-only windows pick device folders into `/tmp`; general New Window preserves terminal/home actions.
 

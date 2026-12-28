@@ -5,11 +5,13 @@ const extensions: Record<string, string> = { jpeg: ".jpeg,.jpg" }
 // PDF compress stays out: the converter only saves the document again.
 const pdf_tools: Record<string, Record<string, { name: string, info: string }>> = {
     en: {
+        "image-to-pdf": { name: "Image to PDF", info: "Combine images into one PDF in natural filename order, one image per page. Adjust quality, dimensions, paper size and margins locally in your browser." },
         "pdf-merge": { name: "Merge PDF", info: "Combine two PDF files into one in your browser. Add the first file to the first window and the second file to the next, then download the merged PDF." },
         "pdf-split": { name: "Split PDF", info: "Split a PDF in your browser. Add a file, select the result window, open Options in the side panel and choose Split into individual pages (up to 32), or enter a page range." },
         "pdf-rotate": { name: "Rotate PDF", info: "Rotate PDF pages in your browser. Add a file to get every page turned 90 degrees clockwise; change the angle or pick pages under Options in the side panel." },
     },
     ja: {
+        "image-to-pdf": { name: "画像をPDFに変換", info: "画像をファイル名の自然順で並べ、1枚につき1ページのPDFにまとめます。画質、画像サイズ、用紙サイズ、余白をブラウザ内で調整できます。" },
         "pdf-merge": { name: "PDFを結合", info: "2つのPDFファイルをブラウザ内で1つにまとめます。最初のウィンドウに1つ目、次のウィンドウに2つ目のファイルを追加し、結合したPDFをダウンロードしてください。" },
         "pdf-split": { name: "PDFを分割", info: "PDFをブラウザ内で分割します。ファイルを追加して結果のウィンドウを選び、サイドパネルのオプションで「Split into individual pages」（32ページまで）を選ぶか、ページ範囲を入力してください。" },
         "pdf-rotate": { name: "PDFを回転", info: "PDFのページをブラウザ内で回転します。ファイルを追加すると全ページが時計回りに90度回転します。角度や対象ページはサイドパネルのオプションで変更できます。" },
@@ -64,10 +66,23 @@ const nouns: Record<string, Record<kind, string>> = {
 /** A distinct name and description for a conversion or PDF page; null for other tools and languages. */
 export function tool_text(lang: string, slug: string): { name: string, info: string } | null {
     if (pdf_tools[lang]?.[slug]) return pdf_tools[lang][slug]
+    const operation = /^(image|video|audio)-(compress|resize|crop|rotate|flip|editor|trimmer)$/.exec(slug)
+    if (operation && nouns[lang]) {
+        const source = nouns[lang][operation[1] as kind], action = operation[2]
+        const english: Record<string, string> = { compress: "Compress", resize: "Resize", crop: "Crop", rotate: "Rotate", flip: "Flip", editor: "Editor", trimmer: "Trimmer" }
+        const japanese: Record<string, string> = { compress: "圧縮", resize: "サイズ変更", crop: "切り抜き", rotate: "回転", flip: "反転", editor: "編集", trimmer: "トリミング" }
+        if (lang === "ja") return { name: `${source}の${japanese[action]}`, info: `${source}の${japanese[action]}をブラウザ内で行います。ファイルを追加し、オプションで設定を調整して、プレビューとダウンロードができます。` }
+        const name = source[0].toUpperCase() + source.slice(1)
+        return { name: ["editor", "trimmer"].includes(action) ? `${name} ${english[action]}` : `${english[action]} ${name}`, info: `Use local ${source} ${action} tools in your browser. Add a file, adjust processing settings under Options, preview and download the result.` }
+    }
+    if (slug === "pdf-compress") return lang === "ja" ? { name: "PDFを最適化", info: "ブラウザ内でPDFを再保存します。画像の再圧縮は行わず、ファイルが小さくなるとは限りません。元のファイルと比較してダウンロードできます。" } : { name: "Optimize PDF", info: "Resave a PDF using object streams locally in your browser. Embedded images are not recompressed, and a smaller file is not guaranteed. Compare before downloading." }
     const match = /^([a-z0-9]+)-to-([a-z0-9]+)$/.exec(slug), noun = nouns[lang]
     if (!match || !noun) return null
     const [, from, to] = match, a = from.toUpperCase(), b = to.toUpperCase()
     const source = noun[kind_of(from)], target = noun[kind_of(to)]
+    if (to === "pdf" && ["image", "gif"].includes(kind_of(from))) return lang === "ja" ? {
+        name: `${a}からPDFへ変換`, info: `${a}画像をファイル名の自然順で並べ、1枚につき1ページのPDFにまとめます。画質、用紙サイズ、余白をブラウザ内で調整し、ダウンロードできます。`,
+    } : { name: `${a} to PDF`, info: `Combine ${a} images into one PDF in natural filename order, one image per page. Adjust quality, paper size and margins in your browser, then download.` }
     const sound = kind_of(from) === "video" && kind_of(to) === "audio", silent = kind_of(from) === "video" && to === "gif"
     if (lang === "ja") return {
         name: `${a}から${b}へ変換`,

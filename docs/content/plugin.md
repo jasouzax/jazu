@@ -74,7 +74,7 @@ Flow cases are matched in document order with the same reservation rule as ordin
 | `markdown` | Rendered Markdown (HTML disabled) |
 | `html` | Sandboxed HTML preview of shared unsaved bytes; scripts and same-origin access disabled |
 | `pdf` | Lazy local PDF.js canvas viewer with page navigation, zoom and download |
-| `image_pdf` | `image/*` parent to PDF child through the registered img2pdf WASM process |
+| `image_pdf` | `image/*` parent to PDF child through the local canvas encoder and lazy PDF library |
 | `mirror` | Ordinary plugin selection over shared parent bytes with an independent mode and viewport |
 | `default` | Upload area, resource error or unsupported message |
 
@@ -153,4 +153,4 @@ Opened text/code defaults to Edit. View shows `text/html` in a sandbox and `text
 
 Text comparisons mark added child lines green and removed source lines with a small red bottom arrow. They update as either document changes. Editing remains limited to 2 MB; comparison also requires a source no larger than 2 MB and has a bounded diff budget. On budget exhaustion annotations are omitted (`data-comparison="limited"`). General non-text comparisons and multi-hop conversion search remain future work.
 
-Image conversion decodes browser-supported images, normalizes them to JPEG on white (first frame for animated inputs), then invokes img2pdf. This avoids passing compressed PNG bytes to its raw-image path. It is a raster conversion, limited to 40 megapixels. Closing or replacing the child cancels its process and removes its private temporary directory. PDF.js, its worker, fonts, CMaps and WASM assets are published locally under a package-versioned URL and fetched only for PDFs. The viewer renders one page at a time with a 32-megapixel limit; a download remains available on rendering errors.
+Image conversion decodes browser-supported images and encodes JPEG on white (first frame for animated inputs), then embeds the result using the lazy local PDF library. It is a raster conversion, limited to 40 megapixels per image. Quality defaults to 0.82 and the conversion fields expose image transformations, paper size and margins. Image collection inputs produce a single PDF in natural filename order. Closing or replacing the child cancels publication of obsolete results; no shell process or temporary VFS files are needed. PDF.js, its worker, fonts, CMaps and WASM assets are published locally under a package-versioned URL and fetched only for PDFs. The viewer renders one page at a time with a 32-megapixel limit; a download remains available on rendering errors.

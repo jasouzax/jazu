@@ -148,6 +148,7 @@ const runtime_keys = [
     "hex_invalid",
     "pdf_loading", "pdf_download", "pdf_previous", "pdf_next", "pdf_zoom_out", "pdf_zoom_in", "pdf_failed",
     "convert_pdf_loading", "convert_pdf_noedit", "conversion_failed", "conversion_unavailable", "comparison_loading", "comparison_failed",
+    "conversion_format", "conversion_choose", "conversion_apply", "conversion_size", "conversion_field_pdf_paper", "conversion_field_pdf_margin", "conversion_choice_image", "conversion_choice_a4", "conversion_choice_letter",
     "files_toolbar",
     "files_name_label",
     "files_file",

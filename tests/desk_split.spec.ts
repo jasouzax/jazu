@@ -117,7 +117,7 @@ test("text opens in edit mode; plain view is readonly and Markdown renders", asy
     }
 })
 
-test("image split runs img2pdf WASM and exposes a real PDF viewer and download", async ({ page }) => {
+test("image split produces a real PDF locally without loading a shell converter", async ({ page }) => {
     test.setTimeout(120000)
     const requests: string[] = []
     page.on("request", request => { if (request.url().includes("pdf_suite")) requests.push(request.url()) })
@@ -138,13 +138,13 @@ test("image split runs img2pdf WASM and exposes a real PDF viewer and download",
     await search.fill("application/pdf"); await search.press("Enter")
     await expect(child.locator('[data-pdf-ready="true"]')).toBeVisible({ timeout: 90000 })
     await expect(child.locator('[data-mode="view"]')).toHaveAttribute("aria-checked", "true")
-    expect(requests.some(url => /pdf_suite.*wasm/.test(url))).toBe(true)
+    expect(requests.some(url => /pdf_suite.*wasm/.test(url))).toBe(false)
     const pending = page.waitForEvent("download")
     await child.getByRole("link", { name: "Download PDF", exact: true }).click()
     const download = await pending
     const bytes = await readFile((await download.path())!)
     expect(bytes.subarray(0, 5).toString()).toBe("%PDF-")
-    expect(bytes.toString("latin1")).toContain("/Width 64 /Height 32")
+    expect(bytes.toString("latin1")).toMatch(/\/Width 64\s+\/Height 32/)
     expect(bytes.toString("latin1")).toContain("/Filter /DCTDecode")
     const pixel = await child.locator("canvas").evaluate(canvas => [...(canvas as HTMLCanvasElement).getContext("2d")!.getImageData(10, 10, 1, 1).data])
     expect(pixel[0]).toBeGreaterThan(200); expect(pixel[1]).toBeLessThan(50); expect(pixel[2]).toBeLessThan(50)

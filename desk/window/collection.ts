@@ -6,6 +6,8 @@ import { override_navigation } from "../action/history.ts"
 import { forget_edits, flow_kind_of, refresh_children, latest_bytes, subscribe_edits } from "../plugin/flow.ts"
 import { available_converters } from "../conversion/index.ts"
 import { execute, route } from "../conversion/graph.ts"
+import { convert_images } from "../conversion/image_pdf.ts"
+import { image_sources } from "../../shared/conversions.ts"
 import { open_source, render_window } from "./index.ts"
 import { selection_click, type file_selection } from "./folder/selection.ts"
 import { hiding_dotfiles } from "../fs/opfs.ts"
@@ -15,7 +17,7 @@ import { compile_collection_file } from "./development.ts"
 import type { imported_entry } from "./folder/drop.ts"
 export type { Collection_Entry } from "./collection/model.ts"
 
-type Derived = { inputs: Entry[], mime: string, options: string, entries: (Entry | null)[], errors: Map<string, string>, listeners: Set<() => void> }
+type Derived = { inputs: Entry[], combined: boolean, mime: string, options: string, entries: (Entry | null)[], errors: Map<string, string>, listeners: Set<() => void> }
 const derived = new WeakMap<desk_window, Derived>()
 const jobs = new WeakMap<desk_window, { cache: Derived, controller: AbortController }>()
 const uploading = new WeakMap<desk_window, Promise<void>>()
@@ -49,6 +51,7 @@ export function collection_entries(item: desk_window): Entry[] {
 const pending = (item: desk_window): boolean => {
     const cache = derived.get(item)
     if (!cache) return false
+    if (cache.combined) return cache.inputs.some(entry => !is_directory(entry)) && !cache.entries[0] && !cache.errors.size
     const active = new Set(edited_entries(item, cache.inputs).map(entry_key))
     return cache.inputs.some((input, index) => active.has(entry_key(input)) && !cache.entries[index] && !cache.errors.has(entry_key(input)))
 }
@@ -87,7 +90,7 @@ export function add_imports(item: desk_window, imports: imported_entry[]): Promi
         if (!entries.length || !item.el.isConnected) return
         if (!item.parent || item.picks.own) item.uploads ??= []
         append_entries(item, collection_entries(item), entries); changed(item)
-        if (state.desk?.dataset.options) {
+        if (state.desk?.dataset.options || state.desk?.dataset.workflow) {
             const child = state.windows.find(window => window.parent === item)
             if (child) focus_window(child)
         }
@@ -115,12 +118,21 @@ function publish(item: desk_window, cache: Derived): void {
 function start_collection_job(item: desk_window, parent: desk_window, current: Derived): void {
     if (jobs.get(item)?.cache === current) return
     const active = new Set(edited_entries(item, current.inputs).map(entry_key))
-    if (!current.inputs.some((source, index) => active.has(entry_key(source)) && !current.entries[index])) return
+    if (current.combined ? !pending(item) : !current.inputs.some((source, index) => active.has(entry_key(source)) && !current.entries[index])) return
     cancel_collection(item); current.errors.clear()
     const job = { cache: current, controller: new AbortController() }, signal = job.controller.signal
     const options = { ...item.conversion }, development = item.development, mode = parent.mode, path_hint = collection_active(parent) ? "" : parent.path
     jobs.set(item, job)
     void (async () => {
+        if (current.combined) {
+            try {
+                const file = await convert_images(current.inputs.filter(entry => !is_directory(entry)), options, signal)
+                if (signal.aborted || !item.el.isConnected) return
+                current.entries[0] = { id: "image-pdf", file, name: "images.pdf", mime: "application/pdf" }
+            } catch (error) { if (signal.aborted) return; current.errors.set("image-pdf", String(error)) }
+            publish(item, current)
+            return
+        }
         for (const [index, source] of current.inputs.entries()) {
             if (signal.aborted || !item.el.isConnected) return
             const key = entry_key(source)
@@ -160,15 +172,16 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
     const converting = Boolean(parent && (flow_kind_of(item) === "convert" || item.development))
     const options = JSON.stringify([item.conversion ?? {}, item.development, parent?.mode]), target_mime = converting ? item.development === "c" ? "application/wasm" : item.development === "python" ? "application/x-python-code" : (item.collection_mime ??= item.mime) : ""
     if (converting) item.collection_mime = target_mime
+    const combined = converting && !item.development && target_mime === "application/pdf" && inputs.every(entry => is_directory(entry) || image_sources.includes(entry.mime))
     let cache = derived.get(item)
     if (!cache || cache.mime !== target_mime || cache.options !== options || cache.inputs.length !== inputs.length || cache.inputs.some((entry, index) => entry.file !== inputs[index].file || entry.mime !== inputs[index].mime || entry.name !== inputs[index].name || entry_key(entry) !== entry_key(inputs[index]))) {
         const existed = Boolean(cache), previous = cache?.mime === target_mime && cache.options === options ? cache : null
-        const entries = inputs.map(entry => {
+        const entries = combined ? (inputs.some(entry => !is_directory(entry)) ? [null] : []) : inputs.map(entry => {
             if (!converting || is_directory(entry)) return entry
             const index = previous?.inputs.findIndex(input => entry_key(input) === entry_key(entry) && input.file === entry.file && input.name === entry.name && input.mime === entry.mime) ?? -1
             return index >= 0 ? previous!.entries[index] : null
         })
-        cache = { inputs, mime: target_mime, options, entries, errors: new Map(), listeners: new Set() }; cancel_collection(item); derived.set(item, cache)
+        cache = { inputs, combined, mime: target_mime, options, entries, errors: new Map(), listeners: new Set() }; cancel_collection(item); derived.set(item, cache)
         if (existed || parent) item.collection_index = null
     }
     const current = cache
@@ -236,6 +249,10 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
         downloads.hidden = kind !== "output"; direct.disabled = !exported().some(entry => !is_directory(entry)); zip.disabled = !exported().length
         const count = visible().length
         status.textContent = kind === "loading" ? text(item.development ? "collection_compiling" : "collection_converting") : kind === "empty" ? text(item.development ? "collection_empty_compile" : "collection_empty_convert") : `${count} ${text("folder_items")}`
+        if (parent && kind === "output") {
+            const original = inputs.reduce((size, entry) => size + entry.file.size, 0), output = all().reduce((size, entry) => size + entry.file.size, 0)
+            status.textContent += ` · ${text("conversion_size").replace("{input}", (original / 1024).toFixed(1)).replace("{output}", (output / 1024).toFixed(1))}`
+        }
         errors.hidden = !failed; errors.textContent = [...current.errors].map(([key, error]) => `${inputs.find(entry => entry_key(entry) === key)?.name || ""}: ${error}`).join("\n")
     }
     const draw = () => {
