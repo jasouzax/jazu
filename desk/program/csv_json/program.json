@@ -1,6 +1,6 @@
 {
     "name": "csv_json",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "csv2json",
@@ -12,8 +12,17 @@
         "wasm": "build/csv_json/csv_json.wasm",
         "loader": "build/csv_json/csv_json.js"
     },
-    "sha256": "27969416cdbc919aa906065df6cbb79f379076ed6a193eecb342ae4f3396e475",
+    "sha256": "559649d92a7b744f8810721ffac15aa4e8a8085faf5f42c9ea7957c11fa85a64",
     "flags": {
         "applet": false
+    },
+    "build": {
+        "sources": [
+            "csv_json.c",
+            "../common/cjson/cJSON.c"
+        ],
+        "headers": [
+            "../common/cjson/cJSON.h"
+        ]
     }
 }

@@ -1,6 +1,6 @@
 {
     "name": "csv_suite",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "csvsql",
@@ -13,8 +13,17 @@
         "wasm": "build/csv_suite/csv_suite.wasm",
         "loader": "build/csv_suite/csv_suite.js"
     },
-    "sha256": "5d8943e369b8ac7598baf02edc78e0b913ebd99898d5271faf0f12bebb5a462a",
+    "sha256": "0b9b87b96fa79ac80f23190c294149db6c682e6c6d807b21cf5270064ba088f9",
     "flags": {
         "applet": false
+    },
+    "build": {
+        "sources": [
+            "csv_suite.c",
+            "../common/cjson/cJSON.c"
+        ],
+        "headers": [
+            "../common/cjson/cJSON.h"
+        ]
     }
 }

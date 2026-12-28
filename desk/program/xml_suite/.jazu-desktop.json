@@ -7,18 +7,6 @@
       "width": 320,
       "height": 40
     },
-    "file:./cJSON.c": {
-      "x": 440,
-      "y": 160,
-      "width": 320,
-      "height": 40
-    },
-    "file:./cJSON.h": {
-      "x": 840,
-      "y": 160,
-      "width": 320,
-      "height": 40
-    },
     "file:./xml_suite.c": {
       "x": 40,
       "y": 320,
@@ -115,34 +103,6 @@
       "align": "nw"
     },
     {
-      "id": "program-xml_suite-about-cJSON.c",
-      "kind": "text",
-      "x": 440,
-      "y": 200,
-      "width": 320,
-      "height": 120,
-      "text": "Local JSON parser\nimplementation/declarations\nused by this command.",
-      "color": "primary",
-      "border": "none",
-      "background": "none",
-      "fill": false,
-      "align": "nw"
-    },
-    {
-      "id": "program-xml_suite-about-cJSON.h",
-      "kind": "text",
-      "x": 840,
-      "y": 200,
-      "width": 320,
-      "height": 120,
-      "text": "Local JSON parser\nimplementation/declarations\nused by this command.",
-      "color": "primary",
-      "border": "none",
-      "background": "none",
-      "fill": false,
-      "align": "nw"
-    },
-    {
       "id": "program-xml_suite-about-xml_suite.c",
       "kind": "text",
       "x": 40,
@@ -169,30 +129,6 @@
       "background": "none",
       "fill": false,
       "align": "nw"
-    },
-    {
-      "id": "program-xml_suite-edge-cJSON.c-cJSON.h",
-      "kind": "elbow",
-      "x": 760,
-      "y": 160,
-      "width": 80,
-      "height": 40,
-      "text": "",
-      "color": "#21788c",
-      "border": "none",
-      "fill": false,
-      "points": [
-        {
-          "x": 0,
-          "y": 20
-        },
-        {
-          "x": 80,
-          "y": 20
-        }
-      ],
-      "start_style": "none",
-      "end_style": "arrow"
     },
     {
       "id": "program-xml_suite-note",

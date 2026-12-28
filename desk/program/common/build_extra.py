@@ -63,6 +63,10 @@ for command, (release, executable) in AUDIO_PROGRAMS.items():
     directory = f"{release}-{version}"
     PACKAGES[command] = (version, [command], f"https://downloads.xiph.org/releases/{group}/{directory}.tar.gz", digest, directory, "tar.gz")
 PACKAGES["audio_suite"] = ("1.1.0", ["sox", "soxi"], None, None, None, "tar.gz")
+for metadata_file in sorted((ROOT / "desk/program").glob("*/program.json")):
+    metadata = json.loads(metadata_file.read_text())
+    if "build" in metadata:
+        PACKAGES[metadata["name"]] = (metadata["version"], metadata["commands"], None, None, None, metadata["extension"])
 
 
 def fetch_source(url, digest, source_dir, extension="tar.gz"):
@@ -101,10 +105,25 @@ def publish(name, license_text, source_archive=None, dependencies=()):
     (custom / "LICENSE").write_text(license_text)
     (output / f"{name}-LICENSE").write_text(license_text)
     (output / f"{name}.d.ts").write_text("declare function createProgram(options?: any): Promise<any>;\nexport default createProgram;\n")
+    previous = json.loads((custom / "program.json").read_text()) if (custom / "program.json").exists() else {}
+    manifest = {"name": name, "version": previous["version"] if "build" in previous else version + "-jazu.1", "extension": extension,
+                "commands": commands, "files": {"wasm": f"build/{name}/{name}.wasm", "loader": f"build/{name}/{name}.js"},
+                "sha256": hashlib.sha256((output / f"{name}.wasm").read_bytes()).hexdigest(), "flags": {"applet": False}}
+    if "build" in previous:
+        manifest["build"] = previous["build"]
+    if url:
+        manifest.update(source_url=url, source_sha256=digest)
+    (custom / "program.json").write_text(json.dumps(manifest, indent=4) + "\n")
     with tarfile.open(output / f"{name}-port.tar.gz", "w:gz") as bundle:
         for path in sorted(custom.glob("*")):
-            if path.is_file() and path.name != "program.json":
+            if path.is_file():
                 bundle.add(path, arcname=f"{name}/{path.name}")
+        for relative in [*manifest.get("build", {}).get("sources", []), *manifest.get("build", {}).get("headers", [])]:
+            path = (custom / relative).resolve()
+            if not path.is_relative_to((ROOT / "desk/program").resolve()):
+                raise RuntimeError("Program source escapes its owning tree")
+            if path.parent != custom.resolve():
+                bundle.add(path, arcname=str(path.relative_to((ROOT / "desk/program").resolve())))
         bundle.add(Path(__file__), arcname="common/build_extra.py")
         for archive in dependencies:
             bundle.add(archive, arcname=f"dependencies/{archive.name}")
@@ -112,12 +131,6 @@ def publish(name, license_text, source_archive=None, dependencies=()):
             for file in ["stb_image.h", "stb_image_write.h"]:
                 bundle.add(ROOT / "desk/program/image_suite" / file, arcname=f"image_suite/{file}")
     shutil.copyfile(source_archive or output / f"{name}-port.tar.gz", output / f"{name}-source.{extension}")
-    manifest = {"name": name, "version": version + "-jazu.1", "extension": extension,
-                "commands": commands, "files": {"wasm": f"build/{name}/{name}.wasm", "loader": f"build/{name}/{name}.js"},
-                "sha256": hashlib.sha256((output / f"{name}.wasm").read_bytes()).hexdigest(), "flags": {"applet": False}}
-    if url:
-        manifest.update(source_url=url, source_sha256=digest)
-    (custom / "program.json").write_text(json.dumps(manifest, indent=4) + "\n")
     print(f"Built {name}: {', '.join(commands)}", flush=True)
 
 
@@ -296,6 +309,12 @@ def build(name):
         license_text = "SQLite is in the public domain. https://sqlite.org/copyright.html\n" + (source / "sqlite3.c").read_text()[:1500]
     else:
         sources = [custom / f"{name}.c"]
+        metadata = json.loads((custom / "program.json").read_text())
+        if "build" in metadata:
+            sources = [(custom / path).resolve() for path in metadata["build"]["sources"]]
+            if any(not path.is_relative_to((ROOT / "desk/program").resolve()) or path.suffix != ".c" for path in sources):
+                raise RuntimeError("Invalid local program sources")
+            extra = metadata["build"].get("flags", [])
         if name == "pdf_suite":
             extra = ["-sUSE_ZLIB=1"]
         license_text = (ROOT / "desk/program/image_suite/LICENSE").read_text() if name == "image_tools" else (custom / "LICENSE").read_text()

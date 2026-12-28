@@ -47,7 +47,7 @@
       "y": 0,
       "width": 1200,
       "height": 40,
-      "text": "gcc/ \u00c2\u00b7 source and runtime inputs",
+      "text": "gcc/ · source and runtime inputs",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -55,7 +55,7 @@
       "align": "nw",
       "runs": [
         {
-          "text": "gcc/ \u00c2\u00b7 source and runtime inputs",
+          "text": "gcc/ · source and runtime inputs",
           "bold": true
         }
       ]

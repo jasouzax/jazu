@@ -1,6 +1,6 @@
 {
     "name": "json_flatten",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "json-flatten"
@@ -9,8 +9,17 @@
         "wasm": "build/json_flatten/json_flatten.wasm",
         "loader": "build/json_flatten/json_flatten.js"
     },
-    "sha256": "e7292342775cf42a8e0b8b32da6ee8d324f264386a124bc55a21520a1b4c2c9a",
+    "sha256": "3015d7d836161f5ea92dc397ef945bb94ba20fc55220f53fe9ccd3c5defbfb9c",
     "flags": {
         "applet": false
+    },
+    "build": {
+        "sources": [
+            "json_flatten.c",
+            "../common/cjson/cJSON.c"
+        ],
+        "headers": [
+            "../common/cjson/cJSON.h"
+        ]
     }
 }

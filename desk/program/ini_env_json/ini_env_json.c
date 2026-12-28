@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include "cJSON.h"
+#include "../common/cjson/cJSON.h"
 
 static char *trim(char *s) {
     while (isspace((unsigned char)*s)) s++;

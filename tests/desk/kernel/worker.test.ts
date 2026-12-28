@@ -93,9 +93,10 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
             register_wasm({ ...image, wasm: "data:application/wasm;base64," + wasm_bytes.toString("base64"), sha256: createHash("sha256").update(wasm_bytes).digest("hex") }, factory)
         }
     }
-    for (const prog of ["jq", "caesar", "morse", "optipng", "cwebp", "dwebp", "potrace", "flac", "bchunk", "mkbitmap", "metaflac", "bin2iso", "tree", "pwgen", "lame", "urlencode", "htmlencode", "rot13", "atob", "btoa", "sha384sum"]) {
+    for (const prog of ["jq", "caesar", "morse", "optipng", "cwebp", "dwebp", "potrace", "flac", "bchunk", "mkbitmap", "metaflac", "bin2iso", "tree", "pwgen", "lame", "urlencode", "htmlencode", "rot13", "sha384sum"]) {
         await register_program(prog)
     }
+    await register_program("atob", JSON.parse(readFileSync(resolve("desk/program/atob/program.json"), "utf8")).commands)
     await register_program("json_flatten", ["json-flatten"])
     await register_program("csv_json", ["csv2json", "json2csv", "tsv2json", "json2tsv"])
     await register_program("json2yaml", ["json2yaml"])
@@ -353,6 +354,15 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         const b_res = await run("printf 'hello' | btoa; printf 'aGVsbG8=' | atob")
         assert.equal(b_res.code, 0)
         assert.equal(b_res.stdout, "aGVsbG8=\nhello")
+        const binary = Uint8Array.from({ length: 65539 }, (_, index) => (index * 37) % 256)
+        const reference = Buffer.from(binary).toString("base64")
+        files.set("/tmp/base64-source.bin", binary)
+        const encoded = await run("btoa < /tmp/base64-source.bin")
+        assert.equal(encoded.code, 0)
+        assert.equal(encoded.stdout.trim(), reference)
+        files.set("/tmp/base64-reference.txt", new TextEncoder().encode(reference))
+        assert.equal((await run("atob < /tmp/base64-reference.txt > /tmp/base64-decoded.bin")).code, 0)
+        assert.deepEqual(files.get("/tmp/base64-decoded.bin"), binary)
     })
     await t.test("native sha384sum computes exact SHA-384 message digest in kernel shell", async () => {
         const res = await run("printf 'test' | sha384sum")

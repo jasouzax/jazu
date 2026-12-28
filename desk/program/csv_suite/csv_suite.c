@@ -8,7 +8,7 @@
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
-#include "cJSON.h"
+#include "../common/cjson/cJSON.h"
 
 static void parse_csv_line(char *line, char in_delim, char *fields[], int *num_fields, int max_fields) {
     *num_fields = 0;

@@ -1,6 +1,6 @@
 {
     "name": "ini_env_json",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "ini2json",
@@ -11,8 +11,17 @@
         "wasm": "build/ini_env_json/ini_env_json.wasm",
         "loader": "build/ini_env_json/ini_env_json.js"
     },
-    "sha256": "b2fa2aa3e2448a862732131cf3448ebfa7582bb449ee7b9d17b82e19fa214d1c",
+    "sha256": "7131df22c7e5b1a90bbf0759f0a32737140b493573628ea164ea6c5e0ac109d6",
     "flags": {
         "applet": false
+    },
+    "build": {
+        "sources": [
+            "ini_env_json.c",
+            "../common/cjson/cJSON.c"
+        ],
+        "headers": [
+            "../common/cjson/cJSON.h"
+        ]
     }
 }

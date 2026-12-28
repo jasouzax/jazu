@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "cJSON.h"
+#include "../common/cjson/cJSON.h"
 
 static void flatten_helper(const cJSON *item, const char *prefix, cJSON *root) {
     if (!item) return;

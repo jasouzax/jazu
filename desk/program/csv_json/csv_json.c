@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include "cJSON.h"
+#include "../common/cjson/cJSON.h"
 
 static char *read_stream(FILE *f) {
     size_t cap = 8192, len = 0;

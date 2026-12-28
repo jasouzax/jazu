@@ -62,6 +62,14 @@ static void decode_b64(FILE *in, FILE *out) {
 }
 
 int main(int argc, char **argv) {
+    /* Binary output must not flush on embedded newlines. Bound each bridge
+       operation rather than turning byte-at-a-time stdio into provider I/O. */
+    static char input_buffer[16384], output_buffer[16384];
+    if (setvbuf(stdin, input_buffer, _IOFBF, sizeof(input_buffer)) != 0 ||
+        setvbuf(stdout, output_buffer, _IOFBF, sizeof(output_buffer)) != 0) {
+        fprintf(stderr, "Base64: unable to initialize stream buffers\n");
+        return 1;
+    }
     int decode = 0;
     char *prog = strrchr(argv[0], '/');
     prog = prog ? prog + 1 : argv[0];
@@ -86,16 +94,17 @@ int main(int argc, char **argv) {
     if (arg_start < argc) {
         for (int i = arg_start; i < argc; i++) {
             FILE *mem = fmemopen(argv[i], strlen(argv[i]), "r");
-            if (mem) {
-                if (decode) decode_b64(mem, stdout);
-                else encode_b64(mem, stdout);
-                fclose(mem);
-            }
+            if (!mem) { perror("Base64 input"); return 1; }
+            if (decode) decode_b64(mem, stdout);
+            else encode_b64(mem, stdout);
+            int failed = ferror(mem) || ferror(stdout);
+            fclose(mem);
+            if (failed) return 1;
         }
     } else {
         if (decode) decode_b64(stdin, stdout);
         else encode_b64(stdin, stdout);
     }
-    return 0;
+    return ferror(stdin) || ferror(stdout) ? 1 : 0;
 }
 

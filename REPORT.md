@@ -18,7 +18,7 @@ all findings are resolved.
 | F12 | Resolved | Deleted the superseded Lua parser, variables, evaluator and dispatch branches from `lang_suite.c`, plus its unregistered Scheme alias. Rebuilt Lisp/BASIC retain their custom implementations; Lua remains the existing upstream package. |
 | F11 | Resolved | Python/Clang images declare runtime adapters without nominal WASM, loader or checksum fields. Kernel launch skips unused compilation; the bundler, artifact checker and bootstrap inventory distinguish those contracts. Deleted the old C frontend sources and obsolete map entries; adapter recipes remove stale generated binaries and package the current TS source/licenses. Genuine Pyodide and Clang WebC assets remain required. Unit tests verify no adapter WASM fetch; Chromium runs real CPython and C workflows. |
 | F14 | Resolved | Cloud server and device host import `shared/protocol/codec.ts`; local codecs removed. |
-| F15 | Partial | Server terminals now use the default shared PTY helper; the identical server asset is deleted. Bash startup has its own server asset path, independent of PTY overrides. Packaging and live terminal checks retain that contract. The cJSON and Base64 C-source copies remain open. |
+| F15 | Resolved for the reported copies | Server terminals reuse the shared PTY helper. Six consumers now compile the single `desk/program/common/cjson` copy; unused XML copies are deleted. Manifests declare shared source/header dependencies, retained with original notices in source archives. The existing `atob` package owns both Base64 aliases; the duplicate `btoa` package is removed. Bounded stdio buffers avoid excessive browser storage operations, and stream errors fail explicitly. Independent Node encoding and Chromium persistent binary/JSON checks cover the rebuilt commands. |
 | F16, F31 | Resolved | CMS uses the existing `zip_blob`; duplicate CRC/ZIP implementation and unused starter client module removed. All installer/publish test callers updated. |
 | F17 | Resolved for the reported transport/output copies | All three worker adapters use `desk/kernel/rpc.ts`; output is chunked and partial writes are checked. Runtime-specific path, descriptor and errno policy remains local. Shared reply bytes are copied before browser `TextDecoder` decoding; the browser regression covers this transport contract. |
 | F18 | Resolved | Account/network processes reuse `desk/menu/computes/selection.ts`; environment, live snapshot and storage precedence is unchanged. |
@@ -35,7 +35,7 @@ all findings are resolved.
 | F25 | Partial | Artifact validation discovers declared program manifests instead of maintaining a second package-name list. Other command catalogs, collisions and provenance gaps remain open. |
 | F30 | Partial | Desk/audio build and test guides route to current owners. Stale catalog-MIME, portable-manifest-link, CLI grouping and environment-refresh assertions were corrected without restoring fallbacks. Other historical maps/commands and the old F13 build recipes remain open. |
 
-Still requiring work: **F03–F04, F13, F15, F22–F23, F25–F26**.
+Still requiring work: **F03–F04, F13, F22–F23, F25–F26**.
 The Rust/Java imitation WASMs have not been replaced. Their passing
 signature/banner tests do not establish compatibility. Do not treat TS adapter
 fixes as a correction to those artifacts.

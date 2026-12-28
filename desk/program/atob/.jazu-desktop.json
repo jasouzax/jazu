@@ -95,7 +95,7 @@
       "y": 200,
       "width": 320,
       "height": 120,
-      "text": "Commands/version and file paths.\nPins expected WASM hash;\nmay also pin upstream source.",
+      "text": "One compiled Base64 package.\nBoth atob and btoa aliases\nuse the same implementation.",
       "color": "primary",
       "border": "none",
       "background": "none",

@@ -37,6 +37,27 @@ test("upstream PDF and archive tools handle compressed files and report malforme
     expect(await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle("payload.txt")).getFile()).text())).toBe("Archive browser payload\n")
 })
 
+test("shared Base64 aliases and JSON tools retain binary and structured files", async ({ page }) => {
+    const binary = Uint8Array.from({ length: 65539 }, (_, index) => (index * 37) % 256)
+    await page.goto("/desk")
+    await page.locator("#head_new").click()
+    const { send, line } = await terminal(page)
+    await page.evaluate(async bytes => {
+        const writer = await (await (await navigator.storage.getDirectory()).getFileHandle("source.bin", { create: true })).createWritable()
+        await writer.write(new Uint8Array(bytes)); await writer.close()
+    }, [...binary])
+    await send("btoa < source.bin > encoded.txt; echo ENCODE_$?; atob < encoded.txt > decoded.bin; echo DECODE_$?; printf '{\"nested\":{\"value\":42}}' | json-flatten > flattened.json; echo JSON_$?; echo CODECS_DONE")
+    await expect(line("CODECS_DONE")).toBeVisible()
+    for (const name of ["ENCODE_0", "DECODE_0", "JSON_0"]) await expect(line(name)).toBeVisible()
+    const output = await page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory(), read = async (name: string) => (await root.getFileHandle(name)).getFile()
+        return { encoded: await (await read("encoded.txt")).text(), decoded: [...new Uint8Array(await (await read("decoded.bin")).arrayBuffer())], json: JSON.parse(await (await read("flattened.json")).text()) }
+    })
+    expect(output.encoded.trim()).toBe(Buffer.from(binary).toString("base64"))
+    expect(new Uint8Array(output.decoded)).toEqual(binary)
+    expect(output.json).toEqual({ "nested.value": 42 })
+})
+
 test("project desks focus their project directory and share commands and the visitor home", async ({ page }) => {
     test.setTimeout(120000)
     await page.goto("/projects/galactic-strike")

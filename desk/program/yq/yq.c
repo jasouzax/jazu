@@ -8,7 +8,7 @@
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
-#include "cJSON.h"
+#include "../common/cjson/cJSON.h"
 
 /* Simple YAML line-by-line parser to cJSON */
 static cJSON *parse_yaml_to_json(const char *yaml) {

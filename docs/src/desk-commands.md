@@ -206,6 +206,13 @@ site build. The site automatically discovers program manifests; the existing
 shared worker runs every new executable. Upstream source archives and separate
 CLI/build port archives are published under `/assets/wasm/` with licenses.
 
+Local C packages declare `build.sources` and optional `build.headers`/`build.flags`
+in their existing manifests. The recipe reads those declarations and preserves
+the manifest's commands/version. cJSON has one source owner under
+`desk/program/common/cjson`; dependency files and notices accompany each source
+archive. The existing `atob` package supplies both `atob` and `btoa`, using bounded
+stdio buffers for persistent browser files.
+
 Verify with `npm run types`, the kernel worker tests, and the additional
 executables test in `tests/desk_programs.spec.ts` (real browser, persistent files,
 pixel colors and reloads). The browser environment provides a Linux-like
