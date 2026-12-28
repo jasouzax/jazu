@@ -130,6 +130,10 @@ def publish(name, license_text, source_archive=None, dependencies=()):
         if name == "image_tools":
             for file in ["stb_image.h", "stb_image_write.h"]:
                 bundle.add(ROOT / "desk/program/image_suite" / file, arcname=f"image_suite/{file}")
+        if manifest.get("build", {}).get("generate") == "mime":
+            bundle.add(output / "mime_table.h", arcname=f"{name}/mime_table.h")
+            for file in ["shared/mime.ts", "src/action/build/program_mime.ts"]:
+                bundle.add(ROOT / file, arcname=file)
     shutil.copyfile(source_archive or output / f"{name}-port.tar.gz", output / f"{name}-source.{extension}")
     print(f"Built {name}: {', '.join(commands)}", flush=True)
 
@@ -315,6 +319,9 @@ def build(name):
             if any(not path.is_relative_to((ROOT / "desk/program").resolve()) or path.suffix != ".c" for path in sources):
                 raise RuntimeError("Invalid local program sources")
             extra = metadata["build"].get("flags", [])
+            if metadata["build"].get("generate") == "mime":
+                run([os.environ.get("EMSDK_NODE", "node"), ROOT / "src/action/build/program_mime.ts", output / "mime_table.h"])
+                extra = [*extra, f"-I{output}"]
         if name == "pdf_suite":
             extra = ["-sUSE_ZLIB=1"]
         license_text = (ROOT / "desk/program/image_suite/LICENSE").read_text() if name == "image_tools" else (custom / "LICENSE").read_text()

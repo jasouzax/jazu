@@ -8,6 +8,7 @@ import { createHash } from "node:crypto"
 import { Worker } from "node:worker_threads"
 import { build } from "esbuild"
 import { PDFDocument } from "pdf-lib"
+import { mime_table } from "../../../shared/mime.ts"
 import { register_wasm, registered_programs } from "../../../desk/kernel/wasm_host.ts"
 import type { worker_factory } from "../../../desk/kernel/wasm_host.ts"
 import { kernel, reset_kernel, start_process, make_sink, make_stream, interrupt, kill } from "../../../desk/kernel/process.ts"
@@ -520,6 +521,11 @@ test("compiled BusyBox shares binary files, forks shells and connects real pipes
         assert.equal(unit_res.stdout.trim(), "1 km")
     })
     await t.test("native group 9 web, network, and file analysis wasms parse urls, generate qr, lookup http status and mime, and analyze files", async () => {
+        const pairs = mime_table.flatMap(info => info.extensions.map(extension => [extension, info.mime] as const))
+        const projection = await run(pairs.map(([extension]) => `mime-type ${extension}`).join("; "))
+        assert.equal(projection.code, 0)
+        assert.deepEqual(projection.stdout.trim().split("\n"), pairs.map(([, mime]) => mime))
+        assert.notEqual((await run("mime-type no-such-extension")).code, 0)
         const url_res = await run("url-parse 'https://user:pass@example.com:8080/path/test?foo=bar&baz=1#section'")
         assert.equal(url_res.code, 0)
         assert.match(url_res.stdout, /Protocol:\s*https/)

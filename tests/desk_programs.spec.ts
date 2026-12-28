@@ -58,6 +58,15 @@ test("shared Base64 aliases and JSON tools retain binary and structured files", 
     expect(output.json).toEqual({ "nested.value": 42 })
 })
 
+test("terminal MIME lookup uses the registry projection in a browser worker", async ({ page }) => {
+    await page.goto("/desk")
+    await page.locator("#head_new").click()
+    const { send, line } = await terminal(page)
+    await send("mime-type wasm; mime-type .cjs; mime-type auto.js; mime-type woff2; mime-type no-such-extension; echo MIME_MISSING_$?; echo MIME_DONE")
+    await expect(line("MIME_DONE")).toBeVisible()
+    for (const value of ["application/wasm", "text/javascript", "application/auto-javascript", "font/woff2", "MIME_MISSING_1"]) await expect(line(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).toBeVisible()
+})
+
 test("project desks focus their project directory and share commands and the visitor home", async ({ page }) => {
     test.setTimeout(120000)
     await page.goto("/projects/galactic-strike")
@@ -113,8 +122,10 @@ test("real additional WASMs run against the shared browser kernel and filesystem
     await page.goto("/desk")
     const registry = await (await page.request.get("/assets/wasm/manifest.json")).json()
     expect(registry.map((image: { id: string }) => image.id)).toEqual(expect.arrayContaining([
-        "busybox", "fastfetch", "htop", "tcc", "jq", "bchunk", "caesar", "morse", "optipng", "cwebp", "dwebp", "potrace", "flac", "mkbitmap", "metaflac", "bin2iso", "tree", "pwgen", "lame", "urlencode", "htmlencode", "rot13", "atob", "btoa", "sha384sum", "json_flatten", "csv_json", "json2yaml", "ini_env_json", "lua", "quickjs", "scheme", "sqlite3", "image_tools"
+        "busybox", "fastfetch", "htop", "tcc", "jq", "bchunk", "caesar", "morse", "optipng", "cwebp", "dwebp", "potrace", "flac", "mkbitmap", "metaflac", "bin2iso", "tree", "pwgen", "lame", "urlencode", "htmlencode", "rot13", "atob", "sha384sum", "json_flatten", "csv_json", "json2yaml", "ini_env_json", "lua", "quickjs", "scheme", "sqlite3", "image_tools"
     ]))
+    expect(registry.find((image: { id: string }) => image.id === "atob").commands).toEqual(["atob", "btoa"])
+    expect(registry.some((image: { id: string }) => image.id === "btoa")).toBe(false)
     expect(new Set(registry.map((image: { worker: string }) => image.worker)).size).toBe(1)
     for (const image of registry) expect((await page.request.get(image.worker)).headers()["cross-origin-embedder-policy"]).toBe("require-corp")
     expect(wasm).toHaveLength(0)

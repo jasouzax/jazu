@@ -1,6 +1,6 @@
 {
     "name": "net_tools",
-    "version": "1.0.0-jazu.1",
+    "version": "1.1.0-jazu.1",
     "extension": "tar.gz",
     "commands": [
         "url-parse",
@@ -11,8 +11,14 @@
         "wasm": "build/net_tools/net_tools.wasm",
         "loader": "build/net_tools/net_tools.js"
     },
-    "sha256": "683bc03d9f1a21c37475bd38e1cb46b16548f20aae60572d6feaee5b5e276411",
+    "sha256": "ff1b195da985e8455e8d810455102d9a5f023f1d208916eaf28eb47286053dcc",
     "flags": {
         "applet": false
+    },
+    "build": {
+        "sources": [
+            "net_tools.c"
+        ],
+        "generate": "mime"
     }
 }

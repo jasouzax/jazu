@@ -213,6 +213,14 @@ the manifest's commands/version. cJSON has one source owner under
 archive. The existing `atob` package supplies both `atob` and `btoa`, using bounded
 stdio buffers for persistent browser files.
 
+`mime-type` is generated from `shared/mime.ts`; unknown extensions fail rather
+than reporting success. `program_mime.ts` emits the C header during the existing
+`net_tools` build, and the source archive includes that projection, its generator
+and the canonical registry. HTTP assets share the registry through
+`shared/http/assets.ts`: physical suffixes select transport types, selected text
+types add UTF-8, and semantic compound names such as `*.auto.js` still travel as
+JavaScript. Conversion routes retain their explicit supported-format lists.
+
 Verify with `npm run types`, the kernel worker tests, and the additional
 executables test in `tests/desk_programs.spec.ts` (real browser, persistent files,
 pixel colors and reloads). The browser environment provides a Linux-like

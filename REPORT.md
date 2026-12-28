@@ -25,6 +25,7 @@ all findings are resolved.
 | F19 | Resolved | Files tree and folder windows reuse `desk/fs/icons.ts`, using the configured MIME/theme data. |
 | F20 | Resolved | Work calls `bounded_json(request, 12000)`; its private reader is deleted. Authorization/CSRF policy stays in Work. |
 | F21 | Resolved | `desk/fs/system.ts` supplies shared virtual-system metadata and explicit account/hostname overrides. OPFS and persistent compute creation reuse its non-destructive seeder. Account commands only read the database; missing/denied reads never cause a default overwrite. Provider, type and quota errors propagate. |
+| F26 | Resolved | Files, conversion-format identity and generated terminal lookup use `shared/mime.ts`. Static HTTP, R2 publication and Worker assets reuse `asset_content_type` in the existing shared HTTP asset policy. Physical transport suffixes/UTF-8 charsets are explicit; semantic compound names remain a Files/CLI concept, and unknown R2 metadata is retained. Conversion capability lists remain gated. Cross-consumer HTTP checks, complete worker-registry lookup and unknown-extension failures cover the projections. |
 | F24 | Resolved | Plugin replacement retains the original nodes and insertion positions; unload, failed mount and failing disposal restore them. Failed startup registrations are removed; refresh failures are logged. |
 | F28 | Resolved | Missing requested compiler output produces a failure with diagnostics. Preprocessing to stdout, syntax-only checks and version queries do not require an artifact. |
 | F29 | Resolved for the named dead functions | Deleted `bundle_js`, `pick_folder` and the latter's unreachable `add_mount`; no replacement wrappers. This is not a claim that every unused declaration is gone. |
@@ -35,7 +36,7 @@ all findings are resolved.
 | F25 | Partial | Artifact validation discovers declared program manifests instead of maintaining a second package-name list. Other command catalogs, collisions and provenance gaps remain open. |
 | F30 | Partial | Desk/audio build and test guides route to current owners. Stale catalog-MIME, portable-manifest-link, CLI grouping and environment-refresh assertions were corrected without restoring fallbacks. Other historical maps/commands and the old F13 build recipes remain open. |
 
-Still requiring work: **F03–F04, F13, F22–F23, F25–F26**.
+Still requiring work: **F03–F04, F13, F22–F23, F25**.
 The Rust/Java imitation WASMs have not been replaced. Their passing
 signature/banner tests do not establish compatibility. Do not treat TS adapter
 fixes as a correction to those artifacts.

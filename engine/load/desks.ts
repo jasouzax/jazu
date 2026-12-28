@@ -3,10 +3,15 @@ import type { site_model } from "./model.ts"
 import { element } from "../tags/objects.ts"
 import { tool_accept, tool_text, verified_tools } from "./desk_tools.ts"
 import { conversion_catalog as converters, conversion_route as route, media_formats } from "../../shared/conversions.ts"
-export const desk_formats: Record<string, string> = {
-    png: "image/png", jpeg: "image/jpeg", jpg: "image/jpeg", webp: "image/webp", bmp: "image/bmp", avif: "image/avif", svg: "image/svg+xml", ico: "image/x-icon",
-    pdf: "application/pdf", csv: "text/csv", json: "application/json", tsv: "text/tab-separated-values", ...Object.fromEntries(media_formats),
-}
+import { mime_from_name } from "../../shared/mime.ts"
+// This list gates published capabilities; MIME identity belongs to the registry.
+export const desk_formats: Record<string, string> = Object.fromEntries([
+    "png", "jpeg", "jpg", "webp", "bmp", "avif", "svg", "ico", "pdf", "csv", "json", "tsv", ...media_formats.map(([extension]) => extension),
+].map(extension => {
+    const mime = mime_from_name(`asset.${extension}`)
+    if (!mime) throw new Error(`Missing MIME declaration for Desk format ${extension}`)
+    return [extension, mime]
+}))
 export function expand_desks(model: site_model): void {
     for (const base of model.pages.filter(page => page.path === "/desk")) {
         const add = (slug: string, name: string, mime: string, attrs: Record<string, string> = {}, window_attrs?: Record<string, string>[]) => {
