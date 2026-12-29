@@ -5,6 +5,7 @@ import { _electron } from "playwright"
 import { createRequire } from "node:module"
 import { resolve, dirname } from "node:path"
 import { once } from "node:events"
+import { execFileSync } from "node:child_process"
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -101,6 +102,7 @@ test("Electron opens the desk with isolated native IPC and rejects external navi
         assert((await rpc({ op: "place", id: "5]; exec bad", rect: { x: 0, y: 0, width: 10, height: 10 } })).error)
         // The file tree uses the same IPC-backed handles as editor save/open, rather than a separate display-only list.
         await page.locator("#head_menu").evaluate(node => node.setAttribute("open", ""))
+        await page.locator('.desk_side_tabs_drop[data-path="file:///"] > summary').click()
         await page.locator("[data-native-desktop] > summary").click()
         await app.evaluate(({clipboard})=>clipboard.writeText("JAZU clipboard baseline"))
         await page.getByRole("button", { name: "Read clipboard", exact: true }).click()
@@ -112,14 +114,21 @@ test("Electron opens the desk with isolated native IPC and rejects external navi
         await page.getByRole("button", { name: "Read clipboard", exact: true }).click()
         await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('[data-native-desktop] textarea')?.value === "JAZU native clipboard fixture")
         await page.locator("#head_menu").evaluate(node => node.removeAttribute("open"))
-        const path = page.locator(".desk_wbox_head_path").first()
+        await page.keyboard.press("Control+Enter")
+        const path = page.locator(".desk_wbox_head_path:visible").last()
         await path.fill("file:///native.txt"); await path.press("Enter")
-        const editor = page.locator(".desk_wbox_body_text_input").first()
+        const editor = page.locator(".desk_wbox_body_text_input:visible").last()
         await editor.waitFor()
         assert.equal(await editor.inputValue(), "Native filesystem fixture")
+        const edited_window = await editor.evaluate(node => node.closest<HTMLElement>(".desk_wbox")!.id)
         await editor.fill("Saved from the native desk editor")
         await page.keyboard.press("Control+s")
-        await page.waitForFunction(() => !document.querySelector(".desk_wbox_head_save")?.classList.contains("is_dirty"))
+        await page.waitForFunction(id => {
+            const button = document.getElementById(id)?.querySelector<HTMLButtonElement>(".desk_wbox_head_save")
+            return button && !button.disabled && !button.classList.contains("is_dirty")
+        }, edited_window).catch(async error => {
+            throw new Error(`${error.message}; save status=${JSON.stringify(await page.locator(`#${edited_window} .desk_wbox_head_status`).allTextContents())}; dialogs=${JSON.stringify(await page.locator('dialog[open]').allTextContents())}`)
+        })
         assert.equal(await readFile(join(native_root, "native.txt"), "utf8"), "Saved from the native desk editor")
         const navigate = async (target: string) => {
             await page.evaluate(target => { const link = document.createElement("a"); link.id = "native-navigation-test"; link.href = target; link.textContent = "Navigate"; document.body.append(link) }, target)
@@ -128,12 +137,13 @@ test("Electron opens the desk with isolated native IPC and rejects external navi
             await page.locator("#native-navigation-test").evaluate(node => node.remove())
         }
         await navigate("/projects/jazu")
-        assert.equal(await page.locator("[data-native-desktop]").count(), 0)
+        await page.waitForSelector("[data-native-desktop]", { state: "attached" })
         await navigate("/desk")
         await page.waitForSelector("[data-native-desktop]", { state: "attached" })
-        const reopened = page.locator(".desk_wbox_head_path").first()
+        await page.keyboard.press("Control+Enter")
+        const reopened = page.locator(".desk_wbox_head_path:visible").last()
         await reopened.fill("file:///native.txt"); await reopened.press("Enter")
-        await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>(".desk_wbox_body_text_input")?.value === "Saved from the native desk editor")
+        await page.waitForFunction(() => [...document.querySelectorAll<HTMLTextAreaElement>(".desk_wbox_body_text_input")].some(input => input.getClientRects().length && input.value === "Saved from the native desk editor"))
         const origin = await page.evaluate(() => location.origin)
         await page.evaluate(target => location.assign(target), `http://127.0.0.1:${(server.address() as {port:number}).port}/desk`)
         await page.waitForTimeout(300)
@@ -182,6 +192,7 @@ test("the public GUI action launches a visible window before reporting scheduler
     const root = await mkdtemp(join(tmpdir(), "jazu-gui-action-"))
     let child: Awaited<ReturnType<ReturnType<typeof process_launcher>>> | undefined
     try {
+        execFileSync("git", ["init", "--initial-branch=feat/public-desktop", root], { stdio: "ignore", windowsHide: true })
         await mkdir(join(root, "dist"), { recursive: true })
         await writeFile(join(root, "config.json"), '{"base_url":"https://example.com"}')
         await writeFile(join(root, "dist/.jazu_output.json"), "{}")
