@@ -6,7 +6,7 @@ export type Saved_Window = {
     id: number, parent: number | null, name: string, mime: string, mode: string, icon: string, path: string,
     file: Blob | null, draft: Blob | null, dirty: boolean, hidden: boolean, minimized: boolean,
     conversion?: Record<string, string>,
-    sources?: number[], development?: "python" | "c",
+    sources?: number[], development?: "python" | "c" | "html" | "project",
     files_only?: boolean, folder_view?: boolean,
     uploads?: Collection_Entry[], collection_extra?: Collection_Entry[], collection_edits?: Record<string, Collection_Edit>, collection_directory?: string, collection_mime?: string, collection_index?: number | null,
     picks: { own: boolean, mime: boolean, mode: boolean }, audio: { enabled: boolean, volume: number },
@@ -56,7 +56,7 @@ export function validate_snapshot(value: unknown): asserts value is Desktop_Snap
         if (!object(item.picks) || ["own", "mime", "mode"].some(key => typeof item.picks[key] !== "boolean") || !object(item.audio) || typeof item.audio.enabled !== "boolean" || !Number.isFinite(item.audio.volume) || item.audio.volume < 0 || item.audio.volume > 1) throw new Error("Invalid desktop preferences")
         if (item.conversion !== undefined && (!object(item.conversion) || Object.keys(item.conversion).length > 32 || Object.entries(item.conversion).some(([key, value]) => key.length > 100 || typeof value !== "string" || value.length > 4096))) throw new Error("Invalid conversion settings")
         if (item.sources !== undefined && (!Array.isArray(item.sources) || item.sources.length > 32 || item.sources.some(id => !integer(id) || id === item.id))) throw new Error("Invalid merge sources")
-        if (item.development !== undefined && !["python", "c"].includes(item.development)) throw new Error("Invalid development runtime")
+        if (item.development !== undefined && !["python", "c", "html", "project"].includes(item.development)) throw new Error("Invalid development runtime")
         ids.add(item.id); parents.set(item.id, item.parent)
     }
     for (const id of ids) {

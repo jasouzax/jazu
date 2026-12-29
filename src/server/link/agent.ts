@@ -123,10 +123,21 @@ export class Agent {
             case "pty_open": case "pty_input": case "pty_resize": case "pty_close": return this.#o.pty.handle(message)
             case "auto_state": return this.#send_state(peer)
             case "auto_start": return void this.#o.runner.start(String(message.path)).catch(error => this.#o.link.send({ t: "auto_error", path: String(message.path), message: String(error) }, peer))
+            case "auto_options": {
+                try { this.#o.runner.options(String(message.path), { auto_change: typeof message.auto_change === "boolean" ? message.auto_change : undefined, restart_on_error: typeof message.restart_on_error === "boolean" ? message.restart_on_error : undefined }) }
+                catch (error) { this.#o.link.send({ t: "auto_error", path: String(message.path), message: String(error) }, peer) }
+                return
+            }
+            case "auto_input": {
+                try { if (typeof message.data !== "string") throw new Error("Invalid terminal input"); this.#o.runner.input(String(message.path), message.data) }
+                catch (error) { this.#o.link.send({ t: "auto_error", path: String(message.path), message: String(error) }, peer) }
+                return
+            }
+            case "auto_eval": return void this.#o.runner.evaluate(String(message.path), String(message.code)).catch(error => this.#o.link.send({ t: "auto_error", path: String(message.path), message: String(error) }, peer))
             case "auto_stop": return void this.#o.runner.stop(String(message.path)).catch(error => this.#o.link.send({ t: "auto_error", path: String(message.path), message: String(error) }, peer))
             case "auto_restart": return void this.#o.runner.stop(String(message.path)).then(() => this.#o.runner.start(String(message.path))).catch(error => this.#o.link.send({ t: "auto_error", path: String(message.path), message: String(error) }, peer))
             case "auto_delete": return void this.#o.runner.remove(String(message.path)).catch(error => this.#o.link.send({ t: "auto_error", path: String(message.path), message: String(error) }, peer))
-            case "auto_logs": return void this.#o.link.send({ t: "auto_logs", path: String(message.path), entries: this.#o.runner.logs(String(message.path)) }, peer)
+            case "auto_logs": return void this.#o.link.send({ t: "auto_logs", path: String(message.path), entries: this.#o.runner.logs(String(message.path)), runs: this.#o.runner.history(String(message.path)) }, peer)
             case "auto_clear_logs": return this.#o.runner.clear_logs(String(message.path))
             case "fastfetch": return void this.#snapshot().then(snapshot => this.#o.link.send({ t: "fastfetch", text: snapshot.text, taken_at: snapshot.taken_at }, peer))
             case "site_open": return void this.#o.sites.open(message.key, message.url, message.profile, message.parent_profile)
@@ -160,7 +171,7 @@ export class Agent {
 
     #send_state(peer: string): void {
         if (this.#o.host_info) void this.#o.host_info().then(info => this.#o.link.send({ t: "host_info", info }, peer), () => {})
-        this.#o.link.send({ t: "auto_state", scripts: this.#o.runner.list() }, peer)
+        this.#o.link.send({ t: "auto_state", scripts: this.#o.runner.list(), program_views: true }, peer)
         this.#o.link.send({ t: "windows", windows: this.#o.windows.list() }, peer)
     }
 

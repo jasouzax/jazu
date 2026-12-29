@@ -56,6 +56,10 @@ export function headers_file(inline_hashes: string[], style_hashes: string[] = [
         "  Cache-Control: no-store",
         "/assets/*",
         "  Cache-Control: public, max-age=31536000, immutable",
+        // The program bootstrap is public code loaded by an opaque sandbox; no user source travels in its request.
+        "/assets/runtime/program_frame.*.js",
+        "  Cross-Origin-Resource-Policy: cross-origin",
+        "  Access-Control-Allow-Origin: *",
         ...mutable_asset_paths.flatMap(path => [path, "  Cache-Control: no-cache"]),
         ...text("/manifest.json", "application/manifest+json; charset=utf-8", 3600),
         ...text("/manifest.webmanifest", "application/manifest+json; charset=utf-8", 3600),

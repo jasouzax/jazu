@@ -1,12 +1,27 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { Log_Store, log_stamp, count_label, max_log_entries } from "../../../desk/server/script_model.ts"
+import { Log_Store, log_stamp, max_log_entries } from "../../../desk/server/script_model.ts"
 import { select_case, plugin_matches, type plugin_info, type plugin_case } from "../../../shared/content/plugin.ts"
 import { load_site } from "../../../engine/load/model.ts"
 import { load_config } from "../../../shared/config.ts"
 import { new_diagnostics } from "../../../shared/diag.ts"
 
 const line = (id: number, level: "log" | "error" = "log") => ({ id, time: 1000 + id, level, text: `line ${id}` })
+
+test("run histories update by identity, copy wire snapshots and retain the latest fifty", () => {
+    const store = new Log_Store()
+    const run = { id: "first", time: 1, phase: "setup" as const }
+    store.update_run("source", run)
+    store.update_run("source", { ...run, phase: "success" })
+    assert.equal(store.runs("source").length, 1)
+    assert.equal(store.runs("source")[0].phase, "success")
+    assert.equal(run.phase, "setup")
+    for (let index = 0; index < 60; index++) store.update_run("source", { id: String(index), time: index, phase: "success" })
+    assert.equal(store.runs("source").length, 50)
+    assert.equal(store.runs("source")[0].id, "10")
+    store.clear("source")
+    assert.deepEqual(store.runs("source"), [])
+})
 
 test("log store: set replaces, add appends, duplicates of a replayed line are ignored, 1000 lines at most", () => {
     const store = new Log_Store()
@@ -15,21 +30,17 @@ test("log store: set replaces, add appends, duplicates of a replayed line are ig
     store.add("/a.auto.js", line(3, "error"))
     assert.deepEqual(store.get("/a.auto.js").map(entry => entry.id), [1, 2, 3])
     assert.deepEqual(store.get("/a.auto.js", true).map(entry => entry.id), [3])
-    assert.equal(store.has_error("/a.auto.js"), true)
-    assert.equal(store.count("/other"), 0)
+    assert.equal(store.get("/other").length, 0)
     for (let id = 10; id < 10 + max_log_entries + 5; id++) store.add("/a.auto.js", line(id))
-    assert.equal(store.count("/a.auto.js"), max_log_entries)
+    assert.equal(store.get("/a.auto.js").length, max_log_entries)
     assert.equal(store.get("/a.auto.js")[0].id > 3, true)
     store.clear("/a.auto.js")
-    assert.equal(store.count("/a.auto.js"), 0)
+    assert.equal(store.get("/a.auto.js").length, 0)
 })
 
-test("log stamps follow the given offset and counts use the language's templates", () => {
+test("log stamps follow the given offset", () => {
     assert.equal(log_stamp(Date.UTC(2026, 10, 19, 14, 3, 9), 0), "2026-11-19 14:03:09")
     assert.equal(log_stamp(Date.UTC(2026, 10, 19, 14, 3, 9), 480), "2026-11-19 22:03:09")
-    assert.equal(count_label(1, "{n} message", "{n} messages"), "1 message")
-    assert.equal(count_label(12, "{n} message", "{n} messages"), "12 messages")
-    assert.equal(count_label(0, "{n} message", "{n} messages"), "0 messages")
 })
 
 // The window's body is the first plugin (default last) whose case accepts the resource: what prepare_plugins does for an ordinary window

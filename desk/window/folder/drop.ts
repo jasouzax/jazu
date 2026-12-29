@@ -7,6 +7,29 @@ export type imported_entry =
     | { name: string, kind: "file", file: () => Promise<File> }
     | { name: string, kind: "directory", entries: () => AsyncIterable<imported_entry> }
 
+/** Native folder pickers expose relative paths rather than directory handles. */
+export function imports_from_files(files: File[], strip_root = false): imported_entry[] {
+    const paths = files.map(file => {
+        const parts = (file.webkitRelativePath || file.name).split("/")
+        if (strip_root && file.webkitRelativePath && parts.length > 1) parts.shift()
+        if (parts.some(part => !part || part === "." || part === ".." || /[\\\0]/.test(part))) throw new Error(text("files_bad_name"))
+        return { file, parts }
+    })
+    const collect = (paths: { file: File, parts: string[] }[]): imported_entry[] => {
+        const groups = new Map<string, typeof paths>()
+        for (const item of paths) { const group = groups.get(item.parts[0]) ?? []; group.push(item); groups.set(item.parts[0], group) }
+        return [...groups].map(([name, group]) => {
+            if (group[0].parts.length === 1) {
+                if (group.length !== 1) throw new Error(text("files_exists"))
+                return { name, kind: "file", file: async () => group[0].file }
+            }
+            if (group.some(item => item.parts.length === 1)) throw new Error(text("files_exists"))
+            return { name, kind: "directory", entries: async function* () { yield* collect(group.map(item => ({ ...item, parts: item.parts.slice(1) }))) } }
+        })
+    }
+    return collect(paths)
+}
+
 type legacy_entry = {
     name: string, isDirectory: boolean
     file: (done: (file: File) => void, fail: (error: unknown) => void) => void

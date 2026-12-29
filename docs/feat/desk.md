@@ -8,7 +8,7 @@
 
 ## Status
 
-- [/] Public usability and startup reliability follow the [Desk work queue](../../desk/TODO.md). Offline hints preserve loaded tools, generated output repairs same-size stale bytes, and optional loading animations have bounded waits. Cold-load/theme regressions, project auto-start and advanced media editing remain open; see [client lifecycle](../src/client.md).
+- [/] Public usability and startup reliability follow the [Desk work queue](../../desk/TODO.md). Offline hints preserve loaded tools, generated output repairs same-size stale bytes, and optional loading animations have bounded waits. Program views now share persistent execution sessions, grouped terminals and display tabs; Development opens a Codebase with automatic entrypoint execution. Broader language/project support, cold-load/theme regressions and advanced media editing remain open; see [program views](../src/desk.md#program-views-and-development) and [client lifecycle](../src/client.md).
 
 - [?] Keyboard workspace navigation uses Ctrl in web/app mode and Super in a GUI desktop session, with one Tab stop per menu list, arrow/Home/End browsing, one focus stop per combined item header, Enter activation with expansion, Space disclosure, roving toolbar/tab focus and inert hidden menus. Overview adds site-footer editing, contextual empty-block/section cycling, WYSIWYG abstracts/lists/algorithms, history and Apply-on-Escape; shared maps add one-shot tools, direct shape labels, remembered formatting, multi-element clipboard/history and keyboard movement/selection. See [keyboard behavior](../src/desk.md) and [research editing](../src/editor.md).
 

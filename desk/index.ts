@@ -89,7 +89,7 @@ export type desk_window = {
     parent: desk_window | null
     // what the user picked in a child (a type, a mode, a resource): that decides the flow with the parent (desk_flow_rules.ts)
     conversion?: Options
-    development?: "python" | "c"
+    development?: "python" | "c" | "html" | "project"
     sources?: desk_window[]
     picks: Child_Picks
 }

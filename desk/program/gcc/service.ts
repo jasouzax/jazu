@@ -148,6 +148,8 @@ export async function compile_with_llvm(req: LLVMCompileRequest): Promise<LLVMCo
 }
 
 export async function run_wasm_instance(options: {
+    onStarted?: () => void
+    signal?: AbortSignal
     wasmBytes: Uint8Array
     argv?: string[]
     env?: Record<string, string>
@@ -155,6 +157,7 @@ export async function run_wasm_instance(options: {
     onStdout?: (text: string) => void
     onStderr?: (text: string) => void
 }): Promise<number> {
+    options.signal?.throwIfAborted()
     const wasmer = await getWasmer()
     const appPkg = await wasmer.packages.load(options.wasmBytes)
     const appSb = await wasmer.sandboxes.create({
@@ -162,13 +165,17 @@ export async function run_wasm_instance(options: {
         env: options.env
     })
 
+    const abort = () => { void appSb.close().catch((error: unknown) => options.onStderr?.(`Cannot stop WebAssembly sandbox: ${error}\n`)) }
+    options.signal?.addEventListener("abort", abort, { once: true })
     try {
+        options.signal?.throwIfAborted()
         const cmdName = (Array.isArray(appPkg.commands) && appPkg.commands[0]) ? appPkg.commands[0] : (appPkg.entrypoint || "main")
         const proc = await appSb.command(cmdName, options.argv ?? []).spawn({
             stdin: "pipe",
             stdout: "pipe",
             stderr: "pipe"
         })
+        options.onStarted?.()
 
         const decoder = new TextDecoder()
         const stdoutDone = (async () => {
@@ -254,6 +261,7 @@ export async function run_wasm_instance(options: {
         await Promise.all([stdoutDone, stderrDone])
         return result.exitCode
     } finally {
+        options.signal?.removeEventListener("abort", abort)
         await appSb.close().catch(() => {})
     }
 }
@@ -282,6 +290,7 @@ export async function run_wasm_runner(p: proc_api): Promise<number> {
     }
     const appArgv = [resolvedPath.split("/").pop()!, ...p.argv.slice(2)]
     return await run_wasm_instance({
+        onStarted: p.ready, signal: p.signal,
         wasmBytes: bytes,
         argv: appArgv,
         env: p.env,

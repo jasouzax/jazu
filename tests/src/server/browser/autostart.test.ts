@@ -35,6 +35,7 @@ test("running intent survives shutdown and a new runner, while Stop removes it",
     let reads = 0
     const f = fixture(t, async () => { reads++; return "setInterval(() => {}, 100000)" })
     const first = f.create()
+    first.runner.options(f.script, { restart_on_error: true })
     await first.runner.start(f.script)
     assert.deepEqual(new Auto_Start(f.file).list(), [f.script])
     await first.runner.shutdown()
@@ -51,6 +52,7 @@ test("running intent survives shutdown and a new runner, while Stop removes it",
 test("normal completion, including an async final timer, removes saved intent", async t => {
     const f = fixture(t, async () => "setTimeout(async () => { await sleep(40); console.log('finished') }, 1)")
     const { runner, store } = f.create()
+    runner.options(f.script, { restart_on_error: true })
     await runner.start(f.script)
     await wait(15)
     assert.equal(store.has(f.script), true)
@@ -65,7 +67,8 @@ for (const [name, source] of [["runtime", "throw new Error('failed')"], ["syntax
         let reads = 0
         const f = fixture(t, async () => { reads++; return source })
         const { runner, store } = f.create()
-        await runner.start(f.script)
+        runner.options(f.script, { restart_on_error: true })
+    await runner.start(f.script)
         await until(() => reads >= 3 && runner.list()[0]?.restarting === true)
         assert.equal(store.has(f.script), true)
         const delays = runner.logs(f.script).filter(entry => entry.text.startsWith("Restarting in")).map(entry => entry.text)
@@ -83,6 +86,7 @@ test("unreadable scripts remain visible and retry, and Delete cancels them", asy
     let reads = 0
     const f = fixture(t, async () => { reads++; throw new Error("ENOENT") })
     const { runner } = f.create()
+    runner.options(f.script, { restart_on_error: true })
     await runner.start(f.script)
     assert.equal(runner.list()[0].restarting, true)
     await until(() => reads >= 2)
@@ -110,6 +114,7 @@ test("a failed retry can recover and then finish normally", async t => {
     let reads = 0
     const f = fixture(t, async () => ++reads < 2 ? "throw Error('transient')" : "console.log('recovered')")
     const { runner, store } = f.create()
+    runner.options(f.script, { restart_on_error: true })
     await runner.start(f.script)
     await until(() => reads === 2 && !store.has(f.script))
     assert.ok(runner.logs(f.script).some(entry => entry.text === "recovered"))
@@ -120,4 +125,45 @@ test("corrupt restart files are rejected instead of silently erased", t => {
     fs.writeFileSync(f.file, '{"version":1,"scripts":[42]}')
     assert.throws(() => new Auto_Start(f.file), /Invalid/)
     assert.equal(fs.readFileSync(f.file, "utf8"), '{"version":1,"scripts":[42]}')
+})
+
+test("restart choices do not launch an idle script and Stop disarms future retries", async t => {
+    let reads = 0
+    const f = fixture(t, async () => { reads++; return "throw Error('failed')" })
+    const { runner, store } = f.create()
+    runner.options(f.script, { restart_on_error: true })
+    await wait(60); assert.equal(reads, 0); assert.equal(store.has(f.script), false)
+    await runner.start(f.script)
+    await until(() => reads >= 2)
+    await runner.stop(f.script)
+    const stopped = reads
+    runner.options(f.script, { restart_on_error: true })
+    await wait(70); assert.equal(reads, stopped); assert.equal(store.has(f.script), false)
+})
+
+test("manual Start does not opt into failure retries", async t => {
+    let reads = 0
+    const f = fixture(t, async () => { reads++; return "throw Error('failed')" })
+    const { runner, store } = f.create()
+    await runner.start(f.script); await wait(70)
+    assert.equal(reads, 1); assert.equal(store.has(f.script), false)
+    assert.equal(runner.list()[0].restart_on_error, false)
+})
+
+test("saved Codebase changes restart an armed script and Stop removes the watcher", async t => {
+    let reads = 0
+    const f = fixture(t, async () => { reads++; return "setInterval(() => {}, 100000)" })
+    fs.writeFileSync(f.script, "first")
+    const { runner } = f.create()
+    runner.options(f.script, { auto_change: true })
+    fs.writeFileSync(f.script, "still idle")
+    await wait(700); assert.equal(reads, 0)
+    await runner.start(f.script)
+    fs.writeFileSync(path.join(path.dirname(f.script), "helper.js"), "changed")
+    for (let attempt = 0; reads < 2 && attempt < 100; attempt++) await wait(50)
+    assert.equal(reads, 2)
+    assert.equal(runner.history(f.script)[0].phase, "stopped")
+    await runner.stop(f.script)
+    fs.writeFileSync(f.script, "after stop")
+    await wait(700); assert.equal(reads, 2)
 })

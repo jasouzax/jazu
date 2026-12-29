@@ -189,6 +189,10 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
             }
         }
         const pyodide = pyodideInstance
+        // Interactive prompts often have no newline. Batched callbacks hide them while input() waits.
+        const stdout_decoder = new TextDecoder(), stderr_decoder = new TextDecoder()
+        pyodide.setStdout({ write: (bytes: Uint8Array) => { write_stdout(stdout_decoder.decode(bytes, { stream: true })); return bytes.length }, isatty: is_stdin_tty() })
+        pyodide.setStderr({ write: (bytes: Uint8Array) => { write_stderr(stderr_decoder.decode(bytes, { stream: true })); return bytes.length }, isatty: is_stdin_tty() })
         if (show_version) {
             write_stdout(`Python ${pyodide.runPython("import sys; sys.version.split()[0]")}\n`)
             send({ exit: 0 })
@@ -203,6 +207,7 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
         // If -c was passed
         if (code_arg !== null) {
             await pyodide.loadPackagesFromImports(code_arg)
+            send({ started: true })
             await pyodide.runPythonAsync(code_arg)
             if (!force_interactive) {
                 send({ exit: 0 })
@@ -219,7 +224,9 @@ export async function run_program(start: worker_start, send: (value: unknown) =>
                 send({ exit: 2 })
                 return
             }
+            await pyodide.runPythonAsync(`sys.path.insert(0, ${JSON.stringify(absolute_path(cwd, script_file).replace(/\/[^/]*$/, ""))})`)
             await pyodide.loadPackagesFromImports(script_content)
+            send({ started: true })
             await pyodide.runPythonAsync(script_content, { filename: script_file })
             if (!force_interactive) {
                 send({ exit: 0 })

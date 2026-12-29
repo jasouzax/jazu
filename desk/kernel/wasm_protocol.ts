@@ -18,7 +18,7 @@ export type worker_start = {
     argv: string[], env: Record<string, string>, cwd: string, descriptors: descriptor[], snapshot?: fork_state,
 }
 export type rpc_request = { op: string, args: any }
-export type worker_message = rpc_request | { exit: number } | { failure: string }
+export type worker_message = rpc_request | { exit: number } | { failure: string } | { started: true }
 
 // Emscripten errno values (not the host OS's errno numbering).
 export const errno = { EACCES: 2, EAGAIN: 6, EBADF: 8, ECHILD: 12, EEXIST: 20, EINTR: 27, EINVAL: 28, EIO: 29, EISDIR: 31, ENOENT: 44, ENOEXEC: 45, ENOSYS: 52, ENOTDIR: 54, ENOTEMPTY: 55, ENOTTY: 59, EPIPE: 64, EROFS: 69, ESPIPE: 70 }

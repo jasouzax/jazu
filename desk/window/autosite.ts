@@ -75,7 +75,8 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string,
     return element
 }
 
-export function auto_site_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
+export function auto_site_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement, window_id?: number): HTMLElement {
+    const resolve = () => window_id === undefined ? resolve_source(item) : Promise.resolve({ kind: "window" as const, id: window_id })
     const source_document = document_of(item)
     if (source_document !== item) compute_of(item, selected_compute, compute_of(source_document, selected_compute))
     bind_browser_compute(item, signal)
@@ -83,7 +84,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
     const computer = computer_ancestor(compute_of(item, selected_compute))
     if (!native && computer !== "personal-server" && !computer.startsWith("server-") && computer !== "host-computer" && !computer.startsWith("host-computer:")) {
         const root = make("div", "server_site")
-        void resolve_source(item).then(source => {
+        void resolve().then(source => {
             if (signal.aborted) return
             if (source.kind === "browser") { root.append(browser_page_element(source.page, url => show_browser_page(item, url), undefined, source.query, signal)); return }
             if (source.kind !== "site") { root.append(make("p", "server_site_note", source.kind === "error" ? source.message : text("server_offline"))); return }
@@ -101,7 +102,7 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
     const root = make("div", "server_site")
     const note = make("div", "server_site_note")
     root.append(note)
-    void resolve_source(item).then(source => {
+    void resolve().then(source => {
         if (signal.aborted) return
         if (source.kind === "error") { note.textContent = source.message; return }
         note.remove()
@@ -115,12 +116,12 @@ export function auto_site_body(item: desk_window, signal: AbortSignal, fallback:
             }
         }
         if (!agent) { root.append(note); note.textContent = text("server_offline"); return }
-        root.append(...build(item, signal, agent, source))
+        root.append(...build(item, signal, agent, source, window_id !== undefined))
     })
     return root
 }
 
-function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, source: Exclude<Source, { kind: "error" }>): HTMLElement[] {
+function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, source: Exclude<Source, { kind: "error" }>, embedded = false): HTMLElement[] {
     const { link, windows: store } = agent
     let watched: number | null = null
     let asked_open = false
@@ -148,7 +149,7 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
         },
         navigate: action => { const id = owner_id(); if (id !== null) link.send({ t: "window_navigate", id, delta: action === "previous" ? -1 : action === "forward" ? 1 : 0 }) },
     }
-    const restore_navigation = override_navigation(item, navigation)
+    const restore_navigation = embedded ? () => {} : override_navigation(item, navigation)
 
     const feed = make("div", "server_site_feed")
     const canvas = make("canvas", "server_site_canvas")
@@ -192,7 +193,7 @@ function build(item: desk_window, signal: AbortSignal, agent: Agent_Context, sou
         navigation.path = window_info?.url || navigation.path
         navigation.can_back = Boolean(window_info?.can_back)
         navigation.can_forward = Boolean(window_info?.can_forward)
-        sync_navigation(item)
+        if (!embedded) sync_navigation(item)
         if (item.mode === "edit" && window_info && !window_info.devtools && !tools_requested) {
             tools_requested = true
             link.send({ t: "window_devtools", id: window_info.id, open: true })

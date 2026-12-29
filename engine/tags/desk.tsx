@@ -18,6 +18,7 @@ import { collection_icons } from "../../shared/window/collection.ts"
 
 // Words the desk runtime needs in the browser (it builds windows, lists and messages itself). Keys are supplied by the configured language dictionaries.
 const runtime_keys = [
+    "program_host_upgrade", "program_tools", "program_console", "program_reference", "program_errors", "program_clear", "program_auto", "program_retry", "program_empty", "program_javascript", "program_evaluate", "program_upload_folder", "program_phase_setup", "program_phase_compile", "program_phase_running", "program_phase_success", "program_phase_error", "program_phase_stopped", "program_reference_python", "program_reference_c", "program_reference_html", "program_reference_javascript", "program_reference_project", "program_reference_rust",
     "site_overview_meta_name", "site_overview_meta_id", "site_overview_meta_prefix", "site_overview_meta_alt", "site_overview_latex", "site_overview_equ_invalid", "site_overview_invalid_id", "site_overview_figure_node", "site_overview_figure_label", "site_overview_figure_node_add", "site_overview_figure_node_remove", "site_overview_table_row", "site_overview_table_column", "site_overview_table_header", "site_overview_table_add_row", "site_overview_table_remove_row", "site_overview_table_add_column", "site_overview_table_remove_column", "site_overview_table_cell",
     "site_overview_preview", "site_overview_apply", "site_overview_inline_code", "site_overview_source", "site_overview_paper",
     "note_loading", "note_stored_outputs", "note_invalid", "note_undo", "note_redo", "note_add_code", "note_add_markdown", "note_add_raw", "note_kind_code", "note_kind_markdown", "note_kind_raw", "note_move_up", "note_move_down", "note_delete", "note_clear_outputs", "note_cell_source",
@@ -51,11 +52,6 @@ const runtime_keys = [
     "server_script_start",
     "server_script_stop",
     "server_script_clear",
-    "server_script_errors_only",
-    "server_script_message",
-    "server_script_messages",
-    "server_script_empty",
-    "server_script_empty_errors",
     "server_script_running",
     "server_script_stopped",
     "server_script_restarting",

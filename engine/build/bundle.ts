@@ -39,6 +39,7 @@ const runtime_entries: Record<string, string> = {
     "desk_server": "desk/server/desk.ts",
     "desk_server_owner": "desk/server/owner.ts",
     "desk_shell": "desk/window/shell.ts",
+    "program_frame": "desk/window/development/frame.ts",
     "desk_syntax": "desk/window/text/syntax.ts",
     "desk_users": "desk/work/users.ts",
     "desk_vfs": "desk/fs/vfs.ts",
@@ -251,15 +252,17 @@ async function build_static_assets(root: string, build_dir: string, mode: string
 export async function bundle_runtime(files: output_files, mode: string): Promise<{ page: string, theme_switch: string, desk_shell: string, boot: string }> {
     const root = source_root
     const build_dir = join(root, "build")
-    const [static_assets, page, git_history, theme_switch, desk_shell, boot] = await Promise.all([
+    const [static_assets, page, git_history, theme_switch, desk_shell, boot, program_frame] = await Promise.all([
         build_static_assets(root, build_dir, mode),
         bundle_script(root, "page", files, mode),
         bundle_script(root, "git_history", files, mode, "esm"),
         bundle_script(root, "theme_switch", files, mode),
         bundle_script(root, "desk_shell", files, mode),
         esbuild_build({ entryPoints: [join(root, "desk/site/boot.ts")], bundle: true, write: false, format: "iife", minify: true, logLevel: "silent" }),
+        bundle_script(root, "program_frame", files, mode),
     ])
     for (const [k, v] of static_assets) files.set(k, v)
     files.set("assets/git-history.json", JSON.stringify({ module: git_history }))
+    files.set("assets/program-frame.json", JSON.stringify({ script: program_frame }))
     return { page, theme_switch, desk_shell, boot: boot.outputFiles[0].text.trim() }
 }

@@ -1,4 +1,4 @@
-import { test } from "node:test"
+import { test, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
 import { Script_Runner, max_logs_per_script } from "../../../../src/server/browser/runner.ts"
@@ -16,10 +16,13 @@ class Fake_Web extends EventEmitter {
     async close(): Promise<boolean> { this.closed = true; this.emit("close"); return true }
 }
 
+const runners: Script_Runner[] = []
+afterEach(async () => { await Promise.all(runners.splice(0).map(runner => runner.shutdown())) })
 function setup(files: Record<string, string>) {
     Fake_Web.opened = []
     const apis = new Api_Registry()
     const runner = new Script_Runner({ read_source: async file => { if (!(file in files)) throw new Error("ENOENT"); return files[file] }, web_class: Fake_Web as any, apis, root: process.cwd(), catch_stray: false })
+    runners.push(runner)
     const events: [string, ...unknown[]][] = []
     for (const name of ["status", "logs_cleared"]) runner.on(name, (...args) => events.push([name, ...args]))
     return { runner, apis, events }
@@ -47,7 +50,7 @@ test("a script that finishes logs Started, its output and Ended", async () => {
     await settle()
     assert.deepEqual(texts(runner, "/a.auto.js"), ["system:Started", "log:hi 1", "warn:careful", "system:Ended"])
     assert.equal(runner.is_running("/a.auto.js"), false)
-    assert.deepEqual(events.filter(event => event[0] === "status").map(event => event[2]), [true, false])
+    assert.deepEqual(events.filter(event => event[0] === "status").map(event => event[2]), [true, true, true, false])
 })
 
 test("only .auto.js files run and an unreadable file is a log line", async () => {
@@ -55,7 +58,8 @@ test("only .auto.js files run and an unreadable file is a log line", async () =>
     await runner.start("/a.js")
     assert.deepEqual(runner.list(), [])
     await runner.start("/missing.auto.js")
-    assert.match(runner.logs("/missing.auto.js")[0].text, /Cannot read/)
+    await settle()
+    assert.match(runner.logs("/missing.auto.js")[1].text, /Cannot read/)
     assert.equal(runner.is_running("/missing.auto.js"), false)
 })
 
@@ -74,7 +78,7 @@ test("a timer makes the script a service until it is stopped; stop wakes sleeper
     await runner.start("/svc.auto.js")
     await settle(40)
     assert.equal(runner.is_running("/svc.auto.js"), true)
-    assert.deepEqual(runner.list().map(({ started_at, restart_at, ...entry }) => entry), [{ path: "/svc.auto.js", running: true, windows: 1 }])
+    assert.deepEqual(runner.list().map(({ path, running, windows }) => ({ path, running, windows })), [{ path: "/svc.auto.js", running: true, windows: 1 }])
     assert.ok(runner.list()[0].started_at! <= Date.now())
     assert.ok(texts(runner, "/svc.auto.js").includes("log:tick"))
     await runner.stop("/svc.auto.js")
@@ -115,10 +119,12 @@ test("logs are capped, clearable, and open_window adds a blank window without ru
     assert.equal(runner.logs("/l.auto.js").length, max_logs_per_script)
     runner.clear_logs("/l.auto.js")
     assert.equal(runner.logs("/l.auto.js").length, 0)
+    assert.equal(runner.history("/l.auto.js").length, 1)
+    assert.equal(runner.history("/l.auto.js")[0].phase, "success")
     assert.ok(events.some(event => event[0] === "logs_cleared"))
     assert.equal(runner.open_window("/w.auto.js"), true)
     assert.equal(runner.open_window("/w.txt"), false)
-    assert.deepEqual(runner.list().map(({ started_at, restart_at, ...entry }) => entry).find(item => item.path === "/w.auto.js"), { path: "/w.auto.js", running: false, windows: 1 })
+    assert.deepEqual(runner.list().map(({ path, running, windows }) => ({ path, running, windows })).find(item => item.path === "/w.auto.js"), { path: "/w.auto.js", running: false, windows: 1 })
 })
 
 test("deleting a session stops its APIs and windows and forgets logs without deleting source", async () => {
@@ -148,4 +154,39 @@ test("deleting a stopped session also closes windows opened without running its 
     await runner.remove("/stopped.auto.js")
     assert.equal(Fake_Web.opened[0].closed, true)
     assert.deepEqual(runner.list(), [])
+})
+
+test("run metadata exists before source loading and Stop prevents a delayed source from executing", async () => {
+    let resolve!: (source: string) => void
+    const runner = new Script_Runner({ read_source: () => new Promise(done => { resolve = done }), web_class: Fake_Web as any, apis: new Api_Registry(), root: process.cwd(), catch_stray: false })
+    runners.push(runner)
+    const starting = runner.start("/loading.auto.js")
+    assert.equal(runner.history("/loading.auto.js")[0].phase, "setup")
+    assert.equal(runner.logs("/loading.auto.js")[0].run_id, runner.history("/loading.auto.js")[0].id)
+    await runner.stop("/loading.auto.js"); resolve("console.log('late')"); await starting
+    assert.equal(runner.history("/loading.auto.js")[0].phase, "stopped")
+    assert(!runner.logs("/loading.auto.js").some(entry => entry.text === "late"))
+})
+
+test("JavaScript evaluation retains source scope and cannot target a stopped run", async () => {
+    const { runner } = setup({ "/scope.auto.js": "let answer = 40; await sleep(100000)" })
+    await runner.start("/scope.auto.js")
+    await runner.evaluate("/scope.auto.js", "answer += 2")
+    assert(runner.logs("/scope.auto.js").some(entry => entry.text === "42"))
+    const first = runner.history("/scope.auto.js")[0].id
+    await runner.stop("/scope.auto.js")
+    await assert.rejects(runner.evaluate("/scope.auto.js", "answer"), /unavailable/)
+    await runner.start("/scope.auto.js")
+    assert.notEqual(runner.history("/scope.auto.js")[1].id, first)
+    assert.equal(runner.history("/scope.auto.js")[0].phase, "stopped")
+})
+
+test("terminal stdin is scoped to a run and remains separate from JavaScript evaluation", async () => {
+    const { runner } = setup({ "/input.auto.js": "const rl = require('node:readline').createInterface({ input: process.stdin }); const line = await new Promise(done => rl.once('line', done)); console.log('INPUT', line); rl.close()" })
+    await runner.start("/input.auto.js")
+    runner.input("/input.auto.js", "hello\r")
+    await settle()
+    assert(runner.logs("/input.auto.js").some(entry => entry.text === "INPUT hello"))
+    assert.equal(runner.history("/input.auto.js")[0].phase, "success")
+    assert(runner.logs("/input.auto.js").every(entry => entry.run_id === runner.history("/input.auto.js")[0].id))
 })

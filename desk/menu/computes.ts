@@ -88,6 +88,8 @@ function forget_browser_data(id: string): void {
     if (profile && views_ready()) views_client().forget(profile)
 }
 export function has_compute(id: string): boolean { return computes.has(id) }
+/** Capture a computer's filesystem for work that outlives the current Files selection. */
+export function compute_filesystem(id: string): fs_node | undefined { return computes.get(id)?.root }
 // A real machine answers for itself: the virtual router neither addresses it nor switches its internet off
 export function compute_is_real(id: string): boolean { return !!computes.get(id)?.real }
 export function selected_hostname(): string {

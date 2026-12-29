@@ -5,6 +5,7 @@ import { virtual_network, load_network } from "../menu/computes/network.ts"
 import { media_editor } from "./media/editor.ts"
 import { mount_device_folder } from "../menu/computes.ts"
 import { development_body } from "./development.ts"
+import { language_of } from "./development/project.ts"
 import { conversion_body } from "../conversion/body.ts"
 import { text_layout_body } from "./text.ts"
 import { sync_save, save_window } from "../action/save.ts"
@@ -278,7 +279,7 @@ function body_for(item: desk_window): void {
     release_url(item)
     const controller = new AbortController()
     renders.set(item, controller)
-    if (item.development && !item.folder_view && item.parent && item.mode === "view" && item.parent.file) {
+    if (!item.folder_view && item.mode === "view" && !["compare", "convert"].includes(flow_kind_of(item)) && (item.development || (!item.picks.own && item.parent?.development) || (document_of(item).file && language_of(item.name, item.mime)))) {
         set_body(item, development_body(item, controller.signal)); sync_save(item); return
     }
     const collection = collection_body(item, controller.signal)
@@ -365,7 +366,7 @@ export function render_window(item: desk_window): void {
             Object.assign(item, { [key]: source[key] })
         }
     }
-    if (item.folder_view && state.desk?.dataset.workflow) {
+    if (item.folder_view && state.desk?.dataset.workflow && state.desk.dataset.workflow !== "development") {
         const mime = item.collection_mime || item.mime
         const format = mime_info_of(mime)?.label || mime
         item.el.dataset.name = !item.parent && state.desk.dataset.workflow === "image-to-pdf" ? text("conversion_images")

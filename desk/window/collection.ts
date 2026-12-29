@@ -15,7 +15,7 @@ import { hiding_dotfiles } from "../fs/opfs.ts"
 import { bind_collection_actions, collection_icon, download_collection } from "./collection/controls.ts"
 import { append_entries, delete_entries, edited_entries, entry_directory, entry_key, entry_name, is_directory, rename_entry, selected_entries, type Collection_Entry as Entry } from "./collection/model.ts"
 import { compile_collection_file } from "./development.ts"
-import type { imported_entry } from "./folder/drop.ts"
+import { imports_from_files, type imported_entry } from "./folder/drop.ts"
 export type { Collection_Entry } from "./collection/model.ts"
 
 type Derived = { inputs: Entry[], combined: boolean, mime: string, options: string, entries: (Entry[] | null)[], errors: Map<string, string>, listeners: Set<() => void> }
@@ -70,7 +70,7 @@ function changed(item: desk_window): void {
 }
 
 export function add_uploads(item: desk_window, files: File[]): Promise<void> {
-    return add_imports(item, files.map(file => ({ kind: "file", name: file.name, file: async () => file })))
+    return add_imports(item, imports_from_files(files))
 }
 
 export function add_imports(item: desk_window, imports: imported_entry[]): Promise<void> {
@@ -128,7 +128,7 @@ function start_collection_job(item: desk_window, parent: desk_window, current: D
     if (current.combined ? !pending(item) : !current.inputs.some((source, index) => active.has(entry_key(source)) && !current.entries[index])) return
     cancel_collection(item); current.errors.clear()
     const job = { cache: current, controller: new AbortController() }, signal = job.controller.signal
-    const options = { ...item.conversion }, development = item.development, mode = parent.mode, path_hint = collection_active(parent) ? "" : parent.path
+    const options = { ...item.conversion }, development = item.development === "python" || item.development === "c" ? item.development : undefined, mode = parent.mode, path_hint = collection_active(parent) ? "" : parent.path
     jobs.set(item, job)
     void (async () => {
         if (current.combined) {
@@ -314,13 +314,20 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
         }
         repaint_selection(); update_state()
     }
-    bind_collection_actions(item, body, status, {
+    const actions = bind_collection_actions(item, body, status, {
         entries: all, selected: selection.selection,
         rename: (entry, name) => { rename_entry(item, all(), entry, name); changed(item) },
         remove: keys => { delete_entries(item, all(), keys); selection.selection.clear(); changed(item) },
         append: entries => { append_entries(item, all(), entries); changed(item) },
         refresh: repaint_selection, upload: () => input.click(),
     }, signal)
+    if (!parent && state.desk?.dataset.workflow === "development") {
+        const folder = document.createElement("input"), choose = document.createElement("label"), create = document.createElement("button")
+        folder.type = "file"; folder.multiple = true; folder.setAttribute("webkitdirectory", ""); folder.setAttribute("aria-label", text("program_upload_folder"))
+        choose.className = "desk_collection_upload"; choose.append(document.createTextNode(text("program_upload_folder")), folder)
+        folder.addEventListener("change", () => { void add_imports(item, imports_from_files(Array.from(folder.files ?? []), true)).catch(report); folder.value = "" }, { signal })
+        create.type = "button"; create.textContent = text("files_new_file"); create.addEventListener("click", actions.create_file, { signal }); controls.append(choose, create)
+    }
     body.addEventListener("click", event => { if (event.target === grid || event.target === body) { selection.selection.clear(); repaint_selection(); body.focus() } }, { signal })
     body.addEventListener("dragover", event => { if (event.dataTransfer?.types.includes("application/x-jazu-collection")) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = "copy" } }, { signal })
     body.addEventListener("drop", event => {

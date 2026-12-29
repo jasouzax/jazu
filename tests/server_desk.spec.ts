@@ -85,7 +85,7 @@ async function owner(page: Page, stale_plugins = false, multiple_nodes = false) 
         route.onMessage(raw => {
             if (raw === "ping") return route.send("pong")
             const message = JSON.parse(String(raw)); messages.push(multiple_nodes ? { ...message, node } : message)
-            if (message.t === "auto_state") { send({ t: "auto_state", scripts: script_present ? [{ path: "/run.auto.js", running: script_running, windows: 1 }] : [] }); send({ t: "windows", windows }) }
+            if (message.t === "auto_state") { send({ t: "auto_state", program_views: true, scripts: script_present ? [{ path: "/run.auto.js", running: script_running, windows: 1, run: { id: "fixture", time: 1000, phase: script_running ? "running" : "stopped" } }] : [] }); send({ t: "windows", windows }) }
             if (message.t === "pty_open") {
                 if (message.command !== undefined) { send({ t: "pty_out", id: message.id, data: Buffer.from(`ONE_OFF_${node}\r\n`).toString("base64") }); send({ t: "pty_exit", id: message.id, code: 0 }) }
                 else send({ t: "pty_out", id: message.id, data: Buffer.from(multiple_nodes ? `\x1b]133;A\x07jason@${node}.jasouza:~$ ` : "jason@jasouza:/home/jason$ ").toString("base64") })
@@ -94,7 +94,7 @@ async function owner(page: Page, stale_plugins = false, multiple_nodes = false) 
                 const input = Buffer.from(message.data, "base64").toString()
                 send({ t: "pty_out", id: message.id, data: Buffer.from((multiple_nodes && input.includes("\r") ? `\x1b]133;A\x07jason@${node}.jasouza:~$ ` : "") + (input === "\x03" ? "^C\r\njason@jasouza:/home/jason$ " : input.includes("\r") ? "\r\nPi stdout\r\nPi stderr\r\nbash: fastfetch: command not found\r\njason@jasouza:/home/jason$ " : input)).toString("base64") })
             }
-            if (message.t === "auto_logs") send({ t: "auto_logs", path: message.path, entries: [] })
+            if (message.t === "auto_logs") send({ t: "auto_logs", path: message.path, entries: [], runs: [{ id: "fixture", time: 1000, phase: script_running ? "running" : "stopped" }] })
             if (message.t === "fastfetch") send({ t: "fastfetch", text: "Test Pi", taken_at: Date.now() })
             if (message.t === "fs") {
                 let result: any = { op: message.op }
@@ -124,7 +124,7 @@ async function owner(page: Page, stale_plugins = false, multiple_nodes = false) 
             if (message.t === "window_close") { const index = windows.findIndex(window => window.id === message.id); windows.splice(index, 1); send({ t: "window_removed", id: message.id }) }
             if (message.t === "auto_stop" || message.t === "auto_start") {
                 script_present = true; script_running = message.t === "auto_start"
-                send({ t: "auto_status", path: message.path, running: script_running })
+                send({ t: "auto_status", path: message.path, running: script_running, run: { id: "fixture", time: 1000, phase: script_running ? "running" : "stopped" } })
             }
             if (message.t === "auto_delete") {
                 script_present = false; script_running = false
@@ -309,6 +309,7 @@ test("AutoJS windows manage only their saved source on the pinned node", async (
     await page.getByRole("combobox", { name: "Server", exact: true }).selectOption("office")
     await panel.locator('[data-session-uri="file:///run.auto.js"]').click()
     const window = page.locator(".desk_wbox").last(), disclosure = window.locator(".server_script_apis")
+    await window.getByRole("button", { name: "Reference", exact: true }).click()
     await disclosure.locator(":scope > summary").click()
     const apis = disclosure.locator(".server_api_sessions"), source = apis.locator('input[name="source"]')
     await expect(source).toHaveValue("/run.auto.js"); await expect(source).toHaveAttribute("readonly", "")
@@ -316,11 +317,13 @@ test("AutoJS windows manage only their saved source on the pinned node", async (
     await expect(apis.locator('[data-api-key="unrelated/v1"]')).toHaveCount(0)
     for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport)
+        if (viewport.width < 600 && await page.locator("#head_menu").evaluate(node => node.hasAttribute("open"))) await page.locator("#head_menu > summary").click()
+        await expect(window).toBeVisible()
         const bounds = await disclosure.evaluate(node => {
-            const box = node.getBoundingClientRect(), root = node.closest(".server_script")!.getBoundingClientRect()
+            const box = node.getBoundingClientRect(), root = node.closest(".desk_program")!.getBoundingClientRect()
             return { height: box.height, bottom: box.bottom, available: root.height, end: root.bottom }
         })
-        expect(bounds.height).toBeLessThanOrEqual(bounds.available / 2 + 2)
+        expect(bounds.height).toBeLessThanOrEqual(bounds.available + 2)
         expect(bounds.bottom).toBeLessThanOrEqual(bounds.end + 2)
         await window.screenshot({ path: `.cache/autojs-api-${viewport.width}.png` })
     }
@@ -573,16 +576,39 @@ test("touch clicks use the same native input channel as mouse clicks", async ({ 
 })
 
 
+test("automation views share grouped logs and keep browser displays inside the program", async ({ page }) => {
+    const api = await owner(page), panel = await sessions(page)
+    await panel.locator('[data-session-uri="file:///run.auto.js"]').click()
+    const pane = page.locator('.desk_wbox').last()
+    const count = await page.locator('.desk_wbox').count()
+    await pane.getByRole('tab', { name: 'Script page', exact: true }).click()
+    await expect(pane.locator('.server_site_canvas')).toBeVisible()
+    await expect(pane.locator('.desk_wbox_head_path')).toHaveValue('file:///run.auto.js')
+    await expect(page.locator('.desk_wbox')).toHaveCount(count)
+    await pane.getByRole('tab', { name: 'Console', exact: true }).click()
+    api.send({ t: 'auto_log', path: '/run.auto.js', entry: { id: 1, time: 1001, run_id: 'fixture', level: 'log', text: 'first run' } })
+    await expect(pane.getByRole('log')).toContainText('first run')
+    api.send({ t: 'auto_status', path: '/run.auto.js', running: true, runs: [{ id: 'fixture', time: 1000, phase: 'success' }, { id: 'next', time: 2000, phase: 'running' }] })
+    api.send({ t: 'auto_log', path: '/run.auto.js', entry: { id: 2, time: 2001, run_id: 'next', level: 'error', text: 'second run error' } })
+    await expect(pane.locator('.desk_program_run')).toHaveCount(2)
+    await expect(pane.locator('.desk_program_run[open]')).toHaveCount(1)
+    await expect(pane.locator('.desk_program_run[open]').getByRole('log')).toContainText('second run error')
+    const input = pane.getByRole('textbox', { name: 'JavaScript expression or command' })
+    await input.fill('1 + 1'); await input.press('Enter')
+    await expect.poll(() => api.messages.some(message => message.t === 'auto_eval' && message.path === '/run.auto.js' && message.code === '1 + 1')).toBe(true)
+    await pane.locator('.desk_program_run[open] .xterm-helper-textarea').pressSequentially('hello')
+    await expect.poll(() => api.messages.some(message => message.t === 'auto_input' && message.path === '/run.auto.js')).toBe(true)
+})
+
 test("a script waiting to restart can be stopped from Sessions and its log view", async ({ page }) => {
     const api = await owner(page), panel = await sessions(page)
     await panel.locator('[data-session-uri="file:///run.auto.js"]').click()
     const pane = page.locator('.desk_wbox').last()
-    await expect(pane.locator('.server_script_state')).toHaveText('Running')
-    api.send({ t: "auto_status", path: "/run.auto.js", running: false, autostart: true, restarting: true })
-    await expect(pane.locator('.server_script_state')).toHaveText('Restarting')
-    await expect(pane.locator('.server_script_toggle')).toHaveText('Stop')
-    await pane.locator('.server_script_toggle').click()
-    await expect(pane.locator('.server_script_state')).toHaveText('Stopped')
+    await expect(pane.locator('.desk_program_run')).toHaveAttribute('data-phase', 'running')
+    api.send({ t: "auto_status", path: "/run.auto.js", running: false, autostart: true, restarting: true, run: { id: "fixture", time: 1000, phase: "error" } })
+    await expect(pane.locator('.desk_program_run')).toHaveAttribute('data-phase', 'error')
+    await pane.getByRole('button', { name: 'Stop', exact: true }).click()
+    await expect(pane.locator('.desk_program_run')).toHaveAttribute('data-phase', 'stopped')
     api.send({ t: "auto_status", path: "/run.auto.js", running: false, autostart: true, restarting: true })
     const session = panel.locator('.server_session_script')
     await expect(session.locator('[data-session-action="stop"]')).toHaveCount(1)

@@ -51,6 +51,8 @@ export function expand_desks(model: site_model): void {
         }
         add("python", "Python", "", { environment: "python" })
         add("c", "C", "", { environment: "c" })
+        add("html", "HTML", "text/html", { environment: "html" })
+        add("development", japanese ? "開発環境" : "Development", "", { environment: "project" }, [{ name: japanese ? "コードベース" : "Codebase", folder: "true", edit: "true" }, { name: japanese ? "出力" : "Output", split: "1", view: "true" }])
         add("network", "Network", "", { network: "true" })
     }
 }

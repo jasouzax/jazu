@@ -61,8 +61,10 @@ export type Fs_Code = "ENOENT" | "EEXIST" | "ENOTDIR" | "EISDIR" | "ENOTEMPTY" |
 // ---- scripts -------------------------------------------------------------------------------------------------------------------------
 
 export type Log_Level = "log" | "info" | "debug" | "warn" | "error" | "system"
-export type Log_Entry = { id: number, time: number, level: Log_Level, text: string }
-export type Script_Info = { path: string, running: boolean, windows: number, autostart?: boolean, restarting?: boolean, started_at?: number, restart_at?: number }
+export type Program_Phase = "setup" | "compile" | "running" | "success" | "error" | "stopped"
+export type Program_Run = { id: string, time: number, phase: Program_Phase }
+export type Log_Entry = { id: number, time: number, level: Log_Level, text: string, run_id?: string, stream?: boolean }
+export type Script_Info = { path: string, running: boolean, windows: number, autostart?: boolean, restarting?: boolean, started_at?: number, restart_at?: number, run?: Program_Run, auto_change?: boolean, restart_on_error?: boolean }
 
 // ---- windows (the live feed) -----------------------------------------------------------------------------------------------------------
 
@@ -101,6 +103,9 @@ export type Client_Message =
     | { t: "pty_resize", id: number, cols: number, rows: number }
     | { t: "pty_close", id: number }
     | { t: "auto_start", path: string }
+    | { t: "auto_options", path: string, auto_change?: boolean, restart_on_error?: boolean }
+    | { t: "auto_input", path: string, data: string }
+    | { t: "auto_eval", path: string, code: string }
     | { t: "auto_stop", path: string }
     | { t: "auto_restart", path: string }
     | { t: "auto_delete", path: string }
@@ -135,10 +140,10 @@ export type Agent_Message =
     | { t: "pty_out", id: number, data: string }
     | { t: "pty_exit", id: number, code: number }
     | { t: "pty_err", id: number, message: string }
-    | { t: "auto_state", scripts: Script_Info[] }
-    | { t: "auto_logs", path: string, entries: Log_Entry[] }
+    | { t: "auto_state", scripts: Script_Info[], program_views?: boolean }
+    | { t: "auto_logs", path: string, entries: Log_Entry[], runs?: Program_Run[] }
     | { t: "auto_log", path: string, entry: Log_Entry }
-    | { t: "auto_status", path: string, running: boolean, autostart?: boolean, restarting?: boolean, started_at?: number, restart_at?: number }
+    | { t: "auto_status", path: string, running: boolean, autostart?: boolean, restarting?: boolean, started_at?: number, restart_at?: number, run?: Program_Run, runs?: Program_Run[], auto_change?: boolean, restart_on_error?: boolean }
     | { t: "auto_deleted", path: string }
     | { t: "auto_logs_cleared", path: string }
     | { t: "auto_error", path: string, message: string }
@@ -182,7 +187,7 @@ export type Public_Status = { online: boolean, owner: boolean, compute_access?: 
 // ---- accepted `t` values ------------------------------------------------------------------------------------------------------------------
 
 export const client_message_types: ReadonlySet<string> = new Set([
-    "fs", "pty_open", "pty_input", "pty_resize", "pty_close", "auto_start", "auto_stop", "auto_restart", "auto_delete", "auto_state", "auto_logs", "auto_clear_logs", "fastfetch",
+    "fs", "pty_open", "pty_input", "pty_resize", "pty_close", "auto_start", "auto_options", "auto_input", "auto_eval", "auto_stop", "auto_restart", "auto_delete", "auto_state", "auto_logs", "auto_clear_logs", "fastfetch",
     "site_open", "site_close", "feed_watch", "window_input", "window_navigate", "window_close", "window_create", "window_devtools", "window_resize",
     "clipboard_copy", "clipboard_paste",
 ])

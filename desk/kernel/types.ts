@@ -47,6 +47,7 @@ export type spawn_options = {
 
 // what a running program gets
 export type proc_api = {
+    ready?: () => void
     uid: number
     gid: number
     pid: number

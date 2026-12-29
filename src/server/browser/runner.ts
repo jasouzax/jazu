@@ -20,7 +20,10 @@ import { createRequire } from 'module';
 import * as path from 'path';
 import { format, inspect } from 'util';
 import * as vm from 'vm';
-import type { Log_Entry, Log_Level, Script_Info } from '../../../shared/protocol/wire.ts';
+import { PassThrough, Writable } from 'node:stream';
+import { watch, type FSWatcher } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import type { Log_Entry, Log_Level, Script_Info, Program_Run } from '../../../shared/protocol/wire.ts';
 import type { Web, web_options } from './web.ts';
 import type { Auto_Start } from './autostart.ts';
 import { Api_Registry } from '../api/prototype.ts';
@@ -50,6 +53,10 @@ export interface Runner_Options {
 }
 
 class Run {
+    readonly info: Program_Run = { id: randomUUID(), time: Date.now(), phase: 'setup' };
+    readonly stdin = new PassThrough();
+    input_line = '';
+    evaluate?: (code: string) => Promise<unknown>;
     readonly script_path: string;
     readonly webs = new Set<Web>();
     readonly timers = new Set<NodeJS.Timeout>();
@@ -78,6 +85,11 @@ export class Script_Runner extends EventEmitter {
     readonly #retries = new Map<string, NodeJS.Timeout>();
     readonly #retry_at = new Map<string, number>();
     readonly #attempts = new Map<string, number>();
+    readonly #history = new Map<string, Program_Run[]>();
+    readonly #restart_enabled = new Set<string>();
+    readonly #auto_change = new Set<string>();
+    readonly #armed = new Set<string>();
+    readonly #watchers = new Map<string, { watcher: FSWatcher, timer?: NodeJS.Timeout }>();
     #shutting_down = false;
     readonly #logs = new Map<string, Log_Entry[]>();
     // Lets an error that nobody caught be traced back to the run it came from
@@ -108,6 +120,67 @@ export class Script_Runner extends EventEmitter {
         return this.#logs.get(script_path) ?? [];
     }
 
+    history(script_path: string): Program_Run[] { return (this.#history.get(script_path) ?? []).map(run => ({ ...run })); }
+
+    options(script_path: string, options: { auto_change?: boolean, restart_on_error?: boolean }): void {
+        script_context(script_path);
+        if (!script_path.endsWith(script_suffix)) throw new Error('Not an automation script');
+        if (typeof options.restart_on_error === 'boolean') {
+            if (options.restart_on_error) this.#restart_enabled.add(script_path); else this.#restart_enabled.delete(script_path);
+            const run = this.#runs.get(script_path);
+            this.#options.autostart?.set(script_path, options.restart_on_error && this.#armed.has(script_path) && !!run && (!run.is_over || run.failed));
+            if (!options.restart_on_error) this.#cancel_retry(script_path);
+        }
+        if (typeof options.auto_change === 'boolean') {
+            if (options.auto_change) this.#auto_change.add(script_path); else this.#auto_change.delete(script_path);
+            try { this.#watch(script_path); }
+            catch (error) { this.#auto_change.delete(script_path); this.#status(script_path); throw error; }
+        }
+        this.#status(script_path);
+    }
+
+    input(script_path: string, data: string): void {
+        const run = this.#runs.get(script_path);
+        if (!run || run.is_over || run.is_stopped) throw new Error('Program is not running');
+        if (data.startsWith('\x1b')) return;
+        if (run.input_line.length + data.length > 65536) throw new Error('Terminal input line exceeds 64 KiB');
+        data = data.replace(/\r\n/g, '\r');
+        let echo = '';
+        for (const character of data) {
+            if (character === '\r' || character === '\n') { this.#context.run(run, () => run.stdin.write(run.input_line + '\n')); run.input_line = ''; echo += '\r\n'; }
+            else if (character === '\x7f' || character === '\b') { if (run.input_line) { run.input_line = run.input_line.slice(0, -1); echo += '\b \b'; } }
+            else if (character === '\x04') { if (run.input_line) run.stdin.write(run.input_line); run.input_line = ''; run.stdin.end(); }
+            else if (character >= ' ' && character !== '\x7f') { run.input_line += character; echo += character; }
+        }
+        if (echo) this.#log(script_path, 'log', echo, run, true);
+    }
+
+    async evaluate(script_path: string, code: string): Promise<void> {
+        const run = this.#runs.get(script_path);
+        if (!run?.evaluate || run.is_stopped) throw new Error('JavaScript context is unavailable');
+        try {
+            const value = await this.#context.run(run, () => run.evaluate!(code));
+            if (!run.is_stopped) this.#log(script_path, 'log', inspect(value, { depth: 4 }), run);
+        } catch (error) { if (!run.is_stopped) this.#log(script_path, 'error', this.#describe(error), run); }
+    }
+
+    #watch(script_path: string): void {
+        const old = this.#watchers.get(script_path);
+        if (old) { old.watcher.close(); clearTimeout(old.timer); this.#watchers.delete(script_path); }
+        if (!this.#auto_change.has(script_path) || !this.#armed.has(script_path)) return;
+        const directory = path.dirname(this.#native(script_path));
+        if (directory === path.parse(directory).root) throw new Error('Choose a project directory for Codebase watching');
+        const entry: { watcher: FSWatcher, timer?: NodeJS.Timeout } = { watcher: watch(directory, { recursive: true }, (_event, filename) => {
+            if (!this.#auto_change.has(script_path) || this.#watchers.get(script_path) !== entry) return;
+            if (filename && /(?:^|[\\/])(?:\.git|node_modules)(?:[\\/]|$)|\.sqlite(?:-wal|-shm)?$/.test(String(filename))) return;
+            clearTimeout(entry.timer);
+            entry.timer = setTimeout(() => { if (this.#armed.has(script_path) && this.#auto_change.has(script_path) && this.#watchers.get(script_path) === entry) void this.restart(script_path).catch(error => this.#log(script_path, 'error', String(error))); }, 600);
+            entry.timer.unref();
+        }) };
+        entry.watcher.on('error', error => { this.#log(script_path, 'error', `Codebase watcher: ${error.message}`); entry.watcher.close(); this.#watchers.delete(script_path); this.#auto_change.delete(script_path); this.#status(script_path); });
+        entry.watcher.unref(); this.#watchers.set(script_path, entry);
+    }
+
     // Every script that ran (or has a window) since the agent started
     list(): Script_Info[] {
         const paths = new Set([...this.#runs.keys(), ...this.#logs.keys(), ...(this.#options.autostart?.list() ?? [])]);
@@ -115,53 +188,61 @@ export class Script_Runner extends EventEmitter {
     }
 
     // ---------- Control ----------
-    #state(script_path: string): { autostart?: boolean, restarting?: boolean, started_at?: number, restart_at?: number } {
-        const timing = { started_at: this.#runs.get(script_path)?.started_at, restart_at: this.#retry_at.get(script_path) };
+    #state(script_path: string): Omit<Script_Info, 'path' | 'running' | 'windows'> {
+        const current = this.#runs.get(script_path);
+        const timing = { started_at: current?.started_at, restart_at: this.#retry_at.get(script_path), restarting: this.#retries.has(script_path), run: current ? { ...current.info } : undefined, auto_change: this.#auto_change.has(script_path), restart_on_error: this.#restart_enabled.has(script_path) };
         if (!this.#options.autostart) return timing;
         const autostart = this.#options.autostart.has(script_path);
-        return { ...timing, autostart, restarting: autostart && !this.is_running(script_path) };
+        return { ...timing, autostart };
     }
 
     #status(script_path: string): void {
-        this.emit('status', script_path, this.is_running(script_path), this.#state(script_path));
+        this.emit('status', script_path, this.is_running(script_path), { ...this.#state(script_path), runs: this.history(script_path) });
     }
 
     async restore(): Promise<void> {
-        await Promise.all((this.#options.autostart?.list() ?? []).map(script => this.start(script)));
+        await Promise.all((this.#options.autostart?.list() ?? []).map(script => { this.#restart_enabled.add(script); return this.start(script); }));
     }
 
     async start(script_path: string): Promise<void> {
         if (this.#shutting_down || !script_path.endsWith(script_suffix) || this.is_running(script_path) || this.#loading.has(script_path)) return;
         script_context(script_path);
-        this.#options.autostart?.set(script_path, true);
+        this.#armed.add(script_path);
         this.#cancel_retry(script_path);
         this.#attempts.delete(script_path);
+        const launching = this.#launch(script_path, () => this.#options.autostart?.set(script_path, this.#restart_enabled.has(script_path)));
+        try { this.#watch(script_path); }
+        catch (error) { this.#auto_change.delete(script_path); this.#log(script_path, 'error', `Cannot watch Codebase: ${error}`); this.#status(script_path); }
+        await launching;
+    }
+
+    async restart(script_path: string): Promise<void> {
+        if (!this.#armed.has(script_path)) return;
+        this.#cancel_retry(script_path);
         await this.#launch(script_path);
     }
 
-    async #launch(script_path: string): Promise<void> {
+    async #launch(script_path: string, prepare?: () => void): Promise<void> {
         if (this.#shutting_down) return;
         const token = Symbol();
         this.#loading.set(script_path, token);
+        const previous = this.#runs.get(script_path), run = new Run(script_path);
+        this.#runs.set(script_path, run);
+        const history = this.#history.get(script_path) ?? [];
+        history.push(run.info); this.#history.set(script_path, history.slice(-50));
+        this.#log(script_path, 'system', 'Started', run);
+        this.#status(script_path);
+        if (previous) { await this.#end_run(previous); this.#finish(previous); }
         let code: string;
-        try { code = await this.#options.read_source(script_context(script_path).path); }
+        try { prepare?.(); code = await this.#options.read_source(script_context(script_path).path); }
         catch (error) {
             if (this.#loading.get(script_path) !== token) return;
             this.#loading.delete(script_path);
-            this.#log(script_path, 'error', `Cannot read ${script_path}: ${error instanceof Error ? error.message : error}`);
-            this.#retry(script_path);
-            this.#status(script_path);
+            this.#report(run, new Error(`Cannot read ${script_path}: ${error instanceof Error ? error.message : error}`));
             return;
         }
         if (this.#loading.get(script_path) !== token || this.#shutting_down) return;
-        const previous = this.#runs.get(script_path);
-        if (previous) await this.#end_run(previous);
-        if (this.#loading.get(script_path) !== token || this.#shutting_down) return;
         this.#loading.delete(script_path);
-        const run = new Run(script_path);
-        this.#runs.set(script_path, run);
-        this.#log(script_path, 'system', 'Started');
-        this.#status(script_path);
         void this.#execute(run, path.basename(script_context(script_path).path), code);
     }
 
@@ -169,11 +250,10 @@ export class Script_Runner extends EventEmitter {
         clearTimeout(this.#retries.get(script_path));
         this.#retries.delete(script_path);
         this.#retry_at.delete(script_path);
-        this.#loading.delete(script_path);
     }
 
     #retry(script_path: string): void {
-        if (this.#shutting_down || !this.#options.autostart?.has(script_path)) return;
+        if (this.#shutting_down || !this.#armed.has(script_path) || !this.#restart_enabled.has(script_path)) return;
         const attempt = this.#attempts.get(script_path) ?? 0;
         this.#attempts.set(script_path, attempt + 1);
         const delay = Math.min(this.#options.restart_max_ms ?? 60_000, (this.#options.restart_min_ms ?? 1000) * 2 ** Math.min(attempt, 16));
@@ -189,6 +269,7 @@ export class Script_Runner extends EventEmitter {
     }
 
     async stop(script_path: string): Promise<void> {
+        this.#armed.delete(script_path); this.#loading.delete(script_path); this.#watch(script_path);
         this.#options.autostart?.set(script_path, false);
         this.#cancel_retry(script_path);
         this.#attempts.delete(script_path);
@@ -204,13 +285,18 @@ export class Script_Runner extends EventEmitter {
     // Shutdown is different from Stop: persisted intent survives the process.
     async shutdown(): Promise<void> {
         this.#shutting_down = true;
+        for (const script of this.#armed) { this.#armed.delete(script); this.#watch(script); }
         for (const script of new Set([...this.#retries.keys(), ...this.#loading.keys()])) this.#cancel_retry(script);
+        this.#loading.clear();
         await Promise.all([...this.#runs.values()].map(async run => { await this.#end_run(run); this.#finish(run); }));
     }
 
     // Remove the session, including stopped runs and manually opened windows.
     // Its source file is independent of runtime state and stays in Files.
     async remove(script_path: string): Promise<void> {
+        this.#loading.delete(script_path);
+        this.#armed.delete(script_path); this.#watch(script_path);
+        this.#auto_change.delete(script_path); this.#restart_enabled.delete(script_path);
         this.#options.autostart?.set(script_path, false);
         this.#cancel_retry(script_path);
         this.#attempts.delete(script_path);
@@ -223,6 +309,7 @@ export class Script_Runner extends EventEmitter {
             this.#runs.delete(script_path);
         }
         this.#logs.delete(script_path);
+        this.#history.delete(script_path);
         this.emit('deleted', script_path);
     }
 
@@ -247,6 +334,8 @@ export class Script_Runner extends EventEmitter {
 
     clear_logs(script_path: string): void {
         this.#logs.delete(script_path);
+        const run = this.#runs.get(script_path);
+        this.#history.set(script_path, run ? [run.info] : []);
         this.emit('logs_cleared', script_path);
     }
 
@@ -254,12 +343,14 @@ export class Script_Runner extends EventEmitter {
     async #execute(run: Run, name: string, code: string): Promise<void> {
         const scope = this.#scope(run);
         try {
+            run.info.phase = 'compile'; this.#status(run.script_path);
             // One line of wrapper, so line numbers in errors are the lines of the script
-            const script = new vm.Script(`(async function (${Object.keys(scope).join(', ')}) {${code}\n})`, {
+            const script = new vm.Script(`(async function (${Object.keys(scope).join(', ')}) {__jazu_set_evaluator(async source => eval(source));${code}\n})`, {
                 filename: name,
                 importModuleDynamically: vm.constants?.USE_MAIN_CONTEXT_DEFAULT_LOADER as any,
             });
             const main = script.runInThisContext() as (...args: unknown[]) => Promise<unknown>;
+            run.info.phase = 'running'; this.#status(run.script_path);
             await this.#context.run(run, () => main(...Object.values(scope)));
         } catch (error) {
             this.#report(run, error);
@@ -272,7 +363,7 @@ export class Script_Runner extends EventEmitter {
     // The globals of a script. Everything that outlives a line of code is tied to the run
     #scope(run: Run): Record<string, unknown> {
         const write = (level: Log_Level) => (...args: unknown[]) => {
-            if (!run.is_stopped) this.#log(run.script_path, level, format(...args));
+            if (!run.is_stopped) this.#log(run.script_path, level, format(...args), run);
         };
         const guard = (callback: (...args: any[]) => unknown, args: unknown[]) => {
             if (run.is_stopped) return;
@@ -319,10 +410,15 @@ export class Script_Runner extends EventEmitter {
             return api;
         };
 
+        const stdout = new Writable({ write: (chunk, _encoding, done) => { write('log')(String(chunk)); done(); } });
+        const stderr = new Writable({ write: (chunk, _encoding, done) => { write('error')(String(chunk)); done(); } });
+        const scoped_process = new Proxy(process, { get: (target, key) => key === 'stdin' ? run.stdin : key === 'stdout' ? stdout : key === 'stderr' ? stderr : Reflect.get(target, key) });
         return {
+            __jazu_set_evaluator: (evaluate: (code: string) => Promise<unknown>) => { run.evaluate = evaluate; },
+            process: scoped_process,
             Web: Scoped_Web,
             API,
-            require: this.#require,
+            require: (name: string) => name === 'process' || name === 'node:process' ? scoped_process : this.#require(name),
             console: {
                 log: write('log'),
                 info: write('info'),
@@ -386,6 +482,7 @@ export class Script_Runner extends EventEmitter {
     // Nothing of the run may keep going: timers, sleeps, APIs and windows
     async #end_run(run: Run): Promise<void> {
         run.is_stopped = true;
+        run.stdin.end();
         run.abort.abort();
         for (const timer of run.timers) {
             clearTimeout(timer);
@@ -399,13 +496,14 @@ export class Script_Runner extends EventEmitter {
     }
 
     #settle(run: Run): void {
-        if (!run.failed && !run.is_stopped && run.is_main_done && run.callbacks === 0 && run.timers.size === 0 && run.apis.size === 0) this.#finish(run);
+        if (!run.failed && !run.is_stopped && run.is_main_done && run.callbacks === 0 && run.timers.size === 0 && run.apis.size === 0 && !run.stdin.listenerCount('data') && !run.stdin.listenerCount('readable')) this.#finish(run);
     }
 
     #finish(run: Run): void {
         if (run.is_over) return;
         run.is_over = true;
-        this.#log(run.script_path, 'system', 'Ended');
+        run.info.phase = run.failed ? 'error' : run.is_stopped ? 'stopped' : 'success';
+        this.#log(run.script_path, 'system', 'Ended', run);
         // A newer run may already own the script: only the current one reports the status
         if (this.#runs.get(run.script_path) === run) {
             if (!this.#shutting_down && !run.failed) {
@@ -418,12 +516,13 @@ export class Script_Runner extends EventEmitter {
             }
             this.#status(run.script_path);
         }
+        else this.#status(run.script_path);
     }
 
     // ---------- Errors ----------
     #report(run: Run, error: unknown): void {
         if (run.is_stopped) return;
-        this.#log(run.script_path, 'error', this.#describe(error));
+        this.#log(run.script_path, 'error', this.#describe(error), run);
         if (run.failed) return;
         run.failed = true;
         void this.#end_run(run).then(() => this.#finish(run));
@@ -446,8 +545,8 @@ export class Script_Runner extends EventEmitter {
         return lines.filter((line) => !/node:|node_modules|[\\/]dist[\\/]|app\.asar/.test(line)).join('\n');
     }
 
-    #log(script_path: string, level: Log_Level, text: string): void {
-        const entry: Log_Entry = { id: next_log_id++, time: Date.now(), level, text };
+    #log(script_path: string, level: Log_Level, text: string, run = this.#runs.get(script_path), stream = false): void {
+        const entry: Log_Entry = { id: next_log_id++, time: Date.now(), level, text, run_id: run?.info.id, ...(stream ? { stream: true } : {}) };
         const entries = this.#logs.get(script_path) ?? [];
         entries.push(entry);
         if (entries.length > max_logs_per_script) entries.splice(0, entries.length - max_logs_per_script);

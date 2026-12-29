@@ -1,8 +1,8 @@
 # Feature status
 
-- [/] [Public Desk readiness](../../desk/TODO.md): offline local-tool access, bounded loading animations and output consistency are implemented; startup/theme coverage, project auto-start and advanced media editing remain active work. See [Desk](desk.md).
+- [/] [Public Desk readiness](../../desk/TODO.md): offline local-tool access, bounded loading animations, output consistency and project entrypoint execution are implemented. Program-view coverage, broader language/project support, startup/theme coverage and advanced media editing remain active work. See [Desk](desk.md).
 
-- [?] General Desk conversion/edit/compare upload behavior, ZIP/TAR viewing and local virtual Git commands are implemented; advanced media editing and project auto-start remain incomplete. See [Desk](desk.md).
+- [?] General Desk conversion/edit/compare upload behavior, ZIP/TAR viewing and local virtual Git commands are implemented; advanced media editing remains incomplete. See [Desk](desk.md).
 
 - [?] PDF to JPEG/PNG/WebP exports every selected page through local PDF.js, with page ordering, resolution and applicable quality settings; collections support individual and ZIP downloads. See [Desk](desk.md).
 

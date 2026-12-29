@@ -123,6 +123,8 @@ test("auto_state tells a connecting page about scripts and windows", async () =>
     agent.handle({ t: "auto_state", peer: "p2" })
     assert.deepEqual(sent.map(item => [item.message.t, item.to]), [["auto_state", "p2"], ["windows", "p2"]])
     assert.deepEqual(sent[0].message.scripts.map((script: any) => script.path), ["/a.auto.js"])
+    assert.equal(sent[0].message.program_views, true)
+    assert.equal(sent[0].message.scripts[0].run.phase, "success")
 })
 
 test("deleting a script session is broadcast and stays deleted in later snapshots", async () => {
@@ -156,6 +158,8 @@ test("script logs and status are broadcast only while a page is connected, and r
     state.viewers = true
     agent.handle({ t: "auto_logs", path: "/b.auto.js", peer: "p" })
     assert.deepEqual(sent[0].message.entries.map((entry: any) => entry.text), ["Started", "later", "Ended"])
+    assert.equal(sent[0].message.runs[0].phase, "success")
+    assert(sent[0].message.entries.every((entry: any) => entry.run_id === sent[0].message.runs[0].id))
     agent.handle({ t: "auto_clear_logs", path: "/b.auto.js", peer: "p" })
     assert.equal(sent.at(-1)!.message.t, "auto_logs_cleared")
 })

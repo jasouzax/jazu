@@ -36,7 +36,7 @@ export type Collection_Actions = {
 }
 let clipboard: { entries: Collection_Entry[], source: Collection_Actions["entries"], keys: Set<string>, cut: boolean, owner: desk_window, remove: Collection_Actions["remove"] } | null = null
 
-export function bind_collection_actions(item: desk_window, body: HTMLElement, status: HTMLElement, actions: Collection_Actions, signal: AbortSignal): void {
+export function bind_collection_actions(item: desk_window, body: HTMLElement, status: HTMLElement, actions: Collection_Actions, signal: AbortSignal): { create_file(): void } {
     let menu: HTMLElement | null = null, form: HTMLElement | null = null
     const close = () => { menu?.remove(); menu = null }
     const report = (error: unknown) => { status.textContent = text(error instanceof Error ? error.message : String(error)) }
@@ -144,4 +144,5 @@ export function bind_collection_actions(item: desk_window, body: HTMLElement, st
         if (modifier && event.key.toLowerCase() === "a") { event.preventDefault(); actions.selected.clear(); for (const tile of body.querySelectorAll<HTMLElement>("[data-collection-key]")) actions.selected.add(tile.dataset.collectionKey!); actions.refresh() }
     }, { signal })
     signal.addEventListener("abort", () => { close(); form?.remove() }, { once: true })
+    return { create_file: () => ask("new_file") }
 }

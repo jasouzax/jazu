@@ -67,6 +67,8 @@ export function stream_of(text: string): text_stream {
 // ---- processes --------------------------------------------------------------------------------------------------------------------
 
 export type proc = {
+    started: boolean
+    start_listeners: Set<() => void>
     filesystem?: fs_api
     uid: number
     gid: number
@@ -173,13 +175,13 @@ export function interrupt(root: proc): void {
     }
 }
 
-export function start_process(argv: string[], options: Partial<spawn_options> & { ppid?: number, root?: boolean, interactive?: boolean }): proc {
+export function start_process(argv: string[], options: Partial<spawn_options> & { ppid?: number, root?: boolean, interactive?: boolean, filesystem?: fs_api }): proc {
     const hooks = kernel.hooks!
     const parent = options.ppid ? kernel.table.get(options.ppid) : undefined
     const pid = kernel.next_pid++
     const stdin = options.stdin ?? stream_of("")
     const item: proc = {
-        uid: options.uid ?? parent?.uid ?? 1000, gid: options.gid ?? parent?.gid ?? 1000,
+        started: false, start_listeners: new Set(), uid: options.uid ?? parent?.uid ?? 1000, gid: options.gid ?? parent?.gid ?? 1000,
         pid, ppid: options.ppid ?? 0, argv, cwd: options.cwd ?? parent?.cwd ?? "/", env: { ...(options.env ?? parent?.env ?? {}) },
         stdin, stdout: options.stdout ?? make_sink(() => undefined), stderr: options.stderr ?? options.stdout ?? make_sink(() => undefined),
         running: true, code: null, abort: new AbortController(), interrupt: [], children: new Set(), done: null as unknown as Promise<number>,
@@ -211,8 +213,9 @@ export function start_process(argv: string[], options: Partial<spawn_options> & 
     changed()
     parent?.children.add(pid)
     const aborted = new Promise<number>(done => item.abort.signal.addEventListener("abort", () => done(item.code ?? interrupted_code())))
-    item.filesystem = parent?.filesystem?.for_user?.(item.uid) ?? hooks.fs(item.uid, item.gid)
+    item.filesystem = options.filesystem ?? parent?.filesystem?.for_user?.(item.uid) ?? hooks.fs(item.uid, item.gid)
     const api: proc_api = {
+        ready: () => { if (!item.started) { item.started = true; for (const listener of item.start_listeners) listener() } },
         pid, ppid: item.ppid, uid: item.uid, gid: item.gid, argv, cwd: item.cwd, env: item.env, stdin: item.stdin, stdout: item.stdout, stderr: item.stderr, fs: item.filesystem, interactive: item.interactive,
         wasm: options.wasm,
         observe_output: (data, err) => { if (data) for (const listener of [...item.listeners]) listener(data, err) },

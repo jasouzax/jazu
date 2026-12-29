@@ -540,6 +540,7 @@ export async function run_wasm(p: proc_api, initial: wasm_image, factory: worker
             worker.onerror = event => { if (active === worker) finish(1, new Error(event.message ?? "WASM Worker failed")) }
             worker.onmessage = async ({ data }) => {
                 if (stopped || active !== worker) return
+                if ("started" in data) { p.ready?.(); return }
                 if ("exit" in data) { finish(data.exit); return }
                 if ("failure" in data) { finish(1, new Error(data.failure)); return }
                 try {

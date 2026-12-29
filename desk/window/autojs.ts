@@ -1,167 +1,93 @@
-import { session_description } from "../server/sessions_model.ts"
+/** Automation program adapter. The agent owns execution; views share its mirrored history and policy. */
+import type { desk_window } from "../index.ts"
+import { text } from "../index.ts"
 import { script_key } from "../../shared/host/browser_context.ts"
 import { compute_of } from "../host/agent.ts"
 import { selected_compute, compute_parent } from "../menu/computes.ts"
 import { profile_of } from "../host/views.ts"
-/*
- * The "view" of an application/auto-javascript file: the script's log, and Start / Stop under it (Browsite's script view, as a desk window body).
- *
- * Entities
- *   auto_script_body   plugin host `auto_script`: builds the body for a window, or falls back to the plain code view when the owner's link is down
- * Scope
- *   The script runs on the Pi (src/server/browser/runner.ts), so closing this window or the tab never stops it; the view only mirrors it:
- *   `auto_logs` replays the history when the view opens, `auto_log` brings new lines, `auto_status` flips the button.
- * Limits
- *   Only the owner's desk has a link; everybody else sees the code read-only. Start runs the file as saved on the Pi (save edits first).
- */
-import type { desk_window } from "../index.ts"
-import { new_window, text } from "../index.ts"
-import { open_source } from "./index.ts"
 import { local_file_path } from "../fs/paths.ts"
 import { agent_for } from "../host/context.ts"
-import { window_uri } from "../server/windows.ts"
-import { Log_Store, count_label, log_stamp, max_log_entries } from "../server/script_model.ts"
+import type { Agent_Context } from "../host/agent.ts"
+import type { Server_Link } from "../server/link.ts"
+import { Log_Store } from "../server/script_model.ts"
+import type { Log_Entry, Program_Run, Script_Info } from "../../shared/protocol/wire.ts"
+import { auto_site_body } from "./autosite.ts"
 import { mount_api_sessions } from "../server/apis.ts"
-import type { Log_Entry } from "../../shared/protocol/wire.ts"
+import { program_view, type Program_Session, type Program_Display } from "./development/view.ts"
 
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, class_name: string, content = ""): HTMLElementTagNameMap[K] {
-    const element = document.createElement(tag)
-    element.className = class_name
-    if (content) element.textContent = content
-    return element
+const sessions = new WeakMap<Server_Link, Map<string, Auto_Program>>()
+const unavailable = new WeakMap<desk_window, Auto_Program>()
+
+class Auto_Program implements Program_Session {
+    readonly language = "javascript"
+    readonly store = new Log_Store()
+    readonly listeners = new Set<() => void>()
+    auto = false
+    retry = false
+    restarting = false
+    private supported = false
+    reference?: (signal: AbortSignal) => HTMLElement
+    constructor(readonly key: string, readonly item: desk_window, readonly agent?: Agent_Context) {
+        if (!agent) return
+        const { link, windows } = agent
+        if (!agent.host) this.reference = signal => {
+            const root = document.createElement("details"), caption = document.createElement("summary"), body = document.createElement("div")
+            root.className = "server_script_apis"; caption.textContent = text("server_api_title"); root.append(caption, body)
+            let release: (() => void) | undefined
+            root.addEventListener("toggle", () => { if (root.open && !release && !signal.aborted) release = mount_api_sessions(body, body, () => link.node, key) })
+            signal.addEventListener("abort", () => release?.(), { once: true }); return root
+        }
+        link.on("auto_logs", message => {
+            if (message.path !== key) return
+            this.store.set(key, (message.entries as Log_Entry[]).map(this.line))
+            if (Array.isArray(message.runs)) this.store.set_runs(key, message.runs as Program_Run[])
+            this.notify()
+        })
+        link.on("auto_log", message => { if (message.path === key) { this.store.add(key, this.line(message.entry as Log_Entry)); this.notify() } })
+        link.on("auto_status", message => { if (message.path === key) this.status(message as unknown as Script_Info & { runs?: Program_Run[] }) })
+        link.on("auto_state", message => { this.supported = message.program_views === true; const value = (message.scripts as Script_Info[]).find(value => value.path === key); if (value) this.status(value); else this.notify() })
+        link.on("auto_logs_cleared", message => { if (message.path === key) { const run = this.store.runs(key).at(-1); this.store.clear(key); if (run) this.store.update_run(key, run); this.notify() } })
+        link.on("auto_deleted", message => { if (message.path === key) { this.auto = this.retry = false; this.store.clear(key); this.notify() } })
+        link.on("auto_error", message => { if (message.path === key) { const run = this.store.runs(key).at(-1); if (run) this.store.add(key, { id: -Date.now(), time: Date.now(), level: "error", text: String(message.message) + "\n", run_id: run.id }); this.notify() } })
+        link.on_state(() => this.notify()); windows.on_change(() => this.notify())
+        link.send({ t: "auto_state" }); link.send({ t: "auto_logs", path: key })
+    }
+    private line(entry: Log_Entry): Log_Entry { return { ...entry, text: entry.stream || entry.text.endsWith("\n") ? entry.text : entry.text + "\n" } }
+    private status(value: Script_Info & { runs?: Program_Run[] }): void {
+        this.auto = !!value.auto_change; this.retry = !!value.restart_on_error
+        this.restarting = !!value.restarting
+        if (value.runs) this.store.set_runs(this.key, value.runs)
+        else if (value.run) this.store.update_run(this.key, value.run)
+        this.notify()
+    }
+    get available(): boolean { return this.supported && !!this.agent?.link.connected && !!this.agent.link.online }
+    get problem(): string | undefined { return this.available ? undefined : this.agent?.link.connected && !this.supported ? text("program_host_upgrade") : text("server_offline") }
+    subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener) }
+    private notify(): void { for (const listener of this.listeners) listener() }
+    start(): void { this.agent?.link.send({ t: "auto_start", path: this.key }) }
+    stop(): void { this.agent?.link.send({ t: "auto_stop", path: this.key }) }
+    clear(): void { this.agent?.link.send({ t: "auto_clear_logs", path: this.key }) }
+    set_auto(value: boolean): void { this.agent?.link.send({ t: "auto_options", path: this.key, auto_change: value }) }
+    set_retry(value: boolean): void { this.agent?.link.send({ t: "auto_options", path: this.key, restart_on_error: value }) }
+    input(data: string): void { this.agent?.link.send({ t: "auto_input", path: this.key, data }) }
+    evaluate(code: string): void { this.agent?.link.send({ t: "auto_eval", path: this.key, code }) }
+    displays(): Program_Display[] {
+        return this.agent?.windows.of_script(this.key).map(info => ({ id: String(info.id), label: info.title || info.url || `#${info.id}`, mount: signal => auto_site_body(this.item, signal, () => { const note = document.createElement("p"); note.textContent = text("server_offline"); return note }, info.id) })) ?? []
+    }
 }
 
-export function auto_script_body(item: desk_window, signal: AbortSignal, fallback: () => HTMLElement): HTMLElement {
-    // Runs on the Host Computer or on the personal server, by the compute the file was opened from
-    const agent = agent_for(item)
-    const source = local_file_path(item.path)
-    if (!agent || source === null) return fallback()
-    const compute = compute_of(item, selected_compute), parent = compute_parent(compute)
-    const path = script_key(source, { computer: profile_of(compute), parent_computer: parent ? profile_of(parent) ?? "host-computer" : undefined })
-    const { link, windows: agent_windows, host } = agent
-    const store = new Log_Store()
-    let running = false
-    let autostart = false
-    let started_at: number | undefined, restart_at: number | undefined
-    let restarting = false
-    let errors_only = false
-
-    const root = make("div", "server_script")
-    const count = make("span", "server_script_count")
-    const filter = make("button", "server_script_filter", text("server_script_errors_only"))
-    filter.type = "button"
-    filter.setAttribute("aria-pressed", "false")
-    const clear = make("button", "server_script_clear", text("server_script_clear"))
-    clear.type = "button"
-    const head = make("div", "server_script_head")
-    const actions = make("div", "server_script_actions")
-    actions.append(filter, clear)
-    head.append(count, actions)
-    const list = make("div", "server_script_logs")
-    list.setAttribute("role", "log")
-    list.tabIndex = 0
-    const state = make("span", "server_script_state")
-    state.setAttribute("role", "status")
-    const toggle = make("button", "server_script_toggle")
-    toggle.type = "button"
-    toggle.title = "Ctrl+Enter"
-    const foot = make("div", "server_script_foot")
-    foot.append(state, toggle)
-    // the windows this script opened: each opens as a live feed in its own desk window
-    const strip = make("div", "server_script_windows")
-    const add_window = make("button", "server_script_new_window", "+")
-    add_window.type = "button"
-    add_window.title = add_window.ariaLabel = text("server_script_new_window")
-    add_window.addEventListener("click", () => { link.send({ t: "window_create", script: path }) })
-    root.append(head, list, strip, foot)
-    const apis = document.createElement("details"), api_title = document.createElement("summary"), api_body = document.createElement("div")
-    apis.className = "server_script_apis"; api_title.textContent = text("server_api_title")
-    apis.append(api_title, api_body); root.append(apis)
-    const node = link.node
-    let dispose_apis: (() => void) | undefined
-    // APIs are published through the personal server's hub: the Host Computer has none
-    if (host) apis.hidden = true
-    apis.addEventListener("toggle", () => {
-        if (apis.open && !signal.aborted && !dispose_apis) dispose_apis = mount_api_sessions(api_body, api_body, () => node, path)
-    })
-    signal.addEventListener("abort", () => dispose_apis?.(), { once: true })
-
-    const row = (entry: Log_Entry): HTMLElement => {
-        const line = make("div", `server_script_log server_script_log_${entry.level}`)
-        const time = make("time", "server_script_time", log_stamp(entry.time))
-        time.dateTime = new Date(entry.time).toISOString()
-        line.append(time, make("pre", "server_script_text", entry.text))
-        return line
+export function auto_script_body(item: desk_window, signal: AbortSignal, _fallback: () => HTMLElement): HTMLElement {
+    const agent = agent_for(item), source = local_file_path(item.path)
+    if (!agent || source === null) {
+        let session = unavailable.get(item)
+        if (!session) { session = new Auto_Program(item.path || item.name, item); unavailable.set(item, session) }
+        return program_view(session, signal)
     }
-    const refresh_count = (): void => {
-        count.textContent = count_label(store.count(path), text("server_script_message"), text("server_script_messages"))
-        list.dataset.empty = errors_only ? text("server_script_empty_errors") : text("server_script_empty")
-    }
-    const redraw_all = (): void => {
-        list.replaceChildren(...store.get(path, errors_only).map(row))
-        list.scrollTop = list.scrollHeight
-        refresh_count()
-    }
-    const draw_state = (): void => {
-        root.dataset.running = String(running)
-        state.textContent = session_description({ running, restarting, started_at, restart_at })
-        toggle.textContent = (running || autostart) ? text("server_script_stop") : text("server_script_start")
-        toggle.disabled = !link.connected || !link.online
-        draw_windows()
-    }
-    const draw_windows = (): void => {
-        const chips = agent_windows.of_script(path).map(window_info => {
-            const chip = make("button", "server_script_window", window_info.title || window_info.url || `#${window_info.id}`)
-            chip.type = "button"
-            chip.title = window_info.url
-            chip.addEventListener("click", () => { const created = new_window(); if (created) void open_source(created, window_uri(window_info.id, host)) })
-            return chip
-        })
-        strip.replaceChildren(...chips, add_window)
-        strip.hidden = !running && chips.length === 0
-    }
-    const append = (entry: Log_Entry): void => {
-        store.add(path, entry)
-        if (errors_only && entry.level !== "error") { refresh_count(); return }
-        // follow the output only while the reader is at the bottom, so older lines can be read undisturbed
-        const at_bottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40
-        list.append(row(entry))
-        while (list.childElementCount > max_log_entries) list.firstElementChild?.remove()
-        if (at_bottom) list.scrollTop = list.scrollHeight
-        refresh_count()
-    }
-    const press = (): void => { link.send((running || autostart) ? { t: "auto_stop", path } : { t: "auto_start", path }) }
-
-    toggle.addEventListener("click", press)
-    clear.addEventListener("click", () => { link.send({ t: "auto_clear_logs", path }) })
-    filter.addEventListener("click", () => {
-        errors_only = !errors_only
-        filter.classList.toggle("active", errors_only)
-        filter.setAttribute("aria-pressed", String(errors_only))
-        redraw_all()
-    })
-    root.addEventListener("keydown", event => { if (event.key === "Enter" && event.ctrlKey && !event.repeat) { event.preventDefault(); event.stopPropagation(); press() } })
-
-    const offs = [
-        link.on("auto_logs", message => { if (message.path === path) { store.set(path, message.entries as Log_Entry[]); redraw_all() } }),
-        link.on("auto_log", message => { if (message.path === path) append(message.entry as Log_Entry) }),
-        link.on("auto_logs_cleared", message => { if (message.path === path) { store.clear(path); redraw_all() } }),
-        link.on("auto_status", message => { if (message.path === path) { running = Boolean(message.running); autostart = Boolean(message.autostart); restarting = Boolean(message.restarting); started_at = message.started_at as number | undefined; restart_at = message.restart_at as number | undefined; draw_state() } }),
-        link.on("auto_deleted", message => { if (message.path === path) { running = autostart = restarting = false; store.clear(path); redraw_all(); draw_state() } }),
-        link.on("auto_state", message => { const script = (message.scripts as { path: string, running: boolean, autostart?: boolean, restarting?: boolean, started_at?: number, restart_at?: number }[]).find(script => script.path === path); running = Boolean(script?.running); autostart = Boolean(script?.autostart); restarting = Boolean(script?.restarting); started_at = script?.started_at; restart_at = script?.restart_at; draw_state() }),
-        link.on("auto_error", message => {
-            if (message.path === path) append({ id: -Date.now(), time: Date.now(), level: "error", text: String(message.message ?? "") })
-        }),
-        link.on_state(draw_state),
-        agent_windows.on_change(draw_windows),
-    ]
-    signal.addEventListener("abort", () => { for (const off of offs) off() }, { once: true })
-
-    draw_state()
-    redraw_all()
-    const timer = window.setInterval(draw_state, 1000)
-    signal.addEventListener("abort", () => clearInterval(timer), { once: true })
-    link.send({ t: "auto_state" })
-    link.send({ t: "auto_logs", path })
-    return root
+    const computer = compute_of(item, selected_compute), parent = compute_parent(computer)
+    const path = script_key(source, { computer: profile_of(computer), parent_computer: parent ? profile_of(parent) ?? "host-computer" : undefined })
+    let group = sessions.get(agent.link)
+    if (!group) { group = new Map(); sessions.set(agent.link, group) }
+    let session = group.get(path)
+    if (!session) { session = new Auto_Program(path, item, agent); group.set(path, session) }
+    return program_view(session, signal)
 }

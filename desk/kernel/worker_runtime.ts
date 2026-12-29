@@ -131,6 +131,7 @@ export async function run_worker_runtime(start: worker_start, send: (value: unkn
         }
         Object.assign(m.ENV, start.env)
         let code = 0
+        send({ started: true })
         try {
             if (start.snapshot) {
                 const saved = start.snapshot
