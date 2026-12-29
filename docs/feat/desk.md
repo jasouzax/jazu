@@ -192,6 +192,8 @@ A real deployment from Docker on the Pi published the split prototype to staging
 
 ## Navigation and menu consistency
 
+- [?] PDF to JPEG/PNG/WebP exports every selected page through local PDF.js, with page ordering, resolution and applicable quality settings; collections support individual and ZIP downloads.
+
 - [?] Public conversion pages have icons and input/result labels. Folder Options expose processing controls; Image to PDF combines mixed images in natural filename order with quality, paper and margin settings, and reports input/output sizes. Uploading on the root desktop reveals its windows.
 
 - [?] Opaque inverse window heads, header downloads, floating-label resource fields and a home shortcut inside mount inputs; root-owned mounts and Shared Computer naming are implemented.

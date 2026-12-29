@@ -7,7 +7,7 @@ test("generated desks expose executable conversions and genuine language runtime
     const model = { pages: [base] } as site_model
     expand_desks(model)
     const paths = new Set(model.pages.map(page => page.path))
-    for (const path of ["mp4-to-mp3", "gif-to-webm", "csv-to-tsv", "image-editor", "video-compress", "pdf-merge", "network", "python", "c"]) assert.ok(paths.has(`/desk/${path}`), path)
+    for (const path of ["mp4-to-mp3", "gif-to-webm", "csv-to-tsv", "image-editor", "video-compress", "pdf-merge", "pdf-to-jpeg", "pdf-to-png", "pdf-to-webp", "network", "python", "c"]) assert.ok(paths.has(`/desk/${path}`), path)
     for (const path of ["rust", "perl", "java", "docx-to-pdf", "mp3-to-mp4"]) assert.equal(paths.has(`/desk/${path}`), false, path)
     const count = model.pages.length; expand_desks(model); assert.equal(model.pages.length, count)
     assert.equal(model.pages.find(page => page.path === "/desk/pdf-merge")!.node.children[0].children.length, 3)

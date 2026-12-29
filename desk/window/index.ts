@@ -473,10 +473,10 @@ export const upload_hooks = {
 }
 
 function take_files(item: desk_window, files: File[], open_window: () => desk_window | null): void {
+    if (files.length) { item.interacted = true; show_windows(); focus_window(item) }
+    if (item.folder_view) { void add_uploads(item, files).catch(error => { if (item.el.isConnected) { item.error = String(error); render_window(item) } }); return }
     const accept = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
     if (accept?.length) files = files.filter(file => accept.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? file.type.startsWith(value.slice(0, -1)) : file.type === value))
-    if (files.length) { item.interacted = true; show_windows(); focus_window(item) }
-    if (item.folder_view) { void add_uploads(item, files); return }
     files.forEach((file, index) => {
         const target = index === 0 ? item : open_window()
         if (!target) return
@@ -542,7 +542,7 @@ function wire(item: desk_window, open_window: () => desk_window | null): void {
             return
         }
         if (item.folder_view && event.dataTransfer) {
-            void capture_imports(event.dataTransfer).then(entries => add_imports(item, entries)).catch(error => { console.warn("Could not import dropped files", error) })
+            void capture_imports(event.dataTransfer).then(entries => add_imports(item, entries)).catch(error => { if (item.el.isConnected) { item.error = String(error); render_window(item) } })
         } else take_files(item, [...(event.dataTransfer?.files ?? [])], open_window)
     })
     box.addEventListener("change", event => {

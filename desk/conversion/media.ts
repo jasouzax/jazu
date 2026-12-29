@@ -25,7 +25,7 @@ export function media_args(extension: string, options: Options): string[] {
     const start = number("media_start", 0, 0, 86400), duration = number("media_duration", 0, 0, 86400)
     const width = number("media_width", 0, 0, 8192), crf = number("media_quality", 23, 0, 51), bitrate = number("media_bitrate", 128, 32, 320)
     if (!Number.isInteger(width) || width % 2) throw new Error("Width must be an even integer")
-    const args = ["-i", "input", "-ss", String(start)]
+    const args = ["-abort_on", "empty_output+empty_output_stream", "-i", "input", "-ss", String(start)]
     if (duration) args.push("-t", String(duration))
     if (["mp3", "wav", "ogg", "flac", "m4a"].includes(extension)) {
         args.push("-vn")
@@ -48,6 +48,9 @@ export function media_args(extension: string, options: Options): string[] {
         if (width) filters.push(`scale=${width}:-2`)
         const brightness = number("media_brightness", 0, -1, 1), contrast = number("media_contrast", 1, 0, 2), saturation = number("media_saturation", 1, 0, 3)
         if (brightness !== 0 || contrast !== 1 || saturation !== 1) filters.push(`eq=brightness=${brightness}:contrast=${contrast}:saturation=${saturation}`)
+        // YUV420 H.264 needs even dimensions, including after an odd crop or rotation.
+        // Explicit width already uses scale's -2 height; otherwise pad without discarding source pixels.
+        if (!width && !["gif", "webm"].includes(extension)) filters.push("pad=ceil(iw/2)*2:ceil(ih/2)*2")
         if (filters.length) args.push("-vf", filters.join(","))
         if (extension === "gif") args.push("-an", "-loop", "0")
         // VP8: the VP9 encoder crashes the single-threaded WASM build. libvpx accepts CRF 4 and up,

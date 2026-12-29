@@ -1,6 +1,19 @@
-import { PDFDocument } from "pdf-lib"
+import { PDFDocument, rgb } from "pdf-lib"
 import { readFile } from "node:fs/promises"
+import { parseHTML } from "linkedom"
+import { vp8_webm } from "./fixtures/media.ts"
 import { test, expect } from "./desk_fixture.ts"
+
+test("desktop tool directory opens local workflows in both languages", async ({ page }) => {
+    for (const [prefix, label] of [["", "Image to PDF"], ["/ja", "画像をPDFに変換"]]) {
+        await page.goto(`${prefix}/desk`)
+        const directory = page.locator(".desk_site_map")
+        await expect(directory.locator(".landing_contact")).toHaveCount(8)
+        await directory.getByRole("link", { name: label, exact: true }).click()
+        await expect(page).toHaveURL(new RegExp(`${prefix}/desk/image-to-pdf`))
+        await expect(page.locator(".desk_wbox")).toHaveCount(2)
+    }
+})
 
 test("breadcrumb tool search shows general actions and opens a blank conversion split", async ({ page }) => {
     await page.goto("/")
@@ -25,6 +38,8 @@ test("breadcrumb tool search shows general actions and opens a blank conversion 
 
 test("menu divider resizes with windows and on an empty desk", async ({ page }) => {
     await page.goto("/desk")
+    await expect(page.locator(".desk")).toHaveAttribute("data-map-ready", "")
+    await page.locator("#head_tabs > a[data-desk-tab]").first().click()
     await page.locator("#head_menu > summary").click()
     const side = page.locator(".desk_side"), divider = page.getByRole("separator", { name: "Resize menu", exact: true })
     const before = (await side.boundingBox())!.width, gap = (await divider.boundingBox())!
@@ -95,7 +110,7 @@ test("image editor route opens a live split and applies crop, flip and size", as
     await expect(parent.locator("img")).toHaveJSProperty("naturalWidth", 20)
     await page.locator("#head_menu > summary").click()
     await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
-    await expect(page.locator('.desk_conversion_menu .desk_settings_item')).toHaveCount(7)
+    await expect(page.locator('.desk_conversion_menu .desk_settings_item')).toHaveCount(6)
     await expect(page.locator('[data-options-for="desk:conversion"]')).toHaveCount(0)
     await page.screenshot({ path: ".cache/ui-improvement-image-settings.png" })
 })
@@ -153,18 +168,33 @@ test("real FFmpeg converts WAV to MP3 with encoded audio bytes", async ({ page }
     expect(result.mime).toBe("audio/mpeg"); expect(result.size).toBeGreaterThan(100); expect(result.riff).not.toBe("RIFF")
 })
 
+test("GIF to MP4 pads odd image dimensions and returns a real H.264 video", async ({ page }) => {
+    test.setTimeout(120000)
+    await page.goto("/desk/gif-to-mp4")
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "pixel.gif", mimeType: "image/gif", buffer: Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64") })
+    await expect(output.getByRole("button", { name: "pixel.mp4", exact: true })).toBeVisible({ timeout: 90000 })
+    await output.getByRole("button", { name: "pixel.mp4", exact: true }).click()
+    await expect.poll(() => output.locator("video").evaluate(video => [(video as HTMLVideoElement).videoWidth, (video as HTMLVideoElement).videoHeight])).toEqual([2, 2])
+    const pending = page.waitForEvent("download"); await output.locator(".desk_wbox_head_download").click()
+    const bytes = await readFile((await (await pending).path())!)
+    expect(bytes.subarray(4, 8).toString()).toBe("ftyp"); expect(bytes.length).toBeGreaterThan(100)
+})
+
 test("network route maps default router and computer and persists Internet setting", async ({ page }) => {
     await page.goto("/desk/network")
     await expect(page.locator(".desk")).toHaveAttribute("data-display-mode", "map")
     await expect(page.locator(".desk_map_view")).toContainText("Shared Computer")
     await expect(page.locator(".desk_map_view")).toContainText("192.168.1.2")
     await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()
     const router = page.locator('[data-router-id="router-1"]')
     await router.locator(":scope > details > summary").click()
     await router.getByLabel("Internet", { exact: true }).uncheck()
     await expect(router.locator(":scope > details > .desk_side_item_body > .desk_side_item_info")).toContainText("Internet: disabled")
     await page.reload()
     await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()
     await router.locator(":scope > details > summary").click()
     await expect(router.getByLabel("Internet", { exact: true })).not.toBeChecked()
 })
@@ -172,18 +202,7 @@ test("network route maps default router and computer and persists Internet setti
 test("video trimmer transcodes real WebM frames to a trimmed MP4", async ({ page }) => {
     test.setTimeout(120000)
     await page.goto("/desk/video-trimmer")
-    const bytes = await page.evaluate(async () => {
-        const canvas = document.createElement("canvas"); canvas.width = 64; canvas.height = 64
-        const context = canvas.getContext("2d")!, stream = canvas.captureStream(10)
-        const chunks: Blob[] = [], recorder = new MediaRecorder(stream, { mimeType: "video/webm" })
-        recorder.ondataavailable = event => chunks.push(event.data)
-        const complete = new Promise<Blob>(resolve => { recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" })) })
-        let frame = 0
-        const timer = setInterval(() => { context.fillStyle = `rgb(${++frame * 20},0,0)`; context.fillRect(0, 0, 64, 64) }, 100)
-        recorder.start(); await new Promise(resolve => setTimeout(resolve, 1200)); recorder.stop()
-        const blob = await complete; clearInterval(timer); stream.getTracks().forEach(track => track.stop())
-        return Array.from(new Uint8Array(await blob.arrayBuffer()))
-    })
+    const bytes = await vp8_webm(page, 64, 64, 12, .1)
     await page.locator('.desk_wbox input[type="file"]').first().setInputFiles({ name: "frames.webm", mimeType: "video/webm", buffer: Buffer.from(bytes) })
     const child = page.locator(".desk_wbox").nth(1), form = child.getByRole("form", { name: "Media editor" })
     await expect(form).toBeVisible({ timeout: 60000 })
@@ -194,6 +213,16 @@ test("video trimmer transcodes real WebM frames to a trimmed MP4", async ({ page
     await form.getByRole("button", { name: "Apply edits" }).click()
     await expect.poll(() => child.locator("video").evaluate(video => (video as HTMLVideoElement).duration), { timeout: 60000 }).toBeLessThan(0.6)
     await expect(child).toHaveAttribute("data-converted", "ffmpeg-webm-mp4")
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
+    const menu = page.locator(".desk_conversion_menu")
+    await menu.locator('[name="media_start"]').fill("20")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await expect(child.getByRole("status")).toContainText("Conversion failed", { timeout: 60000 })
+    await expect(child.locator(".desk_wbox_head_download")).toBeDisabled()
+    await menu.locator('[name="media_start"]').fill("0.2")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await expect.poll(() => child.locator("video").evaluate(video => (video as HTMLVideoElement).duration), { timeout: 60000 }).toBeLessThan(0.6)
 })
 
 test("Python route uses temporary code and reruns unsaved source with real CPython", async ({ page }) => {
@@ -326,6 +355,19 @@ test("folder JPEG options expose compression before upload and apply to every ou
     }
 })
 
+test("conversion folders report rejected files while retaining supported uploads", async ({ page }) => {
+    await page.goto("/desk/png-to-jpeg")
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = canvas.height = 10; return canvas.toDataURL().split(",")[1] })
+    await input.locator('input[type="file"]').setInputFiles([{ name: "valid.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") }, { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("unsupported") }])
+    await expect(input.getByRole("alert")).toContainText("Unsupported files (1): note.txt")
+    await expect(output.getByRole("button", { name: "valid.jpg", exact: true })).toBeVisible()
+    await expect(input.getByRole("button", { name: "valid.png", exact: true })).toBeVisible()
+    await input.locator('input[type="file"]').setInputFiles({ name: "another.txt", mimeType: "text/plain", buffer: Buffer.from("unsupported") })
+    await expect(input.getByRole("alert")).toContainText("another.txt")
+    await expect(output.getByRole("button", { name: "valid.jpg", exact: true })).toBeVisible()
+})
+
 test("Image to PDF accepts mixed formats, applies paper and compression options, and stays local", async ({ page }) => {
     const uploads: string[] = []
     page.on("request", request => { if (["POST", "PUT", "PATCH"].includes(request.method())) uploads.push(request.url()) })
@@ -360,17 +402,125 @@ test("Image to PDF accepts mixed formats, applies paper and compression options,
     expect(pdf.getPages().every(page => Math.abs(page.getWidth() - 595.28) < .01 && Math.abs(page.getHeight() - 841.89) < .01)).toBe(true)
     expect(compressed.length).toBeLessThan(original.length * .7)
     expect(uploads.filter(url => !url.includes("/api/_/session"))).toEqual([])
+    await output.getByRole("button", { name: "images.pdf", exact: true }).click()
+    await expect(output.locator('[data-pdf-ready="true"]')).toBeVisible()
+    await page.screenshot({ path: ".cache/image-to-pdf-public.png" })
+})
+
+test("Image to PDF automatically keeps flat graphics smaller than forced JPEG and offers lossless PNG", async ({ page }) => {
+    await page.goto("/desk/image-to-pdf")
+    const png = await page.evaluate(() => {
+        const canvas = document.createElement("canvas"); canvas.width = 800; canvas.height = 1000
+        const context = canvas.getContext("2d")!; context.fillStyle = "white"; context.fillRect(0, 0, 800, 1000); context.fillStyle = "black"
+        for (let y = 21; y < 980; y += 23) context.fillRect(23, y, 700, 2)
+        return canvas.toDataURL().split(",")[1]
+    })
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "lines.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") })
+    const download = async () => {
+        await expect(output.locator(".desk_wbox_body_collection")).toHaveAttribute("data-collection-state", "output")
+        const pending = page.waitForEvent("download"); await output.locator(".desk_collection_download").click(); return readFile((await (await pending).path())!)
+    }
+    const automatic = await download()
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
+    const menu = page.locator(".desk_conversion_menu")
+    await menu.getByText("Compression", { exact: true }).click()
+    await menu.getByLabel("Image compression", { exact: true }).selectOption("jpeg")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await page.locator("#head_menu > summary").click()
+    const jpeg = await download()
+    expect(automatic.length).toBeLessThan(jpeg.length)
+    await page.locator("#head_menu > summary").click()
+    await menu.getByText("Compression", { exact: true }).click()
+    await menu.getByLabel("Image compression", { exact: true }).selectOption("png")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await page.locator("#head_menu > summary").click()
+    const lossless = await download()
+    expect(lossless.length).toBeLessThan(jpeg.length)
+    expect((await PDFDocument.load(lossless)).getPageCount()).toBe(1)
+    console.log(`Flat-image PDF: automatic ${automatic.length} bytes, JPEG ${jpeg.length} bytes, PNG ${lossless.length} bytes`)
+})
+
+for (const format of ["jpeg", "png", "webp"]) test(`PDF to ${format} exports all pages and applies page order and resolution`, async ({ page }) => {
+    await page.goto(`/desk/pdf-to-${format}`)
+    const pdf = await PDFDocument.create()
+    pdf.addPage([100, 200]).drawRectangle({ x: 0, y: 0, width: 100, height: 200, color: rgb(1, 0, 0) })
+    pdf.addPage([300, 100]).drawRectangle({ x: 0, y: 0, width: 300, height: 100, color: rgb(0, 0, 1) })
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1), extension = format === "jpeg" ? "jpg" : format
+    await input.locator('input[type="file"]').setInputFiles({ name: "document.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()) })
+    await expect(output.getByRole("button", { name: `document-page-2.${extension}`, exact: true })).toBeVisible()
+    await output.getByRole("button", { name: `document-page-1.${extension}`, exact: true }).click()
+    const dimensions = () => output.locator("img").evaluate(async node => { const image = node as HTMLImageElement; await image.decode(); return [image.naturalWidth, image.naturalHeight] })
+    await expect.poll(dimensions).toEqual([200, 400])
+    const pixel = () => output.locator("img").evaluate(async node => { const image = node as HTMLImageElement; await image.decode(); const canvas = document.createElement("canvas"); canvas.width = canvas.height = 1; const context = canvas.getContext("2d")!; context.drawImage(image, 0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data] })
+    expect((await pixel())[0]).toBeGreaterThan(220)
+    await output.locator('[data-navigation="previous"]').click()
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
+    const menu = page.locator(".desk_conversion_menu")
+    await menu.locator('[name="pdf_pages"]').fill("2,1")
+    await menu.getByText("Settings", { exact: true }).click()
+    await menu.getByLabel("Resolution (DPI)", { exact: true }).fill("72")
+    if (format !== "png") {
+        await menu.getByText("Compression", { exact: true }).click()
+        await menu.locator('[name="image_quality"]').fill("0.3")
+    } else await expect(menu.locator('[name="image_quality"]')).toHaveCount(0)
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await page.locator("#head_menu > summary").click()
+    await expect(output.locator(".desk_wbox_body_collection")).toHaveAttribute("data-collection-state", "output")
+    await output.getByRole("button", { name: `document-page-1.${extension}`, exact: true }).click()
+    await expect.poll(dimensions).toEqual([300, 100])
+    const reordered = await pixel(); expect(reordered[2]).toBeGreaterThan(220); expect(reordered[0]).toBeLessThan(30)
+    await output.locator('[data-navigation="previous"]').click()
+    const pending = page.waitForEvent("download"); await output.getByRole("button", { name: "Download ZIP", exact: true }).click()
+    const bytes = await readFile((await (await pending).path())!), names: string[] = []
+    for (let offset = 0; bytes.readUInt32LE(offset) === 0x04034b50;) {
+        const size = bytes.readUInt32LE(offset + 18), length = bytes.readUInt16LE(offset + 26), extra = bytes.readUInt16LE(offset + 28)
+        const name = bytes.subarray(offset + 30, offset + 30 + length).toString(), start = offset + 30 + length + extra, image = bytes.subarray(start, start + size)
+        if (format === "jpeg") expect([...image.subarray(0, 2)]).toEqual([255, 216])
+        else if (format === "png") expect(image.subarray(1, 4).toString()).toBe("PNG")
+        else expect(image.subarray(8, 12).toString()).toBe("WEBP")
+        names.push(name); offset = start + size
+    }
+    expect(names).toEqual([`document-page-1.${extension}`, `document-page-2.${extension}`])
+    await page.screenshot({ path: `.cache/pdf-to-${format}-public.png` })
+})
+
+test("PDF image exports clear stale downloads on allocation errors and recover with a lower DPI", async ({ page }) => {
+    await page.goto("/desk/pdf-to-jpeg")
+    const pdf = await PDFDocument.create(); pdf.addPage([1000, 1000])
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "large.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()) })
+    await expect(output.getByRole("button", { name: "large-page-1.jpg", exact: true })).toBeVisible()
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
+    const menu = page.locator(".desk_conversion_menu")
+    await menu.getByText("Settings", { exact: true }).click()
+    await menu.getByLabel("Resolution (DPI)", { exact: true }).fill("600")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await expect(output.locator(".desk_wbox_body_collection")).toHaveAttribute("data-collection-state", "error")
+    await expect(output.getByRole("alert")).toContainText("40 megapixels")
+    await expect(output.locator(".desk_collection_downloads")).toBeHidden()
+    await expect(output.locator(".desk_folder_tile")).toHaveCount(0)
+    await menu.getByText("Settings", { exact: true }).click()
+    await menu.getByLabel("Resolution (DPI)", { exact: true }).fill("72")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await expect(output.locator(".desk_wbox_body_collection")).toHaveAttribute("data-collection-state", "output")
+    await expect(output.getByRole("button", { name: "large-page-1.jpg", exact: true })).toBeVisible()
 })
 
 test("ordinary empty windows offer folder, terminal and one upload area", async ({ page }) => {
     await page.addInitScript(() => {
         ;(window as any).showDirectoryPicker = async () => {
-            const root = await navigator.storage.getDirectory()
+            const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("ordinary-picker", { create: true })
             await root.getFileHandle("mounted.txt", { create: true })
             return root
         }
     })
     await page.goto("/desk")
+    await expect(page.locator(".desk")).toHaveAttribute("data-map-ready", "")
+    await page.locator("#head_tabs > a[data-desk-tab]").first().click()
     const pane = page.locator(".desk_wbox").first()
     await expect(pane.getByRole("button", { name: "Open folder", exact: true })).toBeVisible()
     await expect(pane.getByRole("button", { name: "Open terminal", exact: true })).toBeVisible()
@@ -382,7 +532,9 @@ test("ordinary empty windows offer folder, terminal and one upload area", async 
     await page.locator(".desk_item_rename").press("Enter")
     const filesystem = page.locator('.desk_computes_menu [data-compute-id]:not([data-compute-id="vfs"])')
     await filesystem.getByRole("button", { name: "Connect to folder", exact: true }).click()
-    await filesystem.locator(":scope > details > summary").click()
+    await expect(filesystem.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible()
+    await filesystem.locator(":scope > details > summary").press("Enter")
+    await expect(page.locator(".desk")).toHaveAttribute("data-compute", (await filesystem.getAttribute("data-compute-id"))!)
     await expect(pane.getByRole("button", { name: "Open terminal", exact: true })).toHaveCount(0)
     await page.locator("#head_menu > summary").click()
     await pane.getByRole("button", { name: "Open folder", exact: true }).click()
@@ -390,11 +542,21 @@ test("ordinary empty windows offer folder, terminal and one upload area", async 
 })
 
 for (const plain of [0, 1]) test(`folder view is independent when window ${plain + 1} uses an ordinary viewer`, async ({ page }) => {
-    await page.route("**/desk/png-to-jpg", async route => {
+    await page.route(/\/desk\/png-to-jpg(?:\/(?:index\.(?:html|json))?)?$/, async route => {
         const response = await route.fetch()
-        let index = 0
-        const body = (await response.text()).replace(/data-folder-view=""/g, match => index++ === plain ? "" : match)
-        await route.fulfill({ response, body })
+        if (response.headers()["content-type"]?.includes("json")) {
+            const json = await response.json(); let index = 0
+            const visit = (value: any): void => {
+                if (!value || typeof value !== "object") return
+                if (typeof value.class === "string" && value.class.split(/\s+/).includes("desk_wbox") && index++ === plain) delete value["data-folder-view"]
+                for (const child of Object.values(value)) visit(child)
+            }
+            visit(json); await route.fulfill({ response, json })
+        } else {
+            const { document } = parseHTML(await response.text())
+            document.querySelectorAll(".desk_wbox")[plain].removeAttribute("data-folder-view")
+            await route.fulfill({ response, body: document.toString() })
+        }
     })
     await page.goto("/desk/png-to-jpg")
     const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 10; canvas.height = 10; return canvas.toDataURL().split(",")[1] })

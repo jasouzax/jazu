@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] PDF to JPEG/PNG/WebP exports every selected page through local PDF.js, with page ordering, resolution and applicable quality settings; collections support individual and ZIP downloads. See [Desk](desk.md).
+
 - [?] Public conversion pages have icons and input/result labels. Folder Options expose processing controls; Image to PDF combines mixed images in natural filename order with quality, paper and margin settings, and reports input/output sizes. Uploading on the root desktop reveals its windows. See [Desk](desk.md).
 
 - [?] [Default background quality](themes.md): slow rendering reduces contour/globe quality while preserving the live canvas in later GUI and browser sessions.

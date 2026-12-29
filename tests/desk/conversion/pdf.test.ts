@@ -1,11 +1,16 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import * as tools from "pdf-lib"
-import { page_indices, transform_pdf } from "../../../desk/conversion/pdf.ts"
+import { page_indices, transform_pdf, raster_pdf } from "../../../desk/conversion/pdf.ts"
 test("PDF page ranges reorder, reverse, duplicate, and reject invalid pages", () => {
     assert.deepEqual(page_indices("3,1-2,2", 3), [2, 0, 1, 1])
     assert.deepEqual(page_indices("3-1", 3), [2, 1, 0])
     for (const input of ["0", "4", "1,,2", "1.5", "-1"]) assert.throws(() => page_indices(input, 3))
+})
+test("PDF rasterization rejects cancellation and invalid settings before loading a browser runtime", async () => {
+    await assert.rejects(raster_pdf(new Blob(), "image/jpeg", {}, AbortSignal.abort()), /abort/i)
+    const invalid: Record<string, string>[] = [{ pdf_dpi: "NaN" }, { pdf_dpi: "601" }, { pdf_dpi: "0" }, { image_quality: "-1" }]
+    for (const options of invalid) await assert.rejects(raster_pdf(new Blob(), "image/jpeg", options, new AbortController().signal), /resolution or image quality/)
 })
 test("PDF extraction produces selected native pages in requested order", async () => {
     const source = await tools.PDFDocument.create()

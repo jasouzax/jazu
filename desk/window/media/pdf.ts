@@ -10,7 +10,7 @@ import { site_url } from "../../site/root.ts"
 
 type Pdf_Assets = { base: string, module: string, worker: string }
 let library: Promise<{ pdf: typeof import("pdfjs-dist"), assets: Pdf_Assets }> | null = null
-function load_pdf(): NonNullable<typeof library> {
+export function load_pdf(): NonNullable<typeof library> {
     return library ??= (async () => {
         const response = await fetch(site_url("/assets/pdfjs.json"), { cache: "no-cache" })
         if (!response.ok) throw new Error(`PDF viewer assets: ${response.status}`)

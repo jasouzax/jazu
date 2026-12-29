@@ -5,7 +5,7 @@ import { mime_icon } from "../action/resource.ts"
 import { override_navigation } from "../action/history.ts"
 import { forget_edits, flow_kind_of, refresh_children, latest_bytes, subscribe_edits } from "../plugin/flow.ts"
 import { available_converters } from "../conversion/index.ts"
-import { execute, route } from "../conversion/graph.ts"
+import { execute, route, normalize_mime } from "../conversion/graph.ts"
 import { convert_images } from "../conversion/image_pdf.ts"
 import { image_sources } from "../../shared/conversions.ts"
 import { open_source, render_window } from "./index.ts"
@@ -17,7 +17,7 @@ import { compile_collection_file } from "./development.ts"
 import type { imported_entry } from "./folder/drop.ts"
 export type { Collection_Entry } from "./collection/model.ts"
 
-type Derived = { inputs: Entry[], combined: boolean, mime: string, options: string, entries: (Entry | null)[], errors: Map<string, string>, listeners: Set<() => void> }
+type Derived = { inputs: Entry[], combined: boolean, mime: string, options: string, entries: (Entry[] | null)[], errors: Map<string, string>, listeners: Set<() => void> }
 const derived = new WeakMap<desk_window, Derived>()
 const jobs = new WeakMap<desk_window, { cache: Derived, controller: AbortController }>()
 const uploading = new WeakMap<desk_window, Promise<void>>()
@@ -39,7 +39,7 @@ export function collection_active(item: desk_window): boolean {
 }
 
 function raw_entries(item: desk_window): Entry[] {
-    return item.uploads ?? edited_entries(item, derived.get(item)?.entries.filter((entry): entry is Entry => entry !== null) ?? [])
+    return item.uploads ?? edited_entries(item, derived.get(item)?.entries.flatMap(entries => entries ?? []) ?? [])
 }
 
 export function collection_entries(item: desk_window): Entry[] {
@@ -74,7 +74,7 @@ export function add_uploads(item: desk_window, files: File[]): Promise<void> {
 
 export function add_imports(item: desk_window, imports: imported_entry[]): Promise<void> {
     const task = (uploading.get(item) ?? Promise.resolve()).catch(() => {}).then(async () => {
-        const entries: Entry[] = [], accepts = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean) || []
+        const entries: Entry[] = [], rejected: string[] = [], accepts = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean) || []
         const read = async (entry: imported_entry, directory = ""): Promise<void> => {
             const name = directory ? `${directory}/${entry.name}` : entry.name
             if (entry.kind === "directory") {
@@ -82,15 +82,21 @@ export function add_imports(item: desk_window, imports: imported_entry[]): Promi
                 for await (const child of entry.entries()) await read(child, name)
             } else {
                 const file = await entry.file(), mime = (await detect_mimes(file, file.name))[0] || file.type
-                if (accepts.length && !accepts.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? mime.startsWith(value.slice(0, -1)) : mime === value)) return
+                if (accepts.length && !accepts.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? mime.startsWith(value.slice(0, -1)) : mime === value)) { rejected.push(name); return }
                 entries.push({ file, name, mime })
             }
         }
         for (const entry of imports) await read(entry)
-        if (!entries.length || !item.el.isConnected) return
-        if (!item.parent || item.picks.own) item.uploads ??= []
-        append_entries(item, collection_entries(item), entries); changed(item)
-        if (state.desk?.dataset.options || state.desk?.dataset.workflow) {
+        if (!item.el.isConnected) return
+        if (entries.length) {
+            if (!item.parent || item.picks.own) item.uploads ??= []
+            append_entries(item, collection_entries(item), entries); changed(item)
+        }
+        if (rejected.length) {
+            item.error = text("conversion_rejected").replace("{count}", String(rejected.length)).replace("{names}", rejected.slice(0, 5).join(", ")).replace("{accept}", item.el.dataset.accept || "")
+            render_window(item)
+        }
+        if (entries.length && !rejected.length && (state.desk?.dataset.options || state.desk?.dataset.workflow)) {
             const child = state.windows.find(window => window.parent === item)
             if (child) focus_window(child)
         }
@@ -128,7 +134,7 @@ function start_collection_job(item: desk_window, parent: desk_window, current: D
             try {
                 const file = await convert_images(current.inputs.filter(entry => !is_directory(entry)), options, signal)
                 if (signal.aborted || !item.el.isConnected) return
-                current.entries[0] = { id: "image-pdf", file, name: "images.pdf", mime: "application/pdf" }
+                current.entries[0] = [{ id: "image-pdf", file, name: "images.pdf", mime: "application/pdf" }]
             } catch (error) { if (signal.aborted) return; current.errors.set("image-pdf", String(error)) }
             publish(item, current)
             return
@@ -138,18 +144,22 @@ function start_collection_job(item: desk_window, parent: desk_window, current: D
             const key = entry_key(source)
             if (current.entries[index] || !edited_entries(item, current.inputs).some(entry => entry_key(entry) === key)) continue
             try {
-                let file: Blob, extension: string
-                if (development) { file = await compile_collection_file(source.file, development, signal); extension = development === "c" ? "wasm" : "pyc" }
+                let files: Blob[], extension: string, multiple = false
+                if (development) { files = [await compile_collection_file(source.file, development, signal)]; extension = development === "c" ? "wasm" : "pyc" }
                 else {
                     const edges = await available_converters({ mime: source.mime, path: path_hint, mode }); signal.throwIfAborted()
                     const path = route(edges, source.mime, current.mime)
                     if (!path) throw new Error(text("conversion_unavailable").replace("{from}", source.mime).replace("{to}", current.mime))
-                    file = await execute(path, source.file, options, signal); extension = path.at(-1)?.extension || source.name.split(".").at(-1)!
+                    const converter = path.length === 1 ? path[0] : null
+                    multiple = !!converter?.run_many
+                    files = converter?.run_many ? await converter.run_many(source.file, options, signal) : [await execute(path, source.file, options, signal)]
+                    extension = path.at(-1)?.extension || source.name.split(".").at(-1)!
+                    if (multiple && files.some(file => normalize_mime(file.type) !== current.mime)) throw new Error("Converter returned an unexpected output format")
                 }
                 if (signal.aborted || !item.el.isConnected) return
                 const selected = item.collection_index != null ? raw_entries(item)[item.collection_index] : null
                 current.errors.delete(key)
-                current.entries[index] = { id: key, file, name: source.name.replace(/\.[^/.]+$/, "") + "." + extension, mime: file.type || current.mime }
+                current.entries[index] = files.map((file, index) => ({ id: multiple ? `${key}:page:${index + 1}` : key, file, name: source.name.replace(/\.[^/.]+$/, "") + (multiple ? `-page-${index + 1}` : "") + "." + extension, mime: file.type || current.mime }))
                 if (selected) item.collection_index = raw_entries(item).findIndex(entry => entry_key(entry) === entry_key(selected))
             } catch (error) { if (signal.aborted) return; current.errors.set(key, String(error)) }
             publish(item, current)
@@ -177,7 +187,7 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
     if (!cache || cache.mime !== target_mime || cache.options !== options || cache.inputs.length !== inputs.length || cache.inputs.some((entry, index) => entry.file !== inputs[index].file || entry.mime !== inputs[index].mime || entry.name !== inputs[index].name || entry_key(entry) !== entry_key(inputs[index]))) {
         const existed = Boolean(cache), previous = cache?.mime === target_mime && cache.options === options ? cache : null
         const entries = combined ? (inputs.some(entry => !is_directory(entry)) ? [null] : []) : inputs.map(entry => {
-            if (!converting || is_directory(entry)) return entry
+            if (!converting || is_directory(entry)) return [entry]
             const index = previous?.inputs.findIndex(input => entry_key(input) === entry_key(entry) && input.file === entry.file && input.name === entry.name && input.mime === entry.mime) ?? -1
             return index >= 0 ? previous!.entries[index] : null
         })
@@ -237,7 +247,7 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
     document.addEventListener("jazu:files:hidden", () => { selections.delete(item); render_window(item) }, { signal })
     const repaint_selection = () => { for (const [key, tile] of tiles) { tile.button.setAttribute("aria-pressed", String(selection.selection.has(key))); tile.row.classList.toggle("is_selected", selection.selection.has(key)) } }
     const update_state = () => {
-        const waiting = converting && pending(item) || Boolean(parent && collection_active(parent) && pending(parent)), failed = current.errors.size > 0
+        const waiting = converting && pending(item) || Boolean(parent && collection_active(parent) && pending(parent)), import_error = !parent && item.error, failed = current.errors.size > 0 || Boolean(import_error)
         const kind = !parent ? "upload" : waiting ? "loading" : failed ? "error" : !inputs.length && !(item.collection_extra?.length) ? "empty" : "output"
         body.dataset.collectionState = kind; body.setAttribute("aria-busy", String(Boolean(waiting)))
         backdrop.replaceChildren()
@@ -253,7 +263,7 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
             const original = inputs.reduce((size, entry) => size + entry.file.size, 0), output = all().reduce((size, entry) => size + entry.file.size, 0)
             status.textContent += ` · ${text("conversion_size").replace("{input}", (original / 1024).toFixed(1)).replace("{output}", (output / 1024).toFixed(1))}`
         }
-        errors.hidden = !failed; errors.textContent = [...current.errors].map(([key, error]) => `${inputs.find(entry => entry_key(entry) === key)?.name || ""}: ${error}`).join("\n")
+        errors.hidden = !failed; errors.textContent = [import_error || "", ...[...current.errors].map(([key, error]) => `${inputs.find(entry => entry_key(entry) === key)?.name || ""}: ${error}`)].filter(Boolean).join("\n")
     }
     const draw = () => {
         // This body only grows as conversions finish; full edits re-render through changed().

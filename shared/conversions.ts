@@ -32,6 +32,7 @@ export const table_routes: Conversion_Edge[] = table_formats.flatMap(([mime, , e
     { id: `json-${extension}`, from: "application/json", to: mime, extension },
 ])
 export const pdf_route: Conversion_Edge = { id: "pdf-pages", from: "application/pdf", to: "application/pdf", extension: "pdf" }
+export const pdf_image_routes: Conversion_Edge[] = ["jpeg", "png", "webp"].map(format => ({ id: `pdf-image-${format}`, from: "application/pdf", to: `image/${format}`, extension: format === "jpeg" ? "jpg" : format }))
 export const media_formats = ["mp4", "webm", "mov", "mkv", "mp3", "wav", "ogg", "flac", "m4a", "gif"].map(extension => {
     const mime = mime_from_name(`asset.${extension}`)
     if (!mime) throw new Error(`Missing MIME declaration for conversion format ${extension}`)
@@ -41,4 +42,4 @@ export const media_routes: Conversion_Edge[] = media_formats.flatMap(([source, f
     const audio = ["mp3", "wav", "ogg", "flac", "m4a"]
     return audio.includes(source) ? audio.includes(target) : source === "gif" ? !audio.includes(target) : true
 }).map(([extension, to]) => ({ id: `ffmpeg-${source}-${extension}`, from, to, extension })))
-export const conversion_catalog: Conversion_Edge[] = [...table_routes, pdf_route, ...media_routes, ...image_routes, ...image_pdf_routes]
+export const conversion_catalog: Conversion_Edge[] = [...table_routes, pdf_route, ...pdf_image_routes, ...media_routes, ...image_routes, ...image_pdf_routes]

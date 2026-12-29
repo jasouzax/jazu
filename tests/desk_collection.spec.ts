@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto"
 import { readFile, writeFile } from "node:fs/promises"
-import { parseHTML } from "linkedom"
 import { test, expect, type Page, type Locator } from "./desk_fixture.ts"
 import type { Download } from "@playwright/test"
 
@@ -40,13 +39,14 @@ test("folder backgrounds distinguish upload, empty, processing and ready output"
         const response = await route.fetch()
         await route.fulfill({ json: [...await response.json(), { id: "collection-gate", from: "image/png", to: "application/x-gated", script: path, script_sha256: hash, script_exports: ["convert"] }] })
     })
-    await page.route("**/desk/png-to-jpg", async route => {
-        const response = await route.fetch(), { document } = parseHTML(await response.text())
-        document.querySelectorAll(".desk_wbox")[1].setAttribute("data-mime", "application/x-gated")
-        await route.fulfill({ response, body: document.toString() })
-    })
     await page.goto("/desk/png-to-jpg")
     const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await output.locator(".desk_wbox_head_icon").click()
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
+    await expect(page.locator('.desk_conversion_menu [name="mime"] option[value="application/x-gated"]')).toHaveCount(1)
+    await page.locator('.desk_conversion_menu [name="mime"]').selectOption("application/x-gated")
+    await page.locator("#head_menu > summary").click()
     const source = input.locator(".desk_wbox_body_collection"), result = output.locator(".desk_wbox_body_collection")
     const icons = await page.locator("#desk_data").evaluate(node => JSON.parse(node.textContent!).icons)
     expect(icons.folder_open).toBeTruthy(); expect(icons.file_archive).toBeTruthy()

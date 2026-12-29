@@ -22,6 +22,7 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
     side.append(panel)
     const options = document.createElement("div"); options.className = "desk_settings"; panel.append(options)
     let selected: desk_window | null = null, key = "", graph_key = "", graph = converters
+    const drafts = new WeakMap<desk_window, { settings: string, values: Record<string, string> }>()
     const availability = (available: boolean) => {
         if (toggle.dataset.hasOptions === String(available)) return
         toggle.dataset.hasOptions = String(available); document.dispatchEvent(new Event("jazu:desk:change"))
@@ -33,8 +34,14 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
         tab.hidden = !item
         const next = JSON.stringify([item?.id, source_mime, source?.path, source?.mode, child?.mime, child?.collection_mime, item?.conversion])
         if (next === key && selected === item) return
+        const settings = JSON.stringify(item?.conversion ?? {})
         key = next; selected = item; options.replaceChildren()
         if (!item || !source) { availability(false); return }
+        let draft = drafts.get(item)
+        if (!draft || draft.settings !== settings) {
+            draft = { settings, values: {} }; drafts.set(item, draft)
+        }
+        const values = draft.values
         const source_key = JSON.stringify([source_mime, source.path, source.mode])
         if (source_key !== graph_key) {
             graph_key = source_key; graph = converters
@@ -59,7 +66,12 @@ export function init_conversion_menu(desk: HTMLElement): () => void {
         availability(targets.some(mime => mime !== source.mime) || fields.size > 0 || !!child)
         const output = settings_item("Output", "file_new", true)
         output.body.append(label, info); form.append(output.article)
-        append_settings(form, [...fields.values()], item.conversion)
+        append_settings(form, [...fields.values()], { ...item.conversion, ...values })
+        const remember = () => {
+            for (const [name, value] of new FormData(form)) if (name !== "mime") values[name] = String(value)
+        }
+        form.addEventListener("input", remember)
+        form.addEventListener("change", remember)
         const apply = document.createElement("button"); apply.type = "submit"; apply.textContent = text("conversion_apply"); apply.disabled = !output_mime || !path
         select.addEventListener("change", () => {
             const target = child || new_window(undefined, item)

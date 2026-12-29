@@ -7,7 +7,7 @@ const pdf_tools: Record<string, Record<string, { name: string, info: string }>> 
     en: {
         "image-to-pdf": { name: "Image to PDF", info: "Combine images into one PDF in natural filename order, one image per page. Adjust quality, dimensions, paper size and margins locally in your browser." },
         "pdf-merge": { name: "Merge PDF", info: "Combine two PDF files into one in your browser. Add the first file to the first window and the second file to the next, then download the merged PDF." },
-        "pdf-split": { name: "Split PDF", info: "Split a PDF in your browser. Add a file, select the result window, open Options in the side panel and choose Split into individual pages (up to 32), or enter a page range." },
+        "pdf-split": { name: "Split PDF", info: "Split a PDF in your browser. Use Options to extract a page range or split into individual pages (up to 32), then preview and download the results." },
         "pdf-rotate": { name: "Rotate PDF", info: "Rotate PDF pages in your browser. Add a file to get every page turned 90 degrees clockwise; change the angle or pick pages under Options in the side panel." },
     },
     ja: {
@@ -36,6 +36,7 @@ const verified: Record<string, string> = {
     csv: "json",
     tsv: "json",
     json: "csv tsv",
+    pdf: "jpeg png webp",
     mp4: "flac gif m4a mkv mov mp3 ogg wav webm",
     webm: "flac gif m4a mkv mov mp3 mp4 ogg wav",
     mov: "flac gif m4a mkv mp3 mp4 ogg wav webm",
@@ -80,6 +81,9 @@ export function tool_text(lang: string, slug: string): { name: string, info: str
     if (!match || !noun) return null
     const [, from, to] = match, a = from.toUpperCase(), b = to.toUpperCase()
     const source = noun[kind_of(from)], target = noun[kind_of(to)]
+    if (from === "pdf" && kind_of(to) === "image") return lang === "ja" ? {
+        name: `PDFから${b}へ変換`, info: `PDFの各ページを${b}画像としてブラウザ内で書き出します。ページ範囲、解像度、対応する画質を選択し、個別またはZIPでダウンロードできます。`,
+    } : { name: `PDF to ${b}`, info: `Export PDF pages as ${b} images locally in your browser. Select pages, resolution and applicable quality, then download each image or a ZIP archive.` }
     if (to === "pdf" && ["image", "gif"].includes(kind_of(from))) return lang === "ja" ? {
         name: `${a}からPDFへ変換`, info: `${a}画像をファイル名の自然順で並べ、1枚につき1ページのPDFにまとめます。画質、用紙サイズ、余白をブラウザ内で調整し、ダウンロードできます。`,
     } : { name: `${a} to PDF`, info: `Combine ${a} images into one PDF in natural filename order, one image per page. Adjust quality, paper size and margins in your browser, then download.` }

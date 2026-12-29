@@ -22,6 +22,9 @@ export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void 
         // A quarter turn by default, so the page does what its name says before any setting is touched.
         child.conversion = { pdf_rotation: "90" }; render_window(child)
     }
+    if (/^pdf-to-(jpeg|jpg|png|webp)$/.test(desk.dataset.workflow || "") && !child.conversion) {
+        child.conversion = { pdf_pages: "" }; render_window(child)
+    }
     const language = desk.dataset.environment
     if (language !== "python" && language !== "c") return
     child.development = language; child.picks = { mime: false, mode: true, own: false }; child.mode = "view"

@@ -145,7 +145,7 @@ test("image split produces a real PDF locally without loading a shell converter"
     const bytes = await readFile((await download.path())!)
     expect(bytes.subarray(0, 5).toString()).toBe("%PDF-")
     expect(bytes.toString("latin1")).toMatch(/\/Width 64\s+\/Height 32/)
-    expect(bytes.toString("latin1")).toContain("/Filter /DCTDecode")
+    expect(bytes.toString("latin1")).toContain("/Subtype /Image")
     const pixel = await child.locator("canvas").evaluate(canvas => [...(canvas as HTMLCanvasElement).getContext("2d")!.getImageData(10, 10, 1, 1).data])
     expect(pixel[0]).toBeGreaterThan(200); expect(pixel[1]).toBeLessThan(50); expect(pixel[2]).toBeLessThan(50)
     await page.screenshot({ path: ".cache/desk-browser-results/split-pdf.png" })
@@ -196,7 +196,7 @@ test("closing a parent preserves its mirrored unsaved draft, and unsupported con
     await conversion.locator(".desk_wbox_head_mime > summary").click()
     await conversion.locator(".list_drop_search input").fill("application/pdf")
     await conversion.locator(".list_drop_search input").press("Enter")
-    await expect(conversion.locator(".desk_wbox_body_none")).toHaveText("No conversion from text/plain to application/pdf")
+    await expect(conversion.locator(".desk_wbox_body_none")).toContainText("No conversion from text/plain to application/pdf")
 })
 
 

@@ -15,7 +15,7 @@ export const image_fields: Field[] = [
 ]
 export function image_dimensions(width: number, height: number, options: Options): { width: number, height: number, rotation: number, quality: number } {
     let w = Number(options.image_width || 0), h = Number(options.image_height || 0)
-    const rotation = Number(options.image_rotation || 0), quality = Number(options.image_quality ?? .92)
+    const rotation = Number(options.image_rotation || 0), quality = Number(options.image_quality || .92)
     if (![w, h].every(value => Number.isInteger(value) && value >= 0) || !Number.isInteger(rotation / 90) || !Number.isFinite(quality) || quality < 0 || quality > 1) throw new Error("Invalid image dimensions, rotation or quality")
     if (!w && !h) { w = width; h = height }
     else if (!w) w = Math.max(1, Math.round(width * h / height))
@@ -23,7 +23,7 @@ export function image_dimensions(width: number, height: number, options: Options
     if (w > 32767 || h > 32767 || w * h > 40_000_000) throw new Error("Image exceeds 40 megapixels or maximum dimensions")
     return { width: w, height: h, rotation: ((rotation % 360) + 360) % 360, quality }
 }
-export async function encode_image(file: Blob, mime: string, options: Options, signal: AbortSignal): Promise<Blob> {
+export async function encode_image(file: Blob, mime: string, options: Options, signal: AbortSignal, alternatives: readonly string[] = []): Promise<Blob> {
     signal.throwIfAborted()
     const url = URL.createObjectURL(file), image = new Image()
     try {
@@ -51,13 +51,19 @@ export async function encode_image(file: Blob, mime: string, options: Options, s
         if (![brightness, saturation].every(n => Number.isFinite(n) && n >= 0 && n <= 200)) throw new Error("Invalid color adjustment")
         context.filter = `brightness(${brightness}%) saturate(${saturation}%)`
         context.drawImage(image, crop[0], crop[1], crop[2], crop[3], -size.width / 2, -size.height / 2, size.width, size.height)
-        const output = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Image encoding failed")), mime, size.quality))
-        signal.throwIfAborted()
-        if (output.type !== mime) throw new Error(`This browser cannot encode ${mime}`)
-        return output
+        let smallest: Blob | null = null
+        for (const format of new Set([mime, ...alternatives])) {
+            signal.throwIfAborted()
+            const output = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Image encoding failed")), format, size.quality))
+            signal.throwIfAborted()
+            if (output.type !== format) throw new Error(`This browser cannot encode ${format}`)
+            if (!smallest || output.size < smallest.size) smallest = output
+        }
+        canvas.width = canvas.height = 0
+        return smallest!
     } finally { image.src = ""; URL.revokeObjectURL(url) }
 }
 export const image_converters: Converter[] = image_routes.map(edge => ({
-    ...edge, fields: image_fields,
+    ...edge, fields: image_fields.filter(field => edge.to !== "image/png" || field.key !== "image_quality"),
     run: (file, options, signal) => encode_image(file, edge.to, options, signal),
 }))
