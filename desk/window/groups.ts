@@ -2,7 +2,7 @@
 // a group share one cell of the desk, like the editor groups of a code editor. Only the active tab of a group is on the desk; the others are
 // `stacked` (index.ts leaves them out of the layout). Every other theme never sees any of this: the tab strips are created here when the theme
 // asks for them and removed when it stops asking, and the group state is cleared then, so each window is back in a cell of its own.
-import { state, arrange, group_hooks, swap_cell, compact_desk, close_window, new_window, focus_window, dock_window, label_of, window_of, type desk_window } from "../index.ts"
+import { state, arrange, schedule_layout, group_hooks, swap_cell, compact_desk, close_window, new_window, focus_window, dock_window, label_of, window_of, type desk_window } from "../index.ts"
 
 let enabled = false
 let dragging = false
@@ -352,8 +352,7 @@ export function init_groups(): void {
     document.addEventListener("auxclick", on_aux)
     document.addEventListener("keydown", on_key)
     document.addEventListener("pointerdown", start_drag)
-    // The theme switch swaps stylesheets after the attribute changes, so look again once a stylesheet has loaded.
-    const again = (): void => { if (state.desk) arrange() }
-    document.addEventListener("load", event => { if ((event.target as Element)?.matches?.("link[rel=stylesheet]")) again() }, true)
-    new MutationObserver(() => { setTimeout(again, 120); setTimeout(again, 600) }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-mode"] })
+    // Only theme CSS controls grouping. Share the layout owner's frame with resize and reveal notifications.
+    document.addEventListener("load", event => { if ((event.target as Element)?.matches?.("link[data-theme-css]")) schedule_layout() }, true)
+    new MutationObserver(schedule_layout).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-mode"] })
 }

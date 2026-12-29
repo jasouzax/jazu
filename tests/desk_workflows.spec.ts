@@ -5,6 +5,44 @@ import { vp8_webm } from "./fixtures/media.ts"
 import { zip_blob } from "../desk/window/folder/files.ts"
 import { test, expect } from "./desk_fixture.ts"
 
+test.describe("available local tools while offline", () => {
+    test.use({ serviceWorkers: "block" })
+    test("loaded converters keep processing files and the banner distinguishes remote requirements", async ({ page, context }) => {
+        test.setTimeout(120000)
+        for (const [prefix, message] of [["", "Available local tools can keep working"], ["/ja", "利用可能なローカルツール"]]) {
+            await context.setOffline(false)
+            await page.goto(`${prefix}/desk/csv-to-json`)
+            const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+            await input.locator('input[type="file"]').setInputFiles({ name: "online.csv", mimeType: "text/csv", buffer: Buffer.from("name\nOnline\n") })
+            await expect(output.getByRole("button", { name: "online.json", exact: true })).toBeVisible()
+            await context.setOffline(true)
+            await expect(page.locator("#pwa_offline")).toContainText(message)
+            await input.locator('input[type="file"]').setInputFiles({ name: "offline.csv", mimeType: "text/csv", buffer: Buffer.from("name\nOffline\n") })
+            await expect(output.getByRole("button", { name: "offline.json", exact: true })).toBeVisible()
+            await expect(output.locator('.desk_wbox_body_collection')).toHaveAttribute("data-collection-state", "output")
+            await output.getByRole("button", { name: "offline.json", exact: true }).click()
+            const pending = page.waitForEvent("download"); await output.locator(".desk_wbox_head_download").click()
+            expect(JSON.parse(await readFile((await (await pending).path())!, "utf8"))).toEqual([{ name: "Offline" }])
+            await context.setOffline(false)
+            await expect(page.locator("#pwa_offline")).toHaveCount(0)
+        }
+    })
+})
+
+test("tab grouping follows theme CSS across switches without timed layout retries", async ({ page }) => {
+    test.setTimeout(120000)
+    await page.addInitScript(() => localStorage.setItem("jazu_theme", "vscodium"))
+    await page.goto("/desk/convert")
+    const desk = page.locator(".desk")
+    await expect(desk).toHaveAttribute("data-tab-groups", "")
+    for (const theme of ["memory", "vscodium"]) {
+        await page.locator(`#theme_name_${theme}`).evaluate((input: HTMLInputElement) => { input.checked = true; input.dispatchEvent(new Event("change", { bubbles: true })) })
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme)
+        if (theme === "vscodium") await expect(desk).toHaveAttribute("data-tab-groups", "")
+        else await expect(desk).not.toHaveAttribute("data-tab-groups", "")
+    }
+})
+
 test("View File lists ZIP members and downloads their verified contents", async ({ page }) => {
     const zip = zip_blob([{ name: "nested/hello.txt", data: new TextEncoder().encode("hello") }])
     await page.goto("/desk/view")

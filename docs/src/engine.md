@@ -43,7 +43,7 @@ Exit codes: `jazu_error` carries a code; other failures exit 1.
 10. Per page: compute `page_hash()`; if hash and on-disk outputs match the cache, skip; otherwise `render_page()` → `index.html` and `index.json`.
 11. Site files: `sitemap.xml`, `robots.txt`, `_headers` (with CSP hashes of the boot script and inline CSS), `_redirects`, `manifest.json`, `llms.txt`/`llms-full.txt`, `security.txt` (+ `.well-known/`), icons and 1200×630 covers (skipped in check mode).
 12. Referenced content resources are copied (`model.resources`).
-13. `write_files()` writes **only changed bytes** (compared by SHA-256); files in the previous `.jazu_output.json` manifest that are no longer produced are pruned; the new manifest and `.cache/hashes.json` are saved.
+13. `write_files()` writes **only changed bytes** (compared by SHA-256), verifying current disk bytes even when a known output hash and size match. Same-size stale/corrupt outputs are repaired so offline revisions describe the served files. Files in the previous `.jazu_output.json` manifest that are no longer produced are pruned; the new manifest and `.cache/hashes.json` are saved.
 
 Result: `{ model, diag, written, skipped, pages }`.
 

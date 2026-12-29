@@ -17,8 +17,10 @@ test("downloads public snapshots and both themes, then navigates unvisited pages
     await page.goto("/privacy/")
     await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "", { timeout: 30000 })
     await expect(page.locator("#pwa_offline")).toContainText("Offline")
+    await expect(page.locator("#pwa_offline")).toContainText("Available local tools can keep working")
     await page.goto("/ja/")
     await expect(page.locator("html")).toHaveAttribute("lang", "ja")
+    await expect(page.locator("#pwa_offline")).toContainText("利用可能なローカルツール")
     await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "", { timeout: 30000 })
     await page.evaluate(() => { localStorage.setItem("jazu_theme", "memory") })
     await page.reload()
@@ -32,5 +34,6 @@ test("downloads public snapshots and both themes, then navigates unvisited pages
         expect(await page.evaluate(() => location.pathname)).toBe(path)
     }
     await page.getByRole("link", { name: "Browse the offline website" }).click()
+    await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "", { timeout: 30000 })
     await expect(page.locator("#main-content")).toBeVisible()
 })

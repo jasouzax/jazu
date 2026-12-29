@@ -28,7 +28,8 @@ export function write_files(out: string, files: output_files, known?: Record<str
         hashes[name] = hash
         const size = typeof content === "string" ? Buffer.byteLength(content) : content.byteLength
         if (known?.[`out:${name}`] === hash) {
-            try { if (statSync(target).size === size) continue } catch {}
+            // Cached metadata is a hint, not proof: same-size stale/corrupt bytes also break offline revision validation.
+            if (existsSync(target) && statSync(target).size === size && disk_hash(target) === hash) continue
         } else if (disk_hash(target) === hash) {
             continue
         }

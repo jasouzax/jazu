@@ -18,7 +18,7 @@ export function init_pwa(): void {
         let banner = document.getElementById("pwa_offline")
         if (navigator.onLine) { banner?.remove(); return }
         if (!banner) { banner = document.createElement("p"); banner.id = "pwa_offline"; banner.className = "pwa_offline"; banner.setAttribute("role", "status"); document.body.append(banner) }
-        banner.textContent = labels?.offlineLabel ?? "Offline · Public pages and themes are available. Desk and messaging require a connection."
+        banner.textContent = labels?.offlineLabel ?? "Offline · Available local tools can keep working. Remote services and uncached resources need a connection."
     }
     window.addEventListener("online", paint); window.addEventListener("offline", paint); document.addEventListener("jazu:page", paint); paint()
 }

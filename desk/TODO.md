@@ -5,7 +5,8 @@ This queue records observed gaps and actionable acceptance criteria. Product vis
 ## P0 — reliable access and results
 
 - [/] **Cold startup can leave the page inert for tens of seconds.** Trace stylesheet readiness, font waits, signature animation, initial workspace rendering and background startup separately. Fix the measured bottleneck in `site/boot.ts`, `site/loading.ts`, `site/page.ts` or its actual layout owner. Preserve bounded resource waits, reduced motion, fail-open behavior and SPA/theme ownership. Verify cold home and tool loads, missing assets, cached CSS and theme changes; do not fix this by merely increasing test timeouts.
-- [ ] **Offline messaging overstates lost functionality.** `site/pwa.ts` and `config.json` use browser network status to claim Desk requires a connection. Explain that available local tools can work while remote services need connectivity; do not equate `navigator.onLine` with local server health. Cover English/Japanese, HTTP/GUI and online/offline transitions in existing PWA tests.
+- [?] **Offline hints preserve loaded local tools.** `site/pwa.ts` and `config.json` distinguish available local tools from remote services and uncached resources in English/Japanese. Shared notification CSS no longer disables the whole Desk on browser network hints. A warmed converter processes and downloads real results while offline; reconnect removes the banner. Native IPC/local-server status remains owned by its actual connection indicator.
+- [ ] **Offline snapshot installation needs failure visibility and recovery.** Audit `site/service_worker.ts` installation/revision validation and `site/pwa.ts` registration. An incomplete installation must not silently imply offline readiness. Preserve atomic public snapshots and exclusions for private APIs/toolchains; expose a useful retry/status path and measure cache downloads separately from foreground startup.
 - [ ] **Long processing needs an explicit cancellation/recovery review.** Audit conversion collections, PDF rendering, media workers and project execution for cancellation during reads/encoding, closing or replacing windows, partial batches, stale downloads and allocation failures. Reuse existing AbortControllers and process ownership. Confirm cancelled work cannot publish obsolete files or keep writing after cancellation.
 - [ ] **Workspace recovery must include the intended project model.** Verify edited files, collection renames/deletions, Git repositories, selected Computes and processing options across reload, desktop save/restore and failed storage writes. Preserve original bytes and show real failures; do not silently reset a workspace.
 
@@ -26,6 +27,8 @@ This queue records observed gaps and actionable acceptance criteria. Product vis
 - [ ] **Publish only demonstrated capabilities.** Recheck tool descriptions, canonical aliases, MIME icons, sitemap/noindex behavior and meaningful defaults. `engine/load/desk_tools.ts` remains the verified-tool gate. Add a page only after a real file succeeds in the browser; compression descriptions must not promise smaller output for every input.
 
 ## Implemented baseline to preserve
+
+- [?] The output writer repairs same-size stale files even when cached hashes/sizes match, so served navigation bytes and offline snapshot revisions remain consistent. Keep worker integrity checks enabled.
 
 - [?] Two collection windows and output-format control for Convert File; type-derived collection labels.
 - [?] General Edit/View preserve their modes after upload; Compare keeps Original/Updated independent and focuses Updated after the first upload.

@@ -10,7 +10,7 @@ test("slow contour frames retain the live canvas and bound quality reduction", a
     const source = resolve("content/themes/default/contour.js")
     const bundle = await build({ stdin: { contents: readFileSync(source, "utf8") + "\nexport { Contour_Map }", resolveDir: dirname(source) }, bundle: true, write: false, format: "iife", globalName: "contour_test", platform: "browser" })
     const stored = new Map<string, string>()
-    const scope: any = { window: { requestIdleCallback() {} }, document: { addEventListener() {} }, localStorage: { setItem(key: string, value: string) { stored.set(key, value) } } }
+    const scope: any = { window: { requestIdleCallback() {} }, document: { addEventListener() {}, querySelector: () => null }, localStorage: { setItem(key: string, value: string) { stored.set(key, value) } } }
     runInNewContext(bundle.outputFiles[0].text, scope)
     const map = Object.create(scope.contour_test.Contour_Map.prototype)
     let resizes = 0
@@ -26,4 +26,29 @@ test("slow contour frames retain the live canvas and bound quality reduction", a
     assert(Number(stored.get("jazu_bg_slow")) > 0)
     for (let frame = 121; frame <= 240; frame++) map.measure_speed(frame * 50)
     assert.equal(resizes, 2)
+})
+
+test("contour initialization waits for reveal and a paint opportunity and respects pause/disposal", async () => {
+    const source = resolve("content/themes/default/contour.js")
+    const bundle = await build({ stdin: { contents: readFileSync(source, "utf8") + "\nexport { Contour_Map }", resolveDir: dirname(source) }, bundle: true, write: false, format: "iife", globalName: "contour_test", platform: "browser" })
+    const listeners = new Map<string, () => void>(), frames = new Map<number, () => void>(), calls: string[] = []
+    let loading = true, next = 0
+    const canvas = {}, layer = { isConnected: true, querySelector: () => canvas }
+    const scope: any = {
+        window: {}, document: { querySelector: () => null, documentElement: { hasAttribute: () => loading },
+            addEventListener: (name: string, callback: () => void) => listeners.set(name, callback), removeEventListener: (name: string) => listeners.delete(name) },
+        requestAnimationFrame: (callback: () => void) => { frames.set(++next, callback); return next },
+        cancelAnimationFrame: (id: number) => frames.delete(id),
+    }
+    runInNewContext(bundle.outputFiles[0].text, scope)
+    scope.contour_test.Contour_Map.instance = { canvas, reveal: () => calls.push("reveal"), apply_colors: () => calls.push("colors"), sync_loop: () => calls.push("loop"), frame_request: 0 }
+    const handle = scope.contour_test.mount(layer)
+    assert.equal(scope.contour_test.mount(layer), handle)
+    assert.equal(frames.size, 0)
+    loading = false; listeners.get("jazu:background-ready")!()
+    const flush = () => { const entry = frames.entries().next().value!; frames.delete(entry[0]); entry[1]() }
+    flush(); assert.deepEqual(calls, [])
+    handle.pause(); assert.equal(frames.size, 0)
+    handle.resume(); flush(); flush(); assert.deepEqual(calls, ["reveal", "colors", "loop"])
+    handle.resume(); handle.dispose(); assert.equal(frames.size, 0); assert.equal(listeners.size, 0)
 })

@@ -330,6 +330,12 @@ function sync_window_buttons(): void {
     for (const control of document.querySelectorAll<HTMLButtonElement>("#head_mini, #head_full, #head_exit")) control.disabled = !usable
 }
 
+let layout_frame = 0
+/** Coalesce asynchronous geometry notifications; explicit window operations still arrange synchronously. */
+export function schedule_layout(): void {
+    if (!layout_frame) layout_frame = requestAnimationFrame(() => { layout_frame = 0; arrange() })
+}
+
 export function arrange(): void {
     const desk = state.desk
     if (!desk) return
@@ -1169,8 +1175,6 @@ export function bind_desk(): void {
     document.addEventListener("click", on_click)
     document.addEventListener("jazu:page", init_desk)
     portrait.addEventListener("change", () => arrange())
-    let layout_frame = 0
-    const schedule_layout = () => { if (!layout_frame) layout_frame = requestAnimationFrame(() => { layout_frame = 0; arrange() }) }
     addEventListener("resize", schedule_layout)
     document.addEventListener("jazu:background-ready", schedule_layout)
     document.addEventListener("toggle", event => {

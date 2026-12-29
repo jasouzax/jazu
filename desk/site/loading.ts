@@ -4,6 +4,14 @@ const state = (): loading_state => (window as loading_window).jazu_loading ??= {
 export const motion_reduced = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches || !!document.querySelector("#motion_pause:checked")
 const delay = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 
+/** Optional browser animations may suspend on hidden nodes; they must never retain an interaction lock. */
+function animation_ready(animations: Animation[], limit = 1500): { finished: Promise<unknown>, cancel(): void } {
+    let timer: ReturnType<typeof setTimeout>
+    const deadline = new Promise<void>(done => { timer = setTimeout(done, limit) })
+    const finished = Promise.race([Promise.allSettled(animations.map(animation => animation.finished)), deadline]).finally(() => clearTimeout(timer))
+    return { finished, cancel: () => { clearTimeout(timer); animations.forEach(animation => animation.cancel()) } }
+}
+
 function busy(value: boolean): void {
     const main = document.getElementById("main-content")
     if (main) {
@@ -26,7 +34,8 @@ export function page_signature(): { show(): Promise<void>; finish(): Promise<voi
     const remove = (): void => { ghost?.remove(); ghost = null }
     // After the page is ready the ghost scales to 0.9 and fades over 500ms, on top of the incoming wipe, so the screen is never blank.
     const fade_out = (box: HTMLElement): Promise<void> => fading ??= (async () => {
-        await box.animate([{ opacity: .5, transform: "scale(1)" }, { opacity: 0, transform: "scale(.9)" }], { duration: 500, easing: "ease-out", fill: "forwards" }).finished.catch(() => {})
+        const effect = box.animate([{ opacity: .5, transform: "scale(1)" }, { opacity: 0, transform: "scale(.9)" }], { duration: 500, easing: "ease-out", fill: "forwards" })
+        await animation_ready([effect]).finished
         if (ghost === box) remove()
     })()
     return {
@@ -64,7 +73,7 @@ export function page_signature(): { show(): Promise<void>; finish(): Promise<voi
             // Squeeze the whole drawing into ~420ms so it completes inside the 500ms wipe.
             const rate = end > 420 ? end / 420 : 1
             for (const animation of drawing) animation.playbackRate = rate
-            await Promise.allSettled(drawing.map(animation => animation.finished))
+            await animation_ready(drawing).finished
             if (ghost !== box) return
             drawn = true
             if (released) await fade_out(box)
@@ -108,14 +117,15 @@ export function start_signature_intro(): void {
             drawing.push(target.animate([{ visibility: tag.getAttribute("to") ?? "visible" }], { duration: 0, delay: reduced ? 0 : begin, fill: "forwards" }))
         }
     }
-    host.jazu_signature_done = Promise.allSettled(drawing.map(animation => animation.finished)).then(() => {})
+    const playback = animation_ready(drawing, end * 1000 + 1500)
+    host.jazu_signature_done = playback.finished.then(() => {})
     // Once the native clock is available, freeze its completed drawing and drop
     // the temporary playback effects. The SVG and its animate tags stay intact.
     const settle = async (): Promise<void> => {
         await host.jazu_signature_done
         await new Promise<void>(done => requestAnimationFrame(() => done()))
         source.setCurrentTime(end)
-        drawing.forEach(animation => animation.cancel())
+        playback.cancel()
     }
     if (document.readyState === "complete") void settle()
     else window.addEventListener("load", () => { void settle() }, { once: true })
@@ -127,16 +137,16 @@ async function finish_signature_intro(): Promise<void> {
     await (window as loading_window).jazu_signature_done
     const source = document.getElementById("head_path_logo")
     let shrink: Animation | null = null
-    if (source && !motion_reduced()) {
+    if (source?.getClientRects().length && !motion_reduced()) {
         shrink = source.animate([{ transform: "scale(1)" }, { transform: "scale(0)" }], { duration: 280, easing: "ease-in", fill: "forwards" })
-        await shrink.finished
+        await animation_ready([shrink]).finished
     }
     // The completed shrink keeps the SAME SVG at zero while fixed positioning
     // is removed. Its header entrance starts at zero in the same paint frame.
     delete root.dataset.signatureIntro
-    const enter = source && !motion_reduced() ? source.animate([{ transform: "scale(0)" }, { transform: "scale(1)" }], { duration: 300, easing: "cubic-bezier(.22,.8,.2,1)", fill: "both" }) : null
+    const enter = source?.getClientRects().length && !motion_reduced() ? source.animate([{ transform: "scale(0)" }, { transform: "scale(1)" }], { duration: 300, easing: "cubic-bezier(.22,.8,.2,1)", fill: "both" }) : null
     shrink?.cancel()
-    if (enter) { await enter.finished; enter.cancel() }
+    if (enter) { await animation_ready([enter]).finished; enter.cancel() }
 }
 
 /** Reveal authenticated chrome without restarting the background's timeline. */
@@ -147,7 +157,7 @@ export async function reveal_login_page(): Promise<void> {
     start_signature_intro()
     const incoming = wipe_page("in", 350)
     const chrome = motion_reduced() ? undefined : document.getElementById("head")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: "ease-out", fill: "both" })
-    try { await Promise.all([incoming.finished, finish_signature_intro(), chrome?.finished]) }
+    try { await Promise.all([incoming.finished, finish_signature_intro(), chrome ? animation_ready([chrome]).finished : undefined]) }
     finally { incoming.cancel(); chrome?.cancel() }
 }
 
@@ -276,7 +286,7 @@ export async function finish_loading(owner: string): Promise<void> {
                 target.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, fill: "both" })),
             ...(overlay ? [overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "both" })] : [])
         ]
-        await Promise.allSettled(effects.map(effect => effect.finished))
+        await animation_ready(effects).finished
         effects.forEach(effect => effect.cancel())
         if (revision !== shared.revision) return
         overlay?.remove()
@@ -312,8 +322,9 @@ export async function finish_loading(owner: string): Promise<void> {
     delete root.dataset.skeleton
     delete root.dataset.backgroundWait
     root.classList.add("theme_ready")
-    document.dispatchEvent(new Event("jazu:background-ready"))
     busy(false)
+    // Background listeners can initialize renderers; the document is already interactive when they run.
+    document.dispatchEvent(new Event("jazu:background-ready"))
 }
 
 export function cancel_page_loading(): void {
@@ -374,10 +385,7 @@ export function wipe_page(direction: "out" | "in", duration = 360): { finished: 
             { maskImage: gradient, maskSize: "300vw 300vh", maskPosition: `${-rect.left}px ${-rect.top}px`, maskRepeat: "no-repeat" }
         ], { duration, easing: "ease-in-out", fill: "both" })
     })
-    let timer: ReturnType<typeof setTimeout>
-    const deadline = new Promise<void>(done => { timer = setTimeout(done, 1500) })
-    const finished = Promise.race([Promise.allSettled(animations.map(animation => animation.finished)), deadline]).finally(() => clearTimeout(timer))
-    return { finished, cancel: () => { clearTimeout(timer); animations.forEach(animation => animation.cancel()) } }
+    return animation_ready(animations)
 }
 
 // ---- Page shapes: what a page looked like last time, so the next visit can show the right skeleton ----

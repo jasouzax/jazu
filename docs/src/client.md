@@ -39,6 +39,16 @@ matching owners; they do not own replacement implementations of those features.
 4. **SPA page swaps** preserve the existing signature SVG. **Theme changes** pass through the neutral layout, remove the previous font stylesheet, and restore the previous theme on failure. Reduced motion and paused motion stop shimmer/wipes. Without JavaScript pages use ordinary stylesheet links.
 5. `html.theme_ready` marks the theme as loaded.
 
+Boot/theme reveal clears `main`'s inert/busy state before notifying background listeners. Default's renderer initializes through its existing `mount` after readiness and two animation frames, so synchronous shader compilation follows a paint opportunity instead of competing with the loading cover. Pausing or disposing a mount cancels pending initialization as well as drawing.
+
+Optional animations use a shared bounded completion policy. Signature drawing gets its authored duration plus the same scheduling allowance used by page wipes; shrink, entrance and page reveal cannot wait indefinitely for a hidden/suspended animation. Non-rendered signature nodes skip their transforms. This does not bypass stylesheet/font readiness or change the original SVG identity.
+
+Theme grouping, window resize and reveal notifications share `desk/index.ts`'s frame scheduler. Explicit window actions still arrange immediately. Grouping responds to its theme stylesheet, not unrelated print/page stylesheets, and does not use timed retries after a theme change.
+
+The PWA Offline banner reflects the browser's network hint, not the reachability of a local HTTP server or native IPC. Loaded local tools may continue working; remote services and resources not yet downloaded need connectivity. The shared notification stylesheet does not disable the whole Desk when that hint changes; individual remote controllers retain their own availability and permission checks. The public snapshot cache still excludes private APIs and toolchains, and its online-only navigation policy remains separate from this banner.
+
+The output writer verifies disk bytes even when cached hashes and file sizes match. A same-size stale navigation index otherwise makes the service worker reject its atomic offline snapshot because the served bytes differ from the generated revision. Revision checks remain mandatory; repair the generated output instead of weakening worker validation.
+
 Verify with `npm run make` followed by `npm run test:loading:browser` (needs Playwright's Chromium).
 
 ## SPA navigation (`desk/site/spa.ts`)

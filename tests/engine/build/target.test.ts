@@ -7,6 +7,17 @@ import { build_site } from "../../../engine/build/build.ts"
 import { snapshot_output } from "../../../src/server/editor/output.ts"
 import { write_files } from "../../../engine/build/write.ts"
 
+test("known output hashes repair same-size stale bytes instead of publishing an inconsistent snapshot", () => {
+    const root = mkdtempSync(join(tmpdir(), "jazu-output-repair-"))
+    try {
+        const files = new Map([["nav.json", "correct"]]), first = write_files(root, files), known = { "out:nav.json": first.hashes["nav.json"] }
+        writeFileSync(join(root, "nav.json"), "corrupt")
+        assert.deepEqual(write_files(root, files, known).written, ["nav.json"])
+        assert.equal(readFileSync(join(root, "nav.json"), "utf8"), "correct")
+        assert.deepEqual(write_files(root, files, known).written, [])
+    } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test("file builds reuse global assets, preserve other pages and match a complete build including offline revisions", { timeout: 180000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), "jazu-target-build-"))
     const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text) }
