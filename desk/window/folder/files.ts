@@ -21,7 +21,7 @@ export function available_name(name: string, occupied: ReadonlySet<string>): str
 
 export type zip_entry = { name: string, data: Uint8Array }
 
-function crc32(data: Uint8Array): number {
+export function crc32(data: Uint8Array): number {
     let crc = 0xffffffff
     for (const byte of data) {
         crc ^= byte

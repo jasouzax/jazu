@@ -6,6 +6,8 @@ working files. A browser supporting cross-origin isolation and SharedArrayBuffer
 is required. Tools load on first use. Use `tools`, `tools search Images`, or
 `tools search Languages` to find commands. Most commands provide `--help`.
 
+The `git` command is a browser library port operating on the same kernel filesystem. Local commands include `git init`, `git status`, `git add .`, `git commit -m MESSAGE`, `git log`, `git branch NAME`, `git checkout NAME` and `git config KEY VALUE`. Set `user.name` and `user.email` before committing. Remote transport and unsupported options return errors. The Versions menu can inspect the resulting repository.
+
 The terminal and file windows share the same filesystem. Save work in
 `/home/user` to retain it across reloads using browser storage (or a connected
 folder). `/tmp` is temporary. Browser storage can be cleared by the visitor or

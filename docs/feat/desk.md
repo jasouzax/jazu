@@ -192,6 +192,10 @@ A real deployment from Docker on the Pi published the split prototype to staging
 
 ## Navigation and menu consistency
 
+- [?] General conversion uses two collections with a result-format selector beside downloads and MIME-derived labels. General Edit retains media Edit mode; comparison keeps its independent Updated upload and focuses it after the Original upload. View supports bounded ZIP/TAR inspection and individual member downloads.
+- [?] Local Git commands use the installed library through the virtual filesystem; Versions shares its adapter in read-only mode. Remote Git transport remains unsupported.
+- [/] Public editor and development quality: layered visual editing, audio timelines/multitrack editing and project entrypoint auto-start with terminal draft preservation remain incomplete. See [runtime guide](../src/desk.md).
+
 - [?] PDF to JPEG/PNG/WebP exports every selected page through local PDF.js, with page ordering, resolution and applicable quality settings; collections support individual and ZIP downloads.
 
 - [?] Public conversion pages have icons and input/result labels. Folder Options expose processing controls; Image to PDF combines mixed images in natural filename order with quality, paper and margin settings, and reports input/output sizes. Uploading on the root desktop reveals its windows.

@@ -1,7 +1,8 @@
 /** Window-local folders share file operations while deriving outputs from their parent. */
 import { text, state, focus_window, type desk_window } from "../index.ts"
 import { detect_mimes } from "../mime/detect.ts"
-import { mime_icon } from "../action/resource.ts"
+import { mime_icon, set_mime } from "../action/resource.ts"
+import { mime_info_of } from "../../shared/mime.ts"
 import { override_navigation } from "../action/history.ts"
 import { forget_edits, flow_kind_of, refresh_children, latest_bytes, subscribe_edits } from "../plugin/flow.ts"
 import { available_converters } from "../conversion/index.ts"
@@ -240,6 +241,23 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
     const exported = () => all().filter(entry => !directory || entry.name.startsWith(directory + "/")).map(entry => ({ ...entry, name: directory ? entry.name.slice(directory.length + 1) : entry.name }))
     direct.addEventListener("click", () => { void download_collection(exported()).catch(report) }); zip.addEventListener("click", () => { void download_collection(exported(), true, (item.el.dataset.name || "files") + ".zip").catch(report) })
     if (parent) { downloads.append(direct, zip); controls.append(downloads) }
+    if (parent && !item.development) {
+        const format = document.createElement("select")
+        format.name = "collection_format"; format.setAttribute("aria-label", text("conversion_format"))
+        const choose = document.createElement("option"); choose.value = ""; choose.textContent = text("conversion_choose"); choose.disabled = true; format.append(choose)
+        controls.insertBefore(format, downloads)
+        const mime = collection_entries(parent).find(entry => !is_directory(entry))?.mime || parent.mime || ""
+        void available_converters({ mime, path: parent.path, mode: parent.mode }).then(edges => {
+            if (signal.aborted) return
+            const current = item.collection_mime || item.mime
+            const targets = [...new Set([current, ...edges.map(edge => edge.to)])].filter(target => target && (target === current || route(edges, mime, target)))
+            for (const target of targets) {
+                const option = document.createElement("option"); option.value = target; option.textContent = mime_info_of(target)?.label || target; format.append(option)
+            }
+            format.value = current
+        }).catch(report)
+        format.addEventListener("change", () => set_mime(item, format.value), { signal })
+    }
     let selection = selections.get(item) ?? { selection: new Set<string>(), anchor: null, range_base: null }
     selections.set(item, selection)
     const tiles = new Map<string, { row: HTMLElement, button: HTMLButtonElement, label: HTMLElement, entry: Entry }>()

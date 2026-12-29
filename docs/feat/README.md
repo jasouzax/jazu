@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] General Desk conversion/edit/compare upload behavior, ZIP/TAR viewing and local virtual Git commands are implemented; advanced media editing and project auto-start remain incomplete. See [Desk](desk.md).
+
 - [?] PDF to JPEG/PNG/WebP exports every selected page through local PDF.js, with page ordering, resolution and applicable quality settings; collections support individual and ZIP downloads. See [Desk](desk.md).
 
 - [?] Public conversion pages have icons and input/result labels. Folder Options expose processing controls; Image to PDF combines mixed images in natural filename order with quality, paper and margin settings, and reports input/output sizes. Uploading on the root desktop reveals its windows. See [Desk](desk.md).

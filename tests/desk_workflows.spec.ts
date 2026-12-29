@@ -2,7 +2,52 @@ import { PDFDocument, rgb } from "pdf-lib"
 import { readFile } from "node:fs/promises"
 import { parseHTML } from "linkedom"
 import { vp8_webm } from "./fixtures/media.ts"
+import { zip_blob } from "../desk/window/folder/files.ts"
 import { test, expect } from "./desk_fixture.ts"
+
+test("View File lists ZIP members and downloads their verified contents", async ({ page }) => {
+    const zip = zip_blob([{ name: "nested/hello.txt", data: new TextEncoder().encode("hello") }])
+    await page.goto("/desk/view")
+    await page.locator('.desk_wbox input[type="file"]').setInputFiles({ name: "files.zip", mimeType: "application/zip", buffer: Buffer.from(await zip.arrayBuffer()) })
+    const pending = page.waitForEvent("download")
+    await page.getByRole("button", { name: "nested/hello.txt (5 B)", exact: true }).click()
+    expect(await readFile((await (await pending).path())!, "utf8")).toBe("hello")
+})
+
+test("View File retains read-only view mode for uploaded text", async ({ page }) => {
+    await page.goto("/desk/view")
+    await page.locator('.desk_wbox input[type="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("read only") })
+    await expect(page.locator("textarea.desk_wbox_body_text_input")).toHaveValue("read only")
+    await expect(page.locator("textarea.desk_wbox_body_text_input")).toHaveAttribute("readonly", "")
+})
+
+test("general conversion exposes folder format controls and format labels", async ({ page }) => {
+    await page.goto("/desk/convert")
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "table.csv", mimeType: "text/csv", buffer: Buffer.from("name\nAlice\n") })
+    await expect(output.getByLabel("Output MIME").locator('option[value="application/json"]')).toHaveCount(1)
+    await output.getByLabel("Output MIME").selectOption("application/json")
+    await expect(output.getByRole("button", { name: "table.json", exact: true })).toBeVisible()
+    await expect(output).toHaveAttribute("data-name", "JSON Files")
+})
+
+test("comparison keeps its updated upload available and moves focus after the original upload", async ({ page }) => {
+    await page.goto("/desk/compare")
+    const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "old.txt", mimeType: "text/plain", buffer: Buffer.from("old\n") })
+    await expect(output).toHaveClass(/is_focus/)
+    await expect(output.locator('input[type="file"]')).toBeVisible()
+    await output.locator('input[type="file"]').setInputFiles({ name: "new.txt", mimeType: "text/plain", buffer: Buffer.from("updated\n") })
+    await expect(output.locator(".desk_wbox_body_text_input")).toHaveValue("updated\n")
+    await expect(output).toHaveAttribute("data-name", "Updated")
+})
+
+test("general Edit File retains image edit mode on upload", async ({ page }) => {
+    await page.goto("/desk/edit")
+    const bytes = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = canvas.height = 8; return canvas.toDataURL().split(",")[1] })
+    await page.locator('.desk_wbox input[type="file"]').setInputFiles({ name: "image.png", mimeType: "image/png", buffer: Buffer.from(bytes, "base64") })
+    await expect(page.locator(".desk_media_editor")).toBeVisible()
+})
 
 test("desktop tool directory opens local workflows in both languages", async ({ page }) => {
     for (const [prefix, label] of [["", "Image to PDF"], ["/ja", "画像をPDFに変換"]]) {

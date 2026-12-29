@@ -150,6 +150,7 @@ const runtime_keys = [
     "convert_pdf_loading", "convert_pdf_noedit", "conversion_failed", "conversion_unavailable", "comparison_loading", "comparison_failed",
     "conversion_format", "conversion_choose", "conversion_apply", "conversion_size", "conversion_field_pdf_paper", "conversion_field_pdf_margin", "conversion_field_pdf_dpi", "conversion_choice_image", "conversion_choice_a4", "conversion_choice_letter",
     "conversion_rejected",
+    "conversion_files", "conversion_any_files", "conversion_images",
     "conversion_field_pdf_image_compression", "conversion_choice_auto", "conversion_choice_jpeg", "conversion_choice_png",
     "files_toolbar",
     "files_name_label",

@@ -21,6 +21,7 @@ import { is_server_page } from "../server/text.ts"
 import type { desk_window } from "../index.ts"
 import { state, text, refresh_tab, window_hooks, focus_window, working_directory } from "../index.ts"
 import { detect_mimes } from "../mime/detect.ts"
+import { mime_info_of } from "../../shared/mime.ts"
 import { prepare_plugins } from "../plugin/loader.ts"
 import { media_body as media_window_body } from "./media.ts"
 import { markdown_body, notebook_body } from "./note.ts"
@@ -290,6 +291,14 @@ function body_for(item: desk_window): void {
         item.commit = async () => item.file
     }
     const is_folder = () => !item.error && item.mime === "inode/directory" && item.mode === "view"
+    if (item.file && item.mode === "view" && ["application/zip", "application/x-tar"].includes(item.mime)) {
+        const file = item.file
+        const loading = document.createElement("p"); loading.setAttribute("role", "status"); loading.textContent = text("folder_loading"); set_body(item, loading)
+        void import("./archive.ts").then(({ archive_body }) => {
+            if (!controller.signal.aborted) set_body(item, archive_body(file, item.mime === "application/zip", controller.signal, text("folder_items")))
+        }).catch(error => { if (!controller.signal.aborted) fail_window(item, item.path, String(error)) })
+        return
+    }
     if (item.file && item.mode === "edit" && /^(image|video|audio)\//.test(item.mime)) {
         set_body(item, media_editor(item, media_body(item))); sync_save(item); return
     }
@@ -356,6 +365,12 @@ export function render_window(item: desk_window): void {
             Object.assign(item, { [key]: source[key] })
         }
     }
+    if (item.folder_view && state.desk?.dataset.workflow) {
+        const mime = item.collection_mime || item.mime
+        const format = mime_info_of(mime)?.label || mime
+        item.el.dataset.name = !item.parent && state.desk.dataset.workflow === "image-to-pdf" ? text("conversion_images")
+            : format ? text("conversion_files").replace("{format}", format) : text("conversion_any_files")
+    }
     refresh_tab(item)
     sync_navigation(item)
     const summary = head_part(item, ".desk_wbox_head_mime > summary")
@@ -397,8 +412,13 @@ export async function load_file(item: desk_window, file: Blob, name: string, pat
     item.candidates = candidates
     item.mime = item.candidates[0] ?? ""
     item.icon = mime_icon(item.mime)
-    item.mode = /^(text\/|application\/(?:.*json|.*xml|javascript|typescript|x-sh|x-yaml|sql)$)/.test(item.mime) ? "edit" : "view"
+    const workflow = state.desk?.dataset.workflow
+    item.mode = workflow === "view" ? "view" : workflow === "edit" || /^(text\/|application\/(?:.*json|.*xml|javascript|typescript|x-sh|x-yaml|sql)$)/.test(item.mime) ? "edit" : "view"
     render_window(item)
+    if (!item.parent && state.desk?.dataset.workflow === "compare") {
+        const child = state.windows.find(child => child.parent === item)
+        if (child && !child.file) focus_window(child)
+    }
 }
 
 export function load_folder(item: desk_window, path: string, name: string): void {

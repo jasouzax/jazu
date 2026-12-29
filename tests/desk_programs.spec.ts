@@ -13,6 +13,20 @@ async function terminal(page: Page) {
     return { screen, send, line }
 }
 
+test("local Git shell command creates a repository with readable commit history", async ({ page }) => {
+    test.setTimeout(120000)
+    await page.goto("/desk"); await page.locator("#head_new").click()
+    const { send, line, screen } = await terminal(page)
+    await send("mkdir git-fixture; cd git-fixture; git init; git config user.name Browser; git config user.email browser@example.invalid; echo hello > hello.txt; git add .; git commit -m BrowserCommit; echo GIT_COMMIT_$?; git log; echo GIT_LOG_$?; echo GIT_DONE")
+    await expect(line("GIT_DONE")).toBeVisible({ timeout: 90000 })
+    await expect(line("GIT_COMMIT_0")).toBeVisible(); await expect(line("GIT_LOG_0")).toBeVisible()
+    await expect(screen).toContainText("BrowserCommit")
+    expect(await page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory(), repo = await root.getDirectoryHandle("git-fixture"), git = await repo.getDirectoryHandle(".git")
+        return (await (await git.getFileHandle("HEAD")).getFile()).text()
+    })).toContain("refs/heads/main")
+})
+
 test("upstream PDF and archive tools handle compressed files and report malformed input", async ({ page }) => {
     test.setTimeout(120000)
     const pdf = await PDFDocument.create()

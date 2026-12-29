@@ -31,10 +31,10 @@ export function expand_desks(model: site_model): void {
             model.pages.push({ ...base, path, ...text, icon: page_icon, noindex, node, rank: null })
         }
         const japanese = base.lang === "ja"
-        add("convert", japanese ? "ファイル変換" : "Convert File", "", {}, [{}, { split: "1", view: "true" }])
+        add("convert", japanese ? "ファイル変換" : "Convert File", "", {}, [{ folder: "true" }, { folder: "true", split: "1", view: "true" }])
         add("edit", japanese ? "ファイル編集" : "Edit File", "", {}, [{ edit: "true" }])
         add("view", japanese ? "ファイル表示" : "View File", "", {}, [{ view: "true" }])
-        add("compare", japanese ? "ファイル比較" : "Compare File", "", {}, [{}, { split: "1" }])
+        add("compare", japanese ? "ファイル比較" : "Compare File", "", {}, [{ name: japanese ? "変更前" : "Original" }, { split: "1", name: japanese ? "変更後" : "Updated" }])
         for (const [from, source] of Object.entries(desk_formats)) for (const [to, target] of Object.entries(desk_formats)) {
             if (from !== to && source !== target && route(converters, source, target)) add(`${from}-to-${to}`, `${from.toUpperCase()} to ${to.toUpperCase()}`, target, {}, [{ folder: "true", type: source, accept: tool_accept(from, source) }, { split: "1", type: target, view: "true", folder: "true" }])
         }

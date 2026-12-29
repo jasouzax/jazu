@@ -1,5 +1,6 @@
 /** Separate lazy bundle: read-only Git traversal supports loose and packed objects. */
 import { log, type FsClient } from "isomorphic-git"
+export * as git from "isomorphic-git"
 import type { History_Commit } from "../../../shared/repo/history.ts"
 
 export async function read_local_history(fs: FsClient, dir: string): Promise<History_Commit[]> {

@@ -9,6 +9,9 @@ export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void 
     const preset = desk.querySelector(".desk_site_map")
     const [parent, child, merged] = windows || [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")].map(element => state.windows.find(item => item.el === element)!)
     if (!parent || !child) return
+    if (desk.dataset.workflow === "compare" && !child.file) {
+        child.picks.own = true; child.mode = "edit"; render_window(child)
+    }
     if (desk.dataset.options) focus_window(parent)
     if (desk.dataset.workflow === "pdf-merge" && merged) {
         set_sources(merged, [parent, child]); render_window(merged)
