@@ -4,10 +4,20 @@ import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { execFileSync } from "node:child_process"
 import { parse_cli } from "../../../../src/cli/parse.ts"
 import { load_cli_config, with_environment, refresh_private_config, action_environment } from "../../../../src/cli/config.ts"
 import { process_graph } from "../../../../src/cli/schedule.ts"
-import { process_launcher, prefixed_output } from "../../../../src/cli/schedule/process.ts"
+import { process_launcher, prefixed_output, worker_heap_arguments } from "../../../../src/cli/schedule/process.ts"
+
+test("workers retain an explicit heap limit without inheriting loaders, inspectors or eval flags", () => {
+    const args = worker_heap_arguments(["--import", "private-loader.mjs", "--inspect=9229", "--max_old_space_size", "384", "--eval", "private code"])
+    assert.deepEqual(args, ["--max-old-space-size=384"])
+    const limit = Number(execFileSync(process.execPath, [...args, "-p", "require('node:v8').getHeapStatistics().heap_size_limit"], { encoding: "utf8", windowsHide: true }))
+    assert(limit >= 384 * 1024 * 1024 && limit < 1024 * 1024 * 1024)
+    assert.deepEqual(worker_heap_arguments(["--max-old-space-size=4096"]), ["--max-old-space-size=4096"])
+    assert.deepEqual(worker_heap_arguments(["--max-old-space-size=bad", "--max-old-space-size", "--import", "loader.mjs"]), [])
+})
 
 test("single-action machine output remains valid JSON", () => {
     let result = ""

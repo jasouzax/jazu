@@ -81,6 +81,8 @@ Useful URLs: `/` (portfolio), `/desk` (desktop; enter `pid:` in a window's sourc
 
 On WSL Ubuntu, clone into the Linux filesystem (for example `~/jazu`), source your Linux Node version manager if needed, and run these commands there. Use Linux Node/npm and install dependencies inside that checkout; Windows `node_modules` and Electron binaries cannot be reused on Linux. WSLg supplies the graphical display for `npm run jazu -- gui`; ordinary Linux desktops need a working graphical session. See [Linux desktop prerequisites](docs/src/gui/native.md).
 
+For a large site's first build, a small default Node heap can spend most of its time collecting garbage. On a machine with enough free memory, use `node --max-old-space-size=4096 src/main.ts make` to allow a 4 GiB heap; the action worker inherits this explicit limit. Run large builds serially on machines with limited RAM.
+
 ### Emulated cloud (optional)
 
 To exercise the Worker, R2 range requests, KV and D1 locally with synthetic bindings (no credentials, no production effect):

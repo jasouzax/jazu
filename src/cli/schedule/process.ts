@@ -19,6 +19,17 @@ export async function stop_tree(pid: number): Promise<void> {
     if (process.platform !== "win32") { try { process.kill(-pid, "SIGTERM") } catch {} return }
     await new Promise<void>(resolve => { const killer = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); killer.once("error", () => resolve()); killer.once("exit", () => resolve()) })
 }
+// Preserve an operator's heap allocation without forwarding loaders, inspectors or executable Node options.
+export function worker_heap_arguments(args: readonly string[] = process.execArgv): string[] {
+    const output: string[] = []
+    for (let index = 0; index < args.length; index++) {
+        const match = args[index].match(/^--max[-_]old[-_]space[-_]size(?:=(\d+))?$/)
+        if (!match) continue
+        const value = match[1] ?? args[++index]
+        if (/^[1-9]\d*$/.test(value ?? "") && Number.isSafeInteger(Number(value))) output.push(`--max-old-space-size=${value}`)
+    }
+    return output
+}
 export function process_launcher(invocation: Invocation, loaded: Loaded_Config): Launcher {
     const inherited = { ...process.env }
     const new_connections = new Map<string, string>()
@@ -39,7 +50,7 @@ export function process_launcher(invocation: Invocation, loaded: Loaded_Config):
             const directory = join(loaded.root, ".cache/processes"); mkdirSync(directory, { recursive: true })
             log = openSync(join(directory, `${node.label.replace(/[^a-zA-Z0-9_.-]/g, "_")}.log`), "a")
         }
-        const child = spawn(process.execPath, [source_entry, "--worker"], { cwd: loaded.root, env: environment, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", log ?? "pipe", log ?? "pipe", "ipc"] })
+        const child = spawn(process.execPath, [...worker_heap_arguments(), source_entry, "--worker"], { cwd: loaded.root, env: environment, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", log ?? "pipe", log ?? "pipe", "ipc"] })
         if (log !== undefined) closeSync(log)
         const label = invocation.actions.length > 1 ? node.label : ""
         const output = prefixed_output(label, value => process.stdout.write(value)), error = prefixed_output(label, value => process.stderr.write(value))
