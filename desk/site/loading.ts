@@ -183,9 +183,14 @@ export function capture_skeleton(): void {
     }
     const visible_rects = (element: Element): DOMRect[] => {
         if (element.closest("[hidden]")) return []
+        for (let closed = element.closest("details:not([open])"); closed; closed = closed.parentElement?.closest("details:not([open])") ?? null) {
+            if (!closed.querySelector(":scope > summary")?.contains(element)) return []
+        }
+        const boxes = Array.from(element.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0)
+        if (boxes.length) return boxes
         // display:contents has no box of its own (notably the head tray).
         if (getComputedStyle(element).display === "contents") return Array.from(element.children).flatMap(visible_rects)
-        return Array.from(element.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0)
+        return []
     }
     for (const side of document.querySelectorAll<HTMLElement>(".desk_side")) {
         covered.add(side)
@@ -249,6 +254,7 @@ export function capture_skeleton(): void {
         if (parent) continue
         // Nested labels are covered by their enclosing control.
         if (element.parentElement?.closest("button,.landing_contact,.landing_btn")) continue
+        if (!visible_rects(element).length) continue
         add_box(element.getBoundingClientRect())
     }
     // One viewport-sized light layer, clipped to the union of all boxes.

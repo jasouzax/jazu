@@ -8,6 +8,8 @@
 
 ## Status
 
+- [/] Default and Memory defer scene construction until the interactive reveal; optional loading animations have bounded completion, and menu layout avoids unrelated rescans. Cold-start/theme browser coverage remains open in the [Desk work queue](../../desk/TODO.md).
+
 - [?] Default retains its live contour/globe after measured slow rendering; cached measurements choose reduced quality, including Electron GUI sessions, rather than a seven-day static poster.
 
 `[x]` implemented and verified, `[ ]` still to do, `~~struck~~` cancelled or superseded. A checked parent needs all its children checked.

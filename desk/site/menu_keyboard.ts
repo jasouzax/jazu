@@ -11,9 +11,12 @@ export function init_menu_keyboard(): void {
     const candidates = (group: Element) => [...group.querySelectorAll<HTMLElement>(controls)]
         .filter(item => item.closest(groups) === group && !item.closest('form, [contenteditable="true"]') && (!item.closest('summary') || item.matches('summary')))
     const visible = (item: HTMLElement) => {
-        if (item.matches(':disabled, [aria-disabled="true"]') || item.closest('[hidden], [inert]') || !item.getClientRects().length) return false
-        const closed = item.closest('details:not([open])')
-        return !closed || !!closed.querySelector(':scope > summary')?.contains(item)
+        if (item.matches(':disabled, [aria-disabled="true"]') || item.closest('[hidden], [inert]')) return false
+        // A summary can itself be inside another closed disclosure.
+        for (let closed = item.closest('details:not([open])'); closed; closed = closed.parentElement?.closest('details:not([open])') ?? null) {
+            if (!closed.querySelector(':scope > summary')?.contains(item)) return false
+        }
+        return !!item.getClientRects().length
     }
     const identity = (item: HTMLElement) => {
         const row = item.closest<HTMLElement>('.desk_side_item')
@@ -28,12 +31,16 @@ export function init_menu_keyboard(): void {
         }
     }
     const rove = () => {
+        // Measure all groups before changing tab stops: interleaved reads/writes force repeated layout.
+        const snapshots = [...document.querySelectorAll(groups)].map(group => {
+            const all = candidates(group)
+            return { group, all, list: all.filter(visible), saved: positions.get(group) }
+        })
         // A disclosure row has one focus stop, including when its caption is a live link.
         for (const item of document.querySelectorAll<HTMLElement>('summary a[href], summary button, summary [role="tab"]')) {
             if (item.closest(groups) && item.tabIndex !== -1) item.tabIndex = -1
         }
-        for (const group of document.querySelectorAll(groups)) {
-            const all = candidates(group), list = all.filter(visible), saved = positions.get(group)
+        for (const { group, all, list, saved } of snapshots) {
             let active = list.find(item => item === document.activeElement) ?? list.find(item => item.tabIndex === 0) ?? list.find(item => item === saved?.element) ?? list[0]
             const recover = saved && focused === saved.element && !list.includes(saved.element)
                 && (document.activeElement === document.body || document.activeElement === saved.element)
@@ -54,7 +61,14 @@ export function init_menu_keyboard(): void {
     }
     let frame = 0
     const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; rove() }) }
-    const observer = new MutationObserver(schedule)
+    const observer = new MutationObserver(changes => {
+        if (changes.some(change => {
+            const target = change.target instanceof Element ? change.target : change.target.parentElement
+            if (target?.closest(groups)) return true
+            if (change.type === 'attributes') return !!target?.querySelector(groups)
+            return [...change.addedNodes, ...change.removedNodes].some(node => node instanceof Element && (node.matches(groups) || node.querySelector(groups)))
+        })) schedule()
+    })
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'disabled', 'inert'] })
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     document.addEventListener('toggle', schedule, true)

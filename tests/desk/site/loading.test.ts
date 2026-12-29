@@ -2,6 +2,27 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { runInNewContext } from "node:vm"
 import { buildSync } from "esbuild"
+import { parseHTML } from "linkedom"
+
+test("skeleton capture skips closed descendants and measures visible boxes without redundant style reads", () => {
+    const { document } = parseHTML('<html><body><button id="shown">Show</button><details><summary>Closed</summary><button id="closed">Hidden</button><details><summary id="nested">Nested</summary></details></details><div hidden><button id="hidden">Hidden</button></div></body></html>')
+    const rectangle = { left: 10, top: 10, right: 40, bottom: 30, width: 30, height: 20 }
+    let style_reads = 0
+    for (const item of document.querySelectorAll<HTMLElement>("button, summary")) {
+        const read = () => { assert(!["closed", "nested", "hidden"].includes(item.id), "Hidden controls must not request layout"); return rectangle }
+        item.getClientRects = () => [read()] as unknown as DOMRectList
+        item.getBoundingClientRect = () => read() as DOMRect
+    }
+    const context: any = { document, performance: { now: () => 0 }, innerWidth: 1000, innerHeight: 800,
+        getComputedStyle: () => { style_reads++; return { display: "block" } } }
+    const source = buildSync({ entryPoints: ["desk/site/loading.ts"], bundle: true, write: false, format: "iife", globalName: "loading", platform: "browser" }).outputFiles[0].text
+    runInNewContext(source, context)
+    context.loading.capture_skeleton()
+    assert.equal(style_reads, 0)
+    const placeholders = document.querySelectorAll<HTMLElement>(".loading_placeholder")
+    assert.equal(placeholders.length, 2)
+    for (const placeholder of placeholders) { assert.equal(placeholder.style.width, "30px"); assert.equal(placeholder.style.height, "20px") }
+})
 
 test("page wipes skip hidden targets and do not block navigation on suspended animations", async () => {
     let deadline: (() => void) | undefined, cancelled = false, animated = 0

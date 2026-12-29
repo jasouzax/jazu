@@ -418,7 +418,7 @@ test("isolated homepage refreshes its server session after a sign-in popup callb
     await popup.close()
 })
 
-test("Memory uses the inline intermediary and switches back without Default skin inheritance", async ({ page }) => {
+test("Memory uses the inline intermediary without Default skin inheritance", async ({ page }) => {
     await page.goto("/")
     await ready(page)
     let release!: () => void
@@ -436,6 +436,12 @@ test("Memory uses the inline intermediary and switches back without Default skin
     await expect(page.locator('link[data-theme-css="default"]')).toHaveCount(0)
     await expect(page.locator('link[data-theme-css="memory"]')).toHaveCount(1)
     await page.screenshot({ path: ".cache/loading-memory-ready.png" })
+})
+
+test("Memory switches back to Default after an explicit mode change", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("jazu_theme", "memory"))
+    await page.goto("/")
+    await ready(page)
     await choose(page, "theme_state_dark")
     await ready(page)
     await expect(page.locator("html")).toHaveAttribute("data-mode", "dark")
@@ -449,8 +455,10 @@ test("Memory uses the inline intermediary and switches back without Default skin
 test("failed theme downloads restore the current theme and reveal readable content", async ({ page }) => {
     await page.goto("/")
     await ready(page)
+    const requested = page.waitForRequest("**/assets/themes/memory/*.css")
     await page.route("**/assets/themes/memory/*.css", route => route.abort())
     await choose(page, "theme_name_memory")
+    await requested
     await expect(page.locator("#spa_live")).toContainText("failed")
     await ready(page)
     await expect(page.locator("html")).toHaveAttribute("data-theme", "default")

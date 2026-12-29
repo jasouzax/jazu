@@ -39,11 +39,15 @@ matching owners; they do not own replacement implementations of those features.
 4. **SPA page swaps** preserve the existing signature SVG. **Theme changes** pass through the neutral layout, remove the previous font stylesheet, and restore the previous theme on failure. Reduced motion and paused motion stop shimmer/wipes. Without JavaScript pages use ordinary stylesheet links.
 5. `html.theme_ready` marks the theme as loaded.
 
-Boot/theme reveal clears `main`'s inert/busy state before notifying background listeners. Default's renderer initializes through its existing `mount` after readiness and two animation frames, so synchronous shader compilation follows a paint opportunity instead of competing with the loading cover. Pausing or disposing a mount cancels pending initialization as well as drawing.
+Boot/theme reveal clears `main`'s inert/busy state before notifying background listeners. Default and Memory initialize their scenes through their existing mount lifecycle after readiness and two animation frames, so synchronous scene/shader construction follows a paint opportunity instead of competing with the loading cover. Memory checks the active theme rather than a pending radio choice, so script prefetch cannot initialize it under another theme. Pausing or disposing a mount cancels pending initialization as well as drawing.
 
 Optional animations use a shared bounded completion policy. Signature drawing gets its authored duration plus the same scheduling allowance used by page wipes; shrink, entrance and page reveal cannot wait indefinitely for a hidden/suspended animation. Non-rendered signature nodes skip their transforms. This does not bypass stylesheet/font readiness or change the original SVG identity.
 
+Skeleton capture skips descendants hidden by closed disclosures before requesting layout. Boxed elements reuse their measured rectangles; computed display checks are reserved for unboxed elements such as `display: contents` groups. Placeholder bounds and font readiness retain the same contract.
+
 Theme grouping, window resize and reveal notifications share `desk/index.ts`'s frame scheduler. Explicit window actions still arrange immediately. Grouping responds to its theme stylesheet, not unrelated print/page stylesheets, and does not use timed retries after a theme change.
+
+The shared menu keyboard owner measures visible controls across all groups before writing their tab stops. Closed disclosures, including ancestors of a nested summary, are filtered before geometry reads. Its observer responds to changes within a group, group insertion/removal and ancestor visibility changes; unrelated page content does not rescan menus. Dynamic disclosure and focus recovery still use the same owner.
 
 The PWA Offline banner reflects the browser's network hint, not the reachability of a local HTTP server or native IPC. Loaded local tools may continue working; remote services and resources not yet downloaded need connectivity. The shared notification stylesheet does not disable the whole Desk when that hint changes; individual remote controllers retain their own availability and permission checks. The public snapshot cache still excludes private APIs and toolchains, and its online-only navigation policy remains separate from this banner.
 
