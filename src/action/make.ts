@@ -1,6 +1,8 @@
 /* Make action: compile the working directory’s authored site with the installed engine. */
 import { build_site } from "../../engine/build/build.ts"
 import { output_directory } from "../../shared/paths.ts"
+import { source_root } from "../../engine/build/source.ts"
+import { prepare_programs } from "./build/program_artifacts.ts"
 import type { flags } from "../cli/config.ts"
 
 export function show(result: Awaited<ReturnType<typeof build_site>>): void {
@@ -8,6 +10,7 @@ export function show(result: Awaited<ReturnType<typeof build_site>>): void {
 }
 
 export async function run_build(root: string, flags: flags, only_check: boolean): ReturnType<typeof build_site> {
+    await prepare_programs(source_root)
     return build_site({
         root, out: output_directory(root, String(flags.out ?? "dist")), mode: flags.dev ? "development" : "production", force: Boolean(flags.force),
         build_date: flags.date ? new Date(String(flags.date)) : new Date(), only_check, base_url: flags.base_url ? String(flags.base_url) : undefined,

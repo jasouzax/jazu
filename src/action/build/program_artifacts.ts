@@ -50,7 +50,8 @@ function inventory(root: string) {
 }
 
 export function validate_manifest(root: string, value: artifact_manifest): void {
-    if (value.version !== 1 || !/^[a-f0-9]{64}$/.test(value.sha256) || value.recipes !== recipe_digest(root) || !Number.isSafeInteger(value.bytes) || value.bytes < 1 || value.bytes > max_archive) throw Error("Invalid or stale program artifact manifest")
+    if (value.version !== 1 || !/^[a-f0-9]{64}$/.test(value.sha256) || !Number.isSafeInteger(value.bytes) || value.bytes < 1 || value.bytes > max_archive) throw Error("Invalid program artifact manifest")
+    if (value.recipes !== recipe_digest(root)) throw Error("Stale program artifact manifest: repack the committed program recipes and publish the verified archive before updating the manifest")
     if (value.url !== `https://staging.jasouza.com/assets/wasm/bootstrap/programs-${value.sha256}.tar.gz`) throw Error("Program artifacts must use the pinned public staging asset URL")
     const expected = inventory(root), names = new Set<string>(); let total = 0
     if (!Array.isArray(value.files) || value.files.length > 1024) throw Error("Invalid artifact file count")
@@ -129,7 +130,8 @@ export async function restore_programs(root: string, request: typeof fetch = fet
     const targets = manifest.files.map(file => safe_path(root, file.path))
     if (manifest.files.every((file, index) => existsSync(targets[index]) && lstatSync(targets[index]).isFile() && lstatSync(targets[index]).size === file.bytes && digest(readFileSync(targets[index])) === file.sha256)) return "cached"
     const response = await request(manifest.url, { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(180000) })
-    if (!response.ok || !response.body || response.headers.has("content-length") && Number(response.headers.get("content-length")) !== manifest.bytes) throw Error("Program artifact download failed")
+    if (!response.ok || !response.body) throw Error(`Program artifact download failed (HTTP ${response.status}): ${manifest.url}`)
+    if (response.headers.has("content-length") && Number(response.headers.get("content-length")) !== manifest.bytes) throw Error("Program artifact download differs from its pinned size")
     const reader = response.body.getReader(), chunks: Buffer[] = []; let length = 0
     try {
         while (true) { const { done, value } = await reader.read(); if (done) break; length += value.length; if (length > manifest.bytes) throw Error("Program archive exceeds its pinned size"); chunks.push(Buffer.from(value)) }
@@ -145,6 +147,14 @@ export async function restore_programs(root: string, request: typeof fetch = fet
     return "restored"
 }
 
+// Existing complete inputs may be locally rebuilt or packaged without Git. Only a missing input needs the pinned bootstrap.
+export async function prepare_programs(root: string, request: typeof fetch = fetch): Promise<void> {
+    const manifest: artifact_manifest = JSON.parse(readFileSync(join(root, manifest_path), "utf8"))
+    if (manifest.files.every(file => lstatSync(safe_path(root, file.path), { throwIfNoEntry: false })?.isFile())) return
+    console.log("Restoring verified public program artifacts")
+    await restore_programs(root, request)
+}
+
 async function main() {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
     if (process.argv[2] === "pack") {
@@ -155,4 +165,4 @@ async function main() {
     } else if (!process.argv[2] || process.argv[2] === "restore") console.log(`Public program artifacts: ${await restore_programs(root)}`)
     else throw Error("Usage: node src/action/build/program_artifacts.ts [pack|restore]")
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(() => { console.error("Public program artifact preparation failed; verify the manifest, recipes and staging asset."); process.exitCode = 1 })
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(error => { console.error(`Public program artifact preparation failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1 })

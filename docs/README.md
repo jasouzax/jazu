@@ -60,7 +60,7 @@ These are public-content or operator inputs, not implemented product features. S
 | SEO `info` descriptions in page/object XML | 37 inherited length warnings | Shorten long descriptions or write fuller short ones; review Japanese copy separately |
 | `content/work.xml` | Static workspace shell with API placeholders | Keep client data out of XML; complete the authenticated backend tasks before use with clients |
 | `config.json.servers` | Node `home` with repo, pipeline, api and browser roles | Tunnel/Access hostname derives from the id as `home-server.jasouza.com` |
-| `build/<package>/*.wasm` + matching worker modules/source archives | Not in `codebase.zip` (compiled artifacts are ignored, so `npm run pack` drops them); the build needs them | Restore from the repository/backup or rebuild ([src/desk.md](src/desk.md#artifacts)) |
+| `build/<package>/*.wasm` + matching worker modules/source archives | Ignored compiled inputs; absent from engine clones and `codebase.zip` | CLI `make`/`check` restore missing inputs from the verified public archive; explicit restore and rebuild instructions are in [src/desk.md](src/desk.md#artifacts) |
 
 The inherited sample birth date, phone numbers, postal code, family/commute fields and application text were removed. They are not valid owner facts and must never be silently restored. Photo fields remain empty until a public hero profile is intentionally supplied. Repository locations are private operator settings and must never be embedded in public page payloads.
 

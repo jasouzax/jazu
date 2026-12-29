@@ -10,6 +10,8 @@ Project research printing is owned by `engine/tags/print/research.tsx` (public l
 
 `make` is owned by `src/action/make.ts`. Run `node /path/to/jazu/src/main.ts make` from any directory containing `content/` and `config.json`; the result is that directory's `dist/`. Browser runtime sources, WASM packages and PWA sources come from the installed JAZU codebase (`engine/build/source.ts`), while authored resources and the build cache belong to the working directory. Watch observes content/configuration there and engine sources in their installed location.
 
+Before CLI builds/checks, `run_build()` calls `prepare_programs()` in `src/action/build/program_artifacts.ts` against the installed source root. Missing declared inputs trigger the existing verified public archive restoration. Complete local inputs are retained, including locally rebuilt programs and packaged runtimes without Git. The pure Engine API continues to consume prepared inputs without network access. A fresh engine clone also needs a separate authored `content/` checkout; see [local setup](../../README.md#local-use).
+
 Flags taking a value: `--out`, `--port`, `--root`, `--date`, `--out_file`, `--target`. Any other `--flag` is boolean.
 
 | Command | npm script | What it does |

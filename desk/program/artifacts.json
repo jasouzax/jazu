@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "recipes": "6fc714425f2b38d1a3ff275ae237009cdc8b482621510797737c97b57b17436b",
+  "recipes": "6a773d1c67bf40828d01b337e9c548f8ce1066f79e7079a7b6928ebfd7ced591",
   "url": "https://staging.jasouza.com/assets/wasm/bootstrap/programs-8e35483020ad814cc4d99ac69aa6a3be6bc400ffd2ed9cb38fabe35e8b67f55c.tar.gz",
   "bytes": 158341006,
   "sha256": "8e35483020ad814cc4d99ac69aa6a3be6bc400ffd2ed9cb38fabe35e8b67f55c",

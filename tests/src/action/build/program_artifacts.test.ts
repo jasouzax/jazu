@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gzipSync, gunzipSync } from "node:zlib"
-import { archive_files, pack_programs, restore_programs, unpack_verified, validate_manifest } from "../../../../src/action/build/program_artifacts.ts"
+import { archive_files, pack_programs, prepare_programs, restore_programs, unpack_verified, validate_manifest } from "../../../../src/action/build/program_artifacts.ts"
 import type { artifact_manifest } from "../../../../src/action/build/program_artifacts.ts"
 
 const hash = (data: Buffer | string) => createHash("sha256").update(data).digest("hex")
@@ -38,6 +38,35 @@ test("clean checkouts restore only pinned public inputs, then reuse verified loc
         writeFileSync(join(f.root, "build/demo/demo.js"), "corrupt")
         assert.equal(await restore_programs(f.root, request), "restored"); assert.equal(calls, 2)
         assert.equal(readFileSync(join(f.root, "build/demo/demo.js"), "utf8"), "export default 1")
+    } finally { f.cleanup() }
+})
+
+test("build preparation restores missing installed inputs and preserves complete local builds without Git", async () => {
+    const f = fixture()
+    try {
+        f.clear(); let calls = 0
+        const request = (async () => { calls++; return new Response(new Uint8Array(f.archive)) }) as typeof fetch
+        await prepare_programs(f.root, request)
+        assert.equal(calls, 1)
+        rmSync(join(f.root, ".git"), { recursive: true })
+        writeFileSync(join(f.root, "build/demo/demo.js"), "locally rebuilt")
+        await prepare_programs(f.root, request)
+        assert.equal(calls, 1)
+        assert.equal(readFileSync(join(f.root, "build/demo/demo.js"), "utf8"), "locally rebuilt")
+    } finally { f.cleanup() }
+})
+
+test("missing public archives report their HTTP status and pinned URL without creating outputs", async () => {
+    const f = fixture()
+    try {
+        f.clear()
+        await assert.rejects(prepare_programs(f.root, (async () => new Response(null, { status: 404 })) as typeof fetch), error => {
+            assert(error instanceof Error)
+            assert.match(error.message, /HTTP 404/)
+            assert(error.message.includes(f.manifest.url))
+            return true
+        })
+        assert(!existsSync(join(f.root, "build")))
     } finally { f.cleanup() }
 })
 

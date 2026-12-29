@@ -140,7 +140,7 @@ separately. Python/Clang adapters have no nominal frontend WASM to fetch or
 compile. Generated artifacts are not tracked
 source files. `src/action/build/program_artifacts.ts` owns the verified bootstrap
 inventory; the checked-in `desk/program/artifacts.json` pins a compatible bundle.
-For a clean checkout with matching committed recipes, restore it with:
+CLI `make` and `check` restore this bundle automatically when a declared installed input is missing. Complete local builds are preserved, including packaged runtimes without Git. To verify and restore the exact pinned bundle explicitly, run:
 
 ```sh
 node src/action/build/program_artifacts.ts restore
