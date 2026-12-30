@@ -730,6 +730,90 @@ test("development starter uses the restored computer's temporary filesystem", as
 })
 
 
+for (const disposition of ["replace-resolve", "replace-reject", "replace-browser", "current-reject"] as const) {
+    test(`collection uploads recover from ${disposition} without publishing obsolete files or errors`, async ({ page }) => {
+        await page.goto("/desk/png-to-jpeg")
+        const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+        const png = await page.evaluate(() => {
+            const canvas = document.createElement("canvas"); canvas.width = 20; canvas.height = 10
+            return canvas.toDataURL().split(",")[1]
+        })
+        await page.evaluate(failure => {
+            const slice = File.prototype.slice
+            let held = false
+            File.prototype.slice = function(start, end, type) {
+                const piece = slice.call(this, start, end, type)
+                if (this.name === "stale.png" && !held) {
+                    held = true
+                    const read = piece.arrayBuffer.bind(piece)
+                    piece.arrayBuffer = () => new Promise<ArrayBuffer>((resolve, reject) => {
+                        ;(window as any).finish_upload_read = () => failure ? reject(new Error("Upload read failed")) : read().then(resolve, reject)
+                    })
+                }
+                return piece
+            }
+        }, disposition !== "replace-resolve")
+        const file = { name: "stale.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") }
+        await input.locator('input[type="file"]').setInputFiles(file)
+        await expect.poll(() => page.evaluate(() => typeof (window as any).finish_upload_read)).toBe("function")
+        if (disposition.startsWith("replace")) {
+            // Leave files:// navigation first: an empty collection address only
+            // browses its root, while clearing a non-collection source replaces it.
+            const address = input.locator(".desk_wbox_head_path")
+            await address.fill(disposition === "replace-browser" ? "browser:///" : "file:///etc/hostname"); await address.press("Enter")
+            await expect(input.locator(".desk_wbox_head_mime > summary")).toHaveText(disposition === "replace-browser" ? "application/auto-site" : "text/plain")
+            await address.fill(""); await address.press("Enter")
+            await expect(input.locator(".desk_wbox_body_collection")).toBeVisible()
+        } else {
+            await page.evaluate(() => { (window as any).finish_upload_read() })
+            await expect(input.locator(".desk_collection_errors")).toContainText("Upload read failed")
+        }
+        await input.locator('input[type="file"]').setInputFiles({ ...file, name: "fresh.png" })
+        // Replacement must not wait for the old read, and a current failure must not poison the queue.
+        await expect(input.getByRole("button", { name: "fresh.png", exact: true })).toBeVisible()
+        await expect(output.getByRole("button", { name: "fresh.jpg", exact: true })).toBeEnabled()
+        if (disposition.startsWith("replace")) {
+            await page.evaluate(async () => {
+                await (window as any).finish_upload_read()
+                for (let frame = 0; frame < 4; frame++) await new Promise<void>(done => requestAnimationFrame(() => done()))
+            })
+        }
+        await expect(input.locator(".desk_folder_tile")).toHaveCount(1)
+        await expect(input.getByRole("button", { name: "stale.png", exact: true })).toHaveCount(0)
+        await expect(input.locator(".desk_collection_errors")).toBeHidden()
+    })
+}
+
+test("a delayed native drop cannot attach its files after the window source is cleared", async ({ page }) => {
+    await page.goto("/desk/png-to-jpeg")
+    const input = page.locator(".desk_wbox").first()
+    const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); return canvas.toDataURL().split(",")[1] })
+    const data = await page.evaluateHandle(png => {
+        ;(DataTransferItem.prototype as any).getAsFileSystemHandle = function(this: DataTransferItem) {
+            const file = this.getAsFile()!
+            return new Promise(resolve => { (window as any).finish_import_capture = () => resolve({ kind: "file", name: file.name, getFile: async () => file }) })
+        }
+        const data = new DataTransfer(), bytes = Uint8Array.from(atob(png), character => character.charCodeAt(0))
+        data.items.add(new File([bytes], "stale.png", { type: "image/png" })); return data
+    }, png)
+    await input.dispatchEvent("drop", { dataTransfer: data })
+    await expect.poll(() => page.evaluate(() => typeof (window as any).finish_import_capture)).toBe("function")
+    const address = input.locator(".desk_wbox_head_path")
+    await address.fill("file:///etc/hostname"); await address.press("Enter")
+    await expect(input.locator(".desk_wbox_head_mime > summary")).toHaveText("text/plain")
+    await address.fill(""); await address.press("Enter")
+    await expect(input.locator(".desk_wbox_body_collection")).toBeVisible()
+    await input.locator('input[type="file"]').setInputFiles({ name: "fresh.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") })
+    await expect(input.getByRole("button", { name: "fresh.png", exact: true })).toBeVisible()
+    await page.evaluate(async () => {
+        ;(window as any).finish_import_capture()
+        for (let frame = 0; frame < 4; frame++) await new Promise<void>(done => requestAnimationFrame(() => done()))
+    })
+    await expect(input.locator(".desk_folder_tile")).toHaveCount(1)
+    await expect(input.getByRole("button", { name: "stale.png", exact: true })).toHaveCount(0)
+    await data.dispose()
+})
+
 test("folder conversions keep batches together and preview inputs and outputs with Back", async ({ page }) => {
     await page.goto("/desk/png-to-jpg")
     const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)

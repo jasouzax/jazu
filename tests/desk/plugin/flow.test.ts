@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { flow_of, no_picks } from "../../../desk/plugin/rules.ts"
-import { adopt, announce_edit, children_of, flow_kind_of, document_of, is_dirty, accept_save, forget_edits, latest_bytes, link_hooks, refresh_children, release_links, subscribe_edits, set_sources, resource_identity } from "../../../desk/plugin/flow.ts"
+import { adopt, announce_edit, children_of, flow_kind_of, document_of, is_dirty, accept_save, forget_edits, latest_bytes, link_hooks, refresh_children, release_links, subscribe_edits, set_sources, resource_identity, replace_resource_identity } from "../../../desk/plugin/flow.ts"
 import type { desk_window } from "../../../desk/index.ts"
 import { case_flow, is_child_case, plugin_serves_flow, select_case, select_flow_case, type plugin_case, type plugin_target } from "../../../shared/content/plugin.ts"
 
@@ -98,6 +98,18 @@ test("resource identity survives editing, saving and detachment, but changes on 
     forget_edits(root, true)
     assert.notEqual(resource_identity(root), identity)
     assert.equal(resource_identity(view), view_identity)
+})
+
+test("requesting replacement invalidates pending work without discarding the current draft", () => {
+    const item = fake_window(), identity = resource_identity(item), bytes = new Uint8Array([1, 2, 3])
+    item.file = new Blob(["original"])
+    const original = item.file
+    announce_edit(item, bytes)
+    replace_resource_identity(item)
+    assert.notEqual(resource_identity(item), identity)
+    assert.equal(item.file, original)
+    assert.equal(latest_bytes(item), bytes)
+    assert.equal(is_dirty(item), true)
 })
 
 test("merge dependencies update from secondary inputs and invalidate a closed input's output", () => {

@@ -30,7 +30,7 @@ import { folder_body } from "./folder.ts"
 import { bind_navigation, sync_navigation } from "../action/history.ts"
 import { desk_drag_type } from "../fs/opfs.ts"
 import { resolve } from "../fs/vfs.ts"
-import { link_hooks, refresh_children, flow_kind_of, document_of, forget_edits, is_dirty } from "../plugin/flow.ts"
+import { link_hooks, refresh_children, flow_kind_of, document_of, forget_edits, is_dirty, resource_identity, replace_resource_identity } from "../plugin/flow.ts"
 import { image_pdf_body } from "./preview.ts"
 import { html_body } from "./page.ts"
 
@@ -189,6 +189,7 @@ export async function open_source(item: desk_window, uri: string): Promise<void>
     if (item.native) throw new Error("Open files in a separate desktop window")
     const revision = (loads.get(item) ?? 0) + 1
     loads.set(item, revision)
+    replace_resource_identity(item)
     const current = () => loads.get(item) === revision && item.el.isConnected
     renders.get(item)?.abort()
     item.error = ""
@@ -495,7 +496,11 @@ export const upload_hooks = {
 
 function take_files(item: desk_window, files: File[], open_window: () => desk_window | null): void {
     if (files.length) { item.interacted = true; show_windows(); focus_window(item) }
-    if (item.folder_view) { void add_uploads(item, files).catch(error => { if (item.el.isConnected) { item.error = String(error); render_window(item) } }); return }
+    if (item.folder_view) {
+        const identity = resource_identity(item)
+        void add_uploads(item, files).catch(error => { if (item.el.isConnected && resource_identity(item) === identity) { item.error = String(error); render_window(item) } })
+        return
+    }
     const accept = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
     if (accept?.length) files = files.filter(file => accept.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? file.type.startsWith(value.slice(0, -1)) : file.type === value))
     files.forEach((file, index) => {
@@ -546,13 +551,15 @@ function wire(item: desk_window, open_window: () => desk_window | null): void {
         event.preventDefault()
         depth = 0
         box.classList.remove("is_drop")
+        const identity = resource_identity(item), current = () => item.el.isConnected && resource_identity(item) === identity
         if (event.dataTransfer?.types.includes(desk_drag_type)) {
             try {
                 const paths: unknown = JSON.parse(event.dataTransfer.getData(desk_drag_type))
                 if (!Array.isArray(paths) || !paths.every(path => typeof path === "string" && path.startsWith("/"))) return
                 if (item.folder_view) {
-                    void Promise.all(paths.map(path => resolve(path))).then(nodes => add_imports(item, nodes.filter((node): node is NonNullable<typeof node> => node !== null).map(import_from_node)))
-                        .catch(error => { console.warn("Could not read dropped files", error) })
+                    void Promise.all(paths.map(path => resolve(path))).then(nodes => {
+                        if (current()) return add_imports(item, nodes.filter((node): node is NonNullable<typeof node> => node !== null).map(import_from_node))
+                    }).catch(error => { if (current()) console.warn("Could not read dropped files", error) })
                     return
                 }
                 paths.forEach((path, index) => {
@@ -563,7 +570,8 @@ function wire(item: desk_window, open_window: () => desk_window | null): void {
             return
         }
         if (item.folder_view && event.dataTransfer) {
-            void capture_imports(event.dataTransfer).then(entries => add_imports(item, entries)).catch(error => { if (item.el.isConnected) { item.error = String(error); render_window(item) } })
+            void capture_imports(event.dataTransfer).then(entries => { if (current()) return add_imports(item, entries) })
+                .catch(error => { if (current()) { item.error = String(error); render_window(item) } })
         } else take_files(item, [...(event.dataTransfer?.files ?? [])], open_window)
     })
     box.addEventListener("change", event => {

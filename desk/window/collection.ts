@@ -4,7 +4,7 @@ import { detect_mimes } from "../mime/detect.ts"
 import { mime_icon, set_mime } from "../action/resource.ts"
 import { mime_info_of } from "../../shared/mime.ts"
 import { override_navigation } from "../action/history.ts"
-import { forget_edits, flow_kind_of, refresh_children, latest_bytes, subscribe_edits } from "../plugin/flow.ts"
+import { forget_edits, flow_kind_of, refresh_children, latest_bytes, subscribe_edits, resource_identity } from "../plugin/flow.ts"
 import { available_converters } from "../conversion/index.ts"
 import { execute, route, normalize_mime } from "../conversion/graph.ts"
 import { convert_images } from "../conversion/image_pdf.ts"
@@ -22,7 +22,7 @@ export type { Collection_Entry } from "./collection/model.ts"
 type Derived = { inputs: Entry[], combined: boolean, mime: string, options: string, entries: (Entry[] | null)[], errors: Map<string, string>, listeners: Set<() => void> }
 const derived = new WeakMap<desk_window, Derived>()
 const jobs = new WeakMap<desk_window, { cache: Derived, controller: AbortController }>()
-const uploading = new WeakMap<desk_window, Promise<void>>()
+const uploading = new WeakMap<desk_window, { identity: object, task: Promise<void> }>()
 const selections = new WeakMap<desk_window, file_selection>()
 const edited_blobs = new WeakMap<desk_window, { source: Blob, bytes: Uint8Array, file: Blob }>()
 
@@ -76,40 +76,61 @@ function append(item: desk_window, entries: Entry[]): void {
     append_entries(item, collection_entries(item), entries, { replace_starter })
 }
 
-export function add_uploads(item: desk_window, files: File[]): Promise<void> {
+export async function add_uploads(item: desk_window, files: File[]): Promise<void> {
     return add_imports(item, imports_from_files(files))
 }
 
 export function add_imports(item: desk_window, imports: imported_entry[]): Promise<void> {
-    const task = (uploading.get(item) ?? Promise.resolve()).catch(() => {}).then(async () => {
-        const entries: Entry[] = [], rejected: string[] = [], accepts = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean) || []
-        const read = async (entry: imported_entry, directory = ""): Promise<void> => {
-            const name = directory ? `${directory}/${entry.name}` : entry.name
-            if (entry.kind === "directory") {
-                entries.push({ file: new Blob(), name, mime: "inode/directory" })
-                for await (const child of entry.entries()) await read(child, name)
-            } else {
-                const file = await entry.file(), mime = (await detect_mimes(file, file.name))[0] || file.type
-                if (accepts.length && !accepts.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? mime.startsWith(value.slice(0, -1)) : mime === value)) { rejected.push(name); return }
-                entries.push({ file, name, mime })
+    const identity = resource_identity(item), previous = uploading.get(item)
+    const current = () => item.el.isConnected && resource_identity(item) === identity
+    // A failed batch reports through its caller, but must not poison later uploads.
+    // A replacement resource must also bypass an uncooperative old native read.
+    const task = (previous?.identity === identity ? previous.task : Promise.resolve()).catch(() => {}).then(async () => {
+        if (!current()) return
+        try {
+            const entries: Entry[] = [], rejected: string[] = [], accepts = item.el.dataset.accept?.split(",").map(value => value.trim().toLowerCase()).filter(Boolean) || []
+            const read = async (entry: imported_entry, directory = ""): Promise<void> => {
+                if (!current()) return
+                const name = directory ? `${directory}/${entry.name}` : entry.name
+                if (entry.kind === "directory") {
+                    entries.push({ file: new Blob(), name, mime: "inode/directory" })
+                    for await (const child of entry.entries()) {
+                        if (!current()) return
+                        await read(child, name)
+                    }
+                } else {
+                    const file = await entry.file()
+                    if (!current()) return
+                    const mime = (await detect_mimes(file, file.name))[0] || file.type
+                    if (!current()) return
+                    if (accepts.length && !accepts.some(value => value.startsWith(".") ? file.name.toLowerCase().endsWith(value) : value.endsWith("/*") ? mime.startsWith(value.slice(0, -1)) : mime === value)) { rejected.push(name); return }
+                    entries.push({ file, name, mime })
+                }
             }
-        }
-        for (const entry of imports) await read(entry)
-        if (!item.el.isConnected) return
-        if (entries.length) {
-            if (!item.parent || item.picks.own) item.uploads ??= []
-            append(item, entries); changed(item)
-        }
-        if (rejected.length) {
-            item.error = text("conversion_rejected").replace("{count}", String(rejected.length)).replace("{names}", rejected.slice(0, 5).join(", ")).replace("{accept}", item.el.dataset.accept || "")
-            render_window(item)
-        }
-        if (entries.length && !rejected.length && (state.desk?.dataset.options || state.desk?.dataset.workflow)) {
-            const child = state.windows.find(window => window.parent === item)
-            if (child) focus_window(child)
-        }
+            for (const entry of imports) {
+                if (!current()) return
+                await read(entry)
+            }
+            if (!current()) return
+            if (entries.length) {
+                if (!item.parent || item.picks.own) item.uploads ??= []
+                append(item, entries); changed(item)
+            }
+            if (rejected.length) {
+                item.error = text("conversion_rejected").replace("{count}", String(rejected.length)).replace("{names}", rejected.slice(0, 5).join(", ")).replace("{accept}", item.el.dataset.accept || "")
+                render_window(item)
+            }
+            if (entries.length && !rejected.length && (state.desk?.dataset.options || state.desk?.dataset.workflow)) {
+                const child = state.windows.find(window => window.parent === item)
+                if (child) focus_window(child)
+            }
+        } catch (error) { if (current()) throw error } // Replaced/closed resources cannot publish stale read errors.
     })
-    uploading.set(item, task); return task
+    const batch = { identity, task }
+    uploading.set(item, batch)
+    const settled = () => { if (uploading.get(item) === batch) uploading.delete(item) }
+    void task.then(settled, settled)
+    return task
 }
 
 function select(item: desk_window, entry: Entry): void {

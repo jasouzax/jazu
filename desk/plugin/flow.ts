@@ -34,6 +34,9 @@ export function resource_identity(item: desk_window): object {
     if (!identity) { identity = {}; identities.set(item, identity) }
     return identity
 }
+
+/** A requested replacement invalidates async work before its loader commits, retaining the current draft meanwhile. */
+export function replace_resource_identity(item: desk_window): void { identities.set(item, {}) }
 const dependents = new WeakMap<desk_window, Set<desk_window>>()
 export function set_sources(child: desk_window, sources: desk_window[]): void {
     for (const source of child.sources || []) dependents.get(source)?.delete(child)
@@ -132,7 +135,7 @@ export function latest_bytes(item: desk_window): Uint8Array | null {
 export function forget_edits(item: desk_window, replaced = false): void {
     newest.delete(item)
     dirty.delete(item)
-    if (replaced) identities.set(item, {})
+    if (replaced) replace_resource_identity(item)
 }
 
 export function subscribe_edits(item: desk_window, listener: (bytes: Uint8Array) => void): () => void {
