@@ -32,6 +32,13 @@ test("snapshot version changes with any byte and the offline worker is emitted o
     assert.doesNotMatch(disabled.get("service-worker.js") as string, /\/ja\/index\.html/)
 })
 
+test("worker policy updates receive a separate snapshot namespace even with unchanged public bytes", async () => {
+    const first = await offline(site()), changed = site()
+    await pwa_files(process.cwd(), changed, new Map(), { ...config, pwa: { ...config.pwa, notifications: !config.pwa.notifications } }, new Set())
+    const next = JSON.parse(changed.get("offline.json") as string)
+    assert.deepEqual(first.files, next.files); assert.notEqual(first.version, next.version)
+})
+
 test("online-only desks and prior snapshot metadata never enter offline caches", async () => {
     const files = site()
     for (const path of ["desk/index.html", "desk/tool/index.json", "server/index.html", "work/index.html", "ja/server/index.json", "ja/work/index.html", "service-worker.js", "offline.json"]) files.set(path, "must not cache")

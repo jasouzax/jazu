@@ -24,28 +24,50 @@ async function isolate(response: Response): Promise<Response> {
     headers.set("Cross-Origin-Embedder-Policy", "credentialless")
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
+// UI reports are best-effort: a closed client must not invalidate a verified snapshot.
+async function offline_status(phase: "installing" | "waiting" | "failed", completed: number): Promise<void> {
+    try {
+        for (const client of await worker.clients.matchAll({ type: "window", includeUncontrolled: true })) client.postMessage({ type: "jazu:offline-status", phase, completed, total: __PWA__.entries.length, version: __PWA__.version })
+    } catch (error) { console.warn("Offline status delivery failed", error) }
+}
 worker.addEventListener("install", (event: Lifetime) => event.waitUntil((async () => {
     if (isolation_only) { await worker.skipWaiting(); return }
-    const cache = await caches.open(cache_name)
+    const controller = new AbortController()
+    let jobs: Promise<void>[] = [], completed = 0
+    await offline_status("installing", completed)
     try {
+        const cache = await caches.open(cache_name)
         // Bounded parallelism avoids exhausting mobile connections or memory with hundreds of fonts.
         let index = 0
-        await Promise.all(Array.from({ length: 4 }, async () => {
+        jobs = Array.from({ length: 4 }, async () => {
             while (index < __PWA__.entries.length) {
+                controller.signal.throwIfAborted()
                 const entry = __PWA__.entries[index++]
                 // Pages serves "/x/index.html" from "/x/" (308), so request the canonical URL and cache it under the allowlisted name.
                 const source = entry.url.endsWith("/index.html") ? entry.url.slice(0, -"index.html".length) : entry.url
-                const response = await fetch(source, { credentials: "omit", cache: "reload", redirect: "follow" })
+                const response = await fetch(source, { credentials: "omit", cache: "reload", redirect: "follow", signal: controller.signal })
                 // Same-origin redirects are tolerated because the revision hash below proves the bytes; anything else is rejected.
                 if (!response.ok || response.type === "opaque" || response.headers.has("set-cookie") || new URL(response.url).origin !== worker.location.origin) throw new Error(`Offline download failed: ${entry.url}`)
                 // Never combine a cached old page with assets from a newer deployment.
                 const bytes = await response.arrayBuffer()
+                controller.signal.throwIfAborted()
                 const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(byte => byte.toString(16).padStart(2, "0")).join("")
                 if (hash !== entry.revision) throw new Error(`Offline revision changed: ${entry.url}`)
+                controller.signal.throwIfAborted()
                 await cache.put(entry.url, new Response(bytes, { status: response.status, headers: response.headers }))
+                controller.signal.throwIfAborted(); completed++
+                if (completed % Math.max(1, Math.ceil(__PWA__.entries.length / 20)) === 0) await offline_status("installing", completed)
             }
-        }))
-    } catch (error) { await caches.delete(cache_name); throw error }
+        })
+        await Promise.all(jobs)
+        await offline_status("waiting", completed)
+    } catch (error) {
+        controller.abort(error)
+        // A failed parallel download must settle before deletion, so late writes cannot recreate partial state.
+        await Promise.allSettled(jobs)
+        await caches.delete(cache_name); await offline_status("failed", completed)
+        throw error
+    }
     // Updates wait until old documents close, preserving each build's coherent asset graph.
 })()))
 worker.addEventListener("activate", (event: Lifetime) => event.waitUntil((async () => {

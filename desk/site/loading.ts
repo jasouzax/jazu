@@ -170,7 +170,6 @@ export function capture_skeleton(): void {
     const shapes = document.createElement("div")
     shapes.className = "loading_shapes"
     overlay.append(shapes)
-    const shine_bounds: string[] = []
     const covered = new Set<Element>()
     const add_box = (box: DOMRect, group?: string): void => {
         if (!box.width || !box.height || box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) return
@@ -178,7 +177,6 @@ export function capture_skeleton(): void {
         placeholder.className = "loading_placeholder"
         if (group) placeholder.dataset.skeletonGroup = group
         Object.assign(placeholder.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, boxSizing: "border-box" })
-        shine_bounds.push(`M${box.left},${box.top}h${box.width}v${box.height}h${-box.width}Z`)
         shapes.append(placeholder)
     }
     const visible_rects = (element: Element): DOMRect[] => {
@@ -257,7 +255,6 @@ export function capture_skeleton(): void {
         if (!visible_rects(element).length) continue
         add_box(element.getBoundingClientRect())
     }
-    // One viewport-sized light layer, clipped to the union of all boxes.
     document.body.append(overlay)
 }
 
@@ -401,7 +398,24 @@ const SHAPES_KEY = "jazu_page_shapes"
 // Layouts reflow at different widths, so a shape is only reused for the same orientation and width class.
 const width_class = (): number => [600, 900, 1200, 1600].filter(limit => innerWidth >= limit).length
 const shape_key = (path: string): string => `${path.replace(/\/$/, "") || "/"}|${innerWidth > innerHeight ? "l" : "p"}${width_class()}`
-const read_shapes = (): Record<string, shape> => { try { return JSON.parse(localStorage.getItem(SHAPES_KEY) ?? "{}") } catch { return {} } }
+const read_shapes = (): Record<string, shape> => {
+    // These are optional layout hints, never trusted DOM geometry. Old/corrupt storage must not break inline boot.
+    try {
+        const raw = localStorage.getItem(SHAPES_KEY) ?? "{}"
+        if (raw.length > 128 * 1024) return {}
+        const parsed: unknown = JSON.parse(raw)
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+        const result: Record<string, shape> = Object.create(null)
+        for (const [key, boxes] of Object.entries(parsed).slice(-40)) {
+            const header = key.endsWith("|h")
+            if (!Array.isArray(boxes) || boxes.length > (header ? 12 : 40)) continue
+            if (!boxes.every(box => Array.isArray(box) && box.length === 4 && box.every(value => typeof value === "number" && Number.isFinite(value)) &&
+                box[0] >= -8 && box[0] <= 1 && box[2] > 0 && box[2] <= 8 && box[1] >= 0 && box[1] <= (header ? 32768 : 1) && box[3] > 0 && box[3] <= (header ? 32768 : 1))) continue
+            result[key] = boxes as shape
+        }
+        return result
+    } catch { return {} } // Storage is optional; normal rendering records fresh validated hints once ready.
+}
 
 export function default_shape(): shape {
     return [[.03, .04, .4, .05], [.03, .14, .9, .04], [.03, .2, .8, .04], [.03, .26, .85, .04], [.03, .32, .6, .04]]
@@ -495,11 +509,14 @@ export function capture_boot_skeleton(): void {
     const shapes = document.createElement("div")
     shapes.className = "loading_shapes"
     overlay.append(shapes)
-    const boxes = stored_shape(location.pathname)
+    const saved = read_shapes(), key = shape_key(location.pathname), boxes = saved[key]
     let top = 44
-    try { top = Number(localStorage.getItem("jazu_head_h")) || top } catch {}
+    try {
+        const stored = Number(localStorage.getItem("jazu_head_h"))
+        if (Number.isFinite(stored) && stored > 0 && stored <= innerHeight) top = stored
+    } catch {} // Blocked storage uses the ordinary header estimate, without delaying readiness.
     const height = Math.max(1, innerHeight - top)
-    for (const [x, y, w, h] of read_shapes()[shape_key(location.pathname) + "|h"] ?? []) {
+    for (const [x, y, w, h] of saved[key + "|h"] ?? []) {
         const item = document.createElement("div")
         item.className = "loading_placeholder"
         Object.assign(item.style, { left: `${x * innerWidth}px`, top: `${y}px`, width: `${w * innerWidth}px`, height: `${h}px`, boxSizing: "border-box" })

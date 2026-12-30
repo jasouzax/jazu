@@ -29,8 +29,10 @@ export async function pwa_files(root: string, files: output_files, skipped: Map<
             !config.pwa.exclude_prefixes.some(prefix => path.startsWith(prefix)) &&
             !(config.pwa.exclude_expertise_media && expertise_media.has(path))
     }).map(([name, data]) => ({ url: `/${name}`, revision: reference(data) ? data.revision : sha256(data) })).sort((a, b) => a.url.localeCompare(b.url))
-    const version = sha256(JSON.stringify(entries))
-    const settings = { version, entries, notifications: config.pwa.notifications, online_prefixes }
+    // Worker-only/policy updates must not write/delete the active worker's cache on a failed install.
+    // Hash the deterministic bundle with an empty version to avoid a circular fingerprint.
+    const settings = { version: "", entries, notifications: config.pwa.notifications, online_prefixes }
+    const version = settings.version = sha256(await bundle_worker(settings))
     files.set("service-worker.js", await bundle_worker(settings))
     files.set("offline.json", JSON.stringify({ version, files: entries.map(entry => entry.url), bytes: [...contents].filter(([name]) => entries.some(entry => entry.url === `/${name}`)).reduce((sum, [, data]) => sum + (reference(data) ? data.bytes : typeof data === "string" ? Buffer.byteLength(data) : data.byteLength), 0) }))
 }

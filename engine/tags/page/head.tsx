@@ -307,6 +307,11 @@ export function render_head(ctx: render_ctx, tabs: tab[], has_desk: boolean): ch
         <li class="list_drop_li" data-account-group="general">
             <button type="button" data-notifications="true" data-offline-label={t(ctx, "pwa_offline")} data-notification-title={t(ctx, "notification_title")} data-notification-dismiss={t(ctx, "notification_dismiss")} data-notification-enabled={t(ctx, "notification_enabled")} data-notification-denied={t(ctx, "notification_denied")} data-notification-retry={t(ctx, "notification_retry")}>{glyph(ctx, "[audio]", "list_drop_icon")}<span data-notification-label="">{t(ctx, "notification_enable")}</span></button>
         </li>
+        <li class="list_drop_li needs_js" data-account-group="general" hidden="true">
+            <button type="button" data-offline-cache="" data-cache-labels={JSON.stringify(Object.fromEntries(["checking", "installing", "waiting", "ready", "failed", "retry", "check"].map(key => [key, t(ctx, `pwa_cache_${key}`)])))}>
+                {glyph(ctx, "[download]", "list_drop_icon")}<span role="status" aria-live="polite">{t(ctx, "pwa_cache_checking")}</span>
+            </button>
+        </li>
         </>
     )
     return (

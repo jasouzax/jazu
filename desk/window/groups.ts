@@ -6,6 +6,7 @@ import { state, arrange, schedule_layout, group_hooks, swap_cell, compact_desk, 
 
 let enabled = false
 let dragging = false
+let policy_dirty = true
 
 const key_of = (item: desk_window): number => item.group ?? item.id
 const rank_of = (item: desk_window): number => item.rank ?? item.id
@@ -332,8 +333,12 @@ export function init_groups(): void {
     if (bound) return
     bound = true
     group_hooks.arrange = () => {
-        const on = wanted()
-        if (on !== enabled) { enabled = on; if (!on) clear() }
+        if (!state.desk) return
+        if (policy_dirty) {
+            policy_dirty = false
+            const on = wanted()
+            if (on !== enabled) { enabled = on; if (!on) clear() }
+        }
         if (!enabled) return
         for (const item of state.windows) if (item.minimized) item.minimized = false
         reconcile()
@@ -353,6 +358,9 @@ export function init_groups(): void {
     document.addEventListener("keydown", on_key)
     document.addEventListener("pointerdown", start_drag)
     // Only theme CSS controls grouping. Share the layout owner's frame with resize and reveal notifications.
-    document.addEventListener("load", event => { if ((event.target as Element)?.matches?.("link[data-theme-css]")) schedule_layout() }, true)
-    new MutationObserver(schedule_layout).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-mode"] })
+    const invalidate_policy = () => { policy_dirty = true; schedule_layout() }
+    document.addEventListener("load", event => { if ((event.target as Element)?.matches?.("link[data-theme-css]")) invalidate_policy() }, true)
+    document.addEventListener("jazu:background-ready", invalidate_policy)
+    addEventListener("resize", invalidate_policy)
+    new MutationObserver(invalidate_policy).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-mode"] })
 }

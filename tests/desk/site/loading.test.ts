@@ -118,3 +118,23 @@ test("signature drawing has a deadline even when native animation completion is 
     await new Promise(setImmediate)
     assert(cancelled); assert(Math.abs(current_time - .35) < 0.00001)
 })
+
+test("boot replays bounded cached geometry for the matching layout without measuring unstyled elements", () => {
+    const source = buildSync({ entryPoints: ["desk/site/loading.ts"], bundle: true, write: false, format: "iife", globalName: "loading", platform: "browser" }).outputFiles[0].text
+    const run = (raw: string, width = 1000, header = "44") => {
+        const { document } = parseHTML("<html><body><main>Content</main></body></html>")
+        document.documentElement.getBoundingClientRect = () => { throw new Error("Boot must not measure unstyled content") }
+        const context: any = { document, location: new URL("https://example.com/desk/"), performance: { now: () => 0 }, innerWidth: width, innerHeight: 800,
+            localStorage: { getItem: (key: string) => key === "jazu_page_shapes" ? raw : header } }
+        runInNewContext(source, context); context.loading.capture_boot_skeleton()
+        return [...document.querySelectorAll<HTMLElement>(".loading_placeholder")]
+    }
+    const valid = JSON.stringify({ "/desk|l2": [[.1, .2, .3, .4]], "/desk|l2|h": [[.1, 5, .2, 20]] })
+    const boxes = run(valid)
+    assert.equal(boxes.length, 2); assert.equal(boxes[0].style.top, "5px"); assert.equal(boxes[0].style.width, "200px")
+    assert.ok(Math.abs(parseFloat(boxes[1].style.top) - 195.2) < .00001); assert.equal(boxes[1].style.width, "300px")
+    assert.equal(run(valid, 390).length, 0, "another orientation/width profile cannot reuse these rectangles")
+    assert.equal(run(valid, 1000, "Infinity")[1].style.top, boxes[1].style.top)
+    for (const raw of ["null", "[]", "42", "{", JSON.stringify({ "/desk|l2": 7 }), JSON.stringify({ "/desk|l2": [[0, 0, -1, 1]] }), JSON.stringify({ "/desk|l2": [[0, 0, 1, "1"]] }), JSON.stringify({ "/desk|l2": Array(41).fill([0, 0, 1, 1]) }), " ".repeat(128 * 1024) + "{}"])
+        assert.equal(run(raw).length, 0, "invalid optional hints must be ignored")
+})

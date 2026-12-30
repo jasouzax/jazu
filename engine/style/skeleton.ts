@@ -31,22 +31,18 @@ img.media_ready, video.media_ready { animation: media_in .35s ease both; }
 @media (prefers-reduced-motion: reduce) { img.media_loading, video.media_loading, img.media_ready, video.media_ready { animation: none; } }
 #page_signature_ghost { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; opacity: .5; }
 #page_signature_ghost svg { width: 25vmin; height: auto; max-width: none; color: var(--text, var(--loading-ink)); transform-box: view-box; transform-origin: center; }
-#page_skeleton .loading_shapes::after, #loading_overlay .loading_shapes::after { display: none; }
 #page_skeleton .loading_placeholder, #loading_overlay .loading_placeholder { animation: skeleton_pulse 1.4s ease-in-out infinite; }
 @keyframes skeleton_pulse { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { #page_skeleton .loading_placeholder, #loading_overlay .loading_placeholder { animation: none; } }
 #loading_overlay { position: fixed; inset: 0; z-index: 999; pointer-events: none; overflow: hidden; animation: skeleton_enter .3s ease both; }
 #loading_overlay::before { content: ''; position: absolute; inset: 0; background: var(--loading-bg); transition: opacity .45s ease; }
 #loading_overlay.background_fade::before { opacity: 0; }
 .loading_shapes { position: absolute; inset: 0; }
 .loading_placeholder { position: absolute; overflow: hidden; border: 1px solid rgb(var(--loading-gray) / .25); background: rgb(var(--loading-gray) / .14); border-radius: 3px; opacity: .75; }
-.loading_shapes::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgb(var(--loading-gray) / .08) 30%, rgb(var(--loading-gray) / .32) 50%, rgb(var(--loading-gray) / .08) 70%, transparent 100%); transform: translateX(-110%); animation: skeleton_shine 1.6s ease-in-out infinite; }
-@keyframes skeleton_shine { to { transform: translateX(110%); } }
 @keyframes skeleton_enter { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #loading_overlay, .loading_shapes::after { animation: none; } #loading_overlay::before { transition: none; } }
-@media (forced-colors: active) { :root { --loading-ink: CanvasText; --loading-bg: Canvas; } .loading_placeholder { background: Canvas; border-color: CanvasText; } #loading_overlay, .loading_shapes::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #loading_overlay, #page_skeleton .loading_placeholder, #loading_overlay .loading_placeholder { animation: none; } #loading_overlay::before { transition: none; } }
+@media (forced-colors: active) { :root { --loading-ink: CanvasText; --loading-bg: Canvas; } .loading_placeholder { background: Canvas; border-color: CanvasText; } #loading_overlay, #page_skeleton .loading_placeholder, #loading_overlay .loading_placeholder { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { .loading_placeholder { opacity: 1; } }
-:root:has(#motion_pause:checked) .loading_shapes::after { animation: none; }
+:root:has(#motion_pause:checked) :is(#loading_overlay, #page_skeleton, .loading_placeholder, img.media_loading, video.media_loading) { animation: none; }
 :root[data-spa-transition] #head_signature { view-transition-name: spa-signature; }
 :root[data-spa-transition] #theme_background { view-transition-name: spa-background; }
 ::view-transition { pointer-events: none; }

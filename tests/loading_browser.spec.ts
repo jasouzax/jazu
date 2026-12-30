@@ -25,33 +25,41 @@ const choose = (page: Page, id: string) => page.locator(`#${id}`).evaluate((inpu
     input.dispatchEvent(new Event("change", { bubbles: true }))
 })
 
-test("the open menu skeleton uses two full rectangles and a soft portrait shine", async ({ page }) => {
+test("theme transitions capture the open menu as two full rectangles", async ({ page }) => {
+    await page.goto("/projects/stesis/")
+    await spa_ready(page)
+    const menu = (await page.locator(".desk_side").boundingBox())!
     let release!: () => void
     const gate = new Promise<void>(done => { release = done })
-    await page.route("**/assets/themes/default/*.css", async route => { await gate; await route.continue() })
-    await page.route("**/assets/runtime/page.*.js", async route => { await gate; await route.continue() })
-    await page.goto("/projects/stesis", { waitUntil: "commit" })
+    await page.route("**/assets/themes/fresh/*.css", async route => { await gate; await route.continue() })
+    await choose(page, "theme_name_fresh")
     const head = page.locator('[data-skeleton-group="menu-head"]'), body = page.locator('[data-skeleton-group="menu-body"]')
-    await expect(head).toHaveCount(1); await expect(body).toHaveCount(1)
-    const menu = (await page.locator(".desk_side").boundingBox())!, h = (await head.boundingBox())!, b = (await body.boundingBox())!
-    expect(h.width).toBe(menu.width); expect(b.width).toBe(menu.width); expect(Math.abs(h.height + b.height - menu.height)).toBeLessThan(1)
-    await page.screenshot({ path: ".cache/menu-skeleton-improved.png" })
-    expect(await page.locator(".loading_shapes").evaluate(node => getComputedStyle(node, "::after").backgroundImage)).toContain("90deg")
-    release()
+    try {
+        await expect(head).toHaveCount(1); await expect(body).toHaveCount(1)
+        const h = (await head.boundingBox())!, b = (await body.boundingBox())!
+        expect(h.width).toBe(menu.width); expect(b.width).toBe(menu.width); expect(Math.abs(h.height + b.height - menu.height)).toBeLessThan(1)
+        await page.screenshot({ path: ".cache/loading-menu-transition.png" })
+        await expect(page.locator(".loading_placeholder").first()).toHaveCSS("animation-name", "skeleton_pulse")
+    } finally { release() }
+    await ready(page)
 })
 
-test("portrait skeleton shine fades across the narrow viewport", async ({ page }) => {
+test("portrait placeholders pulse without a moving viewport layer", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 850 }); await page.emulateMedia({ colorScheme: "dark" })
+    await page.goto("/")
+    await spa_ready(page)
     let release!: () => void
     const gate = new Promise<void>(done => { release = done })
-    await page.route("**/assets/themes/default/*.css", async route => { await gate; await route.continue() })
-    await page.route("**/assets/runtime/page.*.js", async route => { await gate; await route.continue() })
-    await page.goto("/", { waitUntil: "commit" })
-    await expect(page.locator(".loading_placeholder").first()).toBeVisible()
-    const gradient = await page.locator(".loading_shapes").evaluate(node => getComputedStyle(node, "::after").backgroundImage)
-    expect(gradient).toContain("90deg"); expect(gradient).toContain("100%")
-    await page.locator(".loading_shapes").evaluate(node => { for (const animation of node.getAnimations({ subtree: true })) if ((animation as CSSAnimation).animationName === "skeleton_shine") { animation.pause(); animation.currentTime = 800 } })
-    await page.screenshot({ path: ".cache/ui-skeleton-portrait.png" }); release()
+    await page.route("**/assets/themes/fresh/*.css", async route => { await gate; await route.continue() })
+    await choose(page, "theme_name_fresh")
+    try {
+        await expect(page.locator(".loading_placeholder").first()).toBeVisible()
+        await expect(page.locator(".loading_placeholder").first()).toHaveCSS("animation-name", "skeleton_pulse")
+        await page.locator(".loading_shapes").evaluate(node => { for (const animation of node.getAnimations({ subtree: true })) if ((animation as CSSAnimation).animationName === "skeleton_pulse") { animation.pause(); animation.currentTime = 700 } })
+        await expect(page.locator(".loading_placeholder").first()).toHaveCSS("opacity", "0.35")
+        await page.screenshot({ path: ".cache/loading-portrait-transition.png" })
+    } finally { release() }
+    await ready(page)
 })
 
 test("the header glass follows scroll with direct opacity", async ({ page }) => {
@@ -65,25 +73,42 @@ test("the header glass follows scroll with direct opacity", async ({ page }) => 
 })
 
 for (const width of [1440, 390]) {
-    for (const path of ["/projects/stesis", "/desk"]) {
-        test(`${path} at ${width}px reserves the loaded window bounds before runtime downloads`, async ({ page }) => {
+    for (const path of ["/projects/stesis", "/desk", "/desk/png-to-jpeg"]) {
+        test(`${path} at ${width}px uses a fresh signature then replays its remembered layout before runtime downloads`, async ({ page }) => {
             await page.setViewportSize({ width, height: 1000 })
             let release!: () => void
-            const gate = new Promise<void>(done => { release = done })
+            let gate = new Promise<void>(done => { release = done })
             await page.route("**/assets/themes/default/*.css", async route => { await gate; await route.continue() })
             await page.route("**/assets/runtime/page.*.js", async route => { await gate; await route.continue() })
-            await page.goto(path, { waitUntil: "commit" })
-            const placeholder = page.locator('[data-skeleton-group="window"]')
-            await expect(placeholder).toHaveCount(1)
-            const promised = (await placeholder.boundingBox())!
-            release()
-            await ready(page)
-            const windows = page.locator(".desk > .desk_wbox:visible")
-            await expect(windows).toHaveCount(1)
-            const actual = (await windows.boundingBox())!
-            for (const key of ["x", "y", "width", "height"] as const) {
-                expect(Math.abs(actual[key] - promised[key]), key).toBeLessThan(1)
+            await page.goto(`${path}/`, { waitUntil: "commit" })
+            try {
+                await expect(page.locator("#loading_overlay")).toHaveCount(1)
+                await expect(page.locator(".loading_placeholder")).toHaveCount(0)
+                await expect(page.locator("#head_signature")).toBeVisible()
+            } finally { release() }
+            await spa_ready(page)
+            await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("jazu_page_shapes") || "{}")).length)).toBeGreaterThan(0)
+            const actual = await page.evaluate(() => {
+                const profile = `${location.pathname.replace(/\/$/, "")}|${innerWidth > innerHeight ? "l" : "p"}${[600, 900, 1200, 1600].filter(limit => innerWidth >= limit).length}`
+                const saved = JSON.parse(localStorage.getItem("jazu_page_shapes") || "{}"), top = Number(localStorage.getItem("jazu_head_h")), height = innerHeight - top
+                return { profile, boxes: [...(saved[profile + "|h"] || []).map(([x, y, width, height]: number[]) => ({ x: x * innerWidth, y, width: width * innerWidth, height })), ...(saved[profile] || []).map(([x, y, width, h]: number[]) => ({ x: x * innerWidth, y: top + y * height, width: width * innerWidth, height: h * height }))] }
+            })
+            expect(actual.boxes.length).toBeGreaterThan(0)
+            if (path === "/desk/png-to-jpeg") {
+                const window = (await page.locator(".desk > .desk_wbox:visible").first().boundingBox())!
+                expect(window).not.toBeNull()
+                expect(actual.boxes.some(box => ["x", "y", "width", "height"].every(key => Math.abs(box[key as keyof typeof box] - window[key as keyof typeof window]) < 2))).toBe(true)
             }
+            gate = new Promise<void>(done => { release = done })
+            await page.reload({ waitUntil: "commit" })
+            try {
+                await expect(page.locator("#loading_overlay")).toHaveCount(1)
+                await expect.poll(async () => page.locator(".loading_placeholder").evaluateAll((nodes, expected) => nodes.length === expected.length && nodes.every((node, index) => {
+                    const box = node.getBoundingClientRect(), prior = expected[index]
+                    return ["x", "y", "width", "height"].every(key => Math.abs((box[key as keyof DOMRect] as number) - prior[key as keyof typeof prior]) < 1)
+                }), actual.boxes)).toBe(true)
+            } finally { release() }
+            await ready(page)
         })
     }
 }
@@ -104,12 +129,8 @@ for (const mode of ["light", "dark"] as const) {
         await expect(page.locator("#head")).toHaveCSS("position", "fixed")
         await expect(page.locator("body")).toHaveCSS("display", "flex")
         await expect(page.locator("h1")).toHaveCSS("visibility", "hidden")
-        await expect(page.locator(".loading_placeholder").first()).toBeVisible()
-        for (const group of ["hero-items", "hero-actions", "head-tray", "breadcrumbs", "head-tabs"]) {
-            await expect(page.locator(`[data-skeleton-group="${group}"]`)).toHaveCount(1)
-        }
-        const contacts = await page.locator("#home .landing_contacts").boundingBox()
-        expect(await page.locator('[data-skeleton-group="hero-items"]').boundingBox()).toEqual(contacts)
+        await expect(page.locator("#loading_overlay")).toHaveCount(1)
+        await expect(page.locator(".loading_placeholder")).toHaveCount(0)
         const boxes = await page.locator(".loading_placeholder").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()))
         await page.waitForTimeout(350)
         expect(await page.locator(".loading_placeholder").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()))).toEqual(boxes)
@@ -122,10 +143,7 @@ for (const mode of ["light", "dark"] as const) {
         await expect(page.locator("#theme_css")).toHaveAttribute("media", "all")
         expect(await page.locator(".loading_placeholder").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()))).toEqual(boxes)
         await expect(page.locator("h1")).toHaveCSS("visibility", "hidden")
-        const band = page.locator(".loading_shapes")
-        const before = await band.evaluate(element => getComputedStyle(element, "::after").transform)
-        await page.waitForTimeout(120)
-        expect(await band.evaluate(element => getComputedStyle(element, "::after").transform)).not.toBe(before)
+        expect(await page.locator(".loading_shapes").evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0)
         release_fonts()
         await ready(page)
         await expect(page.locator(".landing_lead").first()).not.toHaveCSS("color", "rgba(0, 0, 0, 0)")
@@ -135,7 +153,7 @@ for (const mode of ["light", "dark"] as const) {
     })
 }
 
-test("SPA wipes through a skeleton and keeps the exact signature node", async ({ page }) => {
+test("SPA masks visible content, keeps the header signature and gives slow media its own placeholder", async ({ page }) => {
     await page.goto("/")
     await spa_ready(page)
     await page.evaluate(() => {
@@ -159,12 +177,15 @@ test("SPA wipes through a skeleton and keeps the exact signature node", async ({
         await route.fulfill({ json })
     })
     await privacy_link(page).evaluate((link: HTMLAnchorElement) => link.click())
-    await expect.poll(() => page.locator("#main-content").evaluate(element => getComputedStyle(element).maskImage)).toContain("linear-gradient")
-    await expect(page.locator("#head_path_logo")).toHaveCSS("position", "fixed")
+    await expect.poll(() => page.locator(".desk_site_map").evaluate(element => getComputedStyle(element).maskImage)).toContain("linear-gradient")
+    await expect(page.locator("#page_signature_ghost")).toBeVisible()
+    await expect(page.locator("#head_path_logo")).not.toHaveCSS("position", "fixed")
     await expect(page.locator("#head_tray")).toBeVisible()
     await expect(page.locator("#theme_background")).toBeVisible()
     release()
-    await expect(page.locator("html")).toHaveAttribute("data-skeleton", "loading")
+    await navigated(page)
+    await expect(page.locator('img[src$="/spa-resource.svg"]')).toHaveClass(/media_loading/)
+    await expect(page.locator("html")).not.toHaveAttribute("data-skeleton", "loading")
     await expect(page.locator('[data-skeleton-group="head-tray"]')).toHaveCount(0)
     await expect(page.locator("#head_theme")).toBeVisible()
     await expect(page.locator("#head_theme > summary")).toHaveCSS("visibility", "visible")
@@ -182,11 +203,12 @@ test("SPA wipes through a skeleton and keeps the exact signature node", async ({
         (window as any)[`original_${name}`] === document.getElementById({ logo: "head_path_logo", background: "theme_background", tray: "head_tray" }[name]!)))).toBe(true)
 })
 
-test("warm SPA navigation pairs diagonal masks without a skeleton or centered signature", async ({ page }) => {
+test("warm SPA navigation pairs content masks while retaining the document and header signature", async ({ page }) => {
     await page.goto("/")
     await spa_ready(page)
     const payload = await (await page.request.get("/privacy/index.json")).json()
     payload.styles = []
+    delete payload.layout_style; delete payload.theme_styles
     // Keep this path deterministic: this case has no destination resources.
     payload.main = [null, {}, ["h1", {}, "Warm destination"]]
     await page.evaluate(payload => {
@@ -205,22 +227,28 @@ test("warm SPA navigation pairs diagonal masks without a skeleton or centered si
             for (const change of changes) if (change.attributeName) records.push(change.attributeName)
         })
         observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skeleton", "data-signature-intro"] })
-        ;(window as any).spa_check = { records, observer, document }
+        const masks: string[] = [], animate = Element.prototype.animate
+        Element.prototype.animate = function(frames, options) {
+            if (Array.isArray(frames)) for (const frame of frames) if (frame.maskImage) masks.push(String(frame.maskImage))
+            return animate.call(this, frames, options)
+        }
+        ;(window as any).spa_check = { records, observer, document, signature: document.getElementById("head_path_logo"), masks, animate }
         const link = document.createElement("a")
         link.href = "/privacy/index.html?fast=1"
         document.body.append(link)
         link.click()
     }, payload)
-    await expect(page).toHaveURL(/privacy\/index.html\?fast=1$/)
-    await expect.poll(() => page.evaluate(() => document.getAnimations().filter(animation =>
-        animation instanceof CSSAnimation && animation.animationName === "spa_wipe").length), { intervals: [10] }).toBe(2)
+    await expect(page).toHaveURL(/privacy\/\?fast=1$/)
     await navigated(page)
     await expect(page.locator("h1")).toHaveText("Warm destination")
     expect(await page.evaluate(() => {
         const check = (window as any).spa_check
         check.observer.disconnect()
-        return { sameDocument: document === check.document, records: check.records }
-    })).toEqual({ sameDocument: true, records: [] })
+        Element.prototype.animate = check.animate
+        return { sameDocument: document === check.document, sameSignature: check.signature === document.getElementById("head_path_logo"),
+            outgoing: check.masks.some((mask: string) => mask.replace(/\s/g, "").startsWith("linear-gradient(135deg,transparent")),
+            incoming: check.masks.some((mask: string) => mask.replace(/\s/g, "").startsWith("linear-gradient(135deg,#000")), records: check.records }
+    })).toEqual({ sameDocument: true, sameSignature: true, outgoing: true, incoming: true, records: [] })
 })
 
 test("a superseded JSON request cannot replace the newer page", async ({ page }) => {
@@ -234,7 +262,7 @@ test("a superseded JSON request cannot replace the newer page", async ({ page })
         await route.fulfill({ response }).catch(() => {})
     })
     await privacy_link(page).evaluate((link: HTMLAnchorElement) => link.click())
-    await expect(page.locator("#head_path_logo")).toHaveCSS("position", "fixed")
+    await expect(page.locator("#page_signature_ghost")).toBeVisible()
     await page.evaluate(() => {
         const link = document.createElement("a")
         link.href = "/ja/privacy"
@@ -324,7 +352,7 @@ test("SPA leaves modified clicks, new tabs, downloads and local fragments to the
             { href: "/privacy", button: 1 }, { href: "/privacy", button: 2 },
             { href: "/privacy", target: "_blank" }, { href: "/privacy", download: "privacy.html" },
             { href: "https://example.com/privacy" }, { href: "mailto:test@example.com" },
-            { href: "/assets/example.pdf" }, { href: "/work" }, { href: "/api/status" },
+            { href: "/assets/example.pdf" }, { href: "/api/status" },
             { href: "#expertise" }, { href: "#" }
         ]
         for (const item of cases) {
@@ -339,7 +367,7 @@ test("SPA leaves modified clicks, new tabs, downloads and local fragments to the
         document.removeEventListener("click", observe)
         return results
     })
-    expect(intercepted).toEqual(Array(15).fill(false))
+    expect(intercepted).toEqual(Array(14).fill(false))
     await expect(page).toHaveURL(/\/$/)
     await expect(page.locator("html")).not.toHaveAttribute("data-spa", "")
 })
@@ -367,12 +395,14 @@ for (const prefix of ["", "/ja"]) {
         await page.locator("#head_div > summary").click()
         await Promise.all([
             page.waitForRequest(request => new URL(request.url()).pathname === `${desktop}/index.json`),
-            page.locator(`#head_div a[href="${desktop}"]`).click()
+            page.locator(`#head_div a[href$="${desktop}/index.html"]`).click()
         ])
-        await expect(page).toHaveURL(new RegExp(`${desktop}$`))
+        await expect(page).toHaveURL(new RegExp(`${desktop}/?$`))
         await navigated(page)
         await expect(page.locator(".desk[data-runtime]")).toBeVisible()
-        const address = page.locator(".desk_wbox_head_path").first()
+        await page.locator("#head_window > summary").click()
+        await page.locator("#head_new").click()
+        const address = page.locator(".desk_wbox_head_path:visible").first()
         await address.fill("pid:")
         await address.press("Enter")
         const screen = page.locator(".xterm-rows")
@@ -381,11 +411,11 @@ for (const prefix of ["", "/ja"]) {
         await page.keyboard.press("Enter")
         await expect(screen.locator(":scope > div").filter({ hasText: /^SPA_DESK_OK\s*$/ })).toBeVisible({ timeout: 10000 })
         await page.locator("#head_signature").click()
-        await expect(page).toHaveURL(new RegExp(`${prefix || "/"}$`))
+        await expect(page).toHaveURL(new RegExp(prefix ? `${prefix}/?$` : "/$"))
         await navigated(page)
         await expect(page.locator("#home h1")).toBeVisible()
         await page.goBack()
-        await expect(page).toHaveURL(new RegExp(`${desktop}$`))
+        await expect(page).toHaveURL(new RegExp(`${desktop}/?$`))
         await navigated(page)
         await expect(page.locator(".desk[data-runtime]")).toBeVisible()
         expect(documents).toHaveLength(1)
@@ -505,32 +535,55 @@ test("a newer theme selection wins when an earlier CSS request is slow", async (
     await expect(page.locator("link[data-theme-css]")).toHaveCount(1)
 })
 
-test("reduced motion stops shimmer, and JavaScript-disabled pages remain readable", async ({ browser }) => {
+test("reduced motion stops placeholder pulsing, and JavaScript-disabled pages remain readable", async ({ browser }) => {
     const context = await browser.newContext({ reducedMotion: "reduce", baseURL: "http://127.0.0.1:8125" })
     const page = await context.newPage()
+    await page.goto("/")
+    await ready(page)
     let release!: () => void
     const gate = new Promise<void>(done => { release = done })
-    await page.route("**/assets/themes/default/*.css", async route => { await gate; await route.continue() })
-    await page.goto("/", { waitUntil: "domcontentloaded" })
-    expect(await page.locator(".loading_shapes").evaluate(element => getComputedStyle(element, "::after").animationName)).toBe("none")
-    release()
+    await page.route("**/assets/themes/memory/*.css", async route => { await gate; await route.continue() })
+    await choose(page, "theme_name_memory")
+    try { await expect(page.locator(".loading_placeholder").first()).toHaveCSS("animation-name", "none") }
+    finally { release() }
     await context.close()
     const nojs = await browser.newContext({ javaScriptEnabled: false, baseURL: "http://127.0.0.1:8125" })
     const plain = await nojs.newPage()
     await plain.goto("/privacy")
     await expect(plain.locator("html")).not.toHaveAttribute("data-skeleton")
-    await expect(plain.locator("h1")).not.toHaveCSS("-webkit-text-fill-color", "rgba(0, 0, 0, 0)")
+    await expect(plain.locator("h1")).toBeVisible()
+    await expect.poll(() => plain.locator("h1").evaluate(node => {
+        const style = getComputedStyle(node)
+        return Number(style.opacity) > 0 && (style.getPropertyValue("-webkit-text-fill-color") !== "rgba(0, 0, 0, 0)" || style.backgroundClip === "text" && style.backgroundImage !== "none")
+    })).toBe(true)
     await expect(plain.locator("#head")).toHaveCSS("position", "fixed")
     await nojs.close()
 })
 
+test("Pause motion stops placeholder pulsing during a theme download", async ({ page }) => {
+    await page.goto("/")
+    await spa_ready(page)
+    await choose(page, "motion_pause")
+    let release!: () => void
+    const gate = new Promise<void>(done => { release = done })
+    await page.route("**/assets/themes/fresh/*.css", async route => { await gate; await route.continue() })
+    await choose(page, "theme_name_fresh")
+    try {
+        await expect(page.locator(".loading_placeholder").first()).toBeVisible()
+        await expect(page.locator(".loading_placeholder").first()).toHaveCSS("animation-name", "none")
+    } finally { release() }
+    await ready(page)
+})
 
-test("inline boot paints placeholders before the page runtime downloads", async ({ page }) => {
+
+test("fresh inline boot paints the signature before the page runtime downloads", async ({ page }) => {
     let release!: () => void
     const gate = new Promise<void>(done => { release = done })
     await page.route("**/assets/runtime/page.*.js", async route => { await gate; await route.continue() })
     await page.goto("/", { waitUntil: "commit" })
-    await expect(page.locator(".loading_placeholder").first()).toBeVisible()
+    await expect(page.locator("#loading_overlay")).toHaveCount(1)
+    await expect(page.locator(".loading_placeholder")).toHaveCount(0)
+    await expect(page.locator("#head_signature")).toBeVisible()
     await expect(page.locator("#main-content")).toHaveCSS("visibility", "hidden")
     release()
     await ready(page)
@@ -630,7 +683,8 @@ test("one signature draws at the center before shrinking into the header", async
         return Math.abs(rect.width - 250) + Math.abs(rect.x + rect.width / 2 - 720) + Math.abs(rect.y + rect.height / 2 - 500)
     }).toBeLessThan(1)
     await page.evaluate(() => { (window as any).intro_signature = document.getElementById("head_path_logo") })
-    await expect(page.locator(".loading_placeholder").first()).toBeVisible()
+    await expect(page.locator("#loading_overlay")).toHaveCount(1)
+    await expect(page.locator(".loading_placeholder")).toHaveCount(0)
     const drawing = await signature.evaluate(element => {
         const svg = element as unknown as SVGSVGElement
         const effects = svg.getAnimations({ subtree: true }).map(animation => animation.effect as KeyframeEffect)
@@ -676,7 +730,9 @@ for (const mode of ["light", "dark"] as const) {
         await choose(page, "theme_name_memory")
         await expect(page.locator("html")).toHaveAttribute("data-skeleton", "loading", { timeout: 10000 })
         for (const name of ["head", "timeline", "title", "all", "stacks", "card", "dots"]) {
-            await expect(page.locator(`[data-skeleton-group="expertise-${name}"]`)).toHaveCount(1)
+            const group = page.locator(`[data-skeleton-group="expertise-${name}"]`)
+            if (name === "card") await expect.poll(() => group.count()).toBeGreaterThan(0)
+            else await expect(group).toHaveCount(1)
         }
         const overlapping = await page.locator('[data-skeleton-group="expertise-stacks"]').evaluate(element => {
             const filter = element.getBoundingClientRect()
@@ -687,7 +743,16 @@ for (const mode of ["light", "dark"] as const) {
             }).length
         })
         expect(overlapping).toBe(1)
-        await expect(page.locator(".loading_placeholder:not([data-skeleton-group])")).toHaveCount(0)
+        // Other visible sections can have ordinary placeholders. None may
+        // overlap the explicitly grouped expertise content.
+        expect(await page.locator(".loading_placeholder:not([data-skeleton-group])").evaluateAll(elements => {
+            const groups = [...document.querySelectorAll('[data-skeleton-group^="expertise-"]')].map(element => element.getBoundingClientRect())
+            return elements.some(element => {
+                const box = element.getBoundingClientRect()
+                return groups.some(group => Math.min(box.right, group.right) - Math.max(box.left, group.left) > 1 &&
+                    Math.min(box.bottom, group.bottom) - Math.max(box.top, group.top) > 1)
+            })
+        })).toBe(false)
         await page.screenshot({ path: `.cache/loading-expertise-${mode}.png` })
         release()
         await ready(page)

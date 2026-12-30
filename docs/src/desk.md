@@ -48,7 +48,7 @@ The Options menu contains expandable setting items, rather than a form in the bo
 
 Audio gain and fade-in/out use the existing FFmpeg worker for audio and video exports. Set an explicit trim duration before fade-out; fades cannot exceed that duration. Input seeking occurs before filters so fades begin on the exported segment. The source sample rate remains with the encoder's existing policy. Source playback shares the window's mute/volume preferences. Multi-track editing and mixing remain unimplemented. Shared geometry lives in `content/themes/init/desk_conversion.scss`, with selection and control paint in each named theme; controls and field groups are serialized in English/Japanese.
 
-The loading overlay represents an open menu as two rectangles: its complete head and the remaining body/tools area. Its shine fades fully to transparent at each horizontal edge, including portrait viewports.
+The loading overlay represents an open menu as two rectangles: its complete head and the remaining body/tools area. Existing rectangles pulse in landscape and portrait; reduced motion and Pause motion keep them static. Fresh boot uses the signature until it has recorded styled geometry to replay.
 
 The `/desk` workspace runs real GNU/Linux programs in the browser without a VM: a browser kernel, a shared filesystem, and C programs compiled to WebAssembly. Back to [site developer guide](README.md). Authoring: [../content/desk.md](../content/desk.md). Status: [../feat/desk.md](../feat/desk.md), [../feat/plugins.md](../feat/plugins.md).
 

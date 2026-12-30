@@ -176,6 +176,42 @@ test("account icons, passkey group and Computes items share menu geometry in bot
     }
 })
 
+test("layout refreshes retain header tab nodes and grouping follows theme activation", async ({ page }) => {
+    test.setTimeout(120000)
+    await page.goto("/desk")
+    await page.keyboard.press("Control+Enter")
+    const desk = page.locator(".desk[data-runtime]")
+    await expect(page.locator(".desk_wbox:visible").last()).toBeVisible()
+    const theme = async (name: string) => {
+        await page.locator(`#theme_name_${name}`).evaluate(input => { (input as HTMLInputElement).checked = true; input.dispatchEvent(new Event("change", { bubbles: true })) })
+        await expect(page.locator("html")).toHaveAttribute("data-theme", name)
+        await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "")
+    }
+    await theme("vscodium")
+    await expect(desk).toHaveAttribute("data-tab-groups", "")
+    await expect(page.locator(".desk_wbox_tabs").first()).toBeVisible()
+    await theme("default")
+    await expect(desk).not.toHaveAttribute("data-tab-groups", "")
+    await expect(page.locator(".desk_wbox_tabs")).toHaveCount(0)
+    await page.evaluate(() => {
+        ;(window as any).layoutTabs = [...document.querySelectorAll('#head_tabs [data-desk-tab] .head_tab_name')]
+        ;(window as any).layoutEvents = 0
+        document.addEventListener("jazu:desk:change", () => (window as any).layoutEvents++)
+    })
+    for (const width of [1320, 1440]) {
+        const before = await page.evaluate(() => (window as any).layoutEvents as number)
+        await page.setViewportSize({ width, height: 1000 })
+        await expect.poll(() => page.evaluate(() => (window as any).layoutEvents as number)).toBeGreaterThan(before)
+        expect(await page.evaluate(() => (window as any).layoutTabs.every((node: Element, index: number) => node === document.querySelectorAll('#head_tabs [data-desk-tab] .head_tab_name')[index]))).toBe(true)
+    }
+    await page.locator('.desk_wbox').last().locator('input[type="file"]:not([webkitdirectory])').setInputFiles({ name: "renamed.txt", mimeType: "text/plain", buffer: Buffer.from("Header updates follow the document.\n") })
+    await expect(page.locator('#head_tabs [data-desk-tab] .head_tab_name').last()).toHaveText("renamed.txt")
+    expect(await page.evaluate(() => {
+        const nodes = [...document.querySelectorAll('#head_tabs [data-desk-tab] .head_tab_name')], prior = (window as any).layoutTabs as Element[]
+        return nodes.slice(0, -1).every((node, index) => node === prior[index]) && nodes.at(-1) !== prior.at(-1)
+    })).toBe(true)
+})
+
 test("image editor route opens a live split and applies crop, flip and size", async ({ page }) => {
     await page.goto("/desk/image-editor")
     await expect(page.locator(".desk_wbox")).toHaveCount(2)

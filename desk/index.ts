@@ -176,26 +176,30 @@ export function label_of(item: desk_window): string {
     return item.el.dataset.name || item.name || text("new_window")
 }
 
-export function refresh_tab(item: desk_window): void {
+export function refresh_tab(item: desk_window, notify = true): void {
     item.icon ||= state.data?.icons?.window || state.data?.file_icon || ""
-    item.tab.replaceChildren()
-    if (item.icon) {
-        const icon = document.createElement("span")
-        icon.setAttribute("aria-hidden", "true")
-        icon.textContent = item.icon
-        item.tab.append(icon)
+    const label = label_of(item), signature = JSON.stringify([label, item.icon, item.minimized, state.maximized === item, Boolean(item.hidden)])
+    if (item.tab.dataset.signature !== signature) {
+        item.tab.dataset.signature = signature
+        item.tab.replaceChildren()
+        if (item.icon) {
+            const icon = document.createElement("span")
+            icon.setAttribute("aria-hidden", "true")
+            icon.textContent = item.icon
+            item.tab.append(icon)
+        }
+        const name = document.createElement("span")
+        name.className = "head_tab_name"; name.textContent = label
+        item.tab.append(name)
+        item.tab.toggleAttribute("data-minimized", item.minimized)
+        item.tab.toggleAttribute("data-maximized", state.maximized === item)
+        item.tab.title = label
+        item.tab.hidden = Boolean(item.hidden)
     }
-    const name = document.createElement("span")
-    name.className = "head_tab_name"
-    name.textContent = label_of(item)
-    item.tab.append(name)
-    item.tab.toggleAttribute("data-minimized", item.minimized)
-    item.tab.toggleAttribute("data-maximized", state.maximized === item)
-    item.tab.title = label_of(item)
-    item.tab.hidden = Boolean(item.hidden)
     const mark = item.el.querySelector(".desk_wbox_head_icon")
-    if (mark) mark.textContent = item.icon
-    document.dispatchEvent(new Event("jazu:desk:change"))
+    if (mark && mark.textContent !== item.icon) mark.textContent = item.icon
+    // Resource refreshes still notify even when their visible label is unchanged; arrange publishes its batch once.
+    if (notify) document.dispatchEvent(new Event("jazu:desk:change"))
 }
 
 function make_tab(item: desk_window): HTMLAnchorElement {
@@ -325,9 +329,10 @@ function make_gap(vertical: boolean, label: string): HTMLElement {
 // Minimize / maximize / close act on the focused window: with none focused (or a fixed desk) they have nothing to do, so they are disabled.
 function sync_window_buttons(): void {
     const create = document.querySelector<HTMLButtonElement>("#head_new")
-    if (create) create.disabled = !!state.desk?.hasAttribute("data-fixed")
+    const fixed = !!state.desk?.hasAttribute("data-fixed")
+    if (create && create.disabled !== fixed) create.disabled = fixed
     const usable = Boolean(state.focused && !state.focused.minimized && state.windows.includes(state.focused)) && !state.desk?.hasAttribute("data-fixed")
-    for (const control of document.querySelectorAll<HTMLButtonElement>("#head_mini, #head_full, #head_exit")) control.disabled = !usable
+    for (const control of document.querySelectorAll<HTMLButtonElement>("#head_mini, #head_full, #head_exit")) if (control.disabled === usable) control.disabled = !usable
 }
 
 let layout_frame = 0
@@ -337,17 +342,22 @@ export function schedule_layout(): void {
 }
 
 export function arrange(): void {
+    if (layout_frame) { cancelAnimationFrame(layout_frame); layout_frame = 0 }
     const desk = state.desk
     if (!desk) return
     group_hooks.arrange()
     fix_focus()
-    sync_window_buttons()
     sync_rows()
     const menu_open = document.getElementById("head_menu")?.hasAttribute("open")
     const reserved_menu_width = menu_open ? parseFloat(desk.style.getPropertyValue("--desk-menu-width")) || 20 * parseFloat(getComputedStyle(desk).fontSize) : 0
     const columns = state.maximized || desk.dataset.displayMode === "map" ? 1 : Math.max(1, ...rows.map(row => row.length))
+    // Read geometry before changing tabs, window visibility or grid tracks, and before notifying consumers.
+    const desk_width = desk.clientWidth, constrained = !portrait.matches && (desk_width - reserved_menu_width) / columns < 400
+    const flat = portrait.matches || constrained
+    const menu_width = flat ? 0 : desk.querySelector(".desk_side")?.getBoundingClientRect().width || 320
+    sync_window_buttons()
     // Use equal-column capacity, not a user's intentionally narrow resized column.
-    desk.toggleAttribute("data-constrained", !portrait.matches && (desk.clientWidth - reserved_menu_width) / columns < 400)
+    desk.toggleAttribute("data-constrained", constrained)
     const tabs = document.getElementById("head_tabs")
     const ordered = tabs ? [...tabs.querySelectorAll<HTMLAnchorElement>(":scope > a[data-desk-tab]")] : []
     if (tabs && state.windows.some((item, index) => ordered[index] !== item.tab)) {
@@ -357,30 +367,28 @@ export function arrange(): void {
     }
     for (const gap of desk.querySelectorAll(".desk_gap")) gap.remove()
     const shown = shown_windows()
-    const flat = compact_desk()
     for (const item of state.windows) {
         const on = shown.includes(item)
-        item.el.hidden = !on
+        if (item.el.hidden === on) item.el.hidden = !on
         item.el.classList.toggle("is_focus", item === state.focused && !item.minimized)
         item.el.toggleAttribute("data-maximized", item === state.maximized)
-        refresh_tab(item)
+        refresh_tab(item, false)
         if (item === state.focused && !item.minimized) item.tab.setAttribute("aria-current", "location")
         else item.tab.removeAttribute("aria-current")
     }
     desk.toggleAttribute("data-empty", state.windows.length === 0)
-    document.dispatchEvent(new Event("jazu:desk:change"))
     if (flat) {
         desk.style.gridTemplateColumns = ""
         desk.style.gridTemplateRows = ""
         for (const item of shown) item.el.style.gridArea = ""
+        document.dispatchEvent(new Event("jazu:desk:change"))
         return
     }
     const menu_gap = make_gap(true, text("resize_menu"))
     menu_gap.dataset.axis = "menu"
     menu_gap.style.gridArea = "1 / 2 / -1 / 3"
-    const menu_width = desk.querySelector(".desk_side")?.getBoundingClientRect().width || 320
     menu_gap.setAttribute("aria-valuemin", "240")
-    menu_gap.setAttribute("aria-valuemax", String(Math.max(240, desk.clientWidth - 96)))
+    menu_gap.setAttribute("aria-valuemax", String(Math.max(240, desk_width - 96)))
     menu_gap.setAttribute("aria-valuenow", String(Math.round(menu_width)))
     desk.append(menu_gap)
     // maximizing shows one window on the whole desk; otherwise the rows are the layout
@@ -398,6 +406,7 @@ export function arrange(): void {
     }))
     if (shown.length === 0) {
         apply_template(1, 1)
+        document.dispatchEvent(new Event("jazu:desk:change"))
         return
     }
     apply_template(cols, count)
@@ -436,6 +445,7 @@ export function arrange(): void {
             desk.append(corner)
         }
     }
+    document.dispatchEvent(new Event("jazu:desk:change"))
 }
 
 // ---- windows ----------------------------------------------------------------------------------------------------------------------
