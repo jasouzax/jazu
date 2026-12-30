@@ -5,9 +5,12 @@ test.use({ serviceWorkers: "block" })
 
 const privacy_link = (page: Page) => page.locator('.site_foot a[href$="/privacy/index.html"]')
 
-const ready = (page: Page) => expect(page.locator("html")).not.toHaveAttribute("data-skeleton", /.+/, { timeout: 12000 })
+// Root locator assertions build whole-document ARIA snapshots while polling.
+// On the full Sites tree that work can starve the very animation being awaited.
+// Poll the lifecycle marker directly, with the same readiness deadline.
+const ready = (page: Page) => page.waitForFunction(() => !document.documentElement.hasAttribute("data-skeleton"), undefined, { timeout: 12000 })
 const navigated = async (page: Page) => {
-    await expect(page.locator("html")).not.toHaveAttribute("data-spa", "", { timeout: 12000 })
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-spa"), undefined, { timeout: 12000 })
     await ready(page)
 }
 const spa_ready = async (page: Page) => {
@@ -76,6 +79,8 @@ for (const width of [1440, 390]) {
     for (const path of ["/projects/stesis", "/desk", "/desk/png-to-jpeg"]) {
         test(`${path} at ${width}px uses a fresh signature then replays its remembered layout before runtime downloads`, async ({ page }) => {
             await page.setViewportSize({ width, height: 1000 })
+            if (path === "/desk/png-to-jpeg" && width === 390)
+                await page.addInitScript(() => { window.requestIdleCallback = undefined as any })
             let release!: () => void
             let gate = new Promise<void>(done => { release = done })
             await page.route("**/assets/themes/default/*.css", async route => { await gate; await route.continue() })

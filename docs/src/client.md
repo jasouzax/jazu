@@ -45,6 +45,8 @@ Optional animations use a shared bounded completion policy. Signature drawing ge
 
 Skeleton capture skips descendants hidden by closed disclosures before requesting layout. Boxed elements reuse their measured rectangles; computed display checks are reserved for unboxed elements such as `display: contents` groups. Cached geometry is optional: `read_shapes` rejects malformed/non-finite/out-of-bounds tuples and oversized records, bounds profiles/rectangles to the writer's limits, and ignores invalid header heights. Normal rendering then records fresh hints. Font readiness and loading deadlines retain the same contract.
 
+Initial geometry is scheduled after `jazu:background-ready`, since `window.load` can fire before the reveal allows capture. Navigation records after its own completion. Both paths bound idle scheduling and fall back to the timer callback when `requestIdleCallback` is unavailable.
+
 Theme grouping, window resize and reveal notifications share `desk/index.ts`'s frame scheduler. Explicit window actions still arrange immediately. Grouping responds to its theme stylesheet, not unrelated print/page stylesheets, and does not use timed retries after a theme change. The map workspace only arranges when map/window presentation changes; sidebar caption/row mutations update their content without republishing window layout events.
 
 The shared menu keyboard owner measures visible controls across all groups before writing their tab stops. Closed disclosures, including ancestors of a nested summary, are filtered before geometry reads. Its observer responds to changes within a group, group insertion/removal and ancestor visibility changes; unrelated page content does not rescan menus. Dynamic disclosure and focus recovery still use the same owner.

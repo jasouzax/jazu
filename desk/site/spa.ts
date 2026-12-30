@@ -414,7 +414,11 @@ export async function navigate(target: URL, push: boolean, position?: [number, n
         delete root.dataset.spa
         cancel_navigation = () => {}
         announce(payload.title)
-        setTimeout(() => requestIdleCallback?.(() => { if (current_path.split("?")[0] === url.pathname) record_shape(url.pathname) }), 900)
+        setTimeout(() => {
+            const record = () => { if (current_path.split("?")[0] === url.pathname) record_shape(url.pathname) }
+            if (window.requestIdleCallback) window.requestIdleCallback(record, { timeout: 1000 })
+            else record()
+        }, 900)
         if (!document.activeElement?.closest('.desk_side') || !document.getElementById("head_menu")?.hasAttribute("open"))
             document.getElementById("main-content")!.focus({ preventScroll: true })
     } catch {
@@ -433,8 +437,13 @@ export function init_spa(): void {
         const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]")
         if (link) prefetch(link)
     }, { passive: true })
-    // Remember the layout of the page that was loaded directly, too.
-    addEventListener("load", () => setTimeout(() => requestIdleCallback?.(() => record_shape(location.pathname)), 1200), { once: true })
+    // window.load can precede reveal: an early capture would be rejected and
+    // never retried. Record the styled layout after boot/theme activation.
+    document.addEventListener("jazu:background-ready", () => setTimeout(() => {
+        const record = () => record_shape(location.pathname)
+        if (window.requestIdleCallback) window.requestIdleCallback(record, { timeout: 1000 })
+        else record()
+    }, 1200))
     history.scrollRestoration = "manual"
     let scroll_timer = 0
     addEventListener("scroll", () => {
