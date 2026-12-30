@@ -70,10 +70,10 @@ function changed(item: desk_window): void {
     document.dispatchEvent(new Event("jazu:desk:change"))
 }
 
-function append(item: desk_window, entries: Entry[]): void {
-    const prefix = item.collection_directory ? item.collection_directory + "/" : ""
+function append(item: desk_window, entries: Entry[], directory = item.collection_directory || ""): void {
+    const prefix = directory ? directory + "/" : ""
     const replace_starter = state.desk?.dataset.workflow === "development" && !latest_bytes(item) && !!find_entrypoint(entries.filter(entry => !is_directory(entry)).map(entry => prefix + entry.name))
-    append_entries(item, collection_entries(item), entries, { replace_starter })
+    append_entries(item, collection_entries(item), entries, { directory, replace_starter })
 }
 
 export async function add_uploads(item: desk_window, files: File[]): Promise<void> {
@@ -82,6 +82,8 @@ export async function add_uploads(item: desk_window, files: File[]): Promise<voi
 
 export function add_imports(item: desk_window, imports: imported_entry[]): Promise<void> {
     const identity = resource_identity(item), previous = uploading.get(item)
+    const directory = item.collection_directory || "", destination = collection_entries(item).find(entry => is_directory(entry) && entry.name === directory)
+    const destination_key = destination && entry_key(destination)
     const current = () => item.el.isConnected && resource_identity(item) === identity
     // A failed batch reports through its caller, but must not poison later uploads.
     // A replacement resource must also bypass an uncooperative old native read.
@@ -113,14 +115,16 @@ export function add_imports(item: desk_window, imports: imported_entry[]): Promi
             }
             if (!current()) return
             if (entries.length) {
+                const target = directory ? collection_entries(item).find(entry => is_directory(entry) && entry_key(entry) === destination_key) : undefined
+                if (directory && !target) throw new Error(`${text("files_open_failed")}: ${directory}`)
                 if (!item.parent || item.picks.own) item.uploads ??= []
-                append(item, entries); changed(item)
+                append(item, entries, target?.name || ""); changed(item)
             }
             if (rejected.length) {
                 item.error = text("conversion_rejected").replace("{count}", String(rejected.length)).replace("{names}", rejected.slice(0, 5).join(", ")).replace("{accept}", item.el.dataset.accept || "")
                 render_window(item)
             }
-            if (entries.length && !rejected.length && (state.desk?.dataset.options || state.desk?.dataset.workflow)) {
+            if (entries.length && !rejected.length && state.focused === item && (state.desk?.dataset.options || state.desk?.dataset.workflow)) {
                 const child = state.windows.find(window => window.parent === item)
                 if (child) focus_window(child)
             }

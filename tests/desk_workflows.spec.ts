@@ -730,10 +730,18 @@ test("development starter uses the restored computer's temporary filesystem", as
 })
 
 
-for (const disposition of ["replace-resolve", "replace-reject", "replace-browser", "current-reject"] as const) {
+for (const disposition of ["replace-resolve", "replace-reject", "replace-browser", "current-reject", "retained-target", "deleted-target"] as const) {
     test(`collection uploads recover from ${disposition} without publishing obsolete files or errors`, async ({ page }) => {
         await page.goto("/desk/png-to-jpeg")
         const input = page.locator(".desk_wbox").first(), output = page.locator(".desk_wbox").nth(1)
+        const folder_target = disposition === "retained-target" || disposition === "deleted-target"
+        if (folder_target) {
+            await input.locator(".desk_folder_grid").dispatchEvent("contextmenu", { clientX: 200, clientY: 300 })
+            await page.getByRole("menuitem", { name: "New folder", exact: true }).click()
+            const dialog = page.getByRole("dialog", { name: "New folder", exact: true })
+            await dialog.getByRole("textbox").fill("images"); await dialog.getByRole("button", { name: "OK", exact: true }).click()
+            await input.getByRole("button", { name: "images", exact: true }).click()
+        }
         const png = await page.evaluate(() => {
             const canvas = document.createElement("canvas"); canvas.width = 20; canvas.height = 10
             return canvas.toDataURL().split(",")[1]
@@ -752,10 +760,39 @@ for (const disposition of ["replace-resolve", "replace-reject", "replace-browser
                 }
                 return piece
             }
-        }, disposition !== "replace-resolve")
+        }, disposition === "replace-reject" || disposition === "replace-browser" || disposition === "current-reject")
         const file = { name: "stale.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") }
         await input.locator('input[type="file"]').setInputFiles(file)
         await expect.poll(() => page.evaluate(() => typeof (window as any).finish_upload_read)).toBe("function")
+        if (folder_target) {
+            await input.locator('[data-navigation="previous"]').click()
+            const folder = input.getByRole("button", { name: "images", exact: true })
+            await folder.click({ button: "right" })
+            if (disposition === "deleted-target") {
+                await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
+                await page.getByRole("dialog", { name: "Delete", exact: true }).getByRole("button", { name: "Delete", exact: true }).click()
+                await page.evaluate(() => { (window as any).finish_upload_read() })
+                await expect(input.locator(".desk_collection_errors")).toContainText("images")
+                await expect(input.locator(".desk_folder_tile")).toHaveCount(0)
+                return
+            }
+            await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
+            const rename = page.getByRole("dialog", { name: "Rename", exact: true })
+            await rename.getByRole("textbox").fill("renamed"); await rename.getByRole("button", { name: "OK", exact: true }).click()
+            await page.keyboard.press("Control+Enter")
+            const other = page.locator(".desk_wbox").last()
+            await expect(other).toHaveClass(/is_focus/)
+            await page.evaluate(async () => {
+                await (window as any).finish_upload_read()
+                for (let frame = 0; frame < 4; frame++) await new Promise<void>(done => requestAnimationFrame(() => done()))
+            })
+            await expect(other).toHaveClass(/is_focus/)
+            await page.locator('#head_tabs [data-desk-tab]').first().click()
+            await expect(input.getByRole("button", { name: "stale.png", exact: true })).toHaveCount(0)
+            await input.getByRole("button", { name: "renamed", exact: true }).click()
+            await expect(input.getByRole("button", { name: "stale.png", exact: true })).toBeVisible()
+            return
+        }
         if (disposition.startsWith("replace")) {
             // Leave files:// navigation first: an empty collection address only
             // browses its root, while clearing a non-collection source replaces it.

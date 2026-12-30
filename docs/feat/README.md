@@ -22,7 +22,7 @@ CMS continuation: [implementation status, verification and remaining failures](c
 - [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; projects default to static research outlines with explicit Edit availability; content edits persist private user drafts on the editor node; the footer groups environment, navigation, editing and publication controls, with native app/desktop identity before login; Save and Publish carry their respective change/draft counts.
 - [?] Project creation uses a themed project form, initializes its own codebase, opens Files and a host/shared terminal, and provides commits/branches/merges/tags in Versions; [CMS workflow](../src/editor.md).
 
-- [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Replaced resources discard late uploads, and read failures do not poison later batches. Ordinary empty windows use one upload area and expose Terminal only on computers.
+- [?] XML `folder` windows collect uploads and show per-file outputs, with upload/loading/output/empty backdrops, direct/ZIP downloads, nested folders, file actions, preview/Back navigation and saved-desktop edits. Uploads retain their destination and user focus intent; replaced resources discard late uploads, and read failures do not poison later batches. Ordinary empty windows use one upload area and expose Terminal only on computers.
 
 - [?] [QA review 00](qa-review-00.md): the 24 requested menu, window, expertise, background, workflow and map changes are implemented; human acceptance remains pending.
 
