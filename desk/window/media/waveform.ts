@@ -73,7 +73,7 @@ export function waveform_editor(item: desk_window, file: Blob, draft: Media_Draf
         if (loading || signal.aborted || !Number.isFinite(player.duration) || player.duration <= 0) return
         loading = true; duration = player.duration; start.disabled = end.disabled = false; paint()
         try {
-            // Decode at 16 kHz for visualization only. The exporter always retains the original sample rate.
+            // Decode at 16 kHz for visualization only; export keeps the existing encoder's sample-rate policy.
             if (file.size > 16 * 1024 * 1024 || duration > 180) throw new Error(text("media_waveform_limit"))
             const cached = waveforms.get(file)
             if (cached) { peaks = cached; root.dataset.ready = "true"; status.textContent = ""; paint(); return }
