@@ -238,8 +238,8 @@ test("warm SPA navigation pairs content masks while retaining the document and h
         document.body.append(link)
         link.click()
     }, payload)
-    await expect(page).toHaveURL(/privacy\/\?fast=1$/)
     await navigated(page)
+    await expect(page).toHaveURL(/privacy\/\?fast=1$/)
     await expect(page.locator("h1")).toHaveText("Warm destination")
     expect(await page.evaluate(() => {
         const check = (window as any).spa_check
@@ -269,8 +269,8 @@ test("a superseded JSON request cannot replace the newer page", async ({ page })
         document.body.append(link)
         link.click()
     })
-    await expect(page).toHaveURL(/\/ja\/privacy\/?$/)
     await navigated(page)
+    await expect(page).toHaveURL(/\/ja\/privacy\/?$/)
     release()
     await page.waitForTimeout(200)
     await expect(page.locator("html")).toHaveAttribute("lang", "ja")
@@ -397,10 +397,9 @@ for (const prefix of ["", "/ja"]) {
             page.waitForRequest(request => new URL(request.url()).pathname === `${desktop}/index.json`),
             page.locator(`#head_div a[href$="${desktop}/index.html"]`).click()
         ])
-        await expect(page).toHaveURL(new RegExp(`${desktop}/?$`))
         await navigated(page)
+        await expect(page).toHaveURL(new RegExp(`${desktop}/?$`))
         await expect(page.locator(".desk[data-runtime]")).toBeVisible()
-        await page.locator("#head_window > summary").click()
         await page.locator("#head_new").click()
         const address = page.locator(".desk_wbox_head_path:visible").first()
         await address.fill("pid:")
@@ -682,7 +681,17 @@ test("one signature draws at the center before shrinking into the header", async
         const rect = (await signature.boundingBox())!
         return Math.abs(rect.width - 250) + Math.abs(rect.x + rect.width / 2 - 720) + Math.abs(rect.y + rect.height / 2 - 500)
     }).toBeLessThan(1)
-    await page.evaluate(() => { (window as any).intro_signature = document.getElementById("head_path_logo") })
+    await page.evaluate(() => {
+        const signature = document.getElementById("head_path_logo")!, animate = signature.animate
+        ;(window as any).intro_signature = signature
+        ;(window as any).intro_effects = []
+        signature.animate = function(frames, options) {
+            ;(window as any).intro_effects.push({ fixed: getComputedStyle(this).position === "fixed",
+                transforms: Array.isArray(frames) ? frames.map(frame => frame.transform) : [] })
+            return animate.call(this, frames, options)
+        }
+        ;(window as any).intro_animate = animate
+    })
     await expect(page.locator("#loading_overlay")).toHaveCount(1)
     await expect(page.locator(".loading_placeholder")).toHaveCount(0)
     const drawing = await signature.evaluate(element => {
@@ -696,17 +705,25 @@ test("one signature draws at the center before shrinking into the header", async
     expect(drawing.paths).toBe(drawing.tags)
     expect(drawing.morphs).toBe(true)
     release()
-    await expect.poll(() => signature.evaluate(element =>
-        getComputedStyle(element).position !== "fixed" && element.getAnimations().some(animation => animation.playState === "running")), { intervals: [25] }).toBe(true)
     await ready(page)
+    // Record requested effects rather than trying to sample a 300ms entrance
+    // between automation round trips on a busy browser.
+    expect(await page.evaluate(() => {
+        const logo = document.getElementById("head_path_logo")!
+        logo.animate = (window as any).intro_animate
+        return (window as any).intro_effects.filter((effect: { transforms: string[] }) => effect.transforms.length)
+    })).toEqual(expect.arrayContaining([
+        { fixed: true, transforms: ["scale(1)", "scale(0)"] },
+        { fixed: false, transforms: ["scale(0)", "scale(1)"] },
+    ]))
     await expect(signature).toHaveCount(1)
     const header = (await signature.boundingBox())!
     expect(header.width).toBeLessThan(100)
     expect(header.y + header.height).toBeLessThan(40)
     expect(await page.evaluate(() => (window as any).intro_signature === document.getElementById("head_path_logo"))).toBe(true)
     await privacy_link(page).evaluate((link: HTMLAnchorElement) => link.click())
+    await navigated(page)
     await expect(page).toHaveURL(/\/privacy\/?$/)
-    await ready(page)
     await expect(signature).not.toHaveCSS("position", "fixed")
     await expect(page.locator("#signature_intro")).toHaveCount(0)
 })
