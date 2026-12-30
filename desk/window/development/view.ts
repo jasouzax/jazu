@@ -6,10 +6,11 @@ import { site_url } from "../../site/root.ts"
 import { log_stamp, type Log_Store } from "../../server/script_model.ts"
 import type { Program_Run } from "../../../shared/protocol/wire.ts"
 import { reference_body } from "./reference.ts"
+import { token_map, coloured_nodes } from "../text/syntax.ts"
 
 export type Program_Display = { id: string, label: string, version?: string, mount(signal: AbortSignal): HTMLElement }
 export type Program_Session = {
-    available?: boolean, problem?: string, can_evaluate?: boolean,
+    available?: boolean, problem?: string, can_evaluate?: boolean, auto_on_save?: boolean,
     key: string, language: string, store: Log_Store, auto: boolean, retry?: boolean, restarting?: boolean,
     subscribe(listener: () => void): () => void,
     displays(): Program_Display[], start(): void, stop(): void, clear(): void,
@@ -32,17 +33,22 @@ export function program_view(session: Program_Session, signal: AbortSignal): HTM
     }
     const console_tab = button(text("program_console"), () => { selected = "console"; paint() })
     console_tab.setAttribute("role", "tab"); tabs.append(console_tab)
-    const reference = button(text("program_reference"), () => { selected = selected === "reference" ? "console" : "reference"; paint() })
+    const reference = button(text("program_reference"), () => { selected = "reference"; paint() }); reference.setAttribute("role", "tab"); tabs.append(reference)
     const filter = button("", () => { errors_only = !errors_only; for (const row of rows.values()) row.reset = true; paint() })
     const clear = button("", () => session.clear()); clear.title = text("program_clear")
     const toggle = button("", () => { if (session.restarting || active_phase(session.store.runs(session.key).at(-1))) session.stop(); else { selected = "console"; session.start() } })
-    const auto = button("↻", () => session.set_auto(!session.auto)); auto.title = auto.ariaLabel = text("program_auto")
-    const pair = (...elements: HTMLElement[]) => { const group = document.createElement("div"); group.className = "desk_program_buttons"; group.append(...elements); return group }
-    const execution = pair(toggle, auto)
+    const auto = button("↻", () => session.set_auto(!session.auto)); auto.title = auto.ariaLabel = text(session.auto_on_save ? "program_auto_save" : "program_auto")
+    const restart = button("⟳", () => { selected = "console"; session.start() }); restart.title = restart.ariaLabel = text("program_restart")
+    const pair = (...elements: HTMLElement[]) => { const group = document.createElement("div"); group.className = "desk_program_buttons"; group.setAttribute("role", "group"); group.append(...elements); return group }
+    const execution = pair(toggle, restart, auto)
+    const error_count = document.createElement("span"), log_count = document.createElement("span")
+    error_count.className = log_count.className = "desk_program_badge"; error_count.setAttribute("aria-hidden", "true"); log_count.setAttribute("aria-hidden", "true")
+    filter.append(text("program_errors"), error_count); clear.append("⌫", log_count)
     let retry: HTMLButtonElement | undefined
     if (session.set_retry) { retry = button("⟳", () => session.set_retry!(!session.retry)); retry.title = retry.ariaLabel = text("program_retry"); execution.append(retry) }
-    toolbar.append(tabs, reference, pair(filter, clear), execution)
-    body.append(groups, display); root.append(body, toolbar)
+    toolbar.append(tabs, pair(filter, clear), execution)
+    const dock = document.createElement("div"); dock.className = "desk_program_dock"
+    body.append(groups, display); root.append(body, dock)
     if (!document.querySelector("link[data-terminal-css]")) {
         const css = document.createElement("link"); css.rel = "stylesheet"; css.href = site_url("/assets/terminal/xterm-5.5.0.css"); css.dataset.terminalCss = "1"; document.head.append(css)
     }
@@ -71,13 +77,17 @@ export function program_view(session: Program_Session, signal: AbortSignal): HTM
         row.last = entries.at(-1)?.id
         requestAnimationFrame(() => { if (!signal.aborted && row.screen.clientWidth && row.screen.clientHeight) row.fit?.fit() })
     }
-    const js_form = document.createElement("form"), js_input = document.createElement("input")
-    const evaluate_button = button(text("program_evaluate"), () => js_form.requestSubmit())
+    const js_form = document.createElement("form"), js_input = document.createElement("textarea"), command = document.createElement("div"), colouring = document.createElement("pre")
+    const evaluate_button = button("↵", () => js_form.requestSubmit()); evaluate_button.ariaLabel = evaluate_button.title = text("program_evaluate")
+    const colour_command = () => { const value = js_input.value, map = token_map(value, "text/javascript"); colouring.replaceChildren(...(map ? coloured_nodes(value, map, 0, value.length, false) : [document.createTextNode(value)])); colouring.scrollLeft = js_input.scrollLeft; colouring.scrollTop = js_input.scrollTop }
     {
         js_form.className = "desk_program_javascript"; js_input.setAttribute("aria-label", text("program_javascript")); js_input.placeholder = text("program_javascript"); js_input.autocomplete = "off"
-        js_form.append(js_input, evaluate_button)
-        js_form.addEventListener("submit", event => { event.preventDefault(); if (!js_input.disabled && js_input.value.trim() && session.evaluate) { session.evaluate(js_input.value); js_input.value = "" } })
-        body.append(js_form)
+        command.className = "desk_program_command"; colouring.setAttribute("aria-hidden", "true"); js_input.rows = 1; js_input.spellcheck = false
+        command.append(colouring, js_input); js_form.append(command, evaluate_button)
+        js_input.addEventListener("input", colour_command); js_input.addEventListener("scroll", colour_command)
+        js_input.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); js_form.requestSubmit() } })
+        js_form.addEventListener("submit", event => { event.preventDefault(); if (!js_input.disabled && js_input.value.trim() && session.evaluate) { session.evaluate(js_input.value); js_input.value = ""; colour_command() } })
+        dock.append(js_form, toolbar)
     }
     function paint(): void {
         if (pending_frame) { cancelAnimationFrame(pending_frame); pending_frame = 0 }
@@ -93,7 +103,7 @@ export function program_view(session: Program_Session, signal: AbortSignal): HTM
             if (!rows.has(run.id)) {
                 const element = document.createElement("details"), caption = document.createElement("summary"), screen = document.createElement("div"), content = document.createElement("div"), loading = document.createElement("div")
                 element.className = "desk_program_run"; content.className = "desk_program_run_body"; screen.className = "desk_program_terminal"; screen.setAttribute("role", "log"); screen.setAttribute("aria-label", text("program_console"))
-                loading.className = "desk_program_loading"; loading.setAttribute("aria-hidden", "true"); loading.textContent = "◌"
+                loading.className = "desk_program_loading"; loading.setAttribute("aria-hidden", "true"); const spinner = document.createElement("span"); spinner.textContent = "◌"; loading.append(spinner)
                 content.append(screen, loading); element.append(caption, content); groups.append(element)
                 rows.set(run.id, { element, caption, screen, reset: false })
                 element.addEventListener("toggle", () => { if (element.open && expanded !== run.id) { expanded = run.id; paint() } else if (!element.open && expanded === run.id) expanded = "" })
@@ -105,18 +115,18 @@ export function program_view(session: Program_Session, signal: AbortSignal): HTM
             draw_terminal(run.id)
         }
         if (!runs.length) { groups.dataset.empty = session.problem || text("program_empty") } else delete groups.dataset.empty
-        filter.textContent = `${text("program_errors")} (${errors.length})`; filter.setAttribute("aria-pressed", String(errors_only))
-        clear.textContent = `⌫ (${entries.length})`; clear.ariaLabel = `${text("program_clear")} (${entries.length})`
+        error_count.textContent = String(errors.length); error_count.hidden = !errors.length; filter.ariaLabel = `${text("program_errors")} (${errors.length})`; filter.setAttribute("aria-pressed", String(errors_only))
+        log_count.textContent = String(entries.length); log_count.hidden = !entries.length; clear.ariaLabel = `${text("program_clear")} (${entries.length})`
         toggle.textContent = text(session.restarting || active_phase(current) ? "server_script_stop" : "server_script_start")
-        toggle.disabled = auto.disabled = session.available === false
+        toggle.disabled = auto.disabled = restart.disabled = session.available === false
         if (retry) retry.disabled = session.available === false
         auto.setAttribute("aria-pressed", String(session.auto)); retry?.setAttribute("aria-pressed", String(!!session.retry))
-        reference.setAttribute("aria-pressed", String(selected === "reference")); console_tab.setAttribute("aria-selected", String(selected === "console"))
+        reference.setAttribute("aria-selected", String(selected === "reference")); console_tab.setAttribute("aria-selected", String(selected === "console"))
         const displays = session.displays()
         for (const [id, tab] of display_tabs) if (!displays.some(display => display.id === id)) { tab.remove(); display_tabs.delete(id) }
         for (const item of displays) {
             let tab = display_tabs.get(item.id)
-            if (!tab) { tab = button(item.label, () => { selected = item.id; paint() }); tab.dataset.programDisplay = item.id; tab.setAttribute("role", "tab"); display_tabs.set(item.id, tab); tabs.append(tab) }
+            if (!tab) { tab = button(item.label, () => { selected = item.id; paint() }); tab.dataset.programDisplay = item.id; tab.setAttribute("role", "tab"); display_tabs.set(item.id, tab); tabs.insertBefore(tab, reference) }
             if (tab.textContent !== item.label) tab.textContent = item.label
             tab.setAttribute("aria-selected", String(selected === item.id))
         }

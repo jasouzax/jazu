@@ -270,15 +270,21 @@ function preview_page(url: URL, label?: string): { show: () => void, stop: () =>
     let undo: (() => void) | undefined, remove: (() => void) | undefined, shown_at = 0
     if (path && url.pathname !== current_path.split("?")[0]) {
         const before = Array.from(path.childNodes)
-        const known = new Map(Array.from(path.querySelectorAll<HTMLAnchorElement>(":scope > a"), link => [new URL(link.href).pathname.replace(/\/$/, ""), link.textContent!.trim()]))
+        const known = new Map(Array.from(path.querySelectorAll<HTMLAnchorElement>(":scope > a"), link => [site_page_path(new URL(link.href).pathname).replace(/\/$/, ""), link.textContent!.trim()]))
         const parts = site_page_path(url.pathname).replace(/(index)?\.html$/, "").split("/").filter(Boolean)
-        path.replaceChildren(...parts.map((part, index) => {
-            const link = document.createElement("a"), href = "/" + parts.slice(0, index + 1).join("/")
-            link.href = href
-            link.textContent = known.get(href) ?? (index === parts.length - 1 && label ? label : decodeURIComponent(part).replace(/[-_]+/g, " "))
+        const language = [...document.querySelectorAll<HTMLAnchorElement>('a[hreflang]')].some(link => link.hreflang === parts[0]) ? parts.shift() : undefined
+        const nodes: Node[] = []
+        parts.forEach((part, index) => {
+            if (index) { const separator = document.createElement("span"); separator.className = "crumb"; separator.setAttribute("aria-hidden", "true"); separator.textContent = "›"; nodes.push(separator) }
+            const link = document.createElement("a"), href = (language ? "/" + language : "") + "/" + parts.slice(0, index + 1).join("/")
+            link.href = site_url(href + "/")
+            const existing = [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].find(candidate => site_page_path(new URL(candidate.href).pathname).replace(/\/(?:index\.html)?$/, "") === href && candidate.textContent?.trim())
+            const clone = existing?.cloneNode(true) as HTMLElement | undefined; clone?.querySelectorAll('[aria-hidden="true"], .list_drop_icon').forEach(icon => icon.remove())
+            link.textContent = known.get(href) ?? clone?.textContent?.trim() ?? (index === parts.length - 1 && label ? label : decodeURIComponent(part).replace(/[-_]+/g, " "))
             if (index === parts.length - 1) link.setAttribute("aria-current", "page")
-            return link
-        }))
+            nodes.push(link)
+        })
+        path.replaceChildren(...nodes)
         undo = () => path.replaceChildren(...before)
     }
     const show = (): void => { if (remove) return; shown_at = performance.now(); remove = show_shape(stored_shape(url.pathname) ?? default_shape()) }

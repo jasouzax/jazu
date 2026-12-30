@@ -309,7 +309,7 @@ test("AutoJS windows manage only their saved source on the pinned node", async (
     await page.getByRole("combobox", { name: "Server", exact: true }).selectOption("office")
     await panel.locator('[data-session-uri="file:///run.auto.js"]').click()
     const window = page.locator(".desk_wbox").last(), disclosure = window.locator(".server_script_apis")
-    await window.getByRole("button", { name: "Reference", exact: true }).click()
+    await window.getByRole("tab", { name: "Reference", exact: true }).click()
     await disclosure.locator(":scope > summary").click()
     const apis = disclosure.locator(".server_api_sessions"), source = apis.locator('input[name="source"]')
     await expect(source).toHaveValue("/run.auto.js"); await expect(source).toHaveAttribute("readonly", "")

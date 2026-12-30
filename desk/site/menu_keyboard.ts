@@ -2,7 +2,7 @@
  * Native disclosure and action handlers own behavior; this module owns focus and key routing.
  * Editing fields keep native keys. Dynamic lists recover focus using their existing row identities.
  */
-const groups = '#head_tabs, .desk_side_tabs, [role="toolbar"], .desk_map_tool_group, .desk_side_page, .list_drop'
+const groups = '#head_tabs, .desk_side_tabs, [role="toolbar"], .site_foot_group, .desk_program_buttons, .desk_program_tabs, .desk_map_tool_group, .desk_side_page, .list_drop'
 const controls = 'button, a[href], summary, [role="tab"], input[type="radio"], input[type="checkbox"]'
 
 export function init_menu_keyboard(): void {

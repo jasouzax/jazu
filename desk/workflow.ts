@@ -6,7 +6,6 @@ import { filesystem_initialized } from "./fs/opfs.ts"
 import { make_fs } from "./fs/vfs.ts"
 import { computes_initialized, selected_compute } from "./menu/computes.ts"
 import { compute_of } from "./host/agent.ts"
-import { seed_entries } from "./window/collection/model.ts"
 export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void {
     const preset = desk.querySelector(".desk_site_map")
     const [parent, child, merged] = windows || [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")].map(element => state.windows.find(item => item.el === element)!)
@@ -32,7 +31,7 @@ export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void 
     }
     const language = desk.dataset.environment
     if (language !== "python" && language !== "c" && language !== "html" && language !== "project") return
-    const source = language === "python" || language === "project" ? 'print("Hello, world!")\n' : language === "html" ? '<!doctype html><html><body><h1>Hello, world!</h1><script>console.log("Hello, world!")</script></body></html>\n' : '#include <stdio.h>\nint main(void) { printf("Hello, world!\\n"); return 0; }\n'
+    const source = language === "project" ? "" : language === "python" ? 'print("Hello, world!")\n' : language === "html" ? '<!doctype html><html><body><h1>Hello, world!</h1><script>console.log("Hello, world!")</script></body></html>\n' : '#include <stdio.h>\nint main(void) { printf("Hello, world!\\n"); return 0; }\n'
     const path = `/tmp/code.${language === "python" ? "py" : language === "html" ? "html" : "c"}`
     const current = () => state.desk === desk && desk.querySelector(".desk_site_map") === preset && desk.isConnected && parent.el.isConnected && child.el.isConnected && state.windows.includes(parent) && state.windows.includes(child)
     void (async () => {
@@ -44,8 +43,9 @@ export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void 
         child.development = language; child.picks = { mime: false, mode: true, own: false }; child.mode = "view"
         if (language === "project") {
             parent.folder_view = true; parent.mode = "edit"
-            seed_entries(parent, { id: crypto.randomUUID(), name: "main.py", mime: "text/x-python", file: new Blob([source], { type: "text/x-python" }) })
-            render_window(parent); render_window(child); focus_window(parent); return
+            parent.uploads ??= []
+            // The generated Codebase is already a directory editor. Keep its live picker/listeners intact.
+            render_window(child); return
         }
         const fs = make_fs(() => [])
         await fs.write(path, source)
@@ -55,7 +55,7 @@ export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void 
         parent.mode = "edit"; render_window(parent); focus_window(parent)
     })().catch(async error => {
         if (!current()) return
-        await load_file(parent, new Blob([source], { type: "text/plain" }), path.split("/").pop()!, path)
+        if (language !== "project") await load_file(parent, new Blob([source], { type: "text/plain" }), path.split("/").pop()!, path)
         child.error = String(error); render_window(child)
     })
 }

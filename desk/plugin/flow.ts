@@ -23,6 +23,7 @@ export const link_hooks = {
 
 const kids = new WeakMap<desk_window, Set<desk_window>>()
 const listeners = new WeakMap<desk_window, Set<(bytes: Uint8Array) => void>>()
+const saves = new WeakMap<desk_window, Set<() => void>>()
 const dirty = new WeakSet<desk_window>()
 const resources = new WeakMap<desk_window, unknown[]>()
 const newest = new WeakMap<desk_window, Uint8Array>()
@@ -87,6 +88,15 @@ export function accept_save(item: desk_window, file: Blob, bytes: Uint8Array | n
     root.file = file
     if (latest_bytes(root) === bytes) dirty.delete(root)
     if (bytes) for (const listener of [...(listeners.get(root) ?? [])]) listener(latest_bytes(root)!)
+    for (const listener of [...(saves.get(root) ?? [])]) listener()
+}
+
+/** Successful commits only; editing and failed writes never emit a save. */
+export function subscribe_saves(item: desk_window, listener: () => void): () => void {
+    const root = document_of(item)
+    if (!saves.has(root)) saves.set(root, new Set())
+    saves.get(root)!.add(listener)
+    return () => { saves.get(root)?.delete(listener) }
 }
 
 // A closing window leaves its parent, and its children stop being children. With `redraw` they are drawn again as ordinary windows

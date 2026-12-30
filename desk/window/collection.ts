@@ -15,7 +15,7 @@ import { hiding_dotfiles } from "../fs/opfs.ts"
 import { bind_collection_actions, collection_icon, download_collection } from "./collection/controls.ts"
 import { append_entries, delete_entries, edited_entries, entry_directory, entry_key, entry_name, is_directory, rename_entry, selected_entries, type Collection_Entry as Entry } from "./collection/model.ts"
 import { compile_collection_file } from "./development.ts"
-import { find_entrypoint } from "./development/project.ts"
+import { local_program } from "./development/session.ts"
 import { imports_from_files, type imported_entry } from "./folder/drop.ts"
 export type { Collection_Entry } from "./collection/model.ts"
 
@@ -71,9 +71,7 @@ function changed(item: desk_window): void {
 }
 
 function append(item: desk_window, entries: Entry[], directory = item.collection_directory || ""): void {
-    const prefix = directory ? directory + "/" : ""
-    const replace_starter = state.desk?.dataset.workflow === "development" && !latest_bytes(item) && !!find_entrypoint(entries.filter(entry => !is_directory(entry)).map(entry => prefix + entry.name))
-    append_entries(item, collection_entries(item), entries, { directory, replace_starter })
+    append_entries(item, collection_entries(item), entries, { directory })
 }
 
 export async function add_uploads(item: desk_window, files: File[]): Promise<void> {
@@ -141,6 +139,10 @@ function select(item: desk_window, entry: Entry): void {
     forget_edits(item)
     item.file = entry.file; item.name = entry_name(entry); item.mime = entry.mime
     item.path = ""; item.pid = null; item.error = ""; item.save = null
+    if (state.desk?.dataset.workflow === "development" && !is_directory(entry)) {
+        const key = entry_key(entry)
+        item.save = file => local_program(item).save_file(key, file)
+    }
     item.candidates = [entry.mime]; item.icon = mime_icon(entry.mime); item.mode ||= "view"
 }
 
@@ -274,9 +276,10 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
     direct.addEventListener("click", () => { void download_collection(exported()).catch(report) }); zip.addEventListener("click", () => { void download_collection(exported(), true, (item.el.dataset.name || "files") + ".zip").catch(report) })
     if (parent) { downloads.append(direct, zip); controls.append(downloads) }
     if (parent && !item.development) {
-        const format = document.createElement("select")
-        format.name = "collection_format"; format.setAttribute("aria-label", text("conversion_format"))
-        const choose = document.createElement("option"); choose.value = ""; choose.textContent = text("conversion_choose"); choose.disabled = true; format.append(choose)
+        const format = document.createElement("details"), summary = document.createElement("summary"), options = document.createElement("ul")
+        format.className = "list end desk_collection_format"; format.name = "droplist"
+        summary.className = "list_summ"; summary.setAttribute("aria-label", text("conversion_format")); summary.textContent = mime_info_of(item.collection_mime || item.mime)?.label || text("conversion_choose")
+        options.className = "list_drop"; options.setAttribute("role", "menu"); format.append(summary, options)
         controls.insertBefore(format, downloads)
         const mime = collection_entries(parent).find(entry => !is_directory(entry))?.mime || parent.mime || ""
         void available_converters({ mime, path: parent.path, mode: parent.mode }).then(edges => {
@@ -284,11 +287,11 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
             const current = item.collection_mime || item.mime
             const targets = [...new Set([current, ...edges.map(edge => edge.to)])].filter(target => target && (target === current || route(edges, mime, target)))
             for (const target of targets) {
-                const option = document.createElement("option"); option.value = target; option.textContent = mime_info_of(target)?.label || target; format.append(option)
+                const row = document.createElement("li"), option = document.createElement("button")
+                row.className = "list_drop_li"; option.type = "button"; option.setAttribute("role", "menuitemradio"); option.setAttribute("aria-checked", String(target === current)); option.textContent = mime_info_of(target)?.label || target
+                option.addEventListener("click", () => { format.open = false; set_mime(item, target) }); row.append(option); options.append(row)
             }
-            format.value = current
         }).catch(report)
-        format.addEventListener("change", () => set_mime(item, format.value), { signal })
     }
     let selection = selections.get(item) ?? { selection: new Set<string>(), anchor: null, range_base: null }
     selections.set(item, selection)

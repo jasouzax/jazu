@@ -1,11 +1,21 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { flow_of, no_picks } from "../../../desk/plugin/rules.ts"
-import { adopt, announce_edit, children_of, flow_kind_of, document_of, is_dirty, accept_save, forget_edits, latest_bytes, link_hooks, refresh_children, release_links, subscribe_edits, set_sources, resource_identity, replace_resource_identity } from "../../../desk/plugin/flow.ts"
+import { adopt, announce_edit, children_of, flow_kind_of, document_of, is_dirty, accept_save, forget_edits, latest_bytes, link_hooks, refresh_children, release_links, subscribe_edits, subscribe_saves, set_sources, resource_identity, replace_resource_identity } from "../../../desk/plugin/flow.ts"
 import type { desk_window } from "../../../desk/index.ts"
 import { case_flow, is_child_case, plugin_serves_flow, select_case, select_flow_case, type plugin_case, type plugin_target } from "../../../shared/content/plugin.ts"
 
 const file = new Blob(["x"])
+test("save subscriptions distinguish successful saves from draft edits, including unchanged saves", () => {
+    const root = fake_window(), mirror = fake_window(); adopt(root, mirror); mirror.picks.mode = true
+    let count = 0
+    const off = subscribe_saves(mirror, () => count++)
+    announce_edit(root, new Uint8Array([1])); assert.equal(count, 0)
+    accept_save(root, new Blob(["saved"]), latest_bytes(root)); assert.equal(count, 1)
+    forget_edits(root)
+    accept_save(root, new Blob(["unchanged"]), null); assert.equal(count, 2)
+    off(); accept_save(root, new Blob(["later"]), null); assert.equal(count, 2)
+})
 const target = (mime: string, mode: string, path = "", has_file = true): plugin_target => ({ mime, mode, path, file: has_file ? file : null })
 
 test("a case's flow is read from its child_* attributes", () => {

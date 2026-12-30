@@ -75,9 +75,13 @@ Sites navigation keeps the landscape menu visible and interactive during wipes a
 
 Public content identifies its current host. Local serving shows the serving address and port; the pinned native `environment` RPC selects `app` or `desktop` inside Electron independently of login. `desk/host/desktop.ts` checks that IPC connection every thirty seconds and when the window becomes visible; authentication changes only privileged host discovery. Verified mode remains visible if the bridge is lost, while the dot turns red. Authenticated node-generated previews and editors retain the actual node from the editor response, independently of the selected Compute. Controllers mark rendered node-backed surfaces with `view_source`; hidden cached views do not override the page source or cause liveness checks. The footer observes workspace visibility and reuses the cached surface provenance when it becomes visible again. The indicator observes existing owner/realtime connections; a visible authenticated node-dependent document also reuses the authorized editor status request every thirty seconds. HTTP guests acquire no transport for the footer; an existing guest messaging connection contributes its actual state while mounted. Native windows observe their local IPC connection without opening an extra website socket. Gray means no required connection, orange connecting, green ready and red a lost required connection. Labels expose the state without relying on color.
 
+Footer editor controls keep their reserved height and use independent roving-focus groups: Tab changes groups and arrows move within them. Named themes paint group borders and count badges.
+
 ## Header menus and search
 
-Dropdowns order by recent visits (local only, up to 50). Search reads `assets/nav_index.json` (path, name, info, rank, language) with a scored subsequence match; the expertise search (`search.ts`) filters timeline, dots and slides client-side across all skills.
+The Desktop breadcrumb dropdown keeps Convert File, Edit File, View File, Compare Files, Development, Network and All tools as its default entries. Specific tools remain searchable through the existing dropdown filter. Provisional SPA breadcrumbs retain separate links and separators while the destination payload loads. Search reads `assets/nav_index.json` (path, name, info, rank, language) with a scored subsequence match; the expertise search (`search.ts`) filters timeline, dots and slides client-side across all skills.
+
+Notification counts use positioned badges so unread updates do not resize the tray. Account separators collapse when the intervening provider actions are hidden.
 
 ## Filesystems, accounts and capability limits
 

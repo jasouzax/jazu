@@ -40,12 +40,13 @@ function search_row(ctx: render_ctx, label: string): child {
 function crumb_menu(ctx: render_ctx, container: page, id?: string): child {
     const desktop = container.path === "/desk"
     const main = id === "head_div"
-    const general = new Set(["/desk/convert", "/desk/edit", "/desk/view", "/desk/compare", "/desk/image-to-pdf", "/desk/network", "/desk/python", "/desk/c"])
+    const general = new Set(["/desk/convert", "/desk/edit", "/desk/view", "/desk/compare", "/desk/development", "/desk/network"])
     const all = desktop ? ctx.model.pages.filter(page => page.lang === ctx.lang && page.path.startsWith("/desk/") && !page.path.slice(6).includes("/")) : menu_pages(ctx.model, container.path, ctx.lang),
         limit = ctx.model.config.dropdown_limit
     const group = (path: string) => ["/", "/privacy", "/sitemap"].includes(path) ? "main" : ["/desk", "/work", "/server"].includes(path) ? "public" : "personal"
     const roots = ["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/blogs", "/projects"]
     if (main) all.sort((a, b) => (roots.includes(a.path) ? roots.indexOf(a.path) : roots.length) - (roots.includes(b.path) ? roots.indexOf(b.path) : roots.length))
+    if (desktop) { const order = [...general]; all.sort((a, b) => (order.includes(a.path) ? order.indexOf(a.path) : order.length) - (order.includes(b.path) ? order.indexOf(b.path) : order.length)) }
     return (
         <details class="list crumb" id={id} name="droplist">
             <summary class="list_summ" title={t(ctx, "site_pages")} aria-label={t(ctx, "site_pages")}>
@@ -64,9 +65,9 @@ function crumb_menu(ctx: render_ctx, container: page, id?: string): child {
                         </a>
                     </li>
                 ))}
-                {all.length > limit && (
+                {(desktop || all.length > limit) && (
                     <li class="list_drop_li">
-                        <a href={localize(ctx.model, ctx.lang, "/sitemap")}>{t(ctx, "all_pages")}</a>
+                        <a href={localize(ctx.model, ctx.lang, desktop ? "/desk" : "/sitemap")}>{t(ctx, desktop ? "all_tools" : "all_pages")}</a>
                     </li>
                 )}
                 <li class="list_drop_empty" role="status" hidden>

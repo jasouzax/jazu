@@ -1,6 +1,7 @@
 /** Browser execution sessions are scoped to a source and computer, never to a mounted View. */
 import type { desk_window } from "../../index.ts"
-import { document_of, latest_bytes, subscribe_edits, resource_identity, is_dirty } from "../../plugin/flow.ts"
+import { document_of, latest_bytes, subscribe_edits, subscribe_saves, resource_identity, is_dirty } from "../../plugin/flow.ts"
+import { entry_key, valid_path } from "../collection/model.ts"
 import { collection_entries } from "../collection.ts"
 import { compute_of } from "../../host/agent.ts"
 import { selected_compute, compute_filesystem, computes_initialized } from "../../menu/computes.ts"
@@ -35,6 +36,7 @@ export function local_program(item: desk_window): Local_Program {
 }
 
 export class Local_Program implements Program_Session {
+    readonly auto_on_save = true
     readonly key = crypto.randomUUID()
     readonly store = new Log_Store()
     readonly listeners = new Set<() => void>()
@@ -64,11 +66,14 @@ export class Local_Program implements Program_Session {
             // Directory refreshes and sibling /tmp files are not edits to this single source.
             if (!this.project && this.auto && selected_compute() === computer && path && path === local_file_path(this.source_path)) void this.saved_source(path)
         })
-        if (this.auto) queueMicrotask(() => this.start())
     }
     subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener) }
     notify(): void { for (const listener of this.listeners) listener() }
-    private changed(): void { clearTimeout(this.timer); if (this.auto) this.timer = setTimeout(() => this.start(), 600) }
+    private changed(): void {
+        clearTimeout(this.timer)
+        const files = this.files.map(file => ({ ...file }))
+        if (this.auto) this.timer = setTimeout(() => this.start(files), 600)
+    }
     accepts(owner: desk_window, computer: string): boolean { return computer === this.computer && this.owners.get(owner)?.identity === resource_identity(owner) }
     update(owner: desk_window): void {
         const identity = resource_identity(owner), previous = this.owners.get(owner)
@@ -76,24 +81,44 @@ export class Local_Program implements Program_Session {
         this.owner = owner
         this.source_path = owner.path
         const next = [owner.file, latest_bytes(owner), owner.collection_revision, owner.path]
-        const changed = previous && next.some((value, index) => value !== previous.fingerprint[index])
         if (!previous || previous.identity !== identity || previous.fingerprint[0] !== owner.file) this.source_file = owner.file
         if (!previous || previous.identity !== identity) {
             previous?.off()
-            const off = subscribe_edits(owner, () => {
+            const edits = subscribe_edits(owner, () => {
                 if (resource_identity(owner) !== identity) return
                 if (!is_dirty(owner)) this.source_file = owner.file
-                this.owner = owner; this.source_path = owner.path; this.capture(owner); this.changed()
+                this.owner = owner; this.source_path = owner.path; this.capture(owner)
             })
-            this.owners.set(owner, { identity, off, fingerprint: next })
+            const saved = subscribe_saves(owner, () => {
+                if (resource_identity(owner) !== identity) return
+                this.source_file = owner.file; this.capture(owner); if (!is_dirty(owner)) this.changed()
+            })
+            this.owners.set(owner, { identity, off: () => { edits(); saved() }, fingerprint: next })
         } else previous.fingerprint = next
-        if (changed) this.changed()
         this.capture(owner)
     }
     private capture(owner: desk_window): void {
         const entries = this.project ? collection_entries(owner).filter(entry => entry.mime !== "inode/directory") : [{ name: owner.name || "main.py", file: this.source_file || owner.file!, mime: owner.mime }]
         const bytes = !this.project && is_dirty(owner) ? latest_bytes(owner) : undefined
         this.files = entries.map(entry => ({ name: entry.name, mime: entry.mime, file: bytes ? new Blob([new Uint8Array(bytes)], { type: entry.mime }) : entry.file }))
+    }
+    /** Persist a Codebase entry on its pinned computer; the normal Save action accepts the draft afterwards. */
+    async save_file(key: string, file: Blob): Promise<void> {
+        const owner = this.owner, identity = resource_identity(owner)
+        const entry = owner.uploads?.find(entry => entry_key(entry) === key)
+        if (!entry || !valid_path(entry.name)) throw new Error("Codebase file is unavailable")
+        const name = entry.name
+        await filesystem_initialized(); await computes_initialized()
+        const root = compute_filesystem(this.computer)
+        if (!root) throw new Error("Program computer is unavailable")
+        const fs = make_fs(() => [], 1000, root), directory = `/home/user/Codebase-${this.key}`
+        let parent = directory
+        if (!await fs.stat(parent)) await fs.mkdir(parent)
+        for (const part of name.split("/").slice(0, -1)) { parent += `/${part}`; if (!await fs.stat(parent)) await fs.mkdir(parent) }
+        await fs.write_bytes!(`${directory}/${name}`, new Uint8Array(await file.arrayBuffer()))
+        if (resource_identity(owner) !== identity || !owner.uploads?.some(entry => entry_key(entry) === key && entry.name === name)) throw new Error("Codebase changed while saving")
+        owner.uploads = owner.uploads.map(entry => entry_key(entry) === key ? { ...entry, file } : entry)
+        owner.collection_revision = (owner.collection_revision || 0) + 1
     }
     private async saved_source(path: string): Promise<void> {
         const revision = ++this.source_read
@@ -103,8 +128,8 @@ export class Local_Program implements Program_Session {
             const fs = make_fs(() => [], 1000, root), bytes = await fs.read_bytes!(path)
             if (revision !== this.source_read || !this.auto || local_file_path(this.source_path) !== path) return
             this.source_file = new Blob([new Uint8Array(bytes)], { type: this.files[0]?.mime })
-            if (this.accepts(this.owner, this.computer) && is_dirty(this.owner)) this.capture(this.owner)
-            else if (this.files[0]) this.files[0] = { ...this.files[0], file: this.source_file }
+            if (this.accepts(this.owner, this.computer) && is_dirty(this.owner)) { this.capture(this.owner); return }
+            if (this.files[0]) this.files[0] = { ...this.files[0], file: this.source_file }
             this.changed()
         } catch (error) {
             const run = this.store.runs(this.key).at(-1)
@@ -133,12 +158,12 @@ export class Local_Program implements Program_Session {
         const run = this.store.runs(this.key).at(-1)
         if (run && ["setup", "compile", "running"].includes(run.phase)) { run.phase = "stopped"; this.store.update_run(this.key, run); if (!replacing) this.notify() }
     }
-    start(): void {
+    start(files = this.files): void {
         this.stop(true)
         const revision = this.revision, controller = this.controller = new AbortController(), signal = controller.signal
         const run: Program_Run = { id: crypto.randomUUID(), time: Date.now(), phase: "setup" }
         this.store.update_run(this.key, run); this.notify()
-        void this.execute(run, signal, this.files.map(file => ({ ...file }))).catch(error => { if (revision === this.revision && !signal.aborted) { this.log(run, String(error), true); this.phase(run, "error") } })
+        void this.execute(run, signal, files.map(file => ({ ...file }))).catch(error => { if (revision === this.revision && !signal.aborted) { this.log(run, String(error), true); this.phase(run, "error") } })
     }
     private async command(argv: string[], fs: fs_api, cwd: string, run: Program_Run, signal: AbortSignal, compiling: boolean): Promise<number> {
         signal.throwIfAborted()
