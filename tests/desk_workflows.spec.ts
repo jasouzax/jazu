@@ -212,6 +212,36 @@ test("layout refreshes retain header tab nodes and grouping follows theme activa
     })).toBe(true)
 })
 
+test("sidebar content changes do not rearrange windows and map toggles still update the layout", async ({ page }) => {
+    await page.goto("/desk/png-to-jpeg")
+    const desk = page.locator(".desk[data-runtime]")
+    await expect(desk).toHaveAttribute("data-map-ready", "")
+    await expect(page.locator("html")).not.toHaveAttribute("data-skeleton", /.+/, { timeout: 12000 })
+    await page.locator("#head_menu > summary").click()
+    await expect(page.locator(".desk_side")).toBeVisible()
+    const changes = await page.evaluate(async () => {
+        // Let opening the drawer apply its own legitimate layout change first.
+        for (let frame = 0; frame < 8; frame++) await new Promise<void>(done => requestAnimationFrame(() => done()))
+        let events = 0
+        const changed = () => { events++ }
+        document.addEventListener("jazu:desk:change", changed)
+        const page = document.querySelector('.desk_side_page:not([hidden])')!, probe = document.createElement("span")
+        page.append(probe)
+        for (let frame = 0; frame < 8; frame++) await new Promise<void>(done => requestAnimationFrame(() => done()))
+        document.removeEventListener("jazu:desk:change", changed); probe.remove()
+        return events
+    })
+    expect(changes).toBe(0)
+    await page.locator('.desk_side_tabs_drop[data-path="site:pages"] > summary').click()
+    const toggle = page.locator(".desk_side_mode")
+    await toggle.click()
+    await expect(desk).toHaveAttribute("data-display-mode", "map")
+    await expect(page.locator(".desk_wbox:visible")).toHaveCount(0)
+    await toggle.click()
+    await expect(desk).toHaveAttribute("data-display-mode", "window")
+    await expect(page.locator(".desk_wbox:visible")).toHaveCount(2)
+})
+
 test("image editor route opens a live split and applies crop, flip and size", async ({ page }) => {
     await page.goto("/desk/image-editor")
     await expect(page.locator(".desk_wbox")).toHaveCount(2)

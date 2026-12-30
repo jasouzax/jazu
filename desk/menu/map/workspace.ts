@@ -981,22 +981,31 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         const project_outline = !!site?.hasAttribute("data-site-outline") && !site.querySelector(':scope > .desk_site_editor') && (kind === "sites" || kind === "overview")
         const outline_map = project_outline ? desk.querySelector<HTMLElement>('.desk_side_page[data-path="desk:overview"] .desk_map') : map
         const site_visible = visible && kind === "sites" && !project_outline, was_site_visible = !!site && !site.hidden
+        const display_mode = visible ? "map" : "window", hide_viewport = !visible || kind === "sites" || kind === "overview"
+        const layout_changed = desk.dataset.displayMode !== display_mode || viewport.hidden !== hide_viewport || !!site && site.hidden === site_visible
         if (was_site_visible && !site_visible) remember_map_scroll(site)
-        desk.dataset.displayMode = visible ? "map" : "window"
-        viewport.hidden = !visible || kind === "sites" || kind === "overview"
+        if (desk.dataset.displayMode !== display_mode) desk.dataset.displayMode = display_mode
+        if (viewport.hidden !== hide_viewport) viewport.hidden = hide_viewport
         const overview_visible = visible && (kind === "overview" || project_outline)
         // Announced only on a real change: mode() runs for every observed mutation, so repeating it would let listeners feed the observer.
         if (!overview_sent || overview_sent.visible !== overview_visible || overview_sent.map !== outline_map) { overview_sent = { visible: overview_visible, map: outline_map }; desk.dispatchEvent(new CustomEvent("jazu:overview", { detail: { visible: overview_visible, map: outline_map } })) }
-        if (site) site.hidden = !site_visible
+        if (site && site.hidden === site_visible) site.hidden = !site_visible
         toggle!.setAttribute("aria-pressed", String(visible)); toggle!.title = toggle!.ariaLabel = text(visible ? "desk_windows" : "desk_map")
-        changing_mode = true; try { if (!embedded) arrange() } finally { changing_mode = false }
+        // Sidebar rows and captions mutate independently of the presentation.
+        // Arranging those mutations republishes window changes back into the sidebar.
+        changing_mode = true; try { if (!embedded && layout_changed) arrange() } finally { changing_mode = false }
         if (site_visible && !was_site_visible) restore_map_scroll(site)
         if (visible && was_hidden && kind === "files") { save_now(); void context() }
         if (kind !== "sites" && kind !== "overview") render()
     }
     function sync(): void {
         const active = side.querySelector<HTMLDetailsElement>(".desk_side_tabs_drop[open]"), pages = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")]
-        pages.forEach(item => { const visible = item.dataset.path === active?.dataset.path; item.hidden = !visible; item.style.display = visible ? "block" : "none" })
+        let show_map = desk.dataset.displayMode === "map"
+        pages.forEach(item => {
+            const visible = item.dataset.path === active?.dataset.path, display = visible ? "block" : "none"
+            if (item.hidden === visible) item.hidden = !visible
+            if (item.style.display !== display) item.style.display = display
+        })
         const next_page = pages.find(item => item.dataset.path === active?.dataset.path) || null, next_map = next_page?.querySelector<HTMLElement>(".desk_map") || null
         if (next_map !== map || next_page !== page) {
             if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
@@ -1005,12 +1014,15 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
             readonly = !!map?.hasAttribute("data-map-readonly") || ["versions", "people"].includes(kind)
             if (kind === "overview") {
                 desk.setAttribute("data-map-preferred", "")
-                desk.dataset.displayMode = "map"
+                show_map = true
             }
             viewport.dataset.mapKind = kind; controls()
             if (map && kind !== "sites") void context()
         }
-        toggle!.disabled = !map || kind === "options"; toggle!.hidden = false; mode(desk.dataset.displayMode === "map")
+        const disabled = !map || kind === "options"
+        if (toggle!.disabled !== disabled) toggle!.disabled = disabled
+        if (toggle!.hidden) toggle!.hidden = false
+        mode(show_map)
     }
     toggle.addEventListener("click", () => { const on = desk.dataset.displayMode !== "map"; desk.toggleAttribute("data-map-preferred", on); mode(on); if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open") }, { signal })
     document.addEventListener("jazu:map-desktop-opened", event => { if (embedded) return; const detail = (event as CustomEvent<{ id: string, name: string }>).detail; desktop_scope = detail.id; desktop_name = detail.name; void context().then(() => mode(true)) }, { signal })
