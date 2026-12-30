@@ -5,6 +5,7 @@ import { zip_blob, available_name } from "../folder/files.ts"
 import { entry_key, entry_name, is_directory, selected_entries, type Collection_Entry } from "./model.ts"
 import { collection_icons } from "./icons.ts"
 import { hiding_dotfiles, toggle_hidden } from "../../fs/opfs.ts"
+import { mime_from_name } from "../../../shared/mime.ts"
 
 export function collection_icon(name: keyof typeof collection_icons): HTMLSpanElement {
     const icon = document.createElement("span")
@@ -78,7 +79,10 @@ export function bind_collection_actions(item: desk_window, body: HTMLElement, st
             try {
                 if (action === "rename") actions.rename(entry!, input.value.trim())
                 else if (action === "delete") actions.remove(new Set(actions.selected))
-                else actions.append([{ file: new Blob([], { type: "text/plain" }), name: input.value.trim(), mime: action === "new_folder" ? "inode/directory" : "text/plain" }])
+                else {
+                    const name = input.value.trim(), mime = action === "new_folder" ? "inode/directory" : mime_from_name(name) || "text/plain"
+                    actions.append([{ file: new Blob([], { type: mime }), name, mime }])
+                }
                 dialog.remove()
             } catch (error) { report(error) }
         })

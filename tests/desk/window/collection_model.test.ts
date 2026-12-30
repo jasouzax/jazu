@@ -1,8 +1,30 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { append_entries, delete_entries, edited_entries, rename_entry, type Collection_Entry, type Collection_Files } from "../../../desk/window/collection/model.ts"
+import { append_entries, delete_entries, edited_entries, rename_entry, seed_entries, type Collection_Entry, type Collection_Files } from "../../../desk/window/collection/model.ts"
 
 const entry = (id: string, name: string, folder = false): Collection_Entry => ({ id, name, mime: folder ? "inode/directory" : "image/jpeg", file: new Blob([id]) })
+
+test("real project entries displace only untouched presets and invalid imports remain atomic", () => {
+    const files: Collection_Files = {}, starter = entry("starter", "main.py"), actual = entry("actual", "main.py")
+    seed_entries(files, starter)
+    const before = files.uploads
+    assert.throws(() => append_entries(files, before!, [entry("invalid", "../main.py")], { replace_starter: true }), /files_bad_name/)
+    assert.equal(files.uploads, before)
+    append_entries(files, files.uploads!, [], { replace_starter: true })
+    assert.equal(files.uploads![0], starter)
+    append_entries(files, files.uploads!, [actual], { replace_starter: true })
+    assert.deepEqual(files.uploads!.map(entry => entry.name), ["main.py"])
+    assert.equal(files.uploads![0].file, actual.file)
+    const modified: Collection_Files = {}
+    seed_entries(modified, starter)
+    modified.uploads = [{ ...starter, file: new Blob(["edited source"]) }]
+    append_entries(modified, modified.uploads, [actual], { replace_starter: true })
+    assert.equal(modified.uploads.length, 2)
+    assert.equal(modified.uploads[0].name, "main.py")
+    const unmarked: Collection_Files = { uploads: [starter] }
+    append_entries(unmarked, unmarked.uploads!, [actual], { replace_starter: true })
+    assert.equal(unmarked.uploads!.length, 2)
+})
 
 test("output renames and deletions survive regenerated outputs without changing their inputs", () => {
     const originals = [entry("a", "a.jpg"), entry("b", "b.jpg")], files: Collection_Files = {}

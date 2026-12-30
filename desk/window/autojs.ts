@@ -61,6 +61,7 @@ class Auto_Program implements Program_Session {
         this.notify()
     }
     get available(): boolean { return this.supported && !!this.agent?.link.connected && !!this.agent.link.online }
+    get can_evaluate(): boolean { const phase = this.store.runs(this.key).at(-1)?.phase; return this.available && (phase === "running" || phase === "success") }
     get problem(): string | undefined { return this.available ? undefined : this.agent?.link.connected && !this.supported ? text("program_host_upgrade") : text("server_offline") }
     subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener) }
     private notify(): void { for (const listener of this.listeners) listener() }

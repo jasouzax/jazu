@@ -177,7 +177,7 @@ export function fail_window(item: desk_window, path: string, message: string): v
     process_hooks.release(item)
     item.path = path
     item.name = path.split("/").pop() || path
-    forget_edits(item)
+    forget_edits(item, true)
     item.file = null
     item.save = null
     item.error = message
@@ -194,7 +194,7 @@ export async function open_source(item: desk_window, uri: string): Promise<void>
     item.error = ""
     if (uri.trim()) cancel_collection(item)
     if (!uri.trim()) {
-        forget_edits(item)
+        forget_edits(item, true)
         process_hooks.release(item)
         item.file = null
         item.path = item.name = ""
@@ -209,7 +209,7 @@ export async function open_source(item: desk_window, uri: string): Promise<void>
     try {
         if (/^im:(?:[^\s@]+@[^\s@]+|guest\/[1-9]\d*)$/i.test(uri)) {
             process_hooks.release(item)
-            forget_edits(item)
+            forget_edits(item, true)
             item.file = null; item.save = null; item.pid = null
             item.path = uri; item.name = uri.slice(3); item.mode = "view"
             item.mime = "message/cpim"; item.candidates = [item.mime]; item.icon = mime_icon(item.mime)
@@ -399,7 +399,7 @@ export async function load_file(item: desk_window, file: Blob, name: string, pat
     if (item.native) throw new Error("Open files in a separate desktop window")
     if (!current()) return
     if (item.parent) item.picks.own = true
-    forget_edits(item)
+    forget_edits(item, true)
     item.dirty = false
     process_hooks.release(item)
     item.error = ""
@@ -424,7 +424,7 @@ export async function load_file(item: desk_window, file: Blob, name: string, pat
 
 export function load_folder(item: desk_window, path: string, name: string): void {
     if (item.parent) item.picks.own = true
-    forget_edits(item)
+    forget_edits(item, true)
     item.dirty = false
     process_hooks.release(item)
     item.error = ""; item.pid = null; item.file = null; item.save = null

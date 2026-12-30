@@ -56,6 +56,7 @@ class Run {
     readonly info: Program_Run = { id: randomUUID(), time: Date.now(), phase: 'setup' };
     readonly stdin = new PassThrough();
     input_line = '';
+    executed = false;
     evaluate?: (code: string) => Promise<unknown>;
     readonly script_path: string;
     readonly webs = new Set<Web>();
@@ -146,13 +147,21 @@ export class Script_Runner extends EventEmitter {
         if (run.input_line.length + data.length > 65536) throw new Error('Terminal input line exceeds 64 KiB');
         data = data.replace(/\r\n/g, '\r');
         let echo = '';
+        const flush = () => { if (echo) { this.#log(script_path, 'log', echo, run, true); echo = ''; } };
         for (const character of data) {
-            if (character === '\r' || character === '\n') { this.#context.run(run, () => run.stdin.write(run.input_line + '\n')); run.input_line = ''; echo += '\r\n'; }
+            if (character === '\r' || character === '\n') {
+                echo += '\r\n'; flush();
+                const line = run.input_line; run.input_line = '';
+                this.#context.run(run, () => run.stdin.write(line + '\n'));
+            }
             else if (character === '\x7f' || character === '\b') { if (run.input_line) { run.input_line = run.input_line.slice(0, -1); echo += '\b \b'; } }
-            else if (character === '\x04') { if (run.input_line) run.stdin.write(run.input_line); run.input_line = ''; run.stdin.end(); }
+            else if (character === '\x04') {
+                flush();
+                this.#context.run(run, () => { if (run.input_line) run.stdin.write(run.input_line); run.input_line = ''; run.stdin.end(); });
+            }
             else if (character >= ' ' && character !== '\x7f') { run.input_line += character; echo += character; }
         }
-        if (echo) this.#log(script_path, 'log', echo, run, true);
+        flush(); this.#settle(run);
     }
 
     async evaluate(script_path: string, code: string): Promise<void> {
@@ -190,7 +199,7 @@ export class Script_Runner extends EventEmitter {
     // ---------- Control ----------
     #state(script_path: string): Omit<Script_Info, 'path' | 'running' | 'windows'> {
         const current = this.#runs.get(script_path);
-        const timing = { started_at: current?.started_at, restart_at: this.#retry_at.get(script_path), restarting: this.#retries.has(script_path), run: current ? { ...current.info } : undefined, auto_change: this.#auto_change.has(script_path), restart_on_error: this.#restart_enabled.has(script_path) };
+        const timing = { started_at: current?.executed ? current.started_at : undefined, restart_at: this.#retry_at.get(script_path), restarting: this.#retries.has(script_path), run: current?.executed ? { ...current.info } : undefined, auto_change: this.#auto_change.has(script_path), restart_on_error: this.#restart_enabled.has(script_path) };
         if (!this.#options.autostart) return timing;
         const autostart = this.#options.autostart.has(script_path);
         return { ...timing, autostart };
@@ -227,6 +236,8 @@ export class Script_Runner extends EventEmitter {
         const token = Symbol();
         this.#loading.set(script_path, token);
         const previous = this.#runs.get(script_path), run = new Run(script_path);
+        run.executed = true;
+        run.stdin.once('end', () => queueMicrotask(() => this.#settle(run)));
         this.#runs.set(script_path, run);
         const history = this.#history.get(script_path) ?? [];
         history.push(run.info); this.#history.set(script_path, history.slice(-50));
@@ -334,8 +345,9 @@ export class Script_Runner extends EventEmitter {
 
     clear_logs(script_path: string): void {
         this.#logs.delete(script_path);
-        const run = this.#runs.get(script_path);
-        this.#history.set(script_path, run ? [run.info] : []);
+        const current = this.#runs.get(script_path);
+        const run = current?.executed ? current.info : this.#history.get(script_path)?.at(-1);
+        this.#history.set(script_path, run ? [run] : []);
         this.emit('logs_cleared', script_path);
     }
 
@@ -496,7 +508,7 @@ export class Script_Runner extends EventEmitter {
     }
 
     #settle(run: Run): void {
-        if (!run.failed && !run.is_stopped && run.is_main_done && run.callbacks === 0 && run.timers.size === 0 && run.apis.size === 0 && !run.stdin.listenerCount('data') && !run.stdin.listenerCount('readable')) this.#finish(run);
+        if (!run.failed && !run.is_stopped && run.is_main_done && run.callbacks === 0 && run.timers.size === 0 && run.apis.size === 0 && (run.stdin.readableEnded || (!run.stdin.listenerCount('data') && !run.stdin.listenerCount('readable')))) this.#finish(run);
     }
 
     #finish(run: Run): void {

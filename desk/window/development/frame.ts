@@ -6,7 +6,10 @@ const describe = (value: unknown): string => {
     if (typeof value === "string") return value
     try { return JSON.stringify(value) ?? String(value) } catch { return String(value) }
 }
-window.addEventListener("error", event => send("program:error", event.error ? describe(event.error) : event.message))
+window.addEventListener("error", event => {
+    if (event.error || event.message) send("program:error", event.error ? describe(event.error) : event.message)
+    else if (event.target instanceof Element) send("program:error", `Resource failed to load: ${event.target.getAttribute("src") || event.target.getAttribute("href") || event.target.tagName}`)
+}, true)
 window.addEventListener("unhandledrejection", event => send("program:error", describe(event.reason)))
 window.addEventListener("message", async event => {
     if (event.source !== parent) return

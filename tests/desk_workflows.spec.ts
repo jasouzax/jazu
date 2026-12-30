@@ -1,5 +1,6 @@
 import { PDFDocument, rgb } from "pdf-lib"
-import { readFile } from "node:fs/promises"
+import { readFile, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises"
+import { join, resolve, sep } from "node:path"
 import { parseHTML } from "linkedom"
 import { vp8_webm } from "./fixtures/media.ts"
 import { zip_blob } from "../desk/window/folder/files.ts"
@@ -317,6 +318,9 @@ test("Development restores Codebase and Output with automatic execution", async 
     await expect(codebase.getByRole("button", { name: "New file", exact: true })).toBeVisible()
     await expect(output.getByRole("button", { name: "Restart when codebase files change", exact: true })).toHaveAttribute("aria-pressed", "true")
     await expect(output.getByRole("log")).toContainText("Hello, world!", { timeout: 120000 })
+    await codebase.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({ name: "main.py", mimeType: "text/x-python", buffer: Buffer.from('print("UPLOADED_MAIN")\n') })
+    await expect(codebase.getByRole("button", { name: "main.py", exact: true })).toHaveCount(1)
+    await expect(output.locator('.desk_program_run[open]').getByRole('log')).toContainText('UPLOADED_MAIN', { timeout: 60000 })
     await codebase.locator('input[type="file"]:not([webkitdirectory])').setInputFiles([
         { name: "index.html", mimeType: "text/html", buffer: Buffer.from('<link rel="stylesheet" href="style.css"><h1>Project display</h1><img src="pixel.gif"><script src="main.js"></script>') },
         { name: "style.css", mimeType: "text/css", buffer: Buffer.from('h1 { color: rgb(12, 34, 56) }') },
@@ -330,10 +334,48 @@ test("Development restores Codebase and Output with automatic execution", async 
     await expect.poll(() => page.frameLocator(".desk_program_frame_host iframe").locator("img").evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
 })
 
+test("Development folder uploads preserve src files and run their entrypoint", async ({ page }) => {
+    test.setTimeout(180000)
+    const base = resolve('.cache/desk-browser-inputs')
+    await mkdir(base, { recursive: true })
+    const folder = await mkdtemp(join(base, 'codebase-'))
+    try {
+        await mkdir(join(folder, 'src'))
+        await writeFile(join(folder, 'src/main.py'), 'import helper\nprint("FOLDER", helper.value)\n')
+        await writeFile(join(folder, 'src/helper.py'), 'value = 42\n')
+        await page.goto('/desk/development')
+        const codebase = page.locator('.desk_wbox').first(), output = page.locator('.desk_wbox').nth(1)
+        await expect(codebase.getByRole('button', { name: 'main.py', exact: true })).toBeVisible()
+        await codebase.locator('input[webkitdirectory]').setInputFiles(folder)
+        await expect(codebase.getByRole('button', { name: 'src', exact: true })).toBeVisible()
+        await expect(codebase.getByRole('button', { name: 'main.py', exact: true })).toHaveCount(0)
+        await expect(output.locator('.desk_program_run[open]').getByRole('log')).toContainText('FOLDER 42', { timeout: 120000 })
+    } finally {
+        if (!folder.startsWith(base + sep)) throw new Error('Project fixture escaped its input directory')
+        await rm(folder, { recursive: true, force: true })
+    }
+})
+
+test("Development creates main.py with its real MIME instead of renaming the starter", async ({ page }) => {
+    test.setTimeout(180000)
+    await page.goto('/desk/development')
+    const codebase = page.locator('.desk_wbox').first(), output = page.locator('.desk_wbox').nth(1)
+    await codebase.getByRole('button', { name: 'New file', exact: true }).click()
+    const dialog = codebase.getByRole('dialog', { name: 'New file', exact: true })
+    await dialog.getByRole('textbox').fill('main.py')
+    await dialog.locator('button[type="submit"]').click()
+    await expect(codebase.getByRole('button', { name: 'main.py', exact: true })).toHaveCount(1)
+    await codebase.getByRole('button', { name: 'main.py', exact: true }).click()
+    await expect(codebase.locator('.desk_wbox_head_mime > summary')).toHaveText('text/x-python')
+    await codebase.locator('textarea.desk_wbox_body_text_input').fill('print("CREATED_ENTRY")\n')
+    await expect(output.locator('.desk_program_run[open]').getByRole('log')).toContainText('CREATED_ENTRY', { timeout: 120000 })
+})
+
 test("HTML starts explicitly, evaluates JavaScript and keeps its display alive between view modes", async ({ page }) => {
     await page.goto("/desk/html")
     const output = page.locator(".desk_wbox").nth(1)
     await expect(output.locator('.desk_program_run')).toHaveCount(0)
+    await expect(output.getByRole('textbox', { name: 'JavaScript expression or command' })).toBeDisabled()
     await output.getByRole("button", { name: "Start", exact: true }).click()
     await expect(output.locator('.desk_program_run')).toHaveCount(1)
     await expect(output.getByRole("log")).toContainText("Hello, world!")
@@ -371,9 +413,73 @@ test("HTML starts explicitly, evaluates JavaScript and keeps its display alive b
     await expect(output.getByRole("button", { name: "Errors (1)", exact: true })).toBeVisible()
     await output.getByRole("button", { name: "Stop", exact: true }).click()
     await expect(output.locator('.desk_program_run')).toHaveAttribute("data-phase", "stopped")
+    await expect(input).toBeDisabled()
     await output.getByRole("button", { name: "Start", exact: true }).click()
     await expect(output.locator('.desk_program_run')).toHaveCount(2)
     await expect(output.locator('.desk_program_run[open]')).toHaveCount(1)
+})
+
+test("program references work before Start, filter examples and expose manual links in both languages", async ({ page }) => {
+    for (const prefix of ["", "/ja"]) {
+        await page.goto(`${prefix}/desk/html`)
+        const output = page.locator('.desk_wbox').nth(1)
+        await output.getByRole('button', { name: prefix ? 'リファレンス' : 'Reference', exact: true }).click()
+        const reference = output.locator('.desk_program_reference'), search = reference.locator('input[type="search"]')
+        await expect(search).toBeVisible()
+        await search.fill('addEventListener')
+        await expect(reference.locator('details:visible')).toHaveCount(1)
+        await expect(reference.locator('details:visible')).toContainText('document.querySelector')
+        await expect(reference.locator('a[href="https://developer.mozilla.org/en-US/docs/Web/HTML"]')).toHaveAttribute('rel', 'noopener noreferrer')
+        await search.fill('no-such-reference-topic')
+        await expect(reference.getByRole('status')).toBeVisible()
+        await expect(output.locator('.desk_program_run')).toHaveCount(0)
+    }
+})
+
+test("HTML setup keeps its deadline until stylesheet initialization completes", async ({ page }) => {
+    await page.addInitScript(() => {
+        if (window !== parent) CSSStyleSheet.prototype.replace = () => new Promise<CSSStyleSheet>(() => {})
+    })
+    await page.goto('/desk/html')
+    const source = page.locator('.desk_wbox').first(), output = page.locator('.desk_wbox').nth(1)
+    await source.locator('textarea.desk_wbox_body_text_input').fill('<style>h1 { color: red }</style><h1>Waiting</h1>')
+    await output.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(output.locator('.desk_program_run')).toHaveAttribute('data-phase', 'setup')
+    await expect(output.getByRole('textbox', { name: 'JavaScript expression or command' })).toBeDisabled()
+    await expect(output.locator('.desk_program_run')).toHaveAttribute('data-phase', 'error', { timeout: 12000 })
+    await expect(output.getByRole('log')).toContainText('did not initialize')
+    await expect(page.locator('.desk_program_frame_host')).toHaveCount(0)
+})
+
+test("Stop cancels a preparing HTML run and a new Start gets a clean execution", async ({ page }) => {
+    await page.addInitScript(() => {
+        let unlock!: () => void
+        const gate = new Promise<void>(resolve => { unlock = resolve }), native_fetch = window.fetch.bind(window)
+        const state = { requested: false, released: false, signal: undefined as AbortSignal | null | undefined, release() { state.released = true; unlock() } }
+        ;(window as any).program_setup_test = state
+        window.fetch = (input, options) => {
+            if (!state.released && new URL(input instanceof Request ? input.url : String(input), location.href).pathname === '/assets/program-frame.json') {
+                state.requested = true; state.signal = options?.signal
+                return gate.then(() => native_fetch(input, options))
+            }
+            return native_fetch(input, options)
+        }
+    })
+    await page.goto('/desk/html')
+    const output = page.locator('.desk_wbox').nth(1)
+    await output.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.waitForFunction(() => (window as any).program_setup_test.requested)
+    await expect(output.locator('.desk_program_run')).toHaveAttribute('data-phase', 'setup')
+    await output.getByRole('button', { name: 'Stop', exact: true }).click()
+    expect(await page.evaluate(() => (window as any).program_setup_test.signal.aborted)).toBe(true)
+    await page.evaluate(() => (window as any).program_setup_test.release())
+    await expect(output.locator('.desk_program_run')).toHaveAttribute('data-phase', 'stopped')
+    await expect(page.locator('.desk_program_frame_host')).toHaveCount(0)
+    await output.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(output.locator('.desk_program_run[open]').getByRole('log')).toContainText('Hello, world!')
+    await expect(output.locator('.desk_program_run')).toHaveCount(2)
+    await expect(output.locator('.desk_program_run').first()).toHaveAttribute('data-phase', 'stopped')
+    await expect(page.locator('.desk_program_frame_host')).toHaveCount(1)
 })
 
 test("Python route uses temporary code and reruns unsaved source with real CPython", async ({ page }) => {
@@ -398,6 +504,17 @@ test("Python route uses temporary code and reruns unsaved source with real CPyth
     await current.locator('.xterm-helper-textarea').press("Enter")
     await expect(current.getByRole("log")).toContainText("INPUT Ada", { timeout: 30000 })
     await expect(output.getByRole("textbox", { name: "JavaScript expression or command" })).toBeHidden()
+    await parent.locator('textarea.desk_wbox_body_text_input').fill('print("SAVED_SOURCE")\n')
+    await expect(output.locator('.desk_program_run[open]').getByRole('log')).toContainText('SAVED_SOURCE', { timeout: 60000 })
+    const auto = output.getByRole('button', { name: 'Restart when codebase files change', exact: true })
+    await auto.click(); await parent.locator('.desk_wbox_head_save').click(); await auto.click()
+    await page.keyboard.press('Control+Enter')
+    const terminal = page.locator('.desk_wbox').last()
+    await terminal.getByRole('button', { name: 'Open terminal', exact: true }).click()
+    await expect(terminal.locator('.xterm-rows')).toContainText('user@jasouza:', { timeout: 30000 })
+    await terminal.locator('.xterm-helper-textarea').pressSequentially('printf \'print("FS_SOURCE")\\n\' > /tmp/code.py')
+    await terminal.locator('.xterm-helper-textarea').press('Enter')
+    await expect(output.locator('.desk_program_run[open]').getByRole('log')).toContainText('FS_SOURCE', { timeout: 60000 })
 })
 
 test("C route compiles real C and shows its output", async ({ page }) => {

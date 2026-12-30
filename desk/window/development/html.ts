@@ -26,6 +26,7 @@ export async function html_program(files: { name: string, file: Blob }[], entry:
     for (const element of parsed.querySelectorAll<HTMLMetaElement>('meta[http-equiv]')) if (/refresh|content-security-policy/i.test(element.httpEquiv)) element.remove()
     for (const style of parsed.querySelectorAll("style")) { styles.push({ path: entry, text: style.textContent || "" }); style.remove() }
     for (const link of parsed.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) {
+        if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(link.getAttribute("href") || "")) throw new Error("External HTML stylesheets are not supported by this runtime")
         const name = resolve(link.getAttribute("href") || ""), file = content.get(name)
         if (!file) throw new Error(`Stylesheet not in Codebase: ${link.getAttribute("href")}`)
         styles.push({ path: name, text: await file.text() }); link.remove()
@@ -37,15 +38,19 @@ export async function html_program(files: { name: string, file: Blob }[], entry:
     host.append(frame)
     const hide = () => { host.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px;pointer-events:none;opacity:0" }
     hide()
-    let active: symbol | undefined, stopped = false
-    const startup = setTimeout(() => { log("HTML execution frame did not initialize; check blocked runtime resources", true); ready(true); stop() }, 8000)
+    let active: symbol | undefined, stopped = false, initialized = false
+    const placements = new Map<symbol, () => void>()
+    const startup = setTimeout(() => { log("HTML execution frame did not initialize; check blocked runtime resources", true); stop(); ready(true) }, 8000)
     const receive = (event: MessageEvent) => {
         if (event.source !== frame.contentWindow || stopped) return
         const data = event.data
-        if (data?.type === "program:frame-ready") { clearTimeout(startup); frame.contentWindow!.postMessage({ type: "program:init", token, html: parsed.documentElement.outerHTML, scripts, styles, files, entry }, "*"); return }
+        if (data?.type === "program:frame-ready") {
+            if (!initialized) { initialized = true; frame.contentWindow!.postMessage({ type: "program:init", token, html: parsed.documentElement.outerHTML, scripts, styles, files, entry }, "*") }
+            return
+        }
         if (data?.token !== token) return
-        if (data.type === "program:running") ready()
-        else if (data.type === "program:failed") ready(true)
+        if (data.type === "program:running") { clearTimeout(startup); ready() }
+        else if (data.type === "program:failed") { clearTimeout(startup); ready(true) }
         else if (/^program:(log|info|debug|warn|error)$/.test(data.type)) log(String(data.value ?? ""), data.type === "program:error")
     }
     window.addEventListener("message", receive)
@@ -57,9 +62,13 @@ export async function html_program(files: { name: string, file: Blob }[], entry:
         displays: () => stopped ? [] : [{ id: "html", label: entry, version: token, mount: view_signal => {
             const slot = document.createElement("div"), lease = active = Symbol(); slot.className = "desk_program_frame_slot"
             const place = () => { if (active !== lease || view_signal.aborted || !slot.isConnected) return; const rect = slot.getBoundingClientRect(); host.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;z-index:20` }
+            placements.set(lease, place)
             const observer = new ResizeObserver(place); observer.observe(slot); window.addEventListener("scroll", place, true); window.addEventListener("resize", place)
             requestAnimationFrame(place)
-            view_signal.addEventListener("abort", () => { observer.disconnect(); window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); if (active === lease) { active = undefined; hide() } }, { once: true })
+            view_signal.addEventListener("abort", () => {
+                observer.disconnect(); window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); placements.delete(lease)
+                if (active === lease) { active = [...placements.keys()].at(-1); if (active) placements.get(active)!(); else hide() }
+            }, { once: true })
             return slot
         } }],
     }

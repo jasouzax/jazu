@@ -6,6 +6,7 @@ import { filesystem_initialized } from "./fs/opfs.ts"
 import { make_fs } from "./fs/vfs.ts"
 import { computes_initialized, selected_compute } from "./menu/computes.ts"
 import { compute_of } from "./host/agent.ts"
+import { seed_entries } from "./window/collection/model.ts"
 export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void {
     const preset = desk.querySelector(".desk_site_map")
     const [parent, child, merged] = windows || [...desk.querySelectorAll<HTMLElement>(":scope > .desk_wbox")].map(element => state.windows.find(item => item.el === element)!)
@@ -43,7 +44,7 @@ export function init_workflow(desk: HTMLElement, windows?: desk_window[]): void 
         child.development = language; child.picks = { mime: false, mode: true, own: false }; child.mode = "view"
         if (language === "project") {
             parent.folder_view = true; parent.mode = "edit"
-            if (!parent.uploads?.length) parent.uploads = [{ id: crypto.randomUUID(), name: "main.py", mime: "text/x-python", file: new Blob([source], { type: "text/x-python" }) }]
+            seed_entries(parent, { id: crypto.randomUUID(), name: "main.py", mime: "text/x-python", file: new Blob([source], { type: "text/x-python" }) })
             render_window(parent); render_window(child); focus_window(parent); return
         }
         const fs = make_fs(() => [])

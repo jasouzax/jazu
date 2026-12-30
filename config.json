@@ -990,7 +990,20 @@
       "program_reference_javascript": "Automation JavaScript\nconsole.log/info/warn/error write into this run. process.stdin reads terminal input.\nnew Web(url) opens a browser display; Web.pages lists the script’s pages. new API(name, options) publishes an API owned by the run.\nsleep(milliseconds) and scoped timers stop with the program. The JavaScript field has the same Web/API bindings and source scope.\nRestart after an error is independent of restart on codebase changes and must first be armed with Start.",
       "program_reference_project": "Codebase\nSupported entrypoints: index.html, main.py, main.c, then matching files under src/.\nUpload files or a folder, or create a file. Auto runs the updated snapshot when the Codebase changes.",
       "program_reference_rust": "Rust\nRust source uses the same program interface. A genuine Rust compiler is not integrated into this browser execution adapter; Start reports that limitation rather than simulating execution.",
-      "program_host_upgrade": "Update the connected host to use program views."
+      "program_host_upgrade": "Update the connected host to use program views.",
+      "program_reference_unsupported": "This file has no integrated execution runtime. Its console reports the supported entrypoints and any setup errors.",
+      "program_help_search": "Search reference topics and examples",
+      "program_help_none": "No matching reference topics.",
+      "program_help_manual": "Language manuals (opens a new tab)",
+      "program_help_project": "Codebase",
+      "program_help_syntax": "Syntax and control flow",
+      "program_help_io": "Console and terminal input",
+      "program_help_files": "Files and project entrypoints",
+      "program_help_errors": "Errors and completion",
+      "program_help_async": "Promises and asynchronous work",
+      "program_help_dom": "Page elements and events",
+      "program_help_web": "Web objects and page queries",
+      "program_help_api": "API routes, requests and responses"
     },
     "ja": {
       "browser_context_menu": "ブラウザーメニュー",
@@ -1964,7 +1977,20 @@
       "program_reference_javascript": "自動化 JavaScript\nconsole.log/info/warn/error はこの実行に出力し、process.stdin は端末入力を読みます。\nnew Web(url) はブラウザー表示を開き、Web.pages はページ一覧、new API(name, options) は実行に属する API を公開します。\nsleep(milliseconds) とタイマーは停止時に終了します。下の JavaScript 入力欄でも同じスコープと Web/API が使えます。\nエラー後の再実行はファイル変更時の再実行とは別で、開始操作が必要です。",
       "program_reference_project": "コードベース\n対応する開始ファイル: index.html、main.py、main.c、続いて src/ 内の同名ファイル。\nファイルやフォルダーを追加するか、新規ファイルを作成できます。自動は変更時に新しいスナップショットを実行します。",
       "program_reference_rust": "Rust\nRust ソースにも共通インターフェースを使います。この実行環境には本物の Rust コンパイラーが統合されていないため、開始時に制限を表示します。",
-      "program_host_upgrade": "プログラム表示を使用するには接続先ホストを更新してください。"
+      "program_host_upgrade": "プログラム表示を使用するには接続先ホストを更新してください。",
+      "program_reference_unsupported": "このファイルに対応する実行環境は統合されていません。コンソールには対応する起動ファイルや準備中のエラーを表示します。",
+      "program_help_search": "リファレンスの項目とコード例を検索",
+      "program_help_none": "一致する項目はありません。",
+      "program_help_manual": "言語マニュアル（新しいタブで開く）",
+      "program_help_project": "コードベース",
+      "program_help_syntax": "構文と制御フロー",
+      "program_help_io": "コンソールと端末入力",
+      "program_help_files": "ファイルとプロジェクトの起動ファイル",
+      "program_help_errors": "エラーと終了",
+      "program_help_async": "Promise と非同期処理",
+      "program_help_dom": "ページ要素とイベント",
+      "program_help_web": "Web オブジェクトとページの検索",
+      "program_help_api": "API のルート、要求、応答"
     }
   },
   "default_language": "en",

@@ -6,6 +6,13 @@ export type Collection_Files = {
     uploads?: Collection_Entry[], collection_extra?: Collection_Entry[],
     collection_edits?: Record<string, Collection_Edit>, collection_directory?: string,
 }
+const starters = new WeakMap<Collection_Files, { key: string, name: string, file: Blob }>()
+/** Only an untouched, volatile preset can be displaced by the first real project. */
+export function seed_entries(files: Collection_Files, entry: Collection_Entry): void {
+    if (files.uploads?.length) return
+    files.uploads = [entry]
+    starters.set(files, { key: entry_key(entry), name: entry.name, file: entry.file })
+}
 export const entry_key = (entry: Collection_Entry): string => entry.id || entry.name
 export const entry_name = (entry: Collection_Entry): string => entry.name.split("/").at(-1)!
 export const entry_directory = (entry: Collection_Entry): string => entry.name.includes("/") ? entry.name.slice(0, entry.name.lastIndexOf("/")) : ""
@@ -56,8 +63,10 @@ export function delete_entries(files: Collection_Files, entries: Collection_Entr
     for (const entry of selected_entries(entries, keys)) change_entry(files, entry, { deleted: true })
 }
 
-export function append_entries(files: Collection_Files, entries: Collection_Entry[], incoming: Collection_Entry[], directory = files.collection_directory || ""): void {
-    const occupied = new Set(entries.map(entry => entry.name)), renamed = new Map<string, string>()
+export function append_entries(files: Collection_Files, entries: Collection_Entry[], incoming: Collection_Entry[], options: { directory?: string, replace_starter?: boolean } = {}): void {
+    const directory = options.directory ?? files.collection_directory ?? "", starter = starters.get(files)
+    const replacing = incoming.length && options.replace_starter && starter && files.uploads?.some(entry => entry_key(entry) === starter.key) && entries.some(entry => entry_key(entry) === starter.key && entry.name === starter.name && entry.file === starter.file) ? starter : undefined
+    const occupied = new Set(entries.filter(entry => entry_key(entry) !== replacing?.key).map(entry => entry.name)), renamed = new Map<string, string>()
     const added = incoming.map(entry => {
         if (!valid_path(entry.name)) throw new Error("files_bad_name")
         let relative = entry.name
@@ -67,6 +76,7 @@ export function append_entries(files: Collection_Files, entries: Collection_Entr
         if (is_directory(entry)) renamed.set(entry.name, directory ? name.slice(directory.length + 1) : name)
         return { ...entry, id: crypto.randomUUID(), name }
     })
-    if (files.uploads) files.uploads = [...files.uploads, ...added]
+    if (files.uploads) files.uploads = [...files.uploads.filter(entry => entry_key(entry) !== replacing?.key), ...added]
     else files.collection_extra = [...(files.collection_extra ?? []), ...added]
+    if (replacing) starters.delete(files)
 }

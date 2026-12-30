@@ -190,3 +190,35 @@ test("terminal stdin is scoped to a run and remains separate from JavaScript eva
     assert.equal(runner.history("/input.auto.js")[0].phase, "success")
     assert(runner.logs("/input.auto.js").every(entry => entry.run_id === runner.history("/input.auto.js")[0].id))
 })
+
+test("terminal echo precedes a synchronous stdin response and once listeners release the run", async () => {
+    const path = "/echo.auto.js", { runner } = setup({ [path]: "process.stdin.once('data', bytes => console.log('REPLY', bytes.toString().trim()))" })
+    await runner.start(path); await settle()
+    runner.input(path, "A\x7fAda\r"); await settle()
+    const entries = runner.logs(path), echo = entries.findIndex(entry => entry.stream), reply = entries.findIndex(entry => entry.text === "REPLY Ada")
+    assert(echo >= 0 && reply > echo)
+    assert.equal(runner.history(path)[0].phase, "success")
+    assert.equal(entries.at(-1)?.text, "Ended")
+})
+
+test("terminal EOF completes stdin-only programs after their end handlers", async () => {
+    const path = "/eof.auto.js", { runner } = setup({ [path]: "process.stdin.on('data', () => {}); process.stdin.on('end', () => console.log('EOF'))" })
+    await runner.start(path); await settle()
+    assert.equal(runner.is_running(path), true)
+    runner.input(path, "\x04"); await settle()
+    assert.equal(runner.history(path)[0].phase, "success")
+    assert.deepEqual(runner.logs(path).slice(-2).map(entry => entry.text), ["EOF", "Ended"])
+})
+
+test("opening an idle browser display never invents a setup or completed execution", async () => {
+    const path = "/idle.auto.js", { runner } = setup({ [path]: "console.log('actual run')" })
+    assert.equal(runner.open_window(path), true)
+    const info = runner.list().find(entry => entry.path === path)!
+    assert.equal(info.running, false); assert.equal(info.windows, 1)
+    assert.equal(info.run, undefined); assert.equal(info.started_at, undefined)
+    assert.deepEqual(runner.history(path), [])
+    runner.clear_logs(path); assert.deepEqual(runner.history(path), [])
+    await runner.start(path); await settle()
+    assert.equal(runner.history(path).length, 1)
+    assert.equal(runner.history(path)[0].phase, "success")
+})

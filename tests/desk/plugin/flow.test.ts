@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { flow_of, no_picks } from "../../../desk/plugin/rules.ts"
-import { adopt, announce_edit, children_of, flow_kind_of, document_of, is_dirty, accept_save, forget_edits, latest_bytes, link_hooks, refresh_children, release_links, subscribe_edits, set_sources } from "../../../desk/plugin/flow.ts"
+import { adopt, announce_edit, children_of, flow_kind_of, document_of, is_dirty, accept_save, forget_edits, latest_bytes, link_hooks, refresh_children, release_links, subscribe_edits, set_sources, resource_identity } from "../../../desk/plugin/flow.ts"
 import type { desk_window } from "../../../desk/index.ts"
 import { case_flow, is_child_case, plugin_serves_flow, select_case, select_flow_case, type plugin_case, type plugin_target } from "../../../shared/content/plugin.ts"
 
@@ -84,6 +84,21 @@ test("a plugin's flow list limits the flows it serves", () => {
 })
 
 const fake_window = (): desk_window => ({ parent: null, picks: no_picks() }) as unknown as desk_window
+
+test("resource identity survives editing, saving and detachment, but changes on replacement", () => {
+    const root = fake_window(), view = fake_window(), identity = resource_identity(root), view_identity = resource_identity(view)
+    adopt(root, view); view.picks.mode = true
+    assert.equal(resource_identity(document_of(view)), identity)
+    announce_edit(root, new Uint8Array([1]))
+    accept_save(root, new Blob(["saved"]), latest_bytes(root))
+    forget_edits(root)
+    assert.equal(resource_identity(root), identity)
+    release_links(root, false)
+    assert.equal(resource_identity(view), view_identity)
+    forget_edits(root, true)
+    assert.notEqual(resource_identity(root), identity)
+    assert.equal(resource_identity(view), view_identity)
+})
 
 test("merge dependencies update from secondary inputs and invalidate a closed input's output", () => {
     const first = fake_window(), second = fake_window(), output = fake_window()

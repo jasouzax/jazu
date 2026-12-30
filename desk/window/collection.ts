@@ -15,6 +15,7 @@ import { hiding_dotfiles } from "../fs/opfs.ts"
 import { bind_collection_actions, collection_icon, download_collection } from "./collection/controls.ts"
 import { append_entries, delete_entries, edited_entries, entry_directory, entry_key, entry_name, is_directory, rename_entry, selected_entries, type Collection_Entry as Entry } from "./collection/model.ts"
 import { compile_collection_file } from "./development.ts"
+import { find_entrypoint } from "./development/project.ts"
 import { imports_from_files, type imported_entry } from "./folder/drop.ts"
 export type { Collection_Entry } from "./collection/model.ts"
 
@@ -69,6 +70,12 @@ function changed(item: desk_window): void {
     document.dispatchEvent(new Event("jazu:desk:change"))
 }
 
+function append(item: desk_window, entries: Entry[]): void {
+    const prefix = item.collection_directory ? item.collection_directory + "/" : ""
+    const replace_starter = state.desk?.dataset.workflow === "development" && !latest_bytes(item) && !!find_entrypoint(entries.filter(entry => !is_directory(entry)).map(entry => prefix + entry.name))
+    append_entries(item, collection_entries(item), entries, { replace_starter })
+}
+
 export function add_uploads(item: desk_window, files: File[]): Promise<void> {
     return add_imports(item, imports_from_files(files))
 }
@@ -91,7 +98,7 @@ export function add_imports(item: desk_window, imports: imported_entry[]): Promi
         if (!item.el.isConnected) return
         if (entries.length) {
             if (!item.parent || item.picks.own) item.uploads ??= []
-            append_entries(item, collection_entries(item), entries); changed(item)
+            append(item, entries); changed(item)
         }
         if (rejected.length) {
             item.error = text("conversion_rejected").replace("{count}", String(rejected.length)).replace("{names}", rejected.slice(0, 5).join(", ")).replace("{accept}", item.el.dataset.accept || "")
@@ -318,7 +325,7 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
         entries: all, selected: selection.selection,
         rename: (entry, name) => { rename_entry(item, all(), entry, name); changed(item) },
         remove: keys => { delete_entries(item, all(), keys); selection.selection.clear(); changed(item) },
-        append: entries => { append_entries(item, all(), entries); changed(item) },
+        append: entries => { append(item, entries); changed(item) },
         refresh: repaint_selection, upload: () => input.click(),
     }, signal)
     if (!parent && state.desk?.dataset.workflow === "development") {
@@ -338,7 +345,7 @@ export function collection_body(item: desk_window, signal: AbortSignal): HTMLEle
             const data = JSON.parse(event.dataTransfer.getData("application/x-jazu-collection")), source = state.windows.find(window => window.id === data.window)
             if (!source || !Array.isArray(data.keys) || !data.keys.every((key: unknown) => typeof key === "string")) return
             const entries = selected_entries(collection_entries(source), new Set<string>(data.keys)), roots = entries.filter(entry => data.keys.includes(entry_key(entry))).map(entry => entry.name)
-            append_entries(item, all(), entries.map(entry => { const root = roots.find(root => entry.name === root || entry.name.startsWith(root + "/"))!; return { ...entry, name: root.split("/").at(-1)! + entry.name.slice(root.length) } })); changed(item)
+            append(item, entries.map(entry => { const root = roots.find(root => entry.name === root || entry.name.startsWith(root + "/"))!; return { ...entry, name: root.split("/").at(-1)! + entry.name.slice(root.length) } })); changed(item)
         } catch (error) { report(error) }
     }, { signal })
     current.listeners.add(draw)

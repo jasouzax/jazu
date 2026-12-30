@@ -26,6 +26,14 @@ const listeners = new WeakMap<desk_window, Set<(bytes: Uint8Array) => void>>()
 const dirty = new WeakSet<desk_window>()
 const resources = new WeakMap<desk_window, unknown[]>()
 const newest = new WeakMap<desk_window, Uint8Array>()
+const identities = new WeakMap<desk_window, object>()
+
+/** Identity of one window's resource, independent of drafts, saves and parent links. */
+export function resource_identity(item: desk_window): object {
+    let identity = identities.get(item)
+    if (!identity) { identity = {}; identities.set(item, identity) }
+    return identity
+}
 const dependents = new WeakMap<desk_window, Set<desk_window>>()
 export function set_sources(child: desk_window, sources: desk_window[]): void {
     for (const source of child.sources || []) dependents.get(source)?.delete(child)
@@ -121,9 +129,10 @@ export function latest_bytes(item: desk_window): Uint8Array | null {
 }
 
 // A body drawn from the file (again) starts from the file, so what was announced before is stale.
-export function forget_edits(item: desk_window): void {
+export function forget_edits(item: desk_window, replaced = false): void {
     newest.delete(item)
     dirty.delete(item)
+    if (replaced) identities.set(item, {})
 }
 
 export function subscribe_edits(item: desk_window, listener: (bytes: Uint8Array) => void): () => void {
