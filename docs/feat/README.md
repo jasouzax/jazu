@@ -1,6 +1,6 @@
 # Feature status
 
-- [/] [Public Desk readiness](../../desk/TODO.md): offline local-tool access, snapshot progress/retry, bounded loading animations, stable layout tabs, output consistency and project entrypoint execution are implemented. Program-view coverage, broader language/project support, startup/theme coverage and advanced media editing remain active work. See [Desk](desk.md).
+- [/] [Public Desk readiness](../../desk/TODO.md): offline local-tool access, snapshot progress/retry, bounded loading with remembered layouts, stable layout tabs, output consistency and project entrypoint execution are implemented. Broader language/project support, advanced media editing, extended archive formats and remaining workflow coverage stay active. See [Desk](desk.md).
 
 - [?] General Desk conversion/edit/compare upload behavior, ZIP/TAR viewing and local virtual Git commands are implemented. Media editing includes graphical crops/live image preview, waveform selections, audio gain/fades and source-scoped undo/redo; layers and multi-track editing remain incomplete. See [Desk](desk.md).
 
