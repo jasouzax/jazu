@@ -301,7 +301,7 @@ function body_for(item: desk_window): void {
         return
     }
     if (item.file && item.mode === "edit" && /^(image|video|audio)\//.test(item.mime)) {
-        set_body(item, media_editor(item, media_body(item))); sync_save(item); return
+        set_body(item, media_editor(item, media_body(item), controller.signal)); sync_save(item); return
     }
     const fallback = (target: desk_window) => !target.error && target.mime === "inode/directory" && target.mode === "view"
         ? folder_body(target, controller.signal) : fallback_body(target)

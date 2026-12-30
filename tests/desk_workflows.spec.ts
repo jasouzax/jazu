@@ -2,7 +2,7 @@ import { PDFDocument, rgb } from "pdf-lib"
 import { readFile, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises"
 import { join, resolve, sep } from "node:path"
 import { parseHTML } from "linkedom"
-import { vp8_webm } from "./fixtures/media.ts"
+import { vp8_webm, pcm_wave } from "./fixtures/media.ts"
 import { zip_blob } from "../desk/window/folder/files.ts"
 import { test, expect } from "./desk_fixture.ts"
 
@@ -197,6 +197,118 @@ test("image editor route opens a live split and applies crop, flip and size", as
     await expect(page.locator('.desk_conversion_menu .desk_settings_item')).toHaveCount(6)
     await expect(page.locator('[data-options-for="desk:conversion"]')).toHaveCount(0)
     await page.screenshot({ path: ".cache/ui-improvement-image-settings.png" })
+})
+
+test("graphical crop, live pixels and edit history stay synchronized across export", async ({ page }) => {
+    await page.goto("/desk/image-editor")
+    const png = await page.evaluate(() => {
+        const canvas = document.createElement("canvas"); canvas.width = 100; canvas.height = 50
+        const context = canvas.getContext("2d")!; context.fillStyle = "red"; context.fillRect(0, 0, 50, 50); context.fillStyle = "blue"; context.fillRect(50, 0, 50, 50)
+        return canvas.toDataURL().split(",")[1]
+    })
+    const input = page.locator(".desk_wbox").first(), child = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "halves.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") })
+    const form = child.getByRole("form", { name: "Media editor" }), visual = child.locator(".desk_visual_editor")
+    await expect(visual).toHaveAttribute("data-ready", "true")
+    await expect(form.getByRole("button", { name: "Undo", exact: true })).toBeDisabled()
+    await form.getByText("Crop", { exact: true }).click()
+    await form.locator('[name="image_crop"]').fill("0,0,50,50")
+    await form.locator('[name="image_crop"]').press("Tab")
+    const selection = visual.getByRole("group", { name: "Move crop selection" })
+    await selection.focus()
+    for (let i = 0; i < 5; i++) await selection.press("Shift+ArrowRight")
+    await expect(form.locator('[name="image_crop"]')).toHaveValue("50,0,50,50")
+    const blue = await visual.getByLabel("Live preview", { exact: true }).evaluate(canvas => Array.from((canvas as HTMLCanvasElement).getContext("2d")!.getImageData(10, 10, 1, 1).data))
+    expect(blue).toEqual([0, 0, 255, 255])
+    await form.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(form.locator('[name="image_crop"]')).toHaveValue("40,0,50,50")
+    await form.getByRole("button", { name: "Redo", exact: true }).click()
+    await form.getByRole("button", { name: "Apply edits", exact: true }).click()
+    await expect.poll(() => child.locator("img").evaluate(async image => {
+        const source = image as HTMLImageElement; await source.decode()
+        const canvas = document.createElement("canvas"); canvas.width = source.naturalWidth; canvas.height = source.naturalHeight
+        const context = canvas.getContext("2d")!; context.drawImage(source, 0, 0)
+        return { width: canvas.width, pixel: Array.from(context.getImageData(10, 10, 1, 1).data) }
+    })).toEqual({ width: 50, pixel: [0, 0, 255, 255] })
+    await form.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(form.locator('[name="image_crop"]')).toHaveValue("40,0,50,50")
+    await expect(input.locator("img")).toHaveJSProperty("naturalWidth", 100)
+    await form.getByRole("button", { name: "Reset edits", exact: true }).click()
+    await expect(form.locator('[name="image_crop"]')).toHaveValue("")
+    await expect(visual.getByLabel("Live preview", { exact: true })).toHaveJSProperty("width", 100)
+    const stage = await visual.locator(".desk_crop_stage").boundingBox(), handle = await visual.getByRole("button", { name: "Resize crop selection", exact: true }).boundingBox()
+    expect(stage).not.toBeNull(); expect(handle).not.toBeNull()
+    await page.mouse.move(handle!.x + handle!.width / 2, handle!.y + handle!.height / 2)
+    await page.mouse.down(); await page.mouse.move(handle!.x + handle!.width / 2 - stage!.width / 2, handle!.y + handle!.height / 2, { steps: 4 }); await page.mouse.up()
+    await expect(form.locator('[name="image_crop"]')).toHaveValue("0,0,50,50")
+    await form.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(form.locator('[name="image_crop"]')).toHaveValue("")
+    await page.locator("#head_menu > summary").click()
+    await page.locator('.desk_side_tabs_drop[data-path="desk:conversion"] > summary').click()
+    const menu = page.locator(".desk_conversion_menu")
+    await menu.locator('[name="image_width"]').fill("60")
+    await menu.getByRole("button", { name: "Apply conversion", exact: true }).click()
+    await expect(child.locator("img")).toHaveJSProperty("naturalWidth", 60)
+    await expect(form.locator('[name="image_width"]')).toHaveValue("60")
+    await form.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(form.locator('[name="image_width"]')).toHaveValue("0")
+    await page.screenshot({ path: ".cache/media-editor-image.png" })
+})
+
+test("audio editor waveform selection exports actual trim, gain and fades", async ({ page }) => {
+    test.setTimeout(120000)
+    await page.addInitScript(() => {
+        const create = URL.createObjectURL.bind(URL), blobs = new Map<string, Blob>()
+        ;(window as any).mediaTestBlobs = blobs
+        URL.createObjectURL = blob => { const url = create(blob); if (blob instanceof Blob) blobs.set(url, blob); return url }
+    })
+    await page.goto("/desk/audio-editor")
+    const input = page.locator(".desk_wbox").first(), child = page.locator(".desk_wbox").nth(1)
+    await input.locator('input[type="file"]').setInputFiles({ name: "signal.wav", mimeType: "audio/wav", buffer: pcm_wave() })
+    const form = child.getByRole("form", { name: "Media editor" }), waveform = child.locator(".desk_waveform_editor")
+    await expect(waveform).toHaveAttribute("data-ready", "true", { timeout: 60000 })
+    const canvas = waveform.locator("canvas"), bounds = await canvas.boundingBox()
+    expect(bounds).not.toBeNull()
+    await page.mouse.move(bounds!.x + bounds!.width / 8, bounds!.y + bounds!.height / 2)
+    await page.mouse.down(); await page.mouse.move(bounds!.x + bounds!.width * 5 / 8, bounds!.y + bounds!.height / 2, { steps: 5 }); await page.mouse.up()
+    await expect(form.locator('[name="media_start"]')).toHaveValue("0.25")
+    await expect(form.locator('[name="media_duration"]')).toHaveValue("1.00")
+    await form.getByText("Audio", { exact: true }).click()
+    await form.locator('[name="media_gain"]').fill("-6")
+    await form.locator('[name="media_fade_in"]').fill("0.2")
+    await form.locator('[name="media_fade_out"]').fill("0.2")
+    await form.getByRole("button", { name: "Apply edits", exact: true }).click()
+    const output = child.locator(".desk_media_workspace > .desk_wbox_body_media audio")
+    await expect.poll(() => output.evaluate(audio => (audio as HTMLAudioElement).duration), { timeout: 60000 }).toBeLessThan(1.1)
+    const samples = await output.evaluate(async audio => {
+        const blob = (window as any).mediaTestBlobs.get((audio as HTMLAudioElement).src) as Blob
+        const bytes = await blob.arrayBuffer(), context = new OfflineAudioContext(1, 1, 16000), decoded = await context.decodeAudioData(bytes), data = decoded.getChannelData(0)
+        const rms = (from: number, to: number): number => { const part = data.slice(Math.round(from * decoded.sampleRate), Math.round(to * decoded.sampleRate)); return Math.sqrt(part.reduce((sum, sample) => sum + sample * sample, 0) / part.length) }
+        return { duration: decoded.duration, start: rms(0, .04), middle: rms(.3, .7), end: rms(.96, .99) }
+    })
+    expect(samples.duration).toBeCloseTo(1, 1); expect(samples.middle).toBeGreaterThan(.07); expect(samples.middle).toBeLessThan(.11)
+    expect(samples.start).toBeLessThan(samples.middle / 2); expect(samples.end).toBeLessThan(samples.middle / 2)
+    await expect(waveform).toHaveAttribute("data-ready", "true")
+    await expect(waveform.getByRole("slider", { name: "Selection start (seconds)", exact: true })).toHaveValue("0.25")
+    await form.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(form.locator('[name="media_fade_out"]')).toHaveValue("0")
+    await page.screenshot({ path: ".cache/media-editor-audio.png" })
+})
+
+test("Japanese image editing exposes localized controls on a narrow screen", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/ja/desk/image-editor")
+    const png = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = canvas.height = 20; return canvas.toDataURL().split(",")[1] })
+    await page.locator('.desk_wbox input[type="file"]').first().setInputFiles({ name: "small.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") })
+    const child = page.locator(".desk_wbox").nth(1), form = child.getByRole("form", { name: "メディア編集" })
+    await expect(child.locator(".desk_visual_editor")).toHaveAttribute("data-ready", "true")
+    await expect(form.getByRole("button", { name: "編集を適用", exact: true })).toBeVisible()
+    await expect(child.getByRole("button", { name: "切り抜き範囲のサイズ変更", exact: true })).toBeVisible()
+    await child.getByRole("button", { name: "切り抜き範囲のサイズ変更", exact: true }).press("Shift+ArrowLeft")
+    await form.getByText("切り抜き", { exact: true }).click()
+    await expect(form.locator('[name="image_crop"]')).toHaveValue("0,0,10,20")
+    expect(await child.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+    await page.screenshot({ path: ".cache/media-editor-phone.png" })
 })
 
 test("PDF merge has two inputs and one output that follows replacement input", async ({ page }) => {

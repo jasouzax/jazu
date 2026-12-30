@@ -9,6 +9,9 @@ export const media_fields: Field[] = [
     { key: "media_width", label: "Width (0 = original)", value: "0", type: "number", min: "0", step: "2" },
     { key: "media_quality", label: "Video compression (CRF 0–51)", value: "23", type: "number", min: "0", max: "51" },
     { key: "media_bitrate", label: "Audio bitrate (kbps)", value: "128", type: "number", min: "32", max: "320" },
+    { key: "media_gain", label: "Audio gain (dB)", value: "0", type: "number", min: "-60", max: "24", step: "0.5" },
+    { key: "media_fade_in", label: "Fade in (seconds)", value: "0", type: "number", min: "0", max: "600", step: "0.01" },
+    { key: "media_fade_out", label: "Fade out (seconds; set a duration first)", value: "0", type: "number", min: "0", max: "600", step: "0.01" },
     { key: "media_crop", label: "Crop (width:height:x:y, blank = all)", value: "" },
     { key: "media_rotation", label: "Clockwise rotation (0, 90, 180, 270)", value: "0", type: "number", step: "90" },
     { key: "media_flip", label: "Flip (horizontal or vertical, blank = none)", value: "" },
@@ -25,7 +28,8 @@ export function media_args(extension: string, options: Options): string[] {
     const start = number("media_start", 0, 0, 86400), duration = number("media_duration", 0, 0, 86400)
     const width = number("media_width", 0, 0, 8192), crf = number("media_quality", 23, 0, 51), bitrate = number("media_bitrate", 128, 32, 320)
     if (!Number.isInteger(width) || width % 2) throw new Error("Width must be an even integer")
-    const args = ["-abort_on", "empty_output+empty_output_stream", "-i", "input", "-ss", String(start)]
+    // Input seeking discards the preceding samples before filters run; output seeking would cut off a fade-in.
+    const args = ["-abort_on", "empty_output+empty_output_stream", "-ss", String(start), "-i", "input"]
     if (duration) args.push("-t", String(duration))
     if (["mp3", "wav", "ogg", "flac", "m4a"].includes(extension)) {
         args.push("-vn")
@@ -58,6 +62,14 @@ export function media_args(extension: string, options: Options): string[] {
         else if (extension === "webm") args.push("-c:v", "libvpx", "-crf", String(Math.max(4, crf)), "-b:v", "4M", "-deadline", "realtime", "-cpu-used", "4", "-auto-alt-ref", "0", "-c:a", "libopus")
         else args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(crf), "-pix_fmt", "yuv420p", "-c:a", "aac")
     }
+    const gain = number("media_gain", 0, -60, 24), fade_in = number("media_fade_in", 0, 0, 600), fade_out = number("media_fade_out", 0, 0, 600)
+    if (fade_out && !duration) throw new Error("Set a trim duration before applying fade out")
+    if (duration && (fade_in > duration || fade_out > duration)) throw new Error("Fade exceeds trim duration")
+    const audio: string[] = []
+    if (gain) audio.push(`volume=${gain}dB`)
+    if (fade_in) audio.push(`afade=t=in:st=0:d=${fade_in}`)
+    if (fade_out) audio.push(`afade=t=out:st=${duration - fade_out}:d=${fade_out}`)
+    if (audio.length && extension !== "gif") args.push("-af", audio.join(","))
     return [...args, "-threads", "1", `output.${extension}`]
 }
 export async function convert_media(file: Blob, extension: string, mime: string, options: Options, signal: AbortSignal): Promise<Blob> {
@@ -85,8 +97,9 @@ export async function convert_media(file: Blob, extension: string, mime: string,
 }
 export const media_converters: Converter[] = media_routes.map(edge => ({ ...edge,
     fields: media_fields.filter(field => {
-        if (edge.to.startsWith("audio/")) return ["media_start", "media_duration"].includes(field.key) || field.key === "media_bitrate" && !["wav", "flac"].includes(edge.extension)
-        return edge.extension !== "gif" || !["media_bitrate", "media_quality"].includes(field.key)
+        const audio_effect = ["media_gain", "media_fade_in", "media_fade_out"].includes(field.key)
+        if (edge.to.startsWith("audio/")) return audio_effect || ["media_start", "media_duration"].includes(field.key) || field.key === "media_bitrate" && !["wav", "flac"].includes(edge.extension)
+        return edge.extension !== "gif" || !audio_effect && !["media_bitrate", "media_quality"].includes(field.key)
     }),
     run: (file, options, signal) => convert_media(file, edge.extension, edge.to, options, signal),
 }))

@@ -4,6 +4,16 @@
 import type { Page } from "@playwright/test"
 import { Output, BufferTarget, WebMOutputFormat, EncodedVideoPacketSource, EncodedPacket } from "mediabunny"
 
+/** Uncompressed test signal for independent waveform, gain and fade checks. */
+export function pcm_wave(seconds = 2): Buffer {
+    const rate = 8000, length = Math.round(rate * seconds), bytes = Buffer.alloc(44 + length * 2)
+    bytes.write("RIFF"); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write("WAVEfmt ", 8); bytes.writeUInt32LE(16, 16)
+    bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22); bytes.writeUInt32LE(rate, 24); bytes.writeUInt32LE(rate * 2, 28)
+    bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34); bytes.write("data", 36); bytes.writeUInt32LE(length * 2, 40)
+    for (let i = 0; i < length; i++) bytes.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 400 * i / rate) * 8192), 44 + i * 2)
+    return bytes
+}
+
 export async function vp8_webm(page: Page, width = 120, height = 80, frames = 1, frame_duration = 1): Promise<Buffer> {
     const webp = Buffer.from(await page.evaluate(({ width, height }) => {
         const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height

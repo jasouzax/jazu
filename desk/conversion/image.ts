@@ -23,45 +23,52 @@ export function image_dimensions(width: number, height: number, options: Options
     if (w > 32767 || h > 32767 || w * h > 40_000_000) throw new Error("Image exceeds 40 megapixels or maximum dimensions")
     return { width: w, height: h, rotation: ((rotation % 360) + 360) % 360, quality }
 }
+export function image_crop(width: number, height: number, value = ""): number[] {
+    if (!value) return [0, 0, width, height]
+    if (!/^\d+,\d+,\d+,\d+$/.test(value)) throw new Error("Crop must be x,y,width,height")
+    const crop = value.split(",").map(Number)
+    if (!crop[2] || !crop[3] || crop[0] + crop[2] > width || crop[1] + crop[3] > height) throw new Error("Crop exceeds image bounds")
+    return crop
+}
+/** Shared transform for export and live preview. Preview scale limits canvas allocation only. */
+export function draw_image(canvas: HTMLCanvasElement, image: HTMLImageElement, mime: string, options: Options, limit = Infinity): number {
+    const crop = image_crop(image.naturalWidth, image.naturalHeight, options.image_crop)
+    const size = image_dimensions(crop[2], crop[3], options), swap = size.rotation === 90 || size.rotation === 270
+    const scale = Math.min(1, limit / Math.max(size.width, size.height))
+    canvas.width = Math.max(1, Math.round((swap ? size.height : size.width) * scale))
+    canvas.height = Math.max(1, Math.round((swap ? size.width : size.height) * scale))
+    const context = canvas.getContext("2d")
+    if (!context) throw new Error("Canvas is unavailable")
+    const background = options.image_background || (mime === "image/jpeg" ? "white" : "")
+    if (background) {
+        if (!CSS.supports("color", background)) throw new Error("Invalid background color")
+        context.fillStyle = background; context.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    context.translate(canvas.width / 2, canvas.height / 2); context.rotate(size.rotation * Math.PI / 180)
+    if (options.image_flip && !["horizontal", "vertical"].includes(options.image_flip)) throw new Error("Invalid flip")
+    context.scale((options.image_flip === "horizontal" ? -1 : 1) * scale, (options.image_flip === "vertical" ? -1 : 1) * scale)
+    const brightness = Number(options.image_brightness ?? 100), saturation = Number(options.image_saturation ?? 100)
+    if (![brightness, saturation].every(n => Number.isFinite(n) && n >= 0 && n <= 200)) throw new Error("Invalid color adjustment")
+    context.filter = `brightness(${brightness}%) saturate(${saturation}%)`
+    context.drawImage(image, crop[0], crop[1], crop[2], crop[3], -size.width / 2, -size.height / 2, size.width, size.height)
+    return size.quality
+}
 export async function encode_image(file: Blob, mime: string, options: Options, signal: AbortSignal, alternatives: readonly string[] = []): Promise<Blob> {
     signal.throwIfAborted()
-    const url = URL.createObjectURL(file), image = new Image()
+    const url = URL.createObjectURL(file), image = new Image(), canvas = document.createElement("canvas")
     try {
         image.src = url; await image.decode(); signal.throwIfAborted()
-        let crop = [0, 0, image.naturalWidth, image.naturalHeight]
-        if (options.image_crop) {
-            if (!/^\d+,\d+,\d+,\d+$/.test(options.image_crop)) throw new Error("Crop must be x,y,width,height")
-            crop = options.image_crop.split(",").map(Number)
-            if (!crop[2] || !crop[3] || crop[0] + crop[2] > image.naturalWidth || crop[1] + crop[3] > image.naturalHeight) throw new Error("Crop exceeds image bounds")
-        }
-        const size = image_dimensions(crop[2], crop[3], options), canvas = document.createElement("canvas")
-        const swap = size.rotation === 90 || size.rotation === 270
-        canvas.width = swap ? size.height : size.width; canvas.height = swap ? size.width : size.height
-        const context = canvas.getContext("2d")
-        if (!context) throw new Error("Canvas is unavailable")
-        const background = options.image_background || (mime === "image/jpeg" ? "white" : "")
-        if (background) {
-            if (!CSS.supports("color", background)) throw new Error("Invalid background color")
-            context.fillStyle = background; context.fillRect(0, 0, canvas.width, canvas.height)
-        }
-        context.translate(canvas.width / 2, canvas.height / 2); context.rotate(size.rotation * Math.PI / 180)
-        if (options.image_flip && !["horizontal", "vertical"].includes(options.image_flip)) throw new Error("Invalid flip")
-        context.scale(options.image_flip === "horizontal" ? -1 : 1, options.image_flip === "vertical" ? -1 : 1)
-        const brightness = Number(options.image_brightness ?? 100), saturation = Number(options.image_saturation ?? 100)
-        if (![brightness, saturation].every(n => Number.isFinite(n) && n >= 0 && n <= 200)) throw new Error("Invalid color adjustment")
-        context.filter = `brightness(${brightness}%) saturate(${saturation}%)`
-        context.drawImage(image, crop[0], crop[1], crop[2], crop[3], -size.width / 2, -size.height / 2, size.width, size.height)
+        const quality = draw_image(canvas, image, mime, options)
         let smallest: Blob | null = null
         for (const format of new Set([mime, ...alternatives])) {
             signal.throwIfAborted()
-            const output = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Image encoding failed")), format, size.quality))
+            const output = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Image encoding failed")), format, quality))
             signal.throwIfAborted()
             if (output.type !== format) throw new Error(`This browser cannot encode ${format}`)
             if (!smallest || output.size < smallest.size) smallest = output
         }
-        canvas.width = canvas.height = 0
         return smallest!
-    } finally { image.src = ""; URL.revokeObjectURL(url) }
+    } finally { canvas.width = canvas.height = 0; image.src = ""; URL.revokeObjectURL(url) }
 }
 export const image_converters: Converter[] = image_routes.map(edge => ({
     ...edge, fields: image_fields.filter(field => edge.to !== "image/png" || field.key !== "image_quality"),
