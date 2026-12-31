@@ -286,6 +286,35 @@ test("compute field focus follows its outline and the final menu tab has no trai
     expect(compact.x).toBeGreaterThanOrEqual(0); expect(compact.x + compact.width).toBeLessThanOrEqual(390); expect(compact.height).toBeLessThanOrEqual(42)
 })
 
+test("router map fields fit inside the card and the Internet icon persists its state", async ({ page }) => {
+    await page.addInitScript(() => { localStorage.setItem("jazu_mode", "dark"); localStorage.setItem("jazu_theme", "default") })
+    await page.goto("/desk/network"); await edit_on(page); await select_menu(page, "desk:computes")
+    const source = page.locator('[data-router-id="router-1"]')
+    await source.locator(":scope > details > summary").click()
+    const card = page.locator('[data-map-id="entry:router-1"]')
+    const internet = card.getByRole("button", { name: "Internet", exact: true })
+    await expect(internet).toHaveAttribute("aria-pressed", "true")
+    await expect(internet.locator(".desk_files_icon")).not.toBeEmpty()
+    await expect(card.getByRole("checkbox")).toHaveCount(0)
+    const gateway = card.getByLabel("Gateway", { exact: true }), mask = card.getByLabel("Subnet mask", { exact: true })
+    for (const field of [internet, gateway, mask]) {
+        const bounds = (await card.boundingBox())!, rect = (await field.boundingBox())!
+        expect(rect.x).toBeGreaterThanOrEqual(bounds.x)
+        expect(rect.y).toBeGreaterThanOrEqual(bounds.y)
+        expect(rect.x + rect.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+        expect(rect.y + rect.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    }
+    await internet.click(); await expect(internet).toHaveAttribute("aria-pressed", "false")
+    await gateway.fill("192.168.5.1"); await gateway.press("Tab")
+    await expect(source).toContainText("Gateway: 192.168.5.1")
+    await expect(mask).toHaveValue("255.255.255.0")
+    await page.screenshot({ path: ".cache/router-inline-settings.png" })
+    await page.reload(); await edit_on(page); await select_menu(page, "desk:computes")
+    await source.locator(":scope > details > summary").click()
+    await expect(internet).toHaveAttribute("aria-pressed", "false")
+    await expect(gateway).toHaveValue("192.168.5.1")
+})
+
 test("compute controls stay compact and automatically update their parent router", async ({ page }) => {
     await page.goto("/desk/network"); await edit_on(page); await select_menu(page, "desk:computes")
     const router = page.locator('[data-router-id="router-1"]'); await router.locator(":scope > details > summary").click()

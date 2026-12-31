@@ -48,7 +48,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     let clearance_pending = false
     let editing = !!embedded, focused_node = "", pending_image = "", image_revision = 0
     let text_range: Range | null = null
-    let view = { x: 0, y: 0, scale: 1 }, file_path = "", desktop_scope = "", desktop_name = "", config = "", selected = "", suppress_click = false
+    let view = { x: 0, y: 0, scale: 1 }, file_path = "", desktop_scope = "", desktop_name = "", selected = "", suppress_click = false
     let files_graph: Map_Graph = { nodes: [], edges: [] }, nodes: Sized[] = [], current_graph: Map_Graph = { nodes: [], edges: [] }, directory_handle: import("../../fs/opfs.ts").dir_handle | undefined
     let clean_state = "", pending_state = "", pending_revision = ""
     const failed_saves = new Map<string, { owner: string, target: Map_Storage, snapshot: Map_Document, signature: string, json: string, revision: string }>(), save_ids = new WeakMap<Map_Storage, string>()
@@ -300,7 +300,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     function set_editing(on: boolean): void {
         if (on && !loaded || !on && view_button.disabled) return
         if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
-        stop_drawing(); clear_selection(); selected = focused_node = config = ""; text_range = null; if (on) { view = { x: -surface.scrollLeft, y: -surface.scrollTop, scale: 1 }; fit_pending = root_fit_pending = false }; editing = on; surface.scrollLeft = surface.scrollTop = 0; controls(); force(); transform()
+        stop_drawing(); clear_selection(); selected = focused_node = ""; text_range = null; if (on) { view = { x: -surface.scrollLeft, y: -surface.scrollTop, scale: 1 }; fit_pending = root_fit_pending = false }; editing = on; surface.scrollLeft = surface.scrollTop = 0; controls(); force(); transform()
     }
     function update_text(item: Decoration, editor: HTMLElement): void {
         const runs = read_text(editor); let left = 4000
@@ -412,18 +412,20 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         focus_controls()
         if (graph_key && (document.activeElement?.closest('.desk_map_text[contenteditable="true"]') || text_range?.commonAncestorContainer.isConnected && focus_tools.contains(document.activeElement))) return
         const graph_value = graph(); current_graph = graph_value
-        const key = JSON.stringify([graph_value, document_state.positions, document_state.routes, document_state.decorations, config, selected, focused_node, editing, readonly])
+        const key = JSON.stringify([graph_value, document_state.positions, document_state.routes, document_state.decorations, selected, focused_node, editing, readonly])
         if (key === graph_key) return
         graph_key = key
         const focused = (document.activeElement as HTMLElement)?.closest<HTMLElement>("[data-map-id]")?.dataset.mapId
         // Computes lay themselves out as a tree (router on top, children below); a saved position always wins.
-        const tree = kind === "computes" ? tree_layout(graph_value, cell * 4, cell * 3, cell, cell * 3) : null
+        const tree = kind === "computes" ? tree_layout(graph_value, cell * 4, cell * 4, cell, cell * 3) : null
         nodes = place_nodes(graph_value, map.dataset.mapLayout || (kind === "people" ? "tree" : "graph")).map(node => {
             const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 8 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
-            const height = kind === "versions" ? (node.name.length > 30 ? 96 : 72) + (node.info ? 24 : 0) : kind === "computes" || kind === "overview" ? cell * 3 : kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
+            const height = kind === "versions" ? (node.name.length > 30 ? 96 : 72) + (node.info ? 24 : 0) : kind === "computes" && node.kind === "router" ? cell * 4 : kind === "computes" || kind === "overview" ? cell * 3 : kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
             const at = kind === "computes" && !editing ? undefined : document_state.positions[node.id]
             const auto = tree?.get(node.id)
-            return Object.assign({ ...node, x: snap(auto ? auto.x + cell : node.x), y: snap(auto ? auto.y + cell : node.y), width, height }, at)
+            const sized = Object.assign({ ...node, x: snap(auto ? auto.x + cell : node.x), y: snap(auto ? auto.y + cell : node.y), width, height }, at)
+            if (kind === "computes" && node.kind === "router") sized.height = Math.max(sized.height, height)
+            return sized
         })
         // Keep unchanged resource cards connected: detaching an animated SVG restarts its timeline.
         const old_cards = new Map([...canvas.querySelectorAll<HTMLElement>(":scope > [data-map-id]")].map(card => [card.dataset.mapId!, card]))
@@ -438,7 +440,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         draw_edges()
         for (const [index, node] of nodes.entries()) {
             const { x, y, width, height, ...content } = node
-            const content_key = JSON.stringify([serial, content, document_state.positions[node.id]?.preview, editing, readonly, config, previews.get(node.id)?.url])
+            const content_key = JSON.stringify([serial, content, document_state.positions[node.id]?.preview, editing, readonly, previews.get(node.id)?.url])
             const previous = old_cards.get(node.id)
             if (previous?.dataset.mapContent === content_key) {
                 Object.assign(previous.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` })
@@ -496,7 +498,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
                 else if (node.icon && map_image_icon(node.icon)) { const image = el("img", "desk_map_icon"); image.src = node.icon; image.alt = ""; head.append(image) } else head.append(icon)
             }
             const label = el(node.link ? "a" : "span", "desk_map_node_name", node.name); if (label instanceof HTMLAnchorElement) label.href = node.kind === "desktop" ? "#map-desktop" : safe_link(node.link!); label.title = node.name; head.append(label)
-            if (node.info && !["files", "people", "chats", "sessions"].includes(kind)) head.append(el("p", "desk_map_node_info", node.info))
+            if (node.info && !(kind === "computes" && node.kind === "router" && node.active) && !["files", "people", "chats", "sessions"].includes(kind)) head.append(el("p", "desk_map_node_info", node.info))
             if (kind === "files") {
                 const preview = el("button", "desk_map_preview_toggle"); preview.type = "button"; preview.ariaLabel = text("map_preview"); preview.setAttribute("aria-pressed", String(document_state.positions[node.id]?.preview === true)); preview.append(control_icon("eye")); head.append(preview)
                 preview.disabled = readonly || !editing
@@ -559,21 +561,27 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         void preview_file(node.id.slice(5)).then(async blob => { if (!blob || signal.aborted || revision !== serial) return; const content = { url: URL.createObjectURL(blob), mime: blob.type, text: /^(text\/|application\/)/.test(blob.type) ? (await blob.slice(0, 32000).text()) : undefined }; if (signal.aborted || revision !== serial) { URL.revokeObjectURL(content.url); return }; previews.set(node.id, content); force() }).catch(() => {})
     }
     function configure(card: HTMLElement, node: Map_Node): void {
-        // Computes: the selected node shows its settings by itself, so there is no Configure button to press.
-        const auto = kind === "computes"
-        const button = el("button", "desk_map_configure"); button.type = "button"; button.textContent = text("map_configure"); button.setAttribute("aria-expanded", String(config === node.id)); if (!auto) card.querySelector(".desk_map_node_head")!.append(button)
-        button.addEventListener("click", () => {
-            config = config === node.id ? "" : node.id
-            if (config) source_entry(node.id)?.querySelector<HTMLElement>(":scope > details > summary")?.click()
-            force()
-        }, { signal })
-        if (auto ? !node.active : config !== node.id) return
+        if (!node.active) return
         const original = source_entry(node.id)?.querySelector<HTMLElement>(":scope > details > .desk_side_item_body"), form = el("div", "desk_map_configuration desk_computes_menu")
+        const head = card.querySelector<HTMLElement>(".desk_map_node_head")!
         for (const control of original?.querySelectorAll<HTMLInputElement>("input") || []) {
+            const apply = (value: string, checked: boolean) => {
+                const actual = [...(source_entry(node.id)?.querySelectorAll<HTMLInputElement>("input") || [])].find(input => input.ariaLabel === control.ariaLabel)
+                if (actual) { actual.value = value; actual.checked = checked; actual.dispatchEvent(new Event("change", { bubbles: true })) }
+            }
+            if (node.kind === "router" && control.type === "checkbox") {
+                const toggle = el("button", "desk_map_internet"), icon = el("span", "desk_files_icon", state.data?.icons?.web || "")
+                toggle.type = "button"; toggle.ariaLabel = control.ariaLabel; toggle.title = control.ariaLabel || ""; toggle.setAttribute("aria-pressed", String(control.checked)); toggle.disabled = control.disabled
+                icon.setAttribute("aria-hidden", "true"); toggle.append(icon)
+                toggle.addEventListener("click", () => apply(control.value, toggle.getAttribute("aria-pressed") !== "true"), { signal })
+                head.append(toggle)
+                continue
+            }
             const label = el("label", "", control.ariaLabel || ""), clone = control.cloneNode(true) as HTMLInputElement; clone.id = ""; clone.value = control.value; clone.checked = control.checked
-            clone.addEventListener("change", () => { const actual = [...(source_entry(node.id)?.querySelectorAll<HTMLInputElement>("input") || [])].find(input => input.ariaLabel === clone.ariaLabel); if (actual) { actual.value = clone.value; actual.checked = clone.checked; actual.dispatchEvent(new Event("change", { bubbles: true })) } }, { signal }); label.append(clone); form.append(label)
+            clone.addEventListener("change", () => apply(clone.value, clone.checked), { signal }); label.append(clone); form.append(label)
         }
-        card.append(form)
+        if (node.kind === "router") head.append(form)
+        else card.append(form)
     }
     // The list's own New / Delete buttons do the real work (create, confirm, persist); the map's buttons press them for the picked node.
     const proxy = (action: string): HTMLButtonElement | null => desk.querySelector<HTMLButtonElement>(`.desk_menu_options[data-options-for="desk:computes"] button[data-compute-action="${action}"]`)
@@ -1009,7 +1017,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         const next_page = pages.find(item => item.dataset.path === active?.dataset.path) || null, next_map = next_page?.querySelector<HTMLElement>(".desk_map") || null
         if (next_map !== map || next_page !== page) {
             if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
-            save_now(); map = next_map; page = next_page; config = ""; selected = ""; desktop_scope = ""; file_path = ""
+            save_now(); map = next_map; page = next_page; selected = ""; desktop_scope = ""; file_path = ""
             kind = map?.dataset.mapKind || (page?.dataset.path === "desk:computes" ? "computes" : page?.dataset.path === "desk:windows" ? "windows" : page?.dataset.versionUrl ? "versions" : page?.dataset.path?.startsWith("file:") && map?.hasAttribute("data-map-auto") ? "files" : /people/i.test(page?.dataset.menuName || "") ? "people" : page?.dataset.path === "desk:options" ? "options" : "generic")
             readonly = !!map?.hasAttribute("data-map-readonly") || ["versions", "people"].includes(kind)
             if (kind === "overview") {

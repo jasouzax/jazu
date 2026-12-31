@@ -45,6 +45,19 @@ for (const width of [1440, 390]) test(`footer page editing, history, preview, ba
     const height = await footer.evaluate(node => node.getBoundingClientRect().height)
     await editor.getByRole('button', { name: 'Edit', exact: true }).click()
     expect(await footer.evaluate(node => node.getBoundingClientRect().height)).toBe(height)
+    await expect(footer).toHaveCSS('display', 'grid')
+    const groups = footer.locator('.site_foot_group:visible')
+    const group_bounds = await groups.evaluateAll(nodes => nodes.map(node => { const rect = node.getBoundingClientRect(); return { y: rect.y, height: rect.height } }))
+    expect(new Set(group_bounds.map(rect => rect.height)).size).toBe(1)
+    for (const rect of group_bounds) {
+        const bounds = (await footer.boundingBox())!
+        expect(rect.y).toBeGreaterThanOrEqual(bounds.y)
+        expect(rect.y + rect.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    }
+    const preview = editor.getByRole('button', { name: 'Preview', exact: true })
+    await expect(preview).toHaveCSS('border-top-left-radius', '0px')
+    await expect(preview).toHaveCSS('border-top-right-radius', '0px')
+
     await expect(page.locator('.site_foot_source')).toHaveText('node home')
     const save = editor.getByRole('button', { name: 'Save', exact: true }), undo = editor.getByRole('button', { name: 'Undo', exact: true }), redo = editor.getByRole('button', { name: 'Redo', exact: true })
     await expect(save).toBeDisabled(); await expect(undo).toBeDisabled(); await expect(redo).toBeDisabled()

@@ -72,6 +72,14 @@ test('short paper actions live in the site footer and survive footer replacement
     await expect(bar.getByRole('button', { name: /Section/ })).toHaveCount(0)
     await expect(bar).not.toContainText('Edit mode')
     const bounds = (await footer.boundingBox())!
+    const group_bounds = await footer.locator('.site_foot_group:visible').evaluateAll(groups => groups.map(group => { const rect = group.getBoundingClientRect(); return { y: rect.y, height: rect.height } }))
+    expect(new Set(group_bounds.map(rect => rect.height)).size).toBe(1)
+    for (const rect of group_bounds) {
+        expect(rect.y).toBeGreaterThanOrEqual(bounds.y)
+        expect(rect.y + rect.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    }
+    await expect(bar.getByRole('button', { name: 'Preview', exact: true })).toHaveCSS('border-top-left-radius', '0px')
+
     expect(Math.abs(bounds.y + bounds.height - await page.evaluate(() => innerHeight))).toBeLessThanOrEqual(2)
     const paper = (await overview.locator('.research_paper').boundingBox())!
     expect(bounds.y - paper.y - paper.height).toBeGreaterThan(100)
