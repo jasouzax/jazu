@@ -11,7 +11,7 @@ import { init_connect_folder } from "../fs/personal.ts"
 import { init_pager } from "./pager.ts"
 import { bind_desk } from "../index.ts"
 import { init_print } from "./print.ts"
-import { init_blog_media } from "../blog/player.ts"
+import { init_note_media } from "../notes/player.ts"
 import { begin_loading, finish_loading, boot_css_ready, wait_resources } from "./loading.ts"
 import { init_header } from "./header.ts"
 import { site_url, absolutize_document } from "./root.ts"
@@ -77,7 +77,7 @@ init_connect_folder()
 init_pager()
 bind_desk()
 init_print()
-init_blog_media()
+init_note_media()
 init_sfx()
 sync_theme_radios()
 init_header()

@@ -6,10 +6,10 @@ import { html_preview } from "../../shared/html_preview.ts"
 test("HTML previews use the document's public directory and honor an authored relative base", () => {
     const parse = new DOMParser() as unknown as globalThis.DOMParser
     for (const [source, expected] of [
-        ['<html><head></head><body><img src="figure.png"></body></html>', "https://example.com/srv/blogs/post/article.html"],
-        ['<html><head><base href="images/"></head><body><img src="figure.png"></body></html>', "https://example.com/srv/blogs/post/images/"],
+        ['<html><head></head><body><img src="figure.png"></body></html>', "https://example.com/srv/notes/post/article.html"],
+        ['<html><head><base href="images/"></head><body><img src="figure.png"></body></html>', "https://example.com/srv/notes/post/images/"],
     ]) {
-        const result = html_preview(source, "file:///srv/blogs/post/article.html", "https://example.com", parse)
+        const result = html_preview(source, "file:///srv/notes/post/article.html", "https://example.com", parse)
         const document = parse.parseFromString(result, "text/html")
         assert.equal(document.querySelector("base")!.getAttribute("href"), expected)
         assert.equal(document.querySelectorAll("base").length, 1)

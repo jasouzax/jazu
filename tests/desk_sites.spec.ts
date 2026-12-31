@@ -260,7 +260,7 @@ test("the network preset presents the shared Computes graph through its Sites ma
 test("Sites and the header share root routes with Events nested separately from Portfolio", async ({ page }) => {
     await page.goto("/")
     const roots = await page.locator('.desk_side_page[data-path="site:pages"] > .desk_side_item').evaluateAll(items => items.map(item => item.getAttribute("data-entry-id")?.slice(5)))
-    expect(roots).toEqual(["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/blogs", "/projects"])
+    expect(roots).toEqual(["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/notes", "/projects"])
     expect(await page.locator('#head_div .list_drop_li[data-nav-group] > a').evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual(roots)
     await expect(page.locator('[data-entry-id="site:/"] .desk_side_item')).toHaveCount(0)
     expect(await page.locator('[data-entry-id="site:/events"] .desk_side_item').count()).toBeGreaterThan(0)

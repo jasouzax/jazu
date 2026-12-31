@@ -76,7 +76,7 @@ Resolved followups:
   select a different compute. The manual catalog, TypeScript overlays and
   provenance gaps remain open under F25.
 
-- `tests/blog_media.spec.ts`: the existing scene renderer now runs alongside
+- `tests/note_media.spec.ts`: the existing scene renderer now runs alongside
   Sites content. The reader publishes H2/H3 headings, timeline JSON and ordered
   windows; SPA transitions transfer those nodes and fixed flags, retain drafts,
   and restore ordinary controls on exit. The existing player owns cleanup.

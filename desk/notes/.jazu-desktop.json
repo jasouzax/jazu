@@ -29,13 +29,13 @@
   "routes": {},
   "decorations": [
     {
-      "id": "blog-title",
+      "id": "note-title",
       "kind": "text",
       "x": 40,
       "y": 0,
       "width": 1200,
       "height": 40,
-      "text": "blog/ · implementation helpers",
+      "text": "note/ · implementation helpers",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -43,13 +43,13 @@
       "align": "nw",
       "runs": [
         {
-          "text": "blog/ · implementation helpers",
+          "text": "note/ · implementation helpers",
           "bold": true
         }
       ]
     },
     {
-      "id": "blog-intro",
+      "id": "note-intro",
       "kind": "text",
       "x": 40,
       "y": 80,
@@ -63,7 +63,7 @@
       "align": "nw"
     },
     {
-      "id": "blog-panel-0",
+      "id": "note-panel-0",
       "kind": "rectangle",
       "x": 0,
       "y": 120,
@@ -75,7 +75,7 @@
       "fill": false
     },
     {
-      "id": "blog-group-0",
+      "id": "note-group-0",
       "kind": "text",
       "x": 40,
       "y": 120,
@@ -95,7 +95,7 @@
       ]
     },
     {
-      "id": "blog-about-player.ts",
+      "id": "note-about-player.ts",
       "kind": "text",
       "x": 40,
       "y": 200,
@@ -109,7 +109,7 @@
       "align": "nw"
     },
     {
-      "id": "blog-about-assets.ts",
+      "id": "note-about-assets.ts",
       "kind": "text",
       "x": 440,
       "y": 200,
@@ -123,7 +123,7 @@
       "align": "nw"
     },
     {
-      "id": "blog-about-canvas.ts",
+      "id": "note-about-canvas.ts",
       "kind": "text",
       "x": 840,
       "y": 200,
@@ -137,7 +137,7 @@
       "align": "nw"
     },
     {
-      "id": "blog-edge-player.ts-assets.ts",
+      "id": "note-edge-player.ts-assets.ts",
       "kind": "elbow",
       "x": 360,
       "y": 160,
@@ -161,7 +161,7 @@
       "end_style": "arrow"
     },
     {
-      "id": "blog-panel-1",
+      "id": "note-panel-1",
       "kind": "rectangle",
       "x": 0,
       "y": 320,
@@ -173,7 +173,7 @@
       "fill": false
     },
     {
-      "id": "blog-group-1",
+      "id": "note-group-1",
       "kind": "text",
       "x": 40,
       "y": 320,
@@ -193,7 +193,7 @@
       ]
     },
     {
-      "id": "blog-about-export.ts",
+      "id": "note-about-export.ts",
       "kind": "text",
       "x": 40,
       "y": 400,
@@ -207,7 +207,7 @@
       "align": "nw"
     },
     {
-      "id": "blog-note",
+      "id": "note-note",
       "kind": "text",
       "x": 40,
       "y": 560,

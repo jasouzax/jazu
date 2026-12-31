@@ -28,7 +28,7 @@
 
 **Objective.** Let a visitor browse the owner's experience, education, projects, certifications and competitions graphically, and instantly see each project through the skill they care about.
 
-**Solution.** The component has no attributes. Its **entries** are never hand-written: they are detected from every `<event>` (1.6) and every `<project>` and its `<slide>`s (1.5). Blogs are not part of it. Its **vocabulary** (which skills and stacks exist, how they look and group) is declared by its children. A skill or stack that entries reference but the expertise does not declare is not shown and has no alternate versions (a build warning is raised); a declared skill with no entries has an empty page. For example, without `<skill name="iot"/>` there is no IoT page and no slide has an IoT version.
+**Solution.** The component has no attributes. Its **entries** are never hand-written: they are detected from every `<event>` (1.6) and every `<project>` and its `<slide>`s (1.5). Notes are not part of it. Its **vocabulary** (which skills and stacks exist, how they look and group) is declared by its children. A skill or stack that entries reference but the expertise does not declare is not shown and has no alternate versions (a build warning is raised); a declared skill with no entries has an empty page. For example, without `<skill name="iot"/>` there is no IoT page and no slide has an IoT version.
 
 Filtering uses radio inputs placed before the content so selectors such as `#skill_iot:checked ~ .expertise_body .slide:not(.skill_iot)` work without JavaScript and without `:has()`. All geometry is computed at build time (2.4.4).
 

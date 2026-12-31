@@ -44,7 +44,7 @@ function crumb_menu(ctx: render_ctx, container: page, id?: string): child {
     const all = desktop ? ctx.model.pages.filter(page => page.lang === ctx.lang && page.path.startsWith("/desk/") && !page.path.slice(6).includes("/")) : menu_pages(ctx.model, container.path, ctx.lang),
         limit = ctx.model.config.dropdown_limit
     const group = (path: string) => ["/", "/privacy", "/sitemap"].includes(path) ? "main" : ["/desk", "/work", "/server"].includes(path) ? "public" : "personal"
-    const roots = ["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/blogs", "/projects"]
+    const roots = ["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/notes", "/projects"]
     if (main) all.sort((a, b) => (roots.includes(a.path) ? roots.indexOf(a.path) : roots.length) - (roots.includes(b.path) ? roots.indexOf(b.path) : roots.length))
     if (desktop) { const order = [...general]; all.sort((a, b) => (order.includes(a.path) ? order.indexOf(a.path) : order.length) - (order.includes(b.path) ? order.indexOf(b.path) : order.length)) }
     return (

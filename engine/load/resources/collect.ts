@@ -8,7 +8,7 @@ import type { site_model, page } from "../model.ts"
 import { report_error, report_warning } from "../../../shared/diag.ts"
 import { short_hash } from "../../../shared/util.ts"
 import { inside } from "../../../shared/paths.ts"
-import { blog_id } from "../../tags/blog.tsx"
+import { note_id } from "../../tags/note.tsx"
 
 export function collect_resources(model: site_model): void {
     const base = resolve(model.content_dir)
@@ -40,11 +40,11 @@ export function collect_resources(model: site_model): void {
         model.resources.set(url, source)
         return window ? `file://${url}` : url
     }
-    for (const page of [...model.pages, ...model.objects.map(node => ({ path: `/${node.tag}s/${node.tag === "blog" ? blog_id(node) : node.attrs.id}`, node }))]) {
+    for (const page of [...model.pages, ...model.objects.map(node => ({ path: `/${node.tag}s/${node.tag === "note" ? note_id(node) : node.attrs.id}`, node }))]) {
         const owner = `/srv/${page.path === "/" ? "pages/home" : page.path.slice(1)}`
         const owned_nodes = (node: xml_node, visit: (node: xml_node) => void): void => {
             visit(node)
-            for (const child of node.children) if (child.tag !== "blog") owned_nodes(child, visit)
+            for (const child of node.children) if (child.tag !== "note") owned_nodes(child, visit)
         }
         owned_nodes(page.node, node => {
             if (node.tag === "fig" && node.attrs.src) node.attrs.src = publish(node, node.attrs.src, owner, false)

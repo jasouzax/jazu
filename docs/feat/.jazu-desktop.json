@@ -73,7 +73,7 @@
       "width": 320,
       "height": 40
     },
-    "file:./blog-media.md": {
+    "file:./note-media.md": {
       "x": 40,
       "y": 720,
       "width": 320,
@@ -415,7 +415,7 @@
       "y": 400,
       "width": 320,
       "height": 120,
-      "text": "Projects, events and blogs;\nshared object behavior and output.",
+      "text": "Projects, events and notes;\nshared object behavior and output.",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -597,7 +597,7 @@
       "align": "nw"
     },
     {
-      "id": "feat-about-blog-media.md",
+      "id": "feat-about-note-media.md",
       "kind": "text",
       "x": 40,
       "y": 760,

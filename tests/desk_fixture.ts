@@ -23,7 +23,11 @@ export const test = base.extend({
     page: async ({ page }, use) => {
         const goto = page.goto.bind(page), reload = page.reload.bind(page)
         const ready = async () => {
-            await expect(page.locator("#main-content")).not.toHaveAttribute("inert", "", { timeout: 30000 })
+            // Poll the lifecycle flag without snapshotting the full Sites tree on each retry.
+            await page.waitForFunction(() => {
+                const main = document.getElementById("main-content")
+                return !!main && !main.inert
+            }, undefined, { timeout: 30000 })
         }
         page.goto = async (...args) => { const response = await goto(...args); await ready(); return response }
         page.reload = async (...args) => { const response = await reload(...args); await ready(); return response }

@@ -170,7 +170,7 @@ test("outlined mount fields replace Personal Home and accept home and root mount
     const computer = page.locator('[data-compute-id]').filter({ has: page.locator(':scope > details > summary > h3', { hasText: /^Computer 1$/ }) })
     const path = page.locator(".desk_wbox_head_path").first(); await path.fill("file:///srv"); await path.press("Enter")
     await expect(page.locator('.desk_wbox[data-plugin="folder"]')).toHaveCount(1)
-    await expect(page.locator('.desk_folder_tile[data-path="/srv/blogs"]')).toHaveCount(0)
+    await expect(page.locator('.desk_folder_tile[data-path="/srv/notes"]')).toHaveCount(0)
     await tools.getByRole("button", { name: "Filesystem", exact: true }).click(); await name.press("Enter")
     const fs = page.locator('[data-compute-id]').filter({ has: page.locator(':scope > details > summary > h3', { hasText: /^Filesystem 1$/ }) }), mount = fs.getByRole("textbox", { name: "Mount point", exact: true }), home = fs.getByRole("button", { name: "Mount at user home", exact: true })
     await expect(home).toHaveAttribute("aria-pressed", "false"); await home.click(); await expect(mount).toHaveValue("/home/user"); await expect(home).toHaveAttribute("aria-pressed", "true")

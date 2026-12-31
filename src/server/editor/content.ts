@@ -9,7 +9,7 @@ import type { Cms_Entry, Content_Block } from "../../../shared/content/editor.ts
 import { serialize_content, portable, check_block } from "./blocks.ts"
 import { content_tree, package_units, package_tags, content_path } from "./sources.ts"
 
-export const entry_tags = ["page", "project", "event", "blog"]
+export const entry_tags = ["page", "project", "event", "note"]
 const text_types = new Set([".md", ".markdown", ".txt", ".html", ".htm", ".css", ".scss", ".svg", ".json", ".js", ".ts", ".csv", ".yaml", ".yml"])
 export const revision_of = (source: string) => createHash("sha256").update(source).digest("hex")
 

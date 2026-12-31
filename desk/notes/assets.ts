@@ -1,6 +1,6 @@
 /* Decode published, same-origin media once; preview and export share the immutable decoded assets. */
 import { site_url } from "../site/root.ts"
-import type { Timeline } from "../../shared/blog/timeline.ts"
+import type { Timeline } from "../../shared/notes/timeline.ts"
 export type Assets = { images: Map<string, ImageBitmap>; audio: Map<string, AudioBuffer> }
 
 async function decode_image(data: ArrayBuffer, svg: boolean, signal: AbortSignal): Promise<ImageBitmap> {

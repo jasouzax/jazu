@@ -1,6 +1,6 @@
 /* Offline, backpressured WebCodecs encoding: no real-time screen recording or frame dropping. */
 import { Output, WebMOutputFormat, BufferTarget, CanvasSource, AudioBufferSource, Quality } from "mediabunny"
-import type { Timeline } from "../../shared/blog/timeline.ts"
+import type { Timeline } from "../../shared/notes/timeline.ts"
 import { render_frame } from "./canvas.ts"
 import { mix_audio, type Assets } from "./assets.ts"
 

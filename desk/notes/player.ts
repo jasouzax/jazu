@@ -1,6 +1,6 @@
 /* Scene preview owns its animation/audio lifecycle; export gets a separate canvas and cancellation signal. */
-import type { Timeline } from "../../shared/blog/timeline.ts"
-import { blog_labels } from "../../shared/blog/text.ts"
+import type { Timeline } from "../../shared/notes/timeline.ts"
+import { note_labels } from "../../shared/notes/text.ts"
 import { prepare_assets, release_assets, type Assets } from "./assets.ts"
 import { render_frame } from "./canvas.ts"
 import { render_video } from "./export.ts"
@@ -15,14 +15,14 @@ function abortable<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 function mount(panel: HTMLElement): () => void {
-    const timeline = JSON.parse(panel.querySelector("[data-blog-timeline]")!.textContent!) as Timeline & { text: Record<string, string> }
+    const timeline = JSON.parse(panel.querySelector("[data-note-timeline]")!.textContent!) as Timeline & { text: Record<string, string> }
     const canvas = panel.querySelector("canvas")!, context = canvas.getContext("2d")!
-    const play = panel.querySelector<HTMLButtonElement>("[data-blog-play]")!
-    const seek = panel.querySelector<HTMLInputElement>("[data-blog-seek]")!
-    const render = panel.querySelector<HTMLButtonElement>("[data-blog-render]")!
-    const cancel = panel.querySelector<HTMLButtonElement>("[data-blog-cancel]")!
-    const status = panel.querySelector<HTMLOutputElement>("[data-blog-status]")!
-    const labels = { ...blog_labels.en, ...timeline.text }
+    const play = panel.querySelector<HTMLButtonElement>("[data-note-play]")!
+    const seek = panel.querySelector<HTMLInputElement>("[data-note-seek]")!
+    const render = panel.querySelector<HTMLButtonElement>("[data-note-render]")!
+    const cancel = panel.querySelector<HTMLButtonElement>("[data-note-cancel]")!
+    const status = panel.querySelector<HTMLOutputElement>("[data-note-status]")!
+    const labels = { ...note_labels.en, ...timeline.text }
     const lifetime = new AbortController()
     let exporting: AbortController | null = null, assets: Assets = { images: new Map(), audio: new Map() }
     let prepared: Promise<Assets> | null = null, audio: AudioContext | null = null
@@ -36,7 +36,7 @@ function mount(panel: HTMLElement): () => void {
     const stop_audio = () => { sources.forEach(source => { try { source.stop() } catch {} }); sources = [] }
     const paint = () => { seek.value = String(position); render_frame(context, timeline, assets, position) }
     const stop = () => {
-        playing = false; cancelAnimationFrame(frame); stop_audio(); play.textContent = labels.blog_play
+        playing = false; cancelAnimationFrame(frame); stop_audio(); play.textContent = labels.note_play
     }
     const schedule_audio = () => {
         stop_audio()
@@ -70,9 +70,9 @@ function mount(panel: HTMLElement): () => void {
         void Promise.all([ready(), resumed]).then(() => {
             if (lifetime.signal.aborted) return
             playing = true; started = performance.now() - position * 1000
-            play.textContent = labels.blog_pause; status.textContent = ""
+            play.textContent = labels.note_pause; status.textContent = ""
             schedule_audio(); frame = requestAnimationFrame(tick)
-        }).catch(error => { if (!lifetime.signal.aborted) status.textContent = `${labels.blog_failed}: ${String(error.message || error)}` })
+        }).catch(error => { if (!lifetime.signal.aborted) status.textContent = `${labels.note_failed}: ${String(error.message || error)}` })
             .finally(() => { play.disabled = false })
     })
     seek.addEventListener("input", () => {
@@ -82,21 +82,21 @@ function mount(panel: HTMLElement): () => void {
     cancel.addEventListener("click", () => exporting?.abort())
     render.addEventListener("click", () => {
         if (exporting) return
-        if (!globalThis.VideoEncoder || !isSecureContext) { status.textContent = labels.blog_unsupported; return }
+        if (!globalThis.VideoEncoder || !isSecureContext) { status.textContent = labels.note_unsupported; return }
         stop(); exporting = new AbortController()
         const signal = AbortSignal.any([exporting.signal, lifetime.signal])
         render.disabled = true; play.disabled = true; seek.disabled = true; cancel.hidden = false
-        status.textContent = labels.blog_preparing
+        status.textContent = labels.note_preparing
         void (async () => {
             const decoded = await abortable(ready(), signal)
-            const blob = await render_video(timeline, decoded, { signal, progress: value => { status.textContent = `${labels.blog_rendering} ${Math.round(value * 100)}%` } })
+            const blob = await render_video(timeline, decoded, { signal, progress: value => { status.textContent = `${labels.note_rendering} ${Math.round(value * 100)}%` } })
             signal.throwIfAborted()
             const url = URL.createObjectURL(blob), link = document.createElement("a")
-            link.href = url; link.download = `${timeline.title.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 100) || "blog"}.webm`
+            link.href = url; link.download = `${timeline.title.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 100) || "note"}.webm`
             link.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000)
-            status.textContent = labels.blog_done
+            status.textContent = labels.note_done
         })().catch(error => {
-            if (!lifetime.signal.aborted) status.textContent = signal.aborted ? labels.blog_cancelled : `${labels.blog_failed}: ${String(error.message || error)}`
+            if (!lifetime.signal.aborted) status.textContent = signal.aborted ? labels.note_cancelled : `${labels.note_failed}: ${String(error.message || error)}`
         }).finally(() => {
             exporting = null; render.disabled = false; play.disabled = false; seek.disabled = false; cancel.hidden = true
         })
@@ -107,15 +107,15 @@ function mount(panel: HTMLElement): () => void {
     void prepare_assets(stills, lifetime.signal, false).then(result => {
         if (lifetime.signal.aborted || prepared) { release_assets(result); return }
         release_assets(assets); assets = result; paint()
-    }).catch(error => { if (!lifetime.signal.aborted) status.textContent = `${labels.blog_failed}: ${String(error.message || error)}` })
+    }).catch(error => { if (!lifetime.signal.aborted) status.textContent = `${labels.note_failed}: ${String(error.message || error)}` })
     return () => { lifetime.abort(); exporting?.abort(); stop(); release_assets(assets); void audio?.close() }
 }
 
-export function init_blog_media(): void {
+export function init_note_media(): void {
     let dispose: (() => void)[] = []
     const init = () => {
         dispose.forEach(cleanup => cleanup()); dispose = []
-        for (const panel of document.querySelectorAll<HTMLElement>(".blog_media")) dispose.push(mount(panel))
+        for (const panel of document.querySelectorAll<HTMLElement>(".note_media")) dispose.push(mount(panel))
     }
     document.addEventListener("jazu:page", init)
     init()

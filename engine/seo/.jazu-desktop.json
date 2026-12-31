@@ -239,7 +239,7 @@
       "y": 400,
       "width": 320,
       "height": 120,
-      "text": "Public blog entries by language.\nFeed paths and safe XML text\nshared by RSS/Atom generators.",
+      "text": "Public note entries by language.\nFeed paths and safe XML text\nshared by RSS/Atom generators.",
       "color": "primary",
       "border": "none",
       "background": "none",

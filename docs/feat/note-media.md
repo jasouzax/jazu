@@ -1,4 +1,4 @@
-# Blog scenes and media
+# Note scenes and media
 
 - [?] Nested scenes validate duration, colors and media URIs, publish local resources, and render readable headings with fixed interactive windows.
 - [?] Pure-time Canvas frames share a timeline between seekable preview and 1080p frame-by-frame VP9 WebCodecs export.
@@ -6,7 +6,7 @@
 - [?] Scene reading content integrates with book printing and source changes invalidate incremental page hashes.
 - [ ] Arbitrary scene renderer plugins and animated executable/diagram window projections.
 
-The implementation lives in `shared/blog`, `shared/content/tags/scene.ts`, `engine/tags/scene.tsx` and `desk/blog`. Authoring and runtime limits are documented in [blog content](../content/blog.md#scenes-and-video). Tests cover safe JSON, publication/privacy, nested split IDs, timing boundaries, printing, portrait reading, Canvas seek equality, actual 1080p/Opus file metadata and cancellation.
+The implementation lives in `shared/notes`, `shared/content/tags/scene.ts`, `engine/tags/scene.tsx` and `desk/notes`. Authoring and runtime limits are documented in [note content](../content/note.md#scenes-and-video). Tests cover safe JSON, publication/privacy, nested split IDs, timing boundaries, printing, portrait reading, Canvas seek equality, actual 1080p/Opus file metadata and cancellation.
 
 The pinned, unmodified Mediabunny dependency handles WebCodecs encoding and WebM muxing. Builds include its MPL-2.0 license and a versioned source-package notice under `assets/vendor/`.
 

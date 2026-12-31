@@ -11,7 +11,7 @@ export const field_text = (key: string, ja: boolean): { label: string, help: str
     return { label: row?.[ja ? 1 : 0] ?? words.charAt(0).toUpperCase() + words.slice(1), help: row?.[ja ? 3 : 2] ?? "" }
 }
 const tags: Record<string, [string, string]> = {
-    page: ["Page", "ページ"], project: ["Project", "プロジェクト"], event: ["Event", "イベント"], blog: ["Blog", "ブログ"], window: ["Window", "ウィンドウ"],
+    page: ["Page", "ページ"], project: ["Project", "プロジェクト"], event: ["Event", "イベント"], note: ["Note", "ノート"], window: ["Window", "ウィンドウ"],
 }
 /** A readable element name; names that are not listed keep their spelling, with a capital. */
 export const tag_text = (tag: string, ja: boolean): string => tags[tag]?.[ja ? 1 : 0] ?? tag.charAt(0).toUpperCase() + tag.slice(1).replace(/[_-]+/g, " ")

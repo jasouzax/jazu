@@ -2,7 +2,7 @@
 
 `desk/window/note.ts` selects Markdown editing/preview or the structured Jupyter editor in `note/notebook.ts`. The `notebook` plugin precedes the generic text fallback and handles `text/markdown` and `application/x-ipynb+json`. An `.ipynb` filename takes precedence over a generic JSON content type. Other JSON documents keep the ordinary text/hex editor.
 
-The shared document adapter is `shared/notebook.ts`; the data-only renderer is `shared/notebook/render.tsx`. Both static window generation and blog book printing use the same renderer. The format follows [Jupyter's notebook format](https://nbformat.readthedocs.io/en/latest/format_description.html).
+The shared document adapter is `shared/notebook.ts`; the data-only renderer is `shared/notebook/render.tsx`. Both static window generation and note book printing use the same renderer. The format follows [Jupyter's notebook format](https://nbformat.readthedocs.io/en/latest/format_description.html).
 
 ## Documents and preservation
 

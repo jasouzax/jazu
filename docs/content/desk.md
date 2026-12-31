@@ -1,6 +1,6 @@
 # `<desk>`, `<menu>`, `<entry>`, `<foot>`, `<window>`, `<map>`
 
-A desktop-like workspace: a side navigation panel plus tiled windows. One primitive serves `/desk`, `/projects`, `/blogs`, `/work` and any page. Back to [content guide](README.md).
+A desktop-like workspace: a side navigation panel plus tiled windows. One primitive serves `/desk`, `/projects`, `/notes`, `/work` and any page. Back to [content guide](README.md).
 
 ```xml
 <desk name="Desktop" icon="[desk]" info="Files and tools" auto="true">
@@ -9,13 +9,13 @@ A desktop-like workspace: a side navigation panel plus tiled windows. One primit
             <entry type="Folder" id="fs_home_user" name="user"/>
         </entry>
     </menu>
-    <window path="/srv/blogs/example/intro.md" type="text/markdown" view="true"/>
+    <window path="/srv/notes/example/intro.md" type="text/markdown" view="true"/>
 </desk>
 ```
 
 **What you write is the starting condition**, like a desktop that restores the same open windows. Visitors change it at runtime.
 
-- **Static menus** (a list of blogs): entries are hard-coded, rendered as real HTML links, indexable and working without JavaScript.
+- **Static menus** (a list of notes): entries are hard-coded, rendered as real HTML links, indexable and working without JavaScript.
 - **Live menus** (`path` is a URI source such as `file:///`): filled at runtime; need JavaScript.
 
 ## `<desk>`
@@ -23,7 +23,7 @@ A desktop-like workspace: a side navigation panel plus tiled windows. One primit
 | Attribute | Meaning |
 |---|---|
 | `icon`, `name`, `info`, `date` | Shown in the menu head |
-| `auto` | `bool`; grow with content and share the page scrollbar (blogs) instead of filling the viewport |
+| `auto` | `bool`; grow with content and share the page scrollbar (notes) instead of filling the viewport |
 | `fixed` | `bool`; preserve the initial window setup. Open requests reuse the focused window and retain its navigation history. Closing, splitting, minimizing, maximizing, moving and resizing windows are disabled. |
 | `options` | One-based window ID whose conversion settings open whenever the menu button opens the side panel. Presets start focused on the input and select its child after an upload. |
 

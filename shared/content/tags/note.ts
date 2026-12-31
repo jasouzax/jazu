@@ -1,9 +1,9 @@
-/* Authoring vocabulary for <blog>. */
+/* Authoring vocabulary for <note>. */
 import type { Tag_Rule } from "../rule.ts"
 
-export const blog_rule: Tag_Rule = {
+export const note_rule: Tag_Rule = {
     attrs: ["id","name","date","icon","info","lang","print","private","noindex","description"],
     required: ["id","name"],
-    children: ["menu","window","blog","scene"],
+    children: ["menu","window","note","scene"],
     bools: ["private", "noindex"],
 }

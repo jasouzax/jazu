@@ -1,4 +1,4 @@
-import { rss_xml } from "../../blogs/rss.xml.tsx"
+import { rss_xml } from "../../notes/rss.xml.tsx"
 import { feed_path } from "../../../seo/rss.ts"
 import type { Route_Context } from "../../types.ts"
 export function generate({ model, files }: Route_Context): void {

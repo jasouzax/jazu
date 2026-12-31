@@ -48,7 +48,7 @@
 | `icons list\|add\|check` | Inspect and extend the icon registry |
 | `theme build <name>`, `font build <theme>` | Build one theme or font |
 | `deploy --target pages\|worker\|all [--dry_run]` | Publish to the cloud |
-| `new page\|project\|event\|blog\|theme\|print <name>` | Scaffold content |
+| `new page\|project\|event\|note\|theme\|print <name>` | Scaffold content |
 | `clean` | Remove output and caches |
 
 On the personal server the same entry point also acts as the live build and repository hub (4.8).
@@ -57,7 +57,7 @@ On the personal server the same entry point also acts as the live build and repo
 
 **Objective.** Turn free-form files into one consistent, validated model of pages, languages and relations.
 
-**Solution.** Pipeline: read the files that changed (the first build reads all), wrap multi-root files, parse strict XML keeping line numbers for errors, validate against the schema, resolve (paths, parents and children for breadcrumbs, languages, generators expanded into pages: projects, events, blogs, the listings and the sitemap; skills and stacks detected from references and checked against the expertise vocabulary), expand text tokens, then pass the model to the generators. Errors name the file and line.
+**Solution.** Pipeline: read the files that changed (the first build reads all), wrap multi-root files, parse strict XML keeping line numbers for errors, validate against the schema, resolve (paths, parents and children for breadcrumbs, languages, generators expanded into pages: projects, events, notes, the listings and the sitemap; skills and stacks detected from references and checked against the expertise vocabulary), expand text tokens, then pass the model to the generators. Errors name the file and line.
 
 **Interface.** The XML schema (this document's attribute tables are its source), and the model types shared by all generators.
 

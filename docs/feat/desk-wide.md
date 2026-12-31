@@ -13,4 +13,4 @@
 
 - [?] Three-part footer: displayed-source connection status with app/desktop identity and native liveness before login, centered navigation, grouped page/project editing controls with unsaved-change badges, and authorized Discard/Publish controls with draft counts. See [footer runtime](../src/client.md#footer-environment-and-controls) and [editing lifecycle](../src/editor.md).
 
-Implementation and local commands: [editor guide](../src/editor.md). Verification entry points: `tests/desk_sites.spec.ts`, `tests/blog_media.spec.ts`, `tests/src/server/editor/index.test.ts`, `tests/cloud/api/editor.test.ts`, and `tests/shared/desk/menus.test.ts`.
+Implementation and local commands: [editor guide](../src/editor.md). Verification entry points: `tests/desk_sites.spec.ts`, `tests/note_media.spec.ts`, `tests/src/server/editor/index.test.ts`, `tests/cloud/api/editor.test.ts`, and `tests/shared/desk/menus.test.ts`.

@@ -18,7 +18,7 @@ function fixture() {
         { cell_type: "markdown", metadata: {}, source: "# Published notebook" },
         { cell_type: "code", metadata: {}, source: "print(1)", execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: "1\n" }] },
     ] })
-    const page = { path: "/blogs/example", name: "Example", lang: "en", noindex: false, node: { attrs: { print: "book" }, children: [{ tag: "desk", children: [node] }] } } as unknown as page
+    const page = { path: "/notes/example", name: "Example", lang: "en", noindex: false, node: { attrs: { print: "book" }, children: [{ tag: "desk", children: [node] }] } } as unknown as page
     const model = { config, pages: [page], resources: new Map(), prints: parse_xml('<print name="book" layout="book" lang="*"/>', "print.xml") } as site_model
     return { ctx: { model, page, lang: "en", expertise: null }, node }
 }

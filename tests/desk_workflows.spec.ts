@@ -145,7 +145,7 @@ test("account icons, passkey group and Computes items share menu geometry in bot
     await page.route("**/api/_/auth/passkeys", route => route.fulfill({ json: { keys: [{ id: "ui-key", name: "Laptop", created_at: 0 }], recent: true, owner_locked: false } }))
     await page.goto("/desk")
     await page.locator("#head_div > summary").click()
-    for (const name of ["Blogs", "Projects"]) await expect(page.locator("#head_div").getByRole("link", { name, exact: true }).locator(".list_drop_icon")).not.toBeEmpty()
+    for (const name of ["Notes", "Projects"]) await expect(page.locator("#head_div").getByRole("link", { name, exact: true }).locator(".list_drop_icon")).not.toBeEmpty()
     await page.locator("#head_div > summary").click()
     await page.locator("#head_menu > summary").click()
     await page.locator('.desk_side_tabs_drop[data-path="desk:computes"] > summary').click()

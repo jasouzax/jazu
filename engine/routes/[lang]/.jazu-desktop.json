@@ -1,7 +1,7 @@
 {
   "version": 1,
   "positions": {
-    "file:./blogs": {
+    "file:./notes": {
       "x": 40,
       "y": 160,
       "width": 320,
@@ -83,7 +83,7 @@
       ]
     },
     {
-      "id": "routes-[lang]-about-blogs",
+      "id": "routes-[lang]-about-notes",
       "kind": "text",
       "x": 40,
       "y": 200,

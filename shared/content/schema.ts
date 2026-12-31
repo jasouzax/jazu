@@ -12,7 +12,7 @@ import { valid_project_author } from "./project_authors.ts"
 
 import type { Tag_Rule } from "./rule.ts"
 import { action_rule } from "./tags/action.ts"
-import { blog_rule } from "./tags/blog.ts"
+import { note_rule } from "./tags/note.ts"
 import { case_rule } from "./tags/case.ts"
 import { component_rule } from "./tags/component.ts"
 import type { Extensions } from "./extensions.ts"
@@ -50,7 +50,7 @@ import { scene_rule } from "./tags/scene.ts"
 
 export const rules: Record<string, Tag_Rule> = {
     action: action_rule,
-    blog: blog_rule,
+    note: note_rule,
     case: case_rule,
     component: component_rule,
     desk: desk_rule,
@@ -84,7 +84,7 @@ export const rules: Record<string, Tag_Rule> = {
     window: window_rule,
     scene: scene_rule,
 }
-export const root_tags = ["page","theme","project","event","blog","print","plugin"]
+export const root_tags = ["page","theme","project","event","note","print","plugin"]
 
 function check_node(node: xml_node, diag: diagnostics, extensions?: Extensions): void {
     if (hero_html.has(node.tag)) {

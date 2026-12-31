@@ -16,7 +16,7 @@ export function new_entry(tag: string, title: string, lang: string, today: strin
     const attrs = Object.fromEntries([...keys].map(key => [key, values[key] ?? ""]))
     // New entries are saved in content/cms/, so their relative paths start there.
     const path = `${id}/index.md`
-    const children = tag === "blog" || tag === "project" ? [window_of(path)] : []
+    const children = tag === "note" || tag === "project" ? [window_of(path)] : []
     return { block: { tag, attrs, text: "", children }, starters: children.length ? [{ file: `content/cms/${path}`, text: `# ${title}\n` }] : [] }
 }
 

@@ -9,7 +9,7 @@ const browser=await chromium.launch({channel:'chrome'}),context=await browser.ne
 await context.addInitScript(theme=>{localStorage.setItem('jazu_theme',theme);localStorage.setItem('jazu_mode','auto')},theme);
 const results=[];let errors=[];page.on('pageerror',e=>errors.push(e.message));
 mkdirSync(out,{recursive:true});
-const screenshots=new Set(['/','/privacy','/sitemap','/work','/server','/projects/stesis','/blogs/chaos-theory','/events/usa','/desk','/desk/network','/desk/image-editor','/desk/python','/404.html','/offline.html','/ja','/ja/sitemap']);
+const screenshots=new Set(['/','/privacy','/sitemap','/work','/server','/projects/stesis','/notes/chaos-theory','/events/usa','/desk','/desk/network','/desk/image-editor','/desk/python','/404.html','/offline.html','/ja','/ja/sitemap']);
 async function metrics(){return page.evaluate(()=>{
  const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&!e.closest('[hidden],template')};
  const name=e=>e.getAttribute('aria-label')||(e.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' ').trim()||e.getAttribute('title')||e.textContent?.trim()||'';

@@ -1,10 +1,10 @@
 /* Real browser print layout, language isolation, PDF generation and SPA stylesheet changes. */
 import { test, expect } from "./desk_fixture.ts"
 
-for (const theme of ["default", "memory"]) test(`blogs print a book and return to interactive reading in ${theme}`, async ({ page }) => {
+for (const theme of ["default", "memory"]) test(`notes print a book and return to interactive reading in ${theme}`, async ({ page }) => {
     await page.addInitScript(theme => localStorage.setItem("jazu_theme", theme), theme)
-    await page.goto("/blogs/chaos-theory")
-    const book = page.locator(".blog_book")
+    await page.goto("/notes/chaos-theory")
+    const book = page.locator(".note_book")
     await expect(book).toBeHidden()
     await expect(page.locator(".desk")).toBeVisible()
     await page.emulateMedia({ media: "print" })
@@ -17,14 +17,14 @@ for (const theme of ["default", "memory"]) test(`blogs print a book and return t
     await expect(book.locator(".book_chapter")).toContainText("logistic map")
     await expect(book).toHaveCSS("overflow", "visible")
     await expect(book).toHaveCSS("color", "rgb(0, 0, 0)")
-    const pdf = await page.pdf({ path: `.cache/blog-book-${theme}.pdf`, preferCSSPageSize: true })
+    const pdf = await page.pdf({ path: `.cache/note-book-${theme}.pdf`, preferCSSPageSize: true })
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-")
     expect(pdf.length).toBeGreaterThan(5000)
-    await page.screenshot({ path: `.cache/blog-book-${theme}.png`, fullPage: true })
+    await page.screenshot({ path: `.cache/note-book-${theme}.png`, fullPage: true })
     await page.emulateMedia({ media: "screen" })
     await expect(book).toBeHidden()
     await expect(page.locator(".desk")).toBeVisible()
-    await page.goto("/ja/blogs/chaos-theory")
+    await page.goto("/ja/notes/chaos-theory")
     await page.emulateMedia({ media: "print" })
     await expect(book.locator(".book_contents h2")).toHaveText("目次")
     await expect(book.locator(".book_cover h1")).toHaveText("カオス理論を描く")

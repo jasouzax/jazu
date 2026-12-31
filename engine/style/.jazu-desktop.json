@@ -43,7 +43,7 @@
       "width": 320,
       "height": 40
     },
-    "file:./blog.ts": {
+    "file:./note.ts": {
       "x": 1240,
       "y": 360,
       "width": 320,
@@ -249,7 +249,7 @@
       "y": 400,
       "width": 320,
       "height": 120,
-      "text": "Body classes and page CSS.\nEmits content/print/blog styles\nas hashed page assets.",
+      "text": "Body classes and page CSS.\nEmits content/print/note styles\nas hashed page assets.",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -285,13 +285,13 @@
       "align": "nw"
     },
     {
-      "id": "style-about-blog.ts",
+      "id": "style-about-note.ts",
       "kind": "text",
       "x": 1240,
       "y": 400,
       "width": 320,
       "height": 120,
-      "text": "Shared blog scene reading CSS.\nKeeps articles scrolling across\norientations and selected skins.",
+      "text": "Shared note scene reading CSS.\nKeeps articles scrolling across\norientations and selected skins.",
       "color": "primary",
       "border": "none",
       "background": "none",

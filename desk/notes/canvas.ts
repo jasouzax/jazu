@@ -1,5 +1,5 @@
 /* Every frame depends only on the timeline, decoded assets, dimensions and requested time. */
-import { scene_at, type Timeline } from "../../shared/blog/timeline.ts"
+import { scene_at, type Timeline } from "../../shared/notes/timeline.ts"
 import type { Assets } from "./assets.ts"
 
 export function render_frame(context: CanvasRenderingContext2D, timeline: Timeline, assets: Assets, time: number): void {

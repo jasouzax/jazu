@@ -17,10 +17,10 @@ branding and third-party components.
 
 | Part | What it is | Where |
 |---|---|---|
-| **Content** | The owner writes plain XML/Markdown/SCSS: pages, projects, events, blogs, themes, plugins, print layouts. Folder names carry no meaning; the root tag does. | `content/` → [content guide](docs/content/README.md) |
+| **Content** | The owner writes plain XML/Markdown/SCSS: pages, projects, events, notes, themes, plugins, print layouts. Folder names carry no meaning; the root tag does. | `content/` → [content guide](docs/content/README.md) |
 | **Engine** | A TypeScript CLI that validates content and generates a fully static, multilingual, SEO-complete website with incremental rebuilds. TSX generators produce HTML *and* a compact JSON tree for instant client-side navigation. | `src/` → [engine](docs/src/engine.md), [web generation](docs/src/web.md) |
 | **Themes** | Same DOM, many looks: CSS + generated icon/text fonts + optional canvas script, switched live, with an inline skeleton so no page is ever blank. | [themes](docs/content/theme.md) |
-| **Desk** | A desktop-like workspace in the browser (`/desk`, project and blog desks): tiled windows, file manager, editors, and a real BusyBox shell and C programs compiled to WebAssembly, running over a shared virtual filesystem. A visitor's files never leave their browser. | [desk runtime](docs/src/desk.md) |
+| **Desk** | A desktop-like workspace in the browser (`/desk`, project and note desks): tiled windows, file manager, editors, and a real BusyBox shell and C programs compiled to WebAssembly, running over a shared virtual filesystem. A visitor's files never leave their browser. | [desk runtime](docs/src/desk.md) |
 | **Cloud** | Static files on Cloudflare Pages; one Worker routes subdomains, large media (R2) and a versioned JSON API; D1/KV hold data. Everything is provisioned by Terraform. The site keeps working if every owner-run server is offline. | [nodes](docs/arch/nodes.md), [infrastructure](docs/arch/cloudflare.md) |
 | **Personal server** | The owner's own machine, running this same repository, reachable only through Cloudflare Tunnel + Zero Trust: repository hub, XML-defined project CI/CD and synchronization, with AI agents planned. | [personal server](docs/feat/personal_server.md) |
 | **Work portal** | `/work`: Google sign-in and direct encrypted text chat with hibernating WebSockets, peer presence and site-wide notifications for Google accounts, with private Drive key storage and a server-recoverable client fallback when Drive is unavailable. Files, dashboards and receipts remain planned. | [work](docs/feat/work.md) |
@@ -72,7 +72,7 @@ Handy variants:
 | `npm run clean` | Remove manifest-marked `dist/` and `dist-*/` outputs and `.cache/` (including local toolchains and native build artifacts); stop local services first |
 | `npm run pack` | Write `codebase.zip` for sharing with AI agents (respects `.gitignore`; see the caveat below) |
 
-Useful URLs: `/` (portfolio), `/desk` (desktop; enter `pid:` in a window's source field for a shell), `/projects`, `/blogs`, `/work`, `/ja/` (Japanese).
+Useful URLs: `/` (portfolio), `/desk` (desktop; enter `pid:` in a window's source field for a shell), `/projects`, `/notes`, `/work`, `/ja/` (Japanese).
 
 ### Fresh checkout inputs
 

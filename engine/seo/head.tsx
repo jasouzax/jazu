@@ -50,8 +50,8 @@ function breadcrumb_node(model: site_model, page: page): object | null {
 
 function page_type(page: page): string {
     if (page.path.startsWith("/desk/")) return "SoftwareApplication"
-    if (page.path.startsWith("/blogs/")) return "BlogPosting"
-    if (page.path === "/blogs") return "Blog"
+    if (page.path.startsWith("/notes/")) return "Article"
+    if (page.path === "/notes") return "CollectionPage"
     if (page.path === "/") return "ProfilePage"
     return "WebPage"
 }
@@ -78,7 +78,7 @@ export function json_ld(model: site_model, page: page, theme_colors: [string, st
         }
     }
     if (modified) main.dateModified = modified
-    if (type === "BlogPosting") {
+    if (type === "Article") {
         main.headline = page.name
         main.mainEntityOfPage = url
         if (owner) {
@@ -154,8 +154,8 @@ export function managed_head(model: site_model, page: page, theme_colors: [strin
     const modified = page_lastmod(model, page)
     const twitter = model.config.seo.twitter.replace(/^@?/, "@")
     const lines: child[] = [
-        <link rel="alternate" type="application/rss+xml" title="Blog RSS" href={`${page.lang === model.config.default_language ? "" : `/${page.lang}`}/blogs/rss.xml`} data-seo=""/>,
-        <link rel="alternate" type="application/atom+xml" title="Blog Atom" href={`${page.lang === model.config.default_language ? "" : `/${page.lang}`}/blogs/atom.xml`} data-seo=""/>,
+        <link rel="alternate" type="application/rss+xml" title="Note RSS" href={`${page.lang === model.config.default_language ? "" : `/${page.lang}`}/notes/rss.xml`} data-seo=""/>,
+        <link rel="alternate" type="application/atom+xml" title="Note Atom" href={`${page.lang === model.config.default_language ? "" : `/${page.lang}`}/notes/atom.xml`} data-seo=""/>,
         meta("name", "description", description, true),
         meta("name", "keywords", keywords.join(", "), true),
         meta("name", "author", owner, true),
@@ -193,7 +193,7 @@ export function managed_head(model: site_model, page: page, theme_colors: [strin
         meta("property", "og:title", title, true),
         meta("property", "og:description", description, true),
         meta("property", "og:url", url, true),
-        meta("property", "og:type", page.path.startsWith("/blogs/") ? "article" : "website", true),
+        meta("property", "og:type", page.path.startsWith("/notes/") ? "article" : "website", true),
         meta("property", "og:locale", locale_of(model, page.lang), true),
         ...variants
             .filter((item) => item.lang !== page.lang)
@@ -204,7 +204,7 @@ export function managed_head(model: site_model, page: page, theme_colors: [strin
         meta("property", "og:image:width", cover.width ?? undefined, true),
         meta("property", "og:image:height", cover.height ?? undefined, true),
         meta("property", "og:image:alt", cover.alt, true),
-        page.path.startsWith("/blogs/") && modified
+        page.path.startsWith("/notes/") && modified
             ? meta("property", "article:modified_time", modified, true)
             : "",
         meta("name", "twitter:card", "summary_large_image", true),

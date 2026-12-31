@@ -47,7 +47,7 @@ npm run test:desk:browser        # desk: isolation, terminal, shared FS, program
 
 Output folders are under `.cache/` (ignored).
 
-Loading regressions poll root lifecycle markers (`data-skeleton` and `data-spa`) with `page.waitForFunction`, retaining their explicit deadlines. Whole-HTML locator assertions can build accessibility snapshots during polling; on the full Sites tree that traversal can delay the animation under test. Check visible content, focus, geometry and usable controls after the lifecycle wait rather than using whole-document accessibility snapshots as a readiness clock.
+Loading regressions poll root lifecycle markers (`data-skeleton` and `data-spa`) with `page.waitForFunction`, retaining their explicit deadlines. Whole-HTML locator assertions can build accessibility snapshots during polling; on the full Sites tree that traversal can delay the animation under test. The shared Desk fixture also polls `#main-content.inert` directly with its existing 30-second deadline, since its large Sites subtree can cause the same polling overhead. Check visible content, focus, geometry and usable controls after the lifecycle wait rather than using whole-document accessibility snapshots as a readiness clock.
 
 ## Not covered / how to verify manually
 

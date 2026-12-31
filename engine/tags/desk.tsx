@@ -290,6 +290,7 @@ export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: chil
     const pages = sides.map((side, index) => render_menu(ctx, side, index))
     const windows = window_infos(ctx, desk)
     const scenes = desk.children.some(child => child.tag === "scene")
+    const reader = scenes || ctx.page.path.startsWith("/notes/")
     const map_only = !windows.length && sides.some(side => child_nodes(side, "map").length)
     // Match init_desk's initial empty window before the boot skeleton is captured.
     if (!windows.length && !site_content) windows.push(empty_window_info(ctx))
@@ -305,10 +306,10 @@ export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: chil
         "data-environment": desk.attrs.environment,
         "data-network": desk.attrs.network,
         "data-cwd": desk.attrs.cwd,
-        "data-auto": scenes || !site_content && is_true(desk.attrs.auto) ? "" : undefined,
-        "data-fixed": scenes || !site_content && is_true(desk.attrs.fixed) ? "" : undefined,
+        "data-auto": reader || !site_content && is_true(desk.attrs.auto) ? "" : undefined,
+        "data-fixed": reader || !site_content && is_true(desk.attrs.fixed) ? "" : undefined,
         "data-runtime": runtime ? "" : undefined,
-        "data-map-initial": !scenes && (map_only || (site_content && (!ctx.page.path.startsWith("/desk/") || desk.attrs.network))) ? "" : undefined,
+        "data-map-initial": !reader && (map_only || (site_content && (!ctx.page.path.startsWith("/desk/") || desk.attrs.network))) ? "" : undefined,
         "data-site-desk": site_content ? "" : undefined
     }
     const side = (
@@ -328,7 +329,7 @@ export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: chil
     }
     return (
         <>
-            <article class={"desk article"} id={"desk"} data-blog-scenes={scenes ? "" : undefined} style={`--desk-initial-columns: ${initial_columns}; --desk-initial-rows: ${initial_rows}`} {...flags}>
+            <article class={"desk article"} id={"desk"} data-note-reader={reader ? "" : undefined} style={`--desk-initial-columns: ${initial_columns}; --desk-initial-rows: ${initial_rows}`} {...flags}>
                 {side}
                 {site_content}
                 {scenes ? [scene_player(ctx, scene_timeline(ctx, desk)), ...desk.children.map(node => reading(node))] : windows.map((info) => render_window(ctx, info, columns, windows.length))}

@@ -26,7 +26,7 @@
 
 **Objective.** Define one navigable URL, its identity in navigation and search, and its content.
 
-**Solution.** A page is a `<page>` element whose children are components (hero, expertise, desk) that become its sections or tabs. The same `path` may be defined several times with different `lang` values; they are alternates of one page. Pages for projects, events and blogs are generated (1.5-1.7) and need no `<page>`.
+**Solution.** A page is a `<page>` element whose children are components (hero, expertise, desk) that become its sections or tabs. The same `path` may be defined several times with different `lang` values; they are alternates of one page. Pages for projects, events and notes are generated (1.5-1.7) and need no `<page>`.
 
 **Interface.**
 

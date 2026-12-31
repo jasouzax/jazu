@@ -1,6 +1,6 @@
 import { project_children } from "./project.tsx"
 import { event_children } from "./event.tsx"
-import { blog_id, public_blogs } from "./blog.tsx"
+import { note_id, public_notes } from "./note.tsx"
 import { valid_subdomain_id } from "../../shared/content/ids.ts"
 import { relative } from "node:path"
 import type { xml_node } from "../../shared/content/xml.ts"
@@ -30,15 +30,15 @@ function page_of(model: site_model, node: xml_node): page {
 
 export function expand_objects(model: site_model): void {
     // Private objects never reach pages, navigation, search, resource publishing or expertise.
-    model.objects = model.objects.filter(node => node.attrs.private !== "true").flatMap(node => node.tag === "blog" ? public_blogs(node, model.config.default_language) : [node])
+    model.objects = model.objects.filter(node => node.attrs.private !== "true").flatMap(node => node.tag === "note" ? public_notes(node, model.config.default_language) : [node])
     for (const object of model.objects) {
         object.children = object.children.filter(node => node.attrs.private !== "true")
         const id = object.attrs.id
-        if (object.tag === "project" ? !valid_subdomain_id(id) : object.tag === "blog" ? !blog_id(object).split("/").every(part => /^[a-z0-9][a-z0-9_-]*$/.test(part)) : !/^[a-z0-9][a-z0-9_-]*$/.test(id ?? "")) {
+        if (object.tag === "project" ? !valid_subdomain_id(id) : object.tag === "note" ? !note_id(object).split("/").every(part => /^[a-z0-9][a-z0-9_-]*$/.test(part)) : !/^[a-z0-9][a-z0-9_-]*$/.test(id ?? "")) {
             report_error(model.diag, where_of(object), "id must be a safe URL segment")
             continue
         }
-        const path = `/${object.tag}s/${object.tag === "blog" ? blog_id(object) : id}`
+        const path = `/${object.tag}s/${object.tag === "note" ? note_id(object) : id}`
         const info = object_info(object)
         const children = object.children.filter(node => ["menu", "window", "scene"].includes(node.tag))
         if (object.tag === "event") event_children(object, children)
@@ -59,18 +59,18 @@ export function expand_objects(model: site_model): void {
         model.pages.push(page_of(model, node))
     }
     for (const lang of Object.keys(model.config.languages)) {
-        for (const kind of ["project", "blog"] as const) {
+        for (const kind of ["project", "note"] as const) {
             const path = `/${kind}s`
             if (model.pages.some(page => page.path === path && page.lang === lang)) continue
             const objects = model.objects.filter(node => node.tag === kind && node.attrs.lang === lang)
             const source = objects[0] ?? model.pages[0]?.node
             if (!source) continue
             const translated = ui_text(model, lang, `${kind}s`)
-            const name = translated === `${kind}s` ? kind === "project" ? "Projects" : "Blogs" : translated
+            const name = translated === `${kind}s` ? kind === "project" ? "Projects" : "Notes" : translated
             const entries = objects.map(node => element("entry", { name: node.attrs.name, info: object_info(node),
-                type: kind === "blog" ? "Post" : "Folder", link: `${path}/${kind === "blog" ? blog_id(node) : node.attrs.id}` }, node))
+                type: kind === "note" ? "Post" : "Folder", link: `${path}/${kind === "note" ? note_id(node) : node.attrs.id}` }, node))
             const map = element("map", { layout: "tree" }, source, objects.map(node => element("node", {
-                id: kind === "blog" ? blog_id(node) : node.attrs.id, name: node.attrs.name, link: `${path}/${kind === "blog" ? blog_id(node) : node.attrs.id}`,
+                id: kind === "note" ? note_id(node) : node.attrs.id, name: node.attrs.name, link: `${path}/${kind === "note" ? note_id(node) : node.attrs.id}`,
             }, node)))
             const icon = `[${kind}]`
             const menu = element("menu", { name, icon }, source, [...entries, map])

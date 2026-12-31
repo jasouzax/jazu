@@ -47,7 +47,7 @@ test("a project page without its own print uses the declared Overview layout", (
 test("printing requires a declaration for the overview menu, a public project and the exact language", () => {
     const xml = '<project id="example" lang="en" name="English only" date="2026"><research><point name="Intro"><p>Published</p></point></research></project>'
     assert.equal(render_research_paper(context(xml, "en", '<print name="research" lang="*" layout="research"/>')), null)
-    assert.equal(render_research_paper(context(xml, "en", '<print name="research" lang="*" layout="research" print="blog"/>')), null)
+    assert.equal(render_research_paper(context(xml, "en", '<print name="research" lang="*" layout="research" print="note"/>')), null)
     assert.equal(render_research_paper(context(xml, "ja")), null)
     assert.equal(render_research_paper(context(xml.replace('id="example"', 'id="example" private="true"'))), null)
     assert.equal(render_research_paper(context(xml.replace(/<research>.*<\/research>/, ""))), null)

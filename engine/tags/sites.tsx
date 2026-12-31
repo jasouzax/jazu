@@ -7,7 +7,7 @@ import { page_url, ui_text } from "../load/model.ts"
 export function site_desk(ctx: render_ctx, authored?: xml_node): xml_node {
     const text = (key: string) => ui_text(ctx.model, ctx.lang, `site_${key}`)
     const node = (tag: string, attrs: Record<string, string>, children: xml_node[] = []): xml_node => ({ tag, attrs, children, text: "", line: 0, file: ctx.page.node.file, parent: null })
-    const order = ["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/blogs", "/projects"]
+    const order = ["/", "/privacy", "/sitemap", "/desk", "/server", "/work", "/events", "/notes", "/projects"]
     const pages = ctx.model.pages.filter(page => page.lang === ctx.lang && !["/people", "/404"].includes(page.path)).sort((a, b) => {
         const rank = (path: string) => order.includes(path) ? order.indexOf(path) : order.length
         return rank(a.path) - rank(b.path) || a.path.localeCompare(b.path)

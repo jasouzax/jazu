@@ -25,25 +25,25 @@ test("create, translate, publish, add a feature page and change settings", { tim
         const send = (input: object) => editor.command({ path: "/", lang: "en", ...input } as any) as Promise<any>
         const publish = async () => send({ action: "publish", revision: (await send({ action: "drafts" })).revision })
 
-        for (const tag of ["page", "project", "event", "blog"]) {
+        for (const tag of ["page", "project", "event", "note"]) {
             const entry = new_entry(tag, `New ${tag}`, "en", "2026-12-23", rules[tag].required, new Set())
             for (const starter of entry.starters) await send({ action: "file_write", file: starter.file, text: starter.text })
             await send({ action: "cms_write", block: entry.block })
         }
-        const drafted = (await send({ action: "cms_list" })).entries.find((item: any) => item.key === "new-blog")
+        const drafted = (await send({ action: "cms_list" })).entries.find((item: any) => item.key === "new-note")
         assert.equal(drafted?.draft, true, "an unpublished entry is listed and marked")
         await publish()
         const listed = await send({ action: "cms_list" })
-        assert.equal(listed.entries.find((item: any) => item.key === "new-blog").draft, undefined)
-        const blog = listed.entries.find((item: any) => item.key === "new-blog")
-        assert(blog, "the new blog is listed")
+        assert.equal(listed.entries.find((item: any) => item.key === "new-note").draft, undefined)
+        const note = listed.entries.find((item: any) => item.key === "new-note")
+        assert(note, "the new note is listed")
 
-        const source = await send({ action: "cms_read", file: blog.file, entry: blog.index })
-        const japanese = translate_entry(source.block, blog.file, "ja")
+        const source = await send({ action: "cms_read", file: note.file, entry: note.index })
+        const japanese = translate_entry(source.block, note.file, "ja")
         for (const starter of japanese.starters) await send({ action: "file_write", file: starter.file, text: (await send({ action: "file_read", file: starter.from })).text })
         await send({ action: "cms_write", block: japanese.block })
         await publish()
-        assert.equal((await send({ action: "cms_list" })).entries.filter((item: any) => item.key === "new-blog").length, 2)
+        assert.equal((await send({ action: "cms_list" })).entries.filter((item: any) => item.key === "new-note").length, 2)
 
         const upload = await upload_file(input => editor.command(input), zip_blob(Object.entries(starter_files("team_block")).map(([name, text]) => ({ name, data: new TextEncoder().encode(text) }))))
         await send({ action: "package_install", upload, name: "team_block.zip" })

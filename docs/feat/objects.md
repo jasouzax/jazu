@@ -1,18 +1,19 @@
-# Projects, events and blogs
+# Projects, events and notes
 
 > Status checklist and technical contract. Overview of all features: [README.md](README.md). Developer entry: [../README.md](../README.md).
 
 - **Code:** `engine/tags/objects.ts`, `src/server/editor/`, `desk/menu/overview.ts`, `desk/menu/projects.ts`, `desk/menu/project_settings.ts`, `engine/tags/desk.tsx`
-- **Related guides:** [docs/content/project.md](../content/project.md), [docs/content/event.md](../content/event.md), [docs/content/blog.md](../content/blog.md)
+- **Related guides:** [docs/content/project.md](../content/project.md), [docs/content/event.md](../content/event.md), [docs/content/note.md](../content/note.md)
 - **Component numbers** such as `1.4` are stable ids used across the docs (index in [README.md](README.md#component-number-index)).
 
 ## Status
 
 - [?] RSS 2.0 and Atom feeds with per-language autodiscovery and private-page exclusion.
+- [?] Notes use `<note>`, `/notes` and localized feeds; fixed readers open directly or from Sites with a closable menu in landscape and portrait.
 
 `[x]` implemented and verified, `[ ]` still to do, `~~struck~~` cancelled or superseded. A checked parent needs all its children checked.
 
-- [x] Generate project, event and blog pages plus `/projects`, `/blogs` listings from roots (1.5–1.7)
+- [x] Generate project, event and note pages plus `/projects`, `/notes` listings from roots (1.5–1.7)
 - [x] Exclude private projects and slides from generated public resources and pages
 - [x] Project `<research>` block renders an Overview menu (nested points, readable paper map, block editor)
 - [?] The `print="overview"` research layout prints the Overview map as an IEEE paper from authored public research, with matching-language and private-project isolation.
@@ -92,10 +93,10 @@ Children:
 
 **Interface.** `<event id name sub date icon type skill stack featured info note image>` with child `<event>` for sub-events. `type` is `education`, `experience`, `certification`, `competition` or `other`.
 
-## 1.7 Blog `<blog>`
+## 1.7 Note `<note>`
 
 **Objective.** Let the owner publish technical writing that visitors can read and also run, edit and experiment with.
 
-**Solution.** A blog is a **generator**: one element produces the page `/blogs/{id}` and its `<desk auto="true">`; its files are `/srv/blogs/{id}`. Windows whose source is known at build time are pre-rendered into the HTML (markdown as HTML, code as `<pre>`), so search engines and no-JavaScript readers get the article, while JavaScript turns them into live windows. Visitors may edit any window or run any program, but `/srv` is shared and read-only, so edits vanish on refresh; they can copy files to `/home/user`. `/blogs` is generated as a desk listing posts. Nested blogs generate sibling-relative collection routes and are not part of expertise. Scenes reuse the shared desktop as a fixed reader and deterministic media player; see the [blog guide](../content/blog.md#scenes-and-video) for publication and export limits.
+**Solution.** A note is a **generator**: one element produces the page `/notes/{id}` and its `<desk auto="true">`; its files are `/srv/notes/{id}`. Windows whose source is known at build time are pre-rendered into the HTML (markdown as HTML, code as `<pre>`), so search engines and no-JavaScript readers get the article, while JavaScript turns them into live windows. Visitors may edit any window or run any program, but `/srv` is shared and read-only, so edits vanish on refresh; they can copy files to `/home/user`. `/notes` is generated as a desk listing posts. Nested notes generate sibling-relative collection routes and are not part of expertise. Scenes reuse the shared desktop as a fixed reader and deterministic media player; see the [note guide](../content/note.md#scenes-and-video) for publication and export limits.
 
-**Interface.** `<blog id name date icon info lang print private noindex>` with children `<menu>`, `<window>` (the desk's starting condition), `<blog>` and `<scene>`. Relative paths in windows (`path="intro.md"`) are resolved from the blog's XML file and published as `/srv/blogs/{id}/intro.md`.
+**Interface.** `<note id name date icon info lang print private noindex>` with children `<menu>`, `<window>` (the desk's starting condition), `<note>` and `<scene>`. Relative paths in windows (`path="intro.md"`) are resolved from the note's XML file and published as `/srv/notes/{id}/intro.md`.

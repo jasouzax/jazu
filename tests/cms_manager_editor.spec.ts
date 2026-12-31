@@ -43,8 +43,8 @@ const create = async (page: Page, kind: string, title: string) => {
     await expect(rows(page).filter({ hasText: title }).first()).toContainText("Draft")
 }
 
-test("a draft blog can be written, translated and deleted", async ({ page }) => {
-    await create(page, "blog", "Field Notes")
+test("a draft note can be written, translated and deleted", async ({ page }) => {
+    await create(page, "note", "Field Notes")
     await rows(page).filter({ hasText: "Field Notes" }).click()
     await page.locator("details details > summary").click()
     await button(page, "Edit text").click()

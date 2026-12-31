@@ -1,4 +1,4 @@
-/* The owner's content manager: every page, project, event and blog, resource files, and uploaded packages. */
+/* The owner's content manager: every page, project, event and note, resource files, and uploaded packages. */
 import { render_form, button, picker, type Cms_Schema } from "./cms_form.ts"
 import { check_required, confirm_box } from "./cms_fields.ts"
 import { plugin_tag, starter_files } from "./cms_plugin.ts"
@@ -125,7 +125,7 @@ export function open_manager(command: Editor_Client, t: (key: string) => string,
             const lang = value.attrs.lang, localized = lang && lang !== schema!.languages[0] ? `/${lang}` : ""
             dialog.remove(); await navigate(new URL(prefix + localized + path, location.href), false)
         }) })
-        preview.hidden = !["page", "project", "blog"].includes(block.tag)
+        preview.hidden = !["page", "project", "note"].includes(block.tag)
         const remove = button(t("delete"), () => { void sure(t("confirm_delete").replace("{name}", entry!.name || entry!.key)).then(yes => { if (yes) void run(async () => {
             await send({ action: "cms_write", file: entry!.file, entry: entry!.index, revision: source!.revision, remove: true })
             dirty = false; await content_list(); status.textContent = t("saved")

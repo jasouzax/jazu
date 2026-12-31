@@ -40,10 +40,10 @@
 | Configuration | Scattered, in `package.json` and code | `config.json` (secrets in `.env`) |
 | Cache | Per-file times and hashes | `.cache`: last compiled time, path manifest, graph, fingerprints, repository revisions (2.3) |
 | Print | `<resume>`, per-page print styles | `<print>` root and a page's `print` attribute (1.13) |
-| Blogs | Plain pages under `/blogs` | `<blog>` generator, files at `/srv/blogs/{id}` (1.7) |
+| Notes | Plain pages under `/notes` | `<note>` generator, files at `/srv/notes/{id}` (1.7) |
 | Skills and stacks | Root or expertise children with fixed lists | Detected from entries, declared and grouped only inside `<expertise>` (1.3) |
 | Slides | Fields of the project | `<slide>` children of `<project>`, one per skill (1.5) |
-| Filesystem | `/home/{owner}` and `home_jason` | `/srv/blogs`, `/srv/events`, `/srv/repo`, `/home/user`, `/tmp` (3.7) |
+| Filesystem | `/home/{owner}` and `home_jason` | `/srv/notes`, `/srv/events`, `/srv/repo`, `/home/user`, `/tmp` (3.7) |
 | Work | `/work/{client}` admin page, snapshots | One `/work` path, everything client-side (1.8) |
 | Rendering | HTML strings in browser and build | Virtual nodes with `to_html` and `to_dom` (2.4) |
 | Fonts | Python helper | TypeScript only (2.6) |

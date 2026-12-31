@@ -32,9 +32,9 @@ test("Markdown leaves raw HTML and unsafe links inert", () => {
 })
 
 test("published Markdown resolves relative resources against its document instead of the viewing page", () => {
-    const html = to_html(markdown_nodes('![Figure](./image%20one.png) [Next](nested/next.md#part) [Section](#local)', "file:///srv/blogs/post/article.md"))
+    const html = to_html(markdown_nodes('![Figure](./image%20one.png) [Next](nested/next.md#part) [Section](#local)', "file:///srv/notes/post/article.md"))
     const { document } = parseHTML(`<main>${html}</main>`)
-    assert.equal(document.querySelector("img")!.getAttribute("src"), "/srv/blogs/post/image%20one.png")
-    assert.equal(document.querySelector("a")!.getAttribute("href"), "/srv/blogs/post/nested/next.md#part")
+    assert.equal(document.querySelector("img")!.getAttribute("src"), "/srv/notes/post/image%20one.png")
+    assert.equal(document.querySelector("a")!.getAttribute("href"), "/srv/notes/post/nested/next.md#part")
     assert.equal(document.querySelectorAll("a")[1].getAttribute("href"), "#local")
 })

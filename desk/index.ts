@@ -240,7 +240,7 @@ function shown_windows(): desk_window[] {
     if (state.maximized) list = [state.maximized]
     // portrait is one window at a time: the focused one. When the focused window is minimized nothing is shown (like the Windows taskbar),
     // so a tab pressed to minimize the window in view really leaves an empty desk instead of revealing another window.
-    if (compact_desk() && !state.desk?.hasAttribute("data-blog-scenes")) {
+    if (compact_desk() && !state.desk?.hasAttribute("data-note-reader")) {
         if (state.focused && list.includes(state.focused)) list = [state.focused]
         else if (state.focused?.minimized && !state.maximized) list = []
         else list = list.slice(0, 1)
@@ -1076,8 +1076,8 @@ export function preserve_site_desk(next: Node): void {
     const retained = retained_windows(state.windows, item => !!item.interacted || item.dirty || (!item.preset && (!!item.file || !!item.path || item.pid !== null)))
     for (const item of [...state.windows].reverse()) if (!retained.has(item)) close_window(item)
     const initial = [...incoming.querySelectorAll<HTMLElement>(":scope > .desk_wbox")]
-    for (const node of desk.querySelectorAll(":scope > .blog_media, :scope > .blog_scene_heading")) node.remove()
-    const reading = [...incoming.children].filter(node => node.matches(".blog_media, .blog_scene_heading, .desk_wbox"))
+    for (const node of desk.querySelectorAll(":scope > .note_media, :scope > .note_scene_heading")) node.remove()
+    const reading = [...incoming.children].filter(node => node.matches(".note_media, .note_scene_heading, .desk_wbox"))
     for (const id of ["desk_data", "desk_window_template"]) {
         const replacement = incoming.querySelector(`#${id}`), previous = desk.querySelector(`#${id}`)
         if (replacement && previous) previous.replaceWith(replacement)
@@ -1118,7 +1118,7 @@ export function preserve_site_desk(next: Node): void {
         if (incoming.dataset[key] !== undefined) desk.dataset[key] = incoming.dataset[key]
         else delete desk.dataset[key]
     }
-    for (const name of ["data-fixed", "data-auto", "data-blog-scenes"])
+    for (const name of ["data-fixed", "data-auto", "data-note-reader"])
         desk.toggleAttribute(name, incoming.hasAttribute(name))
     const template = desk.querySelector("#desk_window_template")!
     for (const node of reading) desk.insertBefore(node, template)
@@ -1130,7 +1130,6 @@ export function preserve_site_desk(next: Node): void {
     dispose_versions?.(); dispose_versions = init_versions(desk)
     init_workflow(desk, [...added.values()])
     document.dispatchEvent(new Event("jazu:site-selected"))
-    if (desk.hasAttribute("data-blog-scenes")) show_windows()
     if (added.size && desk.dataset.network !== "true" && !desk.querySelector(".desk_site_map[data-site-outline]")) focus_window(added.values().next().value || null)
 }
 

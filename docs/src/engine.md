@@ -53,8 +53,8 @@ Result: `{ model, diag, written, skipped, pages }`.
 
 - `xml.ts` — Saxes-based strict parser, line numbers in every node (`where_of(node)` → `file:line`). Valueless boolean attributes are expanded in start tags only (`boolean_attributes`).
 - `schema.ts` — `rules[tag] = { attrs, required, children, bools }`, `root_tags`, and checks in `check_node` (unsafe URIs, page path shape, window mode, plugin SHA, case host, research structure). **Add a new tag or attribute here first**, then implement rendering.
-- `model.ts` — `load_site()` scans `content/`, wraps multi-root files in `<jazu>`, validates, separates roots into `pages`, `themes`, `objects` (project/event/blog), `prints`, `plugins`, and builds `resources` (url → file) via `objects.ts::collect_resources`. Helpers: `page_url`, `find_page`, `crumb_chain`, `menu_pages`, `order_pages`, `ui_text`, `icon_of`, `localize`.
-- `objects.ts` — `expand_objects()` turns each project/event/blog into a `page` (path `/projects/{id}` etc.) plus listing pages; excludes `private`; derives summaries (`object_info`).
+- `model.ts` — `load_site()` scans `content/`, wraps multi-root files in `<jazu>`, validates, separates roots into `pages`, `themes`, `objects` (project/event/note), `prints`, `plugins`, and builds `resources` (url → file) via `objects.ts::collect_resources`. Helpers: `page_url`, `find_page`, `crumb_chain`, `menu_pages`, `order_pages`, `ui_text`, `icon_of`, `localize`.
+- `objects.ts` — `expand_objects()` turns each project/event/note into a `page` (path `/projects/{id}` etc.) plus listing pages; excludes `private`; derives summaries (`object_info`).
 - `expertise.ts` — pure build-time computation: skills, stacks, bars (timeline rectangles/dots with lanes), entries, per-scenario geometry. Output is the `expertise_model` consumed by `engine/tags/expertise.tsx` and `scss_data()` (state data injected into SCSS as `jazu:api`).
 
 ## Incremental regeneration (engine/build/cache.ts, graph.ts)
@@ -80,7 +80,7 @@ Verified property: an unchanged, pinned-date build (`--date`) writes zero files.
 
 `check_links`, `check_media`, `check_page_rules`, `check_seo`, and `capability_report()` (`--report tiers`) inspect the current check build. The capability report includes every emitted theme, page stylesheet, JavaScript asset and inline loading/bootstrap asset, even with no existing `dist`. Each detected feature lists its tier, browser availability, source files, fallback and MDN browser-compat-data reference. Its compatibility snapshot is verified on 2026-12-03; checks use the local snapshot without network requests. Warnings fail a command when `--strict` is supplied.
 
-`description` on a page, project, blog or event supplies a concise SEO description independently of the visible `info` and slide text. Omitting it retains the existing metadata fallback. The SEO checks validate the actual selected description, so long visible project explanations can remain complete while search results use an authored summary.
+`description` on a page, project, note or event supplies a concise SEO description independently of the visible `info` and slide text. Omitting it retains the existing metadata fallback. The SEO checks validate the actual selected description, so long visible project explanations can remain complete while search results use an authored summary.
 
 ## Plugins at build time (engine/tags/plugin.ts, plugin_types.ts)
 

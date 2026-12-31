@@ -16,7 +16,7 @@ Lets visitors browse experience, education, projects, certifications and competi
 ## What you write, and what is generated
 
 - **You write only the vocabulary**: which skills and stacks exist, how they look and group.
-- **Entries are never hand-written.** They are detected from every `<event>`, every `<project>` and its `<slide>`s. Blogs are not part of expertise.
+- **Entries are never hand-written.** They are detected from every `<event>`, every `<project>` and its `<slide>`s. Notes are not part of expertise.
 - A skill/stack that entries reference but the expertise does not declare is **not shown** and has no alternate versions; a build warning is raised. A declared skill with no entries has an empty page.
 - Declare the vocabulary **once**, inside `<expertise>`. Skills and stacks are not root tags.
 

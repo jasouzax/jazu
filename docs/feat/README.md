@@ -18,7 +18,7 @@ CMS continuation: [implementation status, verification and remaining failures](c
 
 - [?] JAZU account login and node/project ownership with separate read, write and execute rights, scoped file shares and approved project actions; [setup and policy guide](../src/resource-access.md).
 
-- [?] [Blog scenes](../content/blog.md#scenes-and-video): fixed readers and offline WebM export share the Sites desktop, retaining drafts across SPA navigation.
+- [?] [Note scenes](../content/note.md#scenes-and-video): fixed readers and offline WebM export share the Sites desktop, retaining drafts across SPA navigation.
 - [?] [Desk-wide sites and editing](desk-wide.md): every route shares the desktop, contextual menus and retained windows; projects default to static research outlines with explicit Edit availability; content edits persist private user drafts on the editor node; the footer groups environment, navigation, editing and publication controls, with native app/desktop identity before login; Save and Publish carry their respective change/draft counts.
 - [?] Project creation uses a themed project form, initializes its own codebase, opens Files and a host/shared terminal, and provides commits/branches/merges/tags in Versions; [CMS workflow](../src/editor.md).
 
@@ -55,6 +55,7 @@ The [implementation audit](implementation-audit.md) records validation evidence 
 - [?] Per-window volume supports mute, right-click/touch range, muted-playing badges and remote audio gain.
 - [?] Fullscreen video overlays the window head and hides idle controls, preserving keyboard access.
 - [?] RSS 2.0 and Atom feeds with per-language autodiscovery and private-page exclusion.
+- [?] Notes use `<note>`, `/notes` and localized feeds; fixed readers open directly or from Sites with a closable menu in landscape and portrait.
 - [?] Short-lived refresh-bound JWT discovery with D1 checks for sensitive actions.
 - [?] Optional passkeys protect owner login and account deletion, with recent Google sign-in required when no key is enrolled; see [passkeys](passkeys.md).
 - [?] PWA offline snapshots exclude online-only workspaces and show a connection-required fallback; Chrome verifies both themes, private-route exclusion and offline navigation. Real-device push/install acceptance remains open.
@@ -62,8 +63,8 @@ The [implementation audit](implementation-audit.md) records validation evidence 
 - [/] Versioned custom APIs: [Phases 1–4, MQTT and owner Sessions controls](custom-apis.md) are implemented; Durable Object transport, per-owner origins and multi-server registration remain open.
 - [?] Named owner pipeline hooks queue exact Git tips through signed origin transport.
 - [?] Print SCSS, fonts and assets compile behind print-only media.
-- [?] Blog books print nested public chapters in authored order with contents and page numbers.
-- [?] Nested blog scenes provide fixed reading windows, seekable Canvas previews and 1080p VP9/Opus WebM export with offline audio mixing; see [blog media](blog-media.md).
+- [?] Note books print nested public chapters in authored order with contents and page numbers.
+- [?] Nested note scenes provide fixed reading windows, seekable Canvas previews and 1080p VP9/Opus WebM export with offline audio mixing; see [note media](note-media.md).
 - [?] Public server SSR and Durable Object ESR render fresh/cached status into HTML and SPA payloads; see [server rendering](server-rendering.md).
 - [?] Pipeline-authored menus/windows/action links extend project desks without exposing execution policy.
 - [?] Notebook view/edit preserves nbformat-4 metadata, outputs and attachments; Markdown previews follow unsaved edits. Kernel execution remains unimplemented.
@@ -105,7 +106,7 @@ Every feature of JAZU, ordered roughly by dependency. This is the single place t
   - [x] Scan XML recursively anywhere below `content/` and parse multiple strict XML roots (1.0, 2.2)
   - [x] Wrap multi-root files in a synthetic `<jazu>` element; one file may hold several roots
   - [x] Read owner settings and the append-only icon registry from `config.json` (1.12)
-  - [x] Keep English/Japanese page and blog roots together in one XML file per authored page/blog, retaining language routes and relative resources (1.11)
+  - [x] Keep English/Japanese page and note roots together in one XML file per authored page/note, retaining language routes and relative resources (1.11)
   - [x] Publish only XML-referenced media and window resources (1.14)
   - [x] Resolve relative resources from the declaring XML file and `/…` from the content root
   - [x] Preserve translations, SEO, SPA payloads and no-JavaScript HTML
@@ -136,7 +137,7 @@ Every feature of JAZU, ordered roughly by dependency. This is the single place t
   - [x] Header separator sits between the head tabs and the account button, honouring right-to-left dropdown direction
   - [x] Regression tests cover shared-file language variants, rendered tab labels and header control order
 
-## Projects, events, blogs
+## Projects, events, notes
 
 - [/] **[Project management priority](objects.md#project-management-priority)** — integrate project creation, modification and deletion, collaborative outlines and research papers, code tools and private workspaces.
   - [?] Show author names and email addresses beneath the outline title and in the paper, keeping attribution separate from access credentials.
@@ -146,8 +147,8 @@ Every feature of JAZU, ordered roughly by dependency. This is the single place t
   - [ ] Configure Node CI/CD and deployment from the project workspace using existing pipeline services.
   - [ ] Manage repository publication and project host destinations from the project workspace using existing routing and ID ownership.
 
-- [ ] **[Projects, events, blogs](objects.md)** — open items below
-  - [x] Generate project, event and blog pages plus `/projects`, `/blogs` listings from roots (1.5–1.7)
+- [ ] **[Projects, events, notes](objects.md)** — open items below
+  - [x] Generate project, event and note pages plus `/projects`, `/notes` listings from roots (1.5–1.7)
   - [x] Exclude private projects and slides from generated public resources and pages
   - [x] Project `<research>` block renders an Overview menu (nested points, readable paper map, block editor)
   - [?] The `print="overview"` research layout prints the Overview map as an IEEE paper from authored public research, with matching-language and private-project isolation.
@@ -319,7 +320,7 @@ Component ids (`1.4`, `3.5.4`, …) from the original architecture document are 
 | 0, 1.0, 1.11, 1.12, 1.14 | Conventions, content directory, languages, config, resources | [content](content.md) |
 | 1.1, 1.2 | `<page>`, `<hero>` | [pages](pages.md) |
 | 1.3 | `<expertise>` | [expertise](expertise.md) |
-| 1.5, 1.6, 1.7 | `<project>`, `<event>`, `<blog>` | [objects](objects.md) |
+| 1.5, 1.6, 1.7 | `<project>`, `<event>`, `<note>` | [objects](objects.md) |
 | 1.4, 3.5, 3.6 | `<desk>`, `<menu>`, `<window>`, `<map>`, desk runtime | [desk](desk.md) |
 | 1.9, 2.4.2, 2.5, 2.6, 3.4 | Themes, slots/canvas, SCSS compiler, fonts, theme switcher | [themes](themes.md) |
 | 1.10, 2.10, 3.5.4 | `<plugin>`, WASM toolchain | [plugins](plugins.md) |

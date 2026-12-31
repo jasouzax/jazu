@@ -29,7 +29,7 @@ matching owners; they do not own replacement implementations of those features.
 | Filesystems | `desk/fs/opfs.ts`, `vfs.ts`, `public.ts`, `memory.ts`, `permissions.ts`, `drive.ts`, `system.ts` | Shared filesystem tree, mounts, permissions and system metadata |
 | Processes | `desk/kernel/`, `desk/program/<name>/program.json`, `desk/window/shell.ts` | Shared worker ABI and executable registration; [command guide](desk-commands.md) |
 | CMS | `desk/site/cms_manager.ts` and its `cms_*` modules; `desk/menu/sites.ts` | Content manager and Sites editing; [Editor](editor.md) |
-| Print and blog media | `desk/site/print.ts`, `desk/blog/player.ts` | Date/age updates, scene playback and export |
+| Print and note media | `desk/site/print.ts`, `desk/notes/player.ts` | Date/age updates, scene playback and export |
 
 ## Boot, theme and loading lifecycle
 
@@ -68,6 +68,8 @@ Same-page fragment links keep native navigation and CSS `:target` updates. Share
 Eligible click = plain left click on a same-origin link (`should_intercept`): modified clicks, `target`, `download` and `/api` links are never intercepted. It fetches `{path}/index.json` (bounded timeout; on failure it navigates normally), swaps title/SEO tags/breadcrumbs/tabs/actions and main (built with `to_dom` from the vnode tree), updates history, preserves Sites row focus in an open landscape menu (otherwise focuses main content) with a polite announcement, restores scroll, never replays the intro, rehydrates desk and expertise, and prefetches on hover/focus when allowed.
 
 Sites navigation keeps the landscape menu visible and interactive during wipes and loading skeletons, retains expanded rows by entry ID, and restores the focused row after replacing the page DOM. Browsing to another Sites row during a request retains that row’s focus. Portrait navigation closes the drawer through its existing slide transition. The shared menu keyboard owner assigns Enter to caption activation plus expansion and Space to disclosure alone.
+
+Note routes use `data-note-reader` for a fixed, scrolling article, with or without scenes. `engine/style/note.ts` keeps the reader in document flow and the landscape menu outside that flow; portrait uses the shared drawer geometry. `desk/menu/map/workspace.ts` selects reading mode on `jazu:site-selected` for these routes and clears map preference so menu updates cannot hide the authored content. Other pages retain their existing Sites presentation.
 
 ## Footer environment and controls
 

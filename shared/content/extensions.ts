@@ -7,7 +7,7 @@ export type Component_Def = { tag: string, plugin: string, label: string, fields
 export type Extensions = { rules: Record<string, Tag_Rule>, components: Map<string, Component_Def>, top: Set<string> }
 
 // Names that already mean something in content: built-in tags, hero reading markup and research blocks.
-const taken = new Set(("jazu page theme project event blog print plugin case component action desk edge entry expertise font foot hero item layer map menu node palette pipeline point research " +
+const taken = new Set(("jazu page theme project event note print plugin case component action desk edge entry expertise font foot hero item layer map menu node palette pipeline point research " +
     "skill slide stack step style sym window scene p br b i u s em strong a ul ol li code pre span div h1 h2 h3 h4 h5 h6 blockquote hr img table thead tbody tr th td header abstract keywords equ fig").split(" "))
 
 export function component_name_ok(tag: string): boolean {

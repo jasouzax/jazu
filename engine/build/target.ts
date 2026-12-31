@@ -114,7 +114,7 @@ export function save_build_state(options: build_options, model: site_model, prep
 export async function target_build(options: build_options, model: site_model, file: string): Promise<build_result | string> {
     const baseline = resolve(options.baseline_out ?? options.out), state = read_state(options.root, baseline)
     if (!state || options.force) return "no compatible output snapshot"
-    if (model.sources!.xml(file).some(root => !["page", "project", "event", "blog"].includes(root.tag))) return "the selected file contains shared resources"
+    if (model.sources!.xml(file).some(root => !["page", "project", "event", "note"].includes(root.tag))) return "the selected file contains shared resources"
     const current_stamp = stamp(model)
     await next_turn()
     const current_inputs = inputs(model)

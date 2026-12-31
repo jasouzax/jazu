@@ -8,7 +8,7 @@ The technical documentation of JAZU. If you only want to run or deploy it, start
 
 | You are… | Read | Covers |
 |---|---|---|
-| **Content developer** (edit `content/`: pages, projects, blogs, themes, plugins, print) | [content/README.md](content/README.md) → per-tag rules: [page](content/page.md), [hero](content/hero.md), [expertise](content/expertise.md), [desk](content/desk.md), [project](content/project.md), [event](content/event.md), [blog](content/blog.md), [theme](content/theme.md), [plugin](content/plugin.md), [print](content/print.md) | What every tag/attribute means and what the validator enforces |
+| **Content developer** (edit `content/`: pages, projects, notes, themes, plugins, print) | [content/README.md](content/README.md) → per-tag rules: [page](content/page.md), [hero](content/hero.md), [expertise](content/expertise.md), [desk](content/desk.md), [project](content/project.md), [event](content/event.md), [note](content/note.md), [theme](content/theme.md), [plugin](content/plugin.md), [print](content/print.md) | What every tag/attribute means and what the validator enforces |
 | **Site developer** (edit `src/`) | [src/README.md](src/README.md) → [engine](src/engine.md), [web](src/web.md) (TSX static generation), [client](src/client.md), [desk](src/desk.md), [node](arch/nodes.md) (Cloudflare Worker, personal server), [helper](src/helper.md) (fonts etc.), [tests](src/tests.md) | How the code works, how to extend it |
 | **Operator** (infrastructure) | [infra.md](arch/cloudflare.md) and the root README | Terraform, Cloudflare resources, secrets |
 | **Anyone picking the next task** | [feat/README.md](feat/README.md) | Every feature as a checklist: done / ongoing / todo |

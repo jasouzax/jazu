@@ -33,12 +33,12 @@ Verification: 10 owner-network/link/lifecycle unit tests and all 19 server-desk 
 
 **Objective.** One file tree that every desk, window, process and plugin sees, that looks like a single shared system, and that never stores a visitor's private data on the owner's servers.
 
-**Solution.** The filesystem is an illusion built from several sources behind a mount table over a memory root: the root directory is mostly hard-coded and everything below it loads lazily, so what looks like one big shared filesystem is an accumulation of separate parts. Visitors can run `pid:` to start a shell, work with shared files such as `/srv/blogs/python/01`, and run `python sample.py`. The API is POSIX-like (`stat`, `readdir`, `read`, `write`, `mkdir`, `rm`, `rename`, `watch`) with POSIX-like errors (`ENOENT`, `EROFS`, `EACCES`). `file:///` URIs resolve into it, and menus read it with `readdir` and `watch`. This is the same tree on `/desk`, `/work`, `/projects` and every other desk.
+**Solution.** The filesystem is an illusion built from several sources behind a mount table over a memory root: the root directory is mostly hard-coded and everything below it loads lazily, so what looks like one big shared filesystem is an accumulation of separate parts. Visitors can run `pid:` to start a shell, work with shared files such as `/srv/notes/python/01`, and run `python sample.py`. The API is POSIX-like (`stat`, `readdir`, `read`, `write`, `mkdir`, `rm`, `rename`, `watch`) with POSIX-like errors (`ENOENT`, `EROFS`, `EACCES`). `file:///` URIs resolve into it, and menus read it with `readdir` and `watch`. This is the same tree on `/desk`, `/work`, `/projects` and every other desk.
 
 | Mount | Backing | Writable | Persistence |
 |---|---|---|---|
 | `/home/user` | The visitor's own: browser file system, or a folder picked with the File System Access API, or mirrored to their Google Drive; the work repository is `/home/user/{id}` | yes | persistent, private to the visitor |
-| `/srv/blogs/{id}` | Published blog files, read-only HTTP mount, lazy | in-memory overlay | vanishes on refresh |
+| `/srv/notes/{id}` | Published note files, read-only HTTP mount, lazy | in-memory overlay | vanishes on refresh |
 | `/srv/events/{id}` | Published event files, same | in-memory overlay | vanishes on refresh |
 | `/srv/projects/{id}` | The project's repository on the owner's server (through the API) | contributors only; others get an in-memory overlay | server for contributors |
 | `/bin`, `/usr` | Stubs and data, one per plugin | persistent overlay | local |

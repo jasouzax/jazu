@@ -9,15 +9,15 @@ const cms_text = config.languages.en, cms_close_icon = String.fromCodePoint(pars
 
 const stand_in = `
 import { open_manager } from "./desk/site/cms_manager.ts"
-const log = window.log = [], files = { "content/media/a.png": "", "content/blogs/c/index.md": "# Hello" }
-const post = { tag: "blog", attrs: { id: "c", name: "Chaos", lang: "en" }, text: "", children: [{ tag: "window", attrs: { path: "c/index.md" }, text: "", children: [] }] }
+const log = window.log = [], files = { "content/media/a.png": "", "content/notes/c/index.md": "# Hello" }
+const post = { tag: "note", attrs: { id: "c", name: "Chaos", lang: "en" }, text: "", children: [{ tag: "window", attrs: { path: "c/index.md" }, text: "", children: [] }] }
 const rule = (attrs, required, children = []) => ({ attrs, required, children, bools: [] })
-const schema = { rules: { blog: rule(["id", "name", "lang", "cover"], ["id", "name"], ["window"]), page: rule(["path", "name", "lang"], ["path", "name"]), window: rule(["path"], []) }, components: {}, roots: ["page", "blog"], languages: ["en", "ja"] }
+const schema = { rules: { note: rule(["id", "name", "lang", "cover"], ["id", "name"], ["window"]), page: rule(["path", "name", "lang"], ["path", "name"]), window: rule(["path"], []) }, components: {}, roots: ["page", "note"], languages: ["en", "ja"] }
 open_manager(async input => {
     log.push(input)
     if (input.action === "cms_schema") return structuredClone(schema)
-    if (input.action === "cms_list") return { entries: [{ file: "content/blogs/c.xml", index: 0, tag: "blog", key: "c", name: "Chaos", lang: "en" }], files: Object.keys(files).map(path => ({ path, size: 1 })), packages: [] }
-    if (input.action === "cms_read") return { revision: "r", block: structuredClone(post), xml: "<blog/>" }
+    if (input.action === "cms_list") return { entries: [{ file: "content/notes/c.xml", index: 0, tag: "note", key: "c", name: "Chaos", lang: "en" }], files: Object.keys(files).map(path => ({ path, size: 1 })), packages: [] }
+    if (input.action === "cms_read") return { revision: "r", block: structuredClone(post), xml: "<note/>" }
     if (input.action === "file_read") return { revision: "r", text: files[input.file] }
     if (input.action === "file_write") files[input.file] = input.text
     if (input.action === "settings_read") return { revision: "r", values: { site_name: "Example" }, themes: ["default"] }
@@ -40,7 +40,7 @@ test.beforeEach(async ({ page }) => {
 })
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).last()
 const sent = (page: Page, action: string) => page.evaluate(name => (window as any).log.filter((item: any) => item.action === name), action)
-const open_blog = async (page: Page) => { await page.locator(".cms_body li button").click(); await expect(page.locator(".cms_node").first()).toBeVisible() }
+const open_note = async (page: Page) => { await page.locator(".cms_body li button").click(); await expect(page.locator(".cms_node").first()).toBeVisible() }
 
 test("a configured third language supplies manager/settings labels and command locale", async ({ page }) => {
     await page.evaluate(labels => {
@@ -57,7 +57,7 @@ test("a configured third language supplies manager/settings labels and command l
 })
 
 test("a new entry is named, gets a starter file and saves", async ({ page }) => {
-    await page.locator(".cms_body select").selectOption("blog")
+    await page.locator(".cms_body select").selectOption("note")
     await expect(page.locator("dialog[data-value-dialog] .desk_dialog_close")).toHaveText(cms_close_icon)
     await expect(page.locator("dialog[data-value-dialog] .desk_dialog_close svg")).toHaveCount(0)
     await page.locator("dialog[data-value-dialog] input").fill("My Post")
@@ -67,8 +67,8 @@ test("a new entry is named, gets a starter file and saves", async ({ page }) => 
     expect((await sent(page, "file_write"))[0].file).toBe("content/cms/my-post/index.md")
 })
 test("forms use readable names and report empty required fields", async ({ page }) => {
-    await open_blog(page)
-    await expect(page.locator(".cms_node > summary").first()).toHaveText("Blog Chaos")
+    await open_note(page)
+    await expect(page.locator(".cms_node > summary").first()).toHaveText("Note Chaos")
     await expect(page.locator("option[value=cover]")).toHaveText("Cover image")
     await page.locator("label[title=name] input").fill("")
     await button(page, "Save").click()
@@ -76,14 +76,14 @@ test("forms use readable names and report empty required fields", async ({ page 
     expect(await sent(page, "cms_write")).toHaveLength(0)
 })
 test("cancelling the discard question keeps the edit", async ({ page }) => {
-    await open_blog(page)
+    await open_note(page)
     await page.locator("label[title=name] input").fill("Changed")
     await button(page, "Close").click()
     await button(page, "Cancel").click()
     await expect(page.locator("label[title=name] input")).toHaveValue("Changed")
 })
 test("Markdown previews and a media file can be chosen", async ({ page }) => {
-    await open_blog(page)
+    await open_note(page)
     await page.locator("details details > summary").click()
     await button(page, "Edit text").click()
     await expect(page.locator(".cms_preview h1")).toHaveText("Hello")
@@ -94,8 +94,8 @@ test("Markdown previews and a media file can be chosen", async ({ page }) => {
     await expect(page.locator("label[title=cover] input").first()).toHaveValue("/media/a.png")
 })
 test("a translation copies the Markdown", async ({ page }) => {
-    await open_blog(page)
+    await open_note(page)
     await page.locator("select[aria-label='Add translation']").selectOption("ja")
     await button(page, "Save").click()
-    await expect.poll(async () => (await sent(page, "file_write"))[0]?.file).toBe("content/blogs/c/index.ja.md")
+    await expect.poll(async () => (await sent(page, "file_write"))[0]?.file).toBe("content/notes/c/index.ja.md")
 })

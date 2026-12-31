@@ -45,13 +45,13 @@
 
 ## 1.4 Desk `<desk>`
 
-**Objective.** Provide a desktop-like workspace that adapts to any content: a file manager, a blog post, a project, a client portal, a tool such as an image converter. One primitive serves `/desk`, `/projects`, `/blogs`, `/work` and any page.
+**Objective.** Provide a desktop-like workspace that adapts to any content: a file manager, a note post, a project, a client portal, a tool such as an image converter. One primitive serves `/desk`, `/projects`, `/notes`, `/work` and any page.
 
-**Solution.** A desk is a side navigation panel (menu) plus tiled windows. What a desk can do is supplied by plugins (1.10), not hard coded. Landscape: the menu is a resizable panel and windows tile with draggable dividers. Portrait: the menu overlays from the right and windows become tabs with a bottom bar. With `auto="true"` the desk grows with its content and shares the page scrollbar (used by blogs) while the menu stays sticky.
+**Solution.** A desk is a side navigation panel (menu) plus tiled windows. What a desk can do is supplied by plugins (1.10), not hard coded. Landscape: the menu is a resizable panel and windows tile with draggable dividers. Portrait: the menu overlays from the right and windows become tabs with a bottom bar. With `auto="true"` the desk grows with its content and shares the page scrollbar (used by notes) while the menu stays sticky.
 
 **The content is a starting condition, not the final state.** A desk is compiled, but it is still runtime. The `<menu>` and `<window>` elements in `content` describe the desktop the visitor *starts* with, like a normal desktop that restores the same open windows after a restart. This is how preconfigured setups work (convert one file into another, graph an equation, a coding environment) without the visitor configuring anything. Two kinds of menu result:
 
-- **Static menus** (for example a list of blogs): the entries are hard-coded in the XML, rendered as real HTML with real links, so they work without JavaScript and are indexable.
+- **Static menus** (for example a list of notes): the entries are hard-coded in the XML, rendered as real HTML with real links, so they work without JavaScript and are indexable.
 - **Live menus** (file system, version history, messages): the entries come from a source at runtime and could be stale if compiled, so they do not work without JavaScript. Where the page benefits from it (a project's files), a hard-coded snapshot is rendered as a failsafe and replaced by live data once JavaScript runs (1.5).
 
 **Interface.**

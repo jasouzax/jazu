@@ -12,7 +12,7 @@ One navigable URL: its identity in navigation and search, and its content. Back 
 
 - `path` and `name` are **required**. `path` must be absolute (`/…`), contain no `\`, `?`, `#` or `%`, and no `.`/`..` segments.
 - The same `path` may appear once per `lang`; they are alternates of one page (`hreflang` is emitted). Keep them in one file.
-- Pages for projects, events and blogs are **generated**; do not write `<page>` for them.
+- Pages for projects, events and notes are **generated**; do not write `<page>` for them.
 - Allowed children: `<hero>`, `<expertise>`, `<desk>`, `<style>`. Each child becomes a section or tab of the page, in document order.
 - `<style src="x.css" media="print"/>` as a child is a page-specific stylesheet, copied as written (no scoping). Start its selectors with the page's body class so it stays page-specific. Pages swap without reload, so the page JSON lists its styles and the client adds/removes the matching `<link>`.
 - Breadcrumbs, dropdowns and the sitemap come from `path` depth: the divider after crumb C lists C then C's children (pages exactly one segment deeper), `rank` descending then name, at most 10, then a link to the sitemap.

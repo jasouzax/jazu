@@ -1,6 +1,6 @@
 # Content developer guide
 
-For the people who maintain `content/`: pages, projects, events, blogs, themes, plugins, print layouts, media and wording. You never need to touch `src/` to publish new content. If a build fails, the error names the file and line.
+For the people who maintain `content/`: pages, projects, events, notes, themes, plugins, print layouts, media and wording. You never need to touch `src/` to publish new content. If a build fails, the error names the file and line.
 
 Per-tag rules (every attribute, child, and what the validator enforces):
 
@@ -12,7 +12,7 @@ Per-tag rules (every attribute, child, and what the validator enforces):
 | `<desk>` (`<menu>`, `<entry>`, `<foot>`, `<window>`, `<map>`) | [desk.md](desk.md) | A desktop-like workspace |
 | `<project>` (`<slide>`, `<research>`) | [project.md](project.md) | `/projects/{id}` + expertise slides |
 | `<event>` | [event.md](event.md) | `/events/{id}` + timeline entry |
-| `<blog>` | [blog.md](blog.md) | `/blogs/{id}` |
+| `<note>` | [note.md](note.md) | `/notes/{id}` |
 | `<theme>` (`<font>`, `<sym>`, `<style>` …) | [theme.md](theme.md) | A selectable look (or the inline skeleton) |
 | `<plugin>` (`<case>`) | [plugin.md](plugin.md) | A desk capability |
 | `<plugin>` (`<component>`), uploads | [packages.md](packages.md) | Page elements, print layouts, services, installing without editing files |
@@ -22,10 +22,10 @@ The authoritative validator is `shared/content/schema.ts`. These pages describe 
 
 ## 1. Ground rules
 
-- **The content team owns the layout of `content/`.** The engine scans every file under it and decides what a file is by its **root tag** (XML) or **extension**. Folder and file names carry no meaning. `content/blogs/`, `content/themes/`, `content/media/` and `content/assets/` are current conventions only.
-- **Root tags** an XML file may start with: `page`, `theme`, `project`, `event`, `blog`, `print`, `plugin`. One file may contain several roots, side by side, with no wrapper (the engine wraps the file in a synthetic `<jazu>` element before parsing). Any other root is an error.
-- **Routes come from attributes, not filenames.** `<page path="/">` defines a page; `<project id="x">`, `<event id="x">`, `<blog id="x">` generate `/projects/x`, `/events/x`, `/blogs/x`.
-- **Translations live together.** One file holds one `<page path="…" lang="en">` and one `<page path="…" lang="ja">` for the same route (same for blogs). The default language lives at the plain path, others at `/{lang}/{path}`. Ids, slugs, dates and skills stay identical across languages; only display text is translated. A missing page falls back to the default-language page; a missing UI string falls back to the default language.
+- **The content team owns the layout of `content/`.** The engine scans every file under it and decides what a file is by its **root tag** (XML) or **extension**. Folder and file names carry no meaning. `content/notes/`, `content/themes/`, `content/media/` and `content/assets/` are current conventions only.
+- **Root tags** an XML file may start with: `page`, `theme`, `project`, `event`, `note`, `print`, `plugin`. One file may contain several roots, side by side, with no wrapper (the engine wraps the file in a synthetic `<jazu>` element before parsing). Any other root is an error.
+- **Routes come from attributes, not filenames.** `<page path="/">` defines a page; `<project id="x">`, `<event id="x">`, `<note id="x">` generate `/projects/x`, `/events/x`, `/notes/x`.
+- **Translations live together.** One file holds one `<page path="…" lang="en">` and one `<page path="…" lang="ja">` for the same route (same for notes). The default language lives at the plain path, others at `/{lang}/{path}`. Ids, slugs, dates and skills stay identical across languages; only display text is translated. A missing page falls back to the default-language page; a missing UI string falls back to the default language.
 - **Unknown elements and unknown attributes are errors.** So are missing required attributes, wrong booleans, and `javascript:`, `vbscript:` or `data:` URIs in `link`, `href`, `media`, `profile`, `image`, `cover`, `poster`.
 - **Secrets never go in `content/` or `config.json`.** They live in `.env` (local) or Cloudflare secrets.
 - **Client data never goes in XML.** `/work` is a static shell; everything about a client is fetched at runtime.
@@ -52,7 +52,7 @@ The authoritative validator is `shared/content/schema.ts`. These pages describe 
 - References starting with `/` resolve **from the content root** (`/media/photo.jpg` is `content/media/photo.jpg`).
 - A file must stay inside `content/`, including symlink targets.
 - **Only referenced files are published.** Unreferenced files in `content/` stay private. A referenced large file is copied into the build only if an XML element names it.
-- Published addresses are part of the site's output protocol and do not depend on source folders: `/assets/media/…` (content-hashed), `/srv/blogs/{id}/…`, `/srv/events/{id}/…`, `/icon.svg`.
+- Published addresses are part of the site's output protocol and do not depend on source folders: `/assets/media/…` (content-hashed), `/srv/notes/{id}/…`, `/srv/events/{id}/…`, `/icon.svg`.
 - Renaming a folder means updating the XML references, any matching `config.json` paths, and `content/.gitignore`.
 
 ### Website-wide artwork (`config.json`)
@@ -110,7 +110,7 @@ Warnings are real editorial findings (missing images, over-long SEO descriptions
 
 ## 6. Quick reference: which attribute where
 
-| Attribute | `page` | `project` | `event` | `blog` | `slide` |
+| Attribute | `page` | `project` | `event` | `note` | `slide` |
 |---|:-:|:-:|:-:|:-:|:-:|
 | `id` | – | ✔ req | ✔ req | ✔ req | – |
 | `path` | ✔ req | – | – | – | – |

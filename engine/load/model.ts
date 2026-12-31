@@ -115,10 +115,10 @@ export function load_site(root: string, config: site_config, diag: diagnostics, 
                     child.attrs[name] = icon_chars(child.attrs[name], model.icons, token => report_warning(diag, where_of(child), `unknown icon token [${token}]`)).replace(/\ufdd0/g, "[")
                 }
             })
-            if (["page", "project", "event", "blog"].includes(node.tag)) node.attrs.lang ??= config.default_language
+            if (["page", "project", "event", "note"].includes(node.tag)) node.attrs.lang ??= config.default_language
             if (node.tag === "page") model.pages.push(make_page(node, root))
             if (node.tag === "theme") model.themes.push(node)
-            if (["project", "event", "blog"].includes(node.tag)) model.objects.push(node)
+            if (["project", "event", "note"].includes(node.tag)) model.objects.push(node)
             if (node.tag === "print") model.prints.push(node)
             if (node.tag === "plugin") model.plugins.push(node)
         }

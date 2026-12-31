@@ -37,7 +37,7 @@
       "width": 320,
       "height": 40
     },
-    "file:./blog.md": {
+    "file:./note.md": {
       "x": 40,
       "y": 560,
       "width": 320,
@@ -357,13 +357,13 @@
       ]
     },
     {
-      "id": "content-about-blog.md",
+      "id": "content-about-note.md",
       "kind": "text",
       "x": 40,
       "y": 600,
       "width": 320,
       "height": 120,
-      "text": "<blog>: executable writing.\nBooks, scenes and timed media;\ninteractive windows in articles.",
+      "text": "<note>: executable writing.\nBooks, scenes and timed media;\ninteractive windows in articles.",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -377,7 +377,7 @@
       "y": 600,
       "width": 320,
       "height": 120,
-      "text": "<desk>, menus, windows and maps.\nNavigation + tiled workspaces\nfor pages, projects and blogs.",
+      "text": "<desk>, menus, windows and maps.\nNavigation + tiled workspaces\nfor pages, projects and notes.",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -399,7 +399,7 @@
       "align": "nw"
     },
     {
-      "id": "content-edge-blog.md-desk.md",
+      "id": "content-edge-note.md-desk.md",
       "kind": "elbow",
       "x": 360,
       "y": 560,

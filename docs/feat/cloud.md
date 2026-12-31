@@ -82,7 +82,7 @@ Rate limits (adjustable): authentication 10/min per IP, claim 20/min per IP, mes
 |---|---|
 | Static `dist` | Pages, JSON, CSS, scripts, fonts, SEO files, home manifest |
 | D1 (SQL) | `clients` (id, uuid hash, slug, name, icon, google subject, email), `device_sessions` (hashed token, label, last seen, revoked), `messages` (client, idempotency id, author, kind `text`/`file`/`dashboard`/`receipt`/`pin`, body, ref, soft delete), `files` (R2 key, name, mime, size, hash), `receipts` (code, provider, amount in minor units, currency, status `paid`/`pending`, note, dates), `pins` (message, window JSON, position), `dashboards` (name, source path, last snapshot), `desk_state` (per client and owner, JSON, version), `admin_audit` |
-| R2 (objects) | `clients/{client_id}/files/{file_id}`, `wasm/{plugin_id}/{version}/...`, `media/{hash}.{ext}`, `srv/{blogs|events}/{id}/{path}`, `backups/d1/{date}.sql` |
+| R2 (objects) | `clients/{client_id}/files/{file_id}`, `wasm/{plugin_id}/{version}/...`, `media/{hash}.{ext}`, `srv/{notes|events}/{id}/{path}`, `backups/d1/{date}.sql` |
 | KV | Demo registry, feature flags, dashboard snapshots, rate-limit counters |
 | Durable object | One chat room per client: sockets and last event id (state rebuildable from the database) |
 | Personal server | Git repositories, custom services |

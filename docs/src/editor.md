@@ -68,7 +68,7 @@ Publication build results include the rebuilt/skipped page counts and compiler w
 
 ## Content manager, packages and plugin services
 
-**Manage content** in the Sites tools opens `desk/site/cms_manager.ts`: entries (`page`, `project`, `event`, `blog`) as a form or XML, other files under `content/`, and [packages](../content/packages.md). All of its actions (`owner_actions` in `shared/content/editor.ts`) require the site owner and no research target; `cloud/api/editor.ts` and `src/server/editor/http.ts` enforce this again.
+**Manage content** in the Sites tools opens `desk/site/cms_manager.ts`: entries (`page`, `project`, `event`, `note`) as a form or XML, other files under `content/`, and [packages](../content/packages.md). All of its actions (`owner_actions` in `shared/content/editor.ts`) require the site owner and no research target; `cloud/api/editor.ts` and `src/server/editor/http.ts` enforce this again.
 
 Manager labels and Site setting names use the configured `cms_*` language keys, serialized by `engine/tags/desk.tsx`. The Sites menu injects the existing `text` lookup; standalone hosts must supply their own configured lookup and close glyph (with its theme font). Dialog primitives receive that glyph explicitly instead of embedding SVG artwork. Requests retain the document language, including languages beyond English and Japanese. Navigation stays disabled while an operation runs, so an initial load cannot silently discard a tab change.
 
@@ -84,9 +84,9 @@ Verification: `node --import tsx --test tests/src/server/editor/content.test.ts`
 
 The Overview editor relies on the published `research-screen` stylesheet, and `Ctrl+P` relies on the print stylesheet of the Overview print menu. Every build emits both, even before the first project exists. A never-published page has no `index.json` listing them, so its draft preview resolves the page's stylesheets in memory and links those the last build already published.
 
-The entry form shows readable field names, marks required fields with `*` and reports empty ones beside the field. **Save and preview** (pages, projects and blogs) saves a private draft and opens it.
+The entry form shows readable field names, marks required fields with `*` and reports empty ones beside the field. **Save and preview** (pages, projects and notes) saves a private draft and opens it.
 
-A new entry asks for its title and suggests the address; projects and blogs also get a Markdown file, written on first save (files are saved at once, not as drafts). **Add translation** copies an entry and its Markdown into another language.
+A new entry asks for its title and suggests the address; projects and notes also get a Markdown file, written on first save (files are saved at once, not as drafts). **Add translation** copies an entry and its Markdown into another language.
 
 Markdown files open beside a live preview, also from **Edit text** on a saved entry. Relative images may not show in the preview.
 

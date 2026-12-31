@@ -19,7 +19,7 @@ test("new entries, translations and a feature page are published", { timeout: 25
     writeFileSync(join(root, "content/pages.xml"), '<page path="/" lang="en" name="Home"/>')
     writeFileSync(join(root, "content/theme.xml"), '<theme name="basic"><style>body{color:black}</style></theme>')
     await install_package(root, Buffer.from(await zip_blob(Object.entries(starter_files("team_block")).map(([name, text]) => ({ name, data: new TextEncoder().encode(text) }))).arrayBuffer()), "t.zip")
-    for (const tag of ["page", "project", "event", "blog"]) {
+    for (const tag of ["page", "project", "event", "note"]) {
         const entry = new_entry(tag, `Zed ${tag}`, "en", "2026-12-23", rules[tag].required, new Set())
         for (const s of entry.starters) { mkdirSync(join(root, s.file, ".."), { recursive: true }); writeFileSync(join(root, s.file), `# Body of ${tag}\n`) }
         if (tag === "page") entry.block.children.push({ tag: "team_block", attrs: { title: "Our Team" }, text: "", children: [] })
@@ -30,7 +30,7 @@ test("new entries, translations and a feature page are published", { timeout: 25
         writeFileSync(join(root, `content/cms/entry-${tag}-ja.xml`), serialize_content(ja.block))
     }
     await build_site({ root, out: join(root, "dist"), mode: "production", force: false, build_date: new Date(), only_check: false })
-    for (const [path, needle] of [["ja/zed-page", "Our Team"], ["ja/projects/zed-project", "Nihongo project"], ["ja/blogs/zed-blog", "Nihongo blog"], ["ja/events/zed-event", "JA event"], ["blogs/zed-blog", "Body of blog"]]) {
+    for (const [path, needle] of [["ja/zed-page", "Our Team"], ["ja/projects/zed-project", "Nihongo project"], ["ja/notes/zed-note", "Nihongo note"], ["ja/events/zed-event", "JA event"], ["notes/zed-note", "Body of note"]]) {
         const file = join(root, "dist", path, "index.html")
         assert(existsSync(file), `${path} was built`)
         assert(readFileSync(file, "utf8").includes(needle), `${path} shows ${needle}`)

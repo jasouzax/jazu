@@ -1,4 +1,4 @@
-/* A scene owns a sequential media segment and a nested section of a readable blog. */
+/* A scene owns a sequential media segment and a nested section of a readable note. */
 import type { Tag_Rule } from "../rule.ts"
 
 export const scene_rule: Tag_Rule = {

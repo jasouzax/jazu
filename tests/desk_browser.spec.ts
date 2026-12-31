@@ -8,13 +8,13 @@ test("public srv files load lazily, save as copies and remain shared across proj
     let files = 0, manifests = 0
     await page.route("**/assets/fs/public.json", route => {
         manifests++
-        return route.fulfill({ json: { directories: ["/srv/projects", "/srv/projects/public-demo", "/srv/events", "/srv/blogs"], files: [{ path, size: Buffer.byteLength(body), sha256 }] } })
+        return route.fulfill({ json: { directories: ["/srv/projects", "/srv/projects/public-demo", "/srv/events", "/srv/notes"], files: [{ path, size: Buffer.byteLength(body), sha256 }] } })
     })
     await page.route("**/srv/projects/public-demo/read%20me.txt", route => { files++; return route.fulfill({ contentType: "text/plain; charset=utf-8", body }) })
     await page.goto("/desk")
     const source = () => page.locator(".desk_wbox_head_path").first()
     await source().fill("file:///srv"); await source().press("Enter")
-    for (const category of ["projects", "events", "blogs"]) await expect(page.locator(`.desk_folder_tile[data-path="/srv/${category}"]`)).toBeVisible()
+    for (const category of ["projects", "events", "notes"]) await expect(page.locator(`.desk_folder_tile[data-path="/srv/${category}"]`)).toBeVisible()
     await source().fill("file:///srv/projects/public-demo"); await source().press("Enter")
     const tile = page.locator('.desk_folder_tile[data-path="/srv/projects/public-demo/read me.txt"]')
     await expect(tile).toBeVisible(); expect(files).toBe(0)

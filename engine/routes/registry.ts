@@ -14,8 +14,8 @@ import { generate as manifest_alias } from "./manifest.json.tsx"
 import { generate as llms } from "./llms.txt.tsx"
 import { generate as llms_full } from "./llms-full.txt.tsx"
 import { generate as security } from "./security.txt.tsx"
-import { generate as rss } from "./[lang]/blogs/rss.xml.tsx"
-import { generate as atom } from "./[lang]/blogs/atom.xml.tsx"
+import { generate as rss } from "./[lang]/notes/rss.xml.tsx"
+import { generate as atom } from "./[lang]/notes/atom.xml.tsx"
 import { generate as icons } from "./icons/[name].tsx"
 import { generate as covers } from "./og/[name].png.tsx"
 import { generate as icon } from "./icon.svg.tsx"
@@ -41,11 +41,11 @@ export const generated_routes = Object.freeze({
     json: { source: "[path]/index.json.tsx", name: json_name, render: page_json },
     metadata: [
         { source: "sitemap.xml.tsx", generate: ({ model, files }) => { files.set("sitemap.xml", sitemap_xml(model)) } },
-        { source: "[lang]/blogs/rss.xml.tsx", generate: rss },
-        { source: "[lang]/blogs/atom.xml.tsx", generate: atom },
+        { source: "[lang]/notes/rss.xml.tsx", generate: rss },
+        { source: "[lang]/notes/atom.xml.tsx", generate: atom },
         { source: "robots.txt.tsx", generate: ({ model, files }) => { files.set("robots.txt", robots_txt(model)) } },
         { source: "_headers.tsx", generate: ({ model, files, inline_css, boot }) => { files.set("_headers", headers_file([inline_script_hash(boot)], [inline_script_hash(inline_css)], model.config.base_url, model.config.serve.onion)) } },
-        { source: "_redirects.tsx", generate: ({ files }) => { files.set("_redirects", redirects_file()) } },
+        { source: "_redirects.tsx", generate: ({ model, files }) => { files.set("_redirects", redirects_file(model)) } },
         { source: "manifest.webmanifest.tsx", generate: manifest },
         { source: "manifest.json.tsx", generate: manifest_alias },
         { source: "llms.txt.tsx", generate: llms },

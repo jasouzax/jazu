@@ -121,7 +121,7 @@
       "width": 320,
       "height": 40
     },
-    "file:./blog.tsx": {
+    "file:./note.tsx": {
       "x": 40,
       "y": 1240,
       "width": 320,
@@ -631,7 +631,7 @@
       "y": 1120,
       "width": 320,
       "height": 120,
-      "text": "Shared object model helpers.\nExpands projects, events and blogs\ninto generated page structures.",
+      "text": "Shared object model helpers.\nExpands projects, events and notes\ninto generated page structures.",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -681,13 +681,13 @@
       "align": "nw"
     },
     {
-      "id": "tags-about-blog.tsx",
+      "id": "tags-about-note.tsx",
       "kind": "text",
       "x": 40,
       "y": 1280,
       "width": 320,
       "height": 120,
-      "text": "Nested blog identity and discovery.\nKeeps sibling-relative authored IDs\nand generated public blog paths.",
+      "text": "Nested note identity and discovery.\nKeeps sibling-relative authored IDs\nand generated public note paths.",
       "color": "primary",
       "border": "none",
       "background": "none",

@@ -1,4 +1,4 @@
-/** A book is a print-only projection of published blog pages, never runtime desk state. */
+/** A book is a print-only projection of published note pages, never runtime desk state. */
 import { jsx, fragment, type child } from "../../../shared/vnode/vnode.tsx"
 import { markdown_nodes } from "../../../shared/markdown.ts"
 import { mime_from_name } from "../../../shared/mime.ts"
@@ -61,10 +61,10 @@ function window_content(ctx: render_ctx, node: xml_node, title: string): child {
 }
 
 export function book_chapters(ctx: render_ctx): page[] {
-    if (!/^\/blogs(?:\/|$)/.test(ctx.page.path)) return []
+    if (!/^\/notes(?:\/|$)/.test(ctx.page.path)) return []
     return ctx.model.pages.filter(page => page.lang === ctx.lang && !page.noindex
         && page.node.attrs.private !== "true" && (page.path === ctx.page.path || page.path.startsWith(`${ctx.page.path}/`))
-        && page.path !== "/blogs" && /^\/blogs\//.test(page.path))
+        && page.path !== "/notes" && /^\/notes\//.test(page.path))
 }
 
 export function render_book(ctx: render_ctx): child {
@@ -74,7 +74,7 @@ export function render_book(ctx: render_ctx): child {
     if (!chapters.length) return null
     const content = (node: xml_node, title: string, depth = 0): child => node.tag === "window" ? window_content(ctx, node, title)
         : node.tag === "scene" ? [scene_heading(node, depth + 1), ...node.children.map(child => content(child, title, depth + 1))] : null
-    return <article class="blog_book" aria-labelledby="book_title">
+    return <article class="note_book" aria-labelledby="book_title">
         <header class="book_cover"><h1 id="book_title">{ctx.page.name}</h1>{ctx.page.info ? <p>{ctx.page.info}</p> : null}</header>
         <nav class="book_contents" aria-label={ui_text(ctx.model, ctx.lang, "book_contents")}>
             <h2>{ui_text(ctx.model, ctx.lang, "book_contents")}</h2>

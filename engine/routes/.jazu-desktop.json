@@ -61,7 +61,7 @@
       "width": 320,
       "height": 40
     },
-    "file:./blogs": {
+    "file:./notes": {
       "x": 840,
       "y": 560,
       "width": 320,
@@ -371,7 +371,7 @@
       "y": 400,
       "width": 320,
       "height": 120,
-      "text": "Language-specific blog feeds\nand generated sitemap-page data.",
+      "text": "Language-specific note feeds\nand generated sitemap-page data.",
       "color": "primary",
       "border": "none",
       "background": "none",
@@ -467,7 +467,7 @@
       "align": "nw"
     },
     {
-      "id": "routes-about-blogs",
+      "id": "routes-about-notes",
       "kind": "text",
       "x": 840,
       "y": 600,

@@ -12,7 +12,7 @@ export function make_timeline(title: string, scenes: Scene[]): Timeline {
         if (!Number.isFinite(scene.duration) || scene.duration <= 0 || scene.duration > 600) throw new Error("Invalid scene duration")
         const start = duration
         duration += scene.duration
-        if (duration > 3600) throw new Error("Blog media must be at most one hour")
+        if (duration > 3600) throw new Error("Note media must be at most one hour")
         return { ...scene, start, end: duration }
     })
     return { title, segments, duration }

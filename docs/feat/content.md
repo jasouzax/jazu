@@ -13,7 +13,7 @@
 - [x] Scan XML recursively anywhere below `content/` and parse multiple strict XML roots (1.0, 2.2)
 - [x] Wrap multi-root files in a synthetic `<jazu>` element; one file may hold several roots
 - [x] Read owner settings and the append-only icon registry from `config.json` (1.12)
-- [x] Keep English/Japanese page and blog roots together in one XML file per authored page/blog, retaining language routes and relative resources (1.11)
+- [x] Keep English/Japanese page and note roots together in one XML file per authored page/note, retaining language routes and relative resources (1.11)
 - [x] Publish only XML-referenced media and window resources (1.14)
 - [x] Resolve relative resources from the declaring XML file and `/…` from the content root
 - [x] Preserve translations, SEO, SPA payloads and no-JavaScript HTML
@@ -29,7 +29,7 @@
 
 **Objective.** Let the owner maintain a large website by editing plain files in a predictable content layout.
 
-**Solution.** The engine scans every file under `content` and identifies how to interpret it from its type and root tag. All XML root types may live anywhere under `content`, with no required folder names or placement rules. The content team owns that layout; website-wide artwork paths and source-packaging exclusions are declared in `config.json.resources` and `config.json.pack.exclude`. The page's address comes from its attributes. Putting all XML into one file produces the same website as splitting it, apart from relative resource paths. A large media file is only copied into the output if an XML file references it. Keep language variants of the same page or blog together in one XML file, with one root per language; the engine wraps it in a synthetic `<jazu>` element before parsing.
+**Solution.** The engine scans every file under `content` and identifies how to interpret it from its type and root tag. All XML root types may live anywhere under `content`, with no required folder names or placement rules. The content team owns that layout; website-wide artwork paths and source-packaging exclusions are declared in `config.json.resources` and `config.json.pack.exclude`. The page's address comes from its attributes. Putting all XML into one file produces the same website as splitting it, apart from relative resource paths. A large media file is only copied into the output if an XML file references it. Keep language variants of the same page or note together in one XML file, with one root per language; the engine wraps it in a synthetic `<jazu>` element before parsing.
 
 **Interface.**
 
@@ -38,7 +38,7 @@
 | `<page>` | A page (1.1) |
 | `<project>` | A project page and its workspace (1.5) |
 | `<event>` | An event page and its timeline entry (1.6) |
-| `<blog>` | A blog post page (1.7) |
+| `<note>` | A note post page (1.7) |
 | `<theme>` | A theme (1.9) |
 | `<print>` | A print mode (1.13) |
 | `<plugin>` | A desktop plugin (1.10) |
@@ -47,7 +47,7 @@ Skills and stacks are not roots: they are detected from what projects, slides an
 
 Other files are interpreted by extension: `.md` (text windows and descriptions), `.scss` and `.css` (styles), `.js` (theme or plugin scripts), and media (`.svg`, `.png`, `.avif`, ...). TSX partials live under `src/web/partials`; interface strings live in `config.json.languages` (1.11). Object files are UTF-8 XML with the valueless boolean-attribute extension above; raw text such as SCSS goes in CDATA. Configuration that does not describe an object (pages, projects, ...) is not in `content`; it is in `config.json` (1.12).
 
-- [x] Existing English/Japanese page and blog variants share XML files, retaining one root per language and stable URLs.
+- [x] Existing English/Japanese page and note variants share XML files, retaining one root per language and stable URLs.
 
 ## 1.11 Strings and languages
 
@@ -67,4 +67,4 @@ The **icon registry** (`icons` in `config.json`) maps `snake_case` names to priv
 
 **Objective.** Let windows, slides and pages use the owner's documents and media without the owner maintaining a separate directory.
 
-**Solution.** Any file referenced by an XML element is taken from `content`, published, and made available through the virtual filesystem (3.7) under the path of its owner: a blog's files at `/srv/blogs/{id}`, an event's at `/srv/events/{id}`; a project's code at `/srv/repo/{id}` comes from its repository. Relative references resolve from the XML file that contains them. Unreferenced files are not published.
+**Solution.** Any file referenced by an XML element is taken from `content`, published, and made available through the virtual filesystem (3.7) under the path of its owner: a note's files at `/srv/notes/{id}`, an event's at `/srv/events/{id}`; a project's code at `/srv/repo/{id}` comes from its repository. Relative references resolve from the XML file that contains them. Unreferenced files are not published.

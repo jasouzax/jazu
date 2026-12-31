@@ -97,7 +97,7 @@
       "y": 160,
       "width": 360,
       "height": 120,
-      "text": "Output: assets/fs/public.json. The browser can discover published project/event/blog files without private server paths.",
+      "text": "Output: assets/fs/public.json. The browser can discover published project/event/note files without private server paths.",
       "color": "#597753",
       "border": "none",
       "background": "none",

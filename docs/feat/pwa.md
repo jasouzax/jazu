@@ -19,7 +19,7 @@ Public offline browsing and online-only workspace exclusions are implemented and
 
 ## Contract
 - Public snapshots never contain API responses, cookies, messages or keys. `Desk` (WASM, files) and messaging need a connection.
-- Online-only navigation uses the network and falls back to `/offline.html` on connection failure. JSON requests for those routes are never served from CacheStorage; SPA navigation can fall through to the same offline document. Public project/blog documents remain available offline. The fallback has no scripts, account state or file handles.
+- Online-only navigation uses the network and falls back to `/offline.html` on connection failure. JSON requests for those routes are never served from CacheStorage; SPA navigation can fall through to the same offline document. Public project/note documents remain available offline. The fallback has no scripts, account state or file handles.
 - Navigations are network-first so online visitors get new releases; a new worker waits until old documents close.
 - `VAPID_*` is a persistent pair independent of conversation keys. Never regenerate it while subscriptions exist; `push_keys.ts` refuses to replace one.
 - Add PWA options to `config.json` + `shared/config.ts` only; the manifest picks them up from `jazu.pwa`.

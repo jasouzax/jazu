@@ -9,7 +9,7 @@ import type { fs_node } from "../../../desk/fs/opfs.ts"
 
 const payload = new TextEncoder().encode("published bytes")
 const entry = { path: "/srv/projects/demo/read me.txt", size: payload.length, sha256: createHash("sha256").update(payload).digest("hex") }
-const manifest = { directories: ["/srv/projects", "/srv/projects/demo", "/srv/events", "/srv/blogs"], files: [entry] }
+const manifest = { directories: ["/srv/projects", "/srv/projects/demo", "/srv/events", "/srv/notes"], files: [entry] }
 
 test("published files are lazy, verified, retry failures and keep root edits only in memory", async () => {
     let requests = 0
@@ -37,7 +37,7 @@ test("public metadata allows listing and permissions without downloading file bo
     const srv = await root.getDirectoryHandle("srv")
     const names: string[] = []
     for await (const handle of srv.values()) names.push(handle.name)
-    assert.deepEqual(names.sort(), ["blogs", "events", "projects"])
+    assert.deepEqual(names.sort(), ["events", "notes", "projects"])
     const folder = await (await srv.getDirectoryHandle("projects")).getDirectoryHandle("demo")
     const file = await folder.getFileHandle("read me.txt")
     const parent: fs_node = { name: "demo", path: "/srv/projects/demo", kind: "dir", info: "", parent: null, children: [], handle: folder, writable: false }

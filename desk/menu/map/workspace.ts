@@ -1035,7 +1035,13 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     toggle.addEventListener("click", () => { const on = desk.dataset.displayMode !== "map"; desk.toggleAttribute("data-map-preferred", on); mode(on); if (matchMedia("(orientation: portrait)").matches) document.getElementById("head_menu")?.removeAttribute("open") }, { signal })
     document.addEventListener("jazu:map-desktop-opened", event => { if (embedded) return; const detail = (event as CustomEvent<{ id: string, name: string }>).detail; desktop_scope = detail.id; desktop_name = detail.name; void context().then(() => mode(true)) }, { signal })
     document.addEventListener("jazu:desk:change", () => { if (!changing_mode && desk.dataset.displayMode !== "map" && desk.hasAttribute("data-map-preferred") && !state.windows.some(item => !item.minimized && !item.hidden)) { mode(true); return }; if (!drag && kind !== "sites") render() }, { signal })
-    document.addEventListener("jazu:site-selected", () => { sync(); desk.setAttribute("data-map-preferred", ""); mode(true) }, { signal })
+    document.addEventListener("jazu:site-selected", () => {
+        sync()
+        // Notes publish their authored windows as the page; Sites must not replace them with its empty map surface.
+        const on = !desk.hasAttribute("data-note-reader")
+        desk.toggleAttribute("data-map-preferred", on)
+        mode(on)
+    }, { signal })
     document.addEventListener("jazu:files:selection", event => {
         if (kind !== "files") return
         const path = (event as CustomEvent<{ path: string }>).detail.path
