@@ -77,3 +77,15 @@ export function read_file(file: string): { revision: string, text?: string, size
     const size = statSync(file).size, bytes = readFileSync(file)
     return { revision: createHash("sha256").update(bytes).digest("hex"), size, ...(text_types.has(extname(file).toLowerCase()) && size <= 400_000 ? { text: bytes.toString("utf8") } : {}) }
 }
+
+
+/** Root authored objects and nested note collections, excluding inline research annotations. */
+export function content_objects(roots: xml_node[]): { node: xml_node, id: string, lang?: string }[] {
+    const out: { node: xml_node, id: string, lang?: string }[] = []
+    const visit = (node: xml_node, prefix = "", inherited_lang?: string) => {
+        if (!["project", "note"].includes(node.tag)) return
+        const id = prefix + node.attrs.id, lang = node.attrs.lang || inherited_lang; out.push({ node, id, lang })
+        if (node.tag === "note") for (const child of node.children) if (child.tag === "note") visit(child, id + "/", lang)
+    }
+    roots.forEach(node => visit(node)); return out
+}

@@ -16,6 +16,10 @@ test("project, authorization, repository and focused-window conditions enable me
     assert.deepEqual(menu_order.filter(kind => menu_visible(kind, context)), ["sites", "overview", "rooms", "people", "computes", "files", "versions", "sessions", "windows", "options"])
     context.site = "/projects"
     assert(!menu_visible("overview", context))
+    context.site = "/notes/tutorial/chapter"
+    assert(menu_visible("overview", context))
+    context.site = "/notes"
+    assert(!menu_visible("overview", context))
     context.options = false; assert(!menu_visible("options", context))
     context.authorized = false; assert(!menu_visible("people", context))
     context.repository = false; assert(!menu_visible("versions", context))

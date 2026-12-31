@@ -11,6 +11,7 @@ import { render_research_paper } from "../../../../engine/tags/print/research.ts
 import { site_map } from "../../../../engine/tags/sites.tsx"
 import { select_print } from "../../../../engine/tags/print/model.ts"
 import { research_print_css } from "../../../../engine/style/print/research.ts"
+import { render_window_body } from "../../../../engine/tags/window.tsx"
 
 const config = await load_config(process.cwd())
 const declared = '<print name="research" lang="*" layout="research" size="a4" print="overview"/>'
@@ -43,6 +44,25 @@ test("a project page without its own print uses the declared Overview layout", (
     const ctx = context(paper)
     assert.equal(select_print(ctx.model, ctx.page)?.attrs.name, "research")
     assert.equal(select_print(context(paper, "en", '<print name="research" layout="research"/>').model, ctx.page), undefined)
+})
+
+test("note Overviews print free-form content and preserve an explicit book selection", () => {
+    const ctx = context('<note id="example" name="Tutorial"><research kind="note"><p>Root paragraph</p></research></note>', "en", `${declared}<print name="book" layout="book"/>`)
+    ctx.page.path = "/notes/example"
+    assert.match(to_html(render_research_paper(ctx)), /Root paragraph/)
+    assert.equal(select_print(ctx.model, ctx.page)?.attrs.name, "research")
+    ctx.page.node.attrs.print = "book"
+    assert.equal(select_print(ctx.model, ctx.page)?.attrs.name, "book")
+    assert.equal(render_research_paper(ctx), null)
+})
+
+test("static window modes preserve the existing text editor and reader snapshots", () => {
+    const ctx = context(paper)
+    const render = (mode: string) => to_html(render_window_body(ctx, { node: parse_xml(`<window type="text/markdown" ${mode} data="# Published source"/>`, "window.xml")[0], index: 0, label: "Source", icon: "" }))
+    assert.equal(render('mode="edit"'), render('edit="true"'))
+    assert.equal(render('mode="read"'), render('view="true"'))
+    assert.match(render('mode="read"'), /<h1/)
+    assert.doesNotMatch(render('mode="edit"'), /<h1/)
 })
 test("printing requires a declaration for the overview menu, a public project and the exact language", () => {
     const xml = '<project id="example" lang="en" name="English only" date="2026"><research><point name="Intro"><p>Published</p></point></research></project>'

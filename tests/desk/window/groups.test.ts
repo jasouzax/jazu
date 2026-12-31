@@ -13,7 +13,10 @@ test("grouping caches policy across layouts and invalidates it when CSS activate
     } }] })
     const { document, window } = parseHTML("<html><body><div id='desk'></div></body></html>"), events = new Map<string, (() => void)[]>()
     let policy = "", reads = 0
-    const item = { id: 1, minimized: true, hidden: false, stacked: false }, state = { desk: null as HTMLElement | null, windows: [item], focused: null }
+    const item = { id: 1, el: document.createElement("section"), minimized: true, hidden: false, stacked: false }
+    const embedded = { ...item, id: 2, el: document.createElement("section") }
+    embedded.el.setAttribute("data-overview-window", "example")
+    const state = { desk: null as HTMLElement | null, windows: [item, embedded], focused: null }
     const context: any = { document, MutationObserver: window.MutationObserver, groupState: state, scheduled: 0,
         getComputedStyle: () => { reads++; return { getPropertyValue: () => policy } },
         addEventListener: (name: string, callback: () => void) => events.set(name, [...(events.get(name) || []), callback]) }
@@ -25,6 +28,7 @@ test("grouping caches policy across layouts and invalidates it when CSS activate
     assert.equal(reads, 1); assert.equal(item.minimized, true)
     policy = "1"; document.dispatchEvent(new window.Event("jazu:background-ready")); group_hooks.arrange()
     assert.equal(reads, 2); assert.equal(item.minimized, false, "activation applies the grouping policy")
+    assert.equal(embedded.minimized, true, "embedded paper windows stay outside desktop grouping")
     for (let i = 0; i < 5; i++) group_hooks.arrange()
     assert.equal(reads, 2)
     policy = ""; item.minimized = true

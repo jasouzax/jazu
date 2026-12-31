@@ -3,7 +3,7 @@ export const menu_order = ["sites", "overview", "rooms", "people", "computes", "
 export type Menu_Context = { site: string, compute: string, repository: boolean, sessions: boolean, authorized: boolean, windows: number, options: boolean }
 export function menu_visible(kind: string, context: Menu_Context): boolean {
     switch (kind) {
-        case "overview": return context.site.startsWith("/projects/")
+        case "overview": return /^\/(?:projects|notes)\//.test(context.site)
         case "people": return context.authorized
         case "files": return context.compute !== "router"
         case "versions": return context.compute !== "router" && context.repository

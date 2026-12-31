@@ -10,7 +10,7 @@ import { resource_rights } from "../../shared/resource_access.ts"
 import { add_access_headers } from "../repo/front.ts"
 import type { worker_env } from "./index.ts"
 
-const route = /^(?:\/([a-z]{2,3}(?:-[A-Za-z0-9]+)?))?\/projects\/([A-Za-z0-9_-]{1,64})\/?$/
+const route = /^(?:\/([a-z]{2,3}(?:-[A-Za-z0-9]+)?))?\/(projects|notes)\/([A-Za-z0-9_-]{1,64}(?:\/[A-Za-z0-9_-]{1,64})*)\/?$/
 
 export async function private_project_route(request: Request, env: worker_env, upstream: (request: Request) => Promise<Response> = fetch): Promise<Response | null> {
     const found = request.method === "GET" && route.exec(new URL(request.url).pathname)
@@ -19,13 +19,15 @@ export async function private_project_route(request: Request, env: worker_env, u
         const session = await read_session(request, env)
         if (!session || session.passkey_pending) return null
         const owner = session.role === "owner"
-        const resources = (await resource_catalog(env)).resources.filter(resource => resource.project === found[2])
+        const kind = found[2] === "notes" ? "note" : "project", id = found[3]
+        if (kind === "project" && id.includes("/")) return null
+        const resources = kind === "project" ? (await resource_catalog(env)).resources.filter(resource => resource.project === id) : []
         if (resources.length > 1) return null
         const resource = resources[0], actor = compute_actor(session, env)
         if (resource && (!passkey_access(resource.passkeys, actor) || !resource_rights(resource.policy, actor).read)) return null
-        const body = JSON.stringify({ action: "view", target: "project", project: found[2], path: `/projects/${found[2]}`, lang: found[1] ?? "", editor_user: session.subject,
+        const body = JSON.stringify({ action: "view", target: "project", project: id, kind, path: `/${found[2]}/${id}`, lang: found[1] ?? "", editor_user: session.subject,
             ...(resource ? { resource: { project: resource.project, subject: session.subject, read: true, write: resource_rights(resource.policy, actor).write } }
-                : owner ? {} : { viewer: { email: session.email!.toLowerCase(), account: !!session.account } }) })
+                : owner ? {} : { viewer: { email: session.email!.toLowerCase(), account: !!session.account || session.subject.startsWith("host:") } }) })
         // A managed project has exactly one authority. Never probe another node after its refusal or outage.
         const nodes = resource ? [node_origin(env, resource.node)] : new Set([node_origin(env, "personal"), ...Object.keys(JSON.parse(env.NODE_ORIGINS || "{}")).map(id => node_origin(env, id))])
         for (const origin of nodes) {

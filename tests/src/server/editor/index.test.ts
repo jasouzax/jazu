@@ -311,8 +311,8 @@ test("research commands read and replace one project's blocks, commit only that 
         await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: read.revision, blocks }), /changed/)
         const fresh = await editor.command({ action: "read", target: "research", project: "study", lang: "en", path: "/" }) as Editor_Research
         await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: fresh.revision, blocks: [{ tag: "point", attrs: {}, text: "", children: [] }] }), /name/)
-        await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: fresh.revision, blocks: [{ tag: "hero", attrs: {}, text: "", children: [] }] }), /Only header/)
-        assert.equal(((await editor.command({ action: "read", target: "research", project: "plain", lang: "en", path: "/" })) as Editor_Research).editable, false)
+        await assert.rejects(editor.command({ action: "edit", target: "research", project: "study", lang: "en", path: "/", revision: fresh.revision, blocks: [{ tag: "hero", attrs: {}, text: "", children: [] }] }), /not allowed at this Overview root/)
+        assert.equal(((await editor.command({ action: "read", target: "research", project: "plain", lang: "en", path: "/" })) as Editor_Research).editable, true)
         assert.equal(((await editor.command({ action: "read", target: "research", project: "study", lang: "ja", path: "/" })) as Editor_Research).blocks!.length, 0)
         assert.equal(f.git(["status", "--porcelain"]), "")
     } finally { f.cleanup() }
@@ -322,15 +322,15 @@ test("research commands honour the project's collaborator list case-insensitivel
     try {
         const editor = new Editor(f.root, async () => {})
         const base = { action: "read" as const, target: "research" as const, project: "study", lang: "en", path: "/" }
-        assert.equal(((await editor.command({ ...base, actor: "mate@example.com" })) as Editor_Research).editable, true)
+        assert.equal(((await editor.command({ ...base, actor: "mate@example.com", viewer: { email: "mate@example.com", account: true } })) as Editor_Research).editable, true)
         assert.equal(((await editor.command({ ...base, actor: "stranger@example.com" })) as Editor_Research).editable, false)
         assert.equal(((await editor.command(base)) as Editor_Research).editable, true)
         await assert.rejects(editor.command({ ...base, actor: "not an email" }), /identity/)
-        const read = await editor.command({ ...base, actor: "other@example.com" }) as Editor_Research
+        const read = await editor.command({ ...base, actor: "other@example.com", viewer: { email: "other@example.com", account: true } }) as Editor_Research
         const blocks = read.blocks!; blocks[0].attrs.name = "Renamed"
-        await assert.rejects(editor.command({ ...base, action: "edit", actor: "stranger@example.com", revision: read.revision, blocks }), /Only the owner/)
-        await editor.command({ ...base, action: "edit", actor: "other@example.com", revision: read.revision, blocks })
-        await publish(editor, { actor: "other@example.com" })
+        await assert.rejects(editor.command({ ...base, action: "edit", actor: "stranger@example.com", revision: read.revision, blocks }), /access is not granted/)
+        await editor.command({ ...base, action: "edit", actor: "other@example.com", viewer: { email: "other@example.com", account: true }, revision: read.revision, blocks })
+        await publish(editor, { actor: "other@example.com", viewer: { email: "other@example.com", account: true } })
         assert.match(readFileSync(join(f.root, "content/projects.xml"), "utf8"), /name="Renamed"/)
     } finally { f.cleanup() }
 })

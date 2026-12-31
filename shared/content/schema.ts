@@ -8,7 +8,7 @@ import { plugin_hosts } from "./plugin.ts"
 import { parse_pipeline, repository_remote } from "./pipeline.ts"
 import { in_research, research_vocabulary } from "./research_body.ts"
 import { check_research } from "./research_check.ts"
-import { valid_project_author } from "./project_authors.ts"
+import { content_members, valid_project_author } from "./project_authors.ts"
 
 import type { Tag_Rule } from "./rule.ts"
 import { action_rule } from "./tags/action.ts"
@@ -100,7 +100,8 @@ function check_node(node: xml_node, diag: diagnostics, extensions?: Extensions):
         }
     }
     const scoped = in_research(node) ? research_vocabulary[node.tag] : undefined
-    const rule = scoped ?? rules[node.tag] ?? extensions?.rules[node.tag]
+    let rule = scoped ?? rules[node.tag] ?? extensions?.rules[node.tag]
+    if (node.tag === "research" && (node.parent?.tag === "note" || node.attrs.kind === "note")) rule = { ...rules.research, children: ["header", "p", "equ", "fig", "table", "code", "ol", "ul", "window"] }
     if (!rule) {
         report_error(diag, where_of(node), `unknown element <${node.tag}>`)
         return
@@ -120,7 +121,17 @@ function check_node(node: xml_node, diag: diagnostics, extensions?: Extensions):
         if (node.attrs.repo) try { repository_remote(node.attrs.repo) } catch (error) { report_error(diag, where_of(node), (error as Error).message) }
     }
     if (node.tag === "pipeline") try { parse_pipeline(node) } catch (error) { report_error(diag, where_of(node), (error as Error).message) }
-    if (node.tag === "research") check_research(node, diag)
+    if (["project", "note"].includes(node.tag) && !in_research(node)) {
+        if (node.attrs.members !== undefined || node.attrs.admin !== undefined) try { content_members(node.attrs, { email: "" }) } catch (error) { report_error(diag, where_of(node), (error as Error).message) }
+    }
+    if (node.tag === "research") {
+        if (node.attrs.kind && !["project", "note"].includes(node.attrs.kind)) report_error(diag, where_of(node), "Unknown Overview kind")
+        if (node.attrs.kind && ["project", "note"].includes(node.parent?.tag || "") && node.attrs.kind !== node.parent!.tag) report_error(diag, where_of(node), "Overview kind must match its authored resource")
+        if (node.parent?.tag === "note" || node.attrs.kind === "note") {
+            for (const child of node.children) if (["abstract", "keywords", "point"].includes(child.tag)) report_error(diag, where_of(child), "Note Overviews use free-form root blocks")
+        }
+        check_research(node, diag)
+    }
     if (node.tag === "page" && (!node.attrs.path?.startsWith("/") || /[\\?#%]/.test(node.attrs.path) || node.attrs.path.split("/").some(part => part === "." || part === ".."))) report_error(diag, where_of(node), "page path must be an absolute URL path without traversal, query or fragment")
     for (const [name, value] of Object.entries(node.attrs)) {
         if (["link", "href", "media", "profile", "image", "cover", "poster", "audio"].includes(name) && /^\s*(?:javascript|vbscript|data):/i.test(value)) report_error(diag, where_of(node), `unsafe URI in ${name}`)
@@ -131,10 +142,12 @@ function check_node(node: xml_node, diag: diagnostics, extensions?: Extensions):
     for (const name of rule.required) {
         if (!(name in node.attrs)) report_error(diag, where_of(node), `missing required attribute "${name}"`)
     }
+    if (node.tag === "window" && node.attrs.head !== undefined && !["true", "false"].includes(node.attrs.head)) report_error(diag, where_of(node), "window head must be true or false")
+    if (node.tag === "window" && node.attrs.mode !== undefined && !["read", "view", "edit"].includes(node.attrs.mode)) report_error(diag, where_of(node), "window mode must be read, view or edit")
     if (node.tag === "window" && node.attrs.view === "true" && node.attrs.edit === "true") report_error(diag, where_of(node), "window view and edit are mutually exclusive")
     if (node.tag === "desk" && node.attrs.options !== undefined && (!/^[1-9][0-9]*$/.test(node.attrs.options) || Number(node.attrs.options) > node.children.filter(child => child.tag === "window").length)) report_error(diag, where_of(node), "desk options must name an existing window (IDs start at 1)")
     if (node.tag === "window" && node.attrs.split !== undefined && !/^[1-9][0-9]*$/.test(node.attrs.split)) report_error(diag, where_of(node), "window split must name a positive parent window ID")
-    if (node.tag === "window" && node.attrs.split && Number(node.attrs.split) >= (node.parent?.children.filter(child => child.tag === "window").indexOf(node) ?? -1) + 1) report_error(diag, where_of(node), "window split must refer to an earlier sibling window (IDs start at 1)")
+    if (node.tag === "window" && !in_research(node) && node.attrs.split && Number(node.attrs.split) >= (node.parent?.children.filter(child => child.tag === "window").indexOf(node) ?? -1) + 1) report_error(diag, where_of(node), "window split must refer to an earlier sibling window (IDs start at 1)")
     if (node.tag === "plugin" && node.attrs.wasm && !/^[a-f0-9]{64}$/i.test(node.attrs.sha256 ?? "")) report_error(diag, where_of(node), "WASM requires a SHA-256 integrity hash")
     if (node.tag === "case") {
         if (node.attrs.host && !(plugin_hosts as readonly string[]).includes(node.attrs.host)) report_error(diag, where_of(node), `unknown plugin host "${node.attrs.host}"`)

@@ -10,10 +10,10 @@ let policy_dirty = true
 
 const key_of = (item: desk_window): number => item.group ?? item.id
 const rank_of = (item: desk_window): number => item.rank ?? item.id
-const is_live = (item: desk_window): boolean => !item.hidden && !item.minimized && !item.stacked
+const is_live = (item: desk_window): boolean => !item.el.hasAttribute("data-overview-window") && !item.hidden && !item.minimized && !item.stacked
 
 function members(key: number): desk_window[] {
-    return state.windows.filter(item => !item.hidden && key_of(item) === key).sort((a, b) => rank_of(a) - rank_of(b))
+    return state.windows.filter(item => !item.el.hasAttribute("data-overview-window") && !item.hidden && key_of(item) === key).sort((a, b) => rank_of(a) - rank_of(b))
 }
 function wanted(): boolean {
     return Boolean(state.desk) && getComputedStyle(document.documentElement).getPropertyValue("--desk-tab-groups").trim() === "1"
@@ -70,7 +70,7 @@ function leave(item: desk_window): void {
 }
 
 function reconcile(): void {
-    const keys = new Set(state.windows.filter(item => !item.hidden).map(key_of))
+    const keys = new Set(state.windows.filter(item => !item.el.hasAttribute("data-overview-window") && !item.hidden).map(key_of))
     for (const key of keys) {
         const list = members(key)
         if (list.length === 0) continue
@@ -124,6 +124,7 @@ function render(): void {
     state.desk.setAttribute("data-tab-groups", "")
     const compact = compact_desk()
     for (const item of state.windows) {
+        if (item.el.hasAttribute("data-overview-window")) continue
         const strip = strip_of(item)
         if (!strip) continue
         // on a narrow desk one window is in view at a time, so its strip lists every window, as the taskbar does elsewhere
@@ -340,13 +341,13 @@ export function init_groups(): void {
             if (on !== enabled) { enabled = on; if (!on) clear() }
         }
         if (!enabled) return
-        for (const item of state.windows) if (item.minimized) item.minimized = false
+        for (const item of state.windows) if (!item.el.hasAttribute("data-overview-window") && item.minimized) item.minimized = false
         reconcile()
         const focused = state.focused
         if (focused?.stacked && !focused.hidden) select(focused)
     }
     group_hooks.closing = item => {
-        if (!enabled || item.stacked) return
+        if (!enabled || item.stacked || item.el.hasAttribute("data-overview-window")) return
         const others = members(key_of(item)).filter(entry => entry !== item)
         const next = others.find(entry => rank_of(entry) > rank_of(item)) ?? others[others.length - 1]
         if (next) { swap_cell(item, next); next.stacked = false; if (state.focused === item) state.focused = next }

@@ -29,7 +29,8 @@ Required: `id`, `name`, `date`. IDs are unreserved lowercase DNS labels of 1–6
 | `private` | `bool`; excludes the project from static rendering, watching and generation. Git reads require an authorized token. |
 | `confidential` | `bool`; page remains public, anonymous Git/fallback sources are withheld and code windows are not published. The virtual project folder is visible but has no readable backing store, including for virtual root. |
 | `collaborators` | Comma-separated emails. Existing Git tokens bind an optional `email` in private server configuration; listed projects restrict token access to those emails or an owner. |
-| `authors` | Explicit comma-separated names, emails or `Name &lt;email&gt;` labels displayed beneath the outline title and in the paper. In the settings form, use one per line. These labels grant no access. If omitted, attribution falls back only to collaborator site accounts, keeping external sign-in emails private. Private projects expose author labels only through authenticated Editor rendering. |
+| `authors` | Comma-separated names, emails or `Name &lt;email&gt;` labels for paper attribution. The Overview membership editor resolves stored profile names and synchronizes these labels. Labels alone grant no access. Legacy fallback keeps external sign-in emails private until explicitly migrated. |
+| `admin`, `members` | Permanent first administrator email and ordered JSON email-to-`r`/`rw` grants, maintained through Overview author chips. Membership changes apply across translations. See [authorization](../src/editor.md#overview-membership-and-windows). |
 | `repo` | Ordered `type:value` sources (`git`, `npm`, `pypi`, `docker`, `deb`, `rpm`); a bare URL remains Git. The first Git source is synchronized by the personal server: `github.com/org/repo`, `https://host/org/repo.git`, `ssh://git@host/org/repo.git`, or `git@host:org/repo.git`. Hostname/path expands to HTTPS. Credentials and local paths belong in the server’s private Git/server configuration. The attribute and pipeline commands are excluded from generated page payloads |
 | `website`, `source`, `paper`, `event` | Action buttons: *View Website / Source Code / Paper / Event*. They stay visible while slide content crossfades |
 | `lang` | Language of this root; keep translations in the same file |
@@ -95,7 +96,7 @@ Add `wide="true"` to a `<fig>` or `<table>` to span both printed columns.
 
 **Citing.** `<cite ref="eq_eff"/>` links to a local entity; `ref="objs:1.2"` (or a list item `id`) points at a list item and `ref="qsort:part"` at an algorithm line. `prefix="true"` shows the entity's prefix (`prefix="text"` overrides it), `at="line 3"` appends `, line 3`. A citation to **another project** is `<cite ref="project_id#entity_id"/>` and prints `#project_id` after the number, so renaming an entity never needs hand edits elsewhere; `ref="project_id#"` cites the paper itself and `title="true"` adds its title. A private project can only be cited from another private project, and anything missing or hidden prints `[?]` with a build warning.
 
-**Editing.** Owners and the emails listed in the project's `collaborators` can edit the Overview block by block in the desk (one row per block with a delete button on its left and a plus button below it) while an Editor node is active; every save validates, builds and commits just that content file. Visitors read the same published paper.
+**Editing.** Owners and authorized writers edit the Overview block by block while an Editor node is active. Author chips before Public/Private manage read/read-write access; the administrator stays first and cannot be removed or demoted. Save validates and stores a private draft; Publish builds and commits accumulated drafts after rechecking current permissions. Visitors read the published paper. Figures, tables and algorithms may link a research window by `window="id"`; standalone windows are allowed at the root or inside points. See [window authoring](note.md#overview) and [printing](print.md#research-papers).
 
 ## Generated desk tabs
 
@@ -238,7 +239,7 @@ Name, description and date change only the requested language. Visibility and co
 
 ## Authors
 
-Research titles list `authors` (usernames). Without it they list the collaborators who have an account on the site's domain. Other email addresses are never shown.
+Research titles list explicit author membership, including public email addresses and known profile names. IEEE papers put the name above the email, or show email alone. Legacy resources without explicit membership retain authored attribution and keep unlisted external collaborator credentials private until the administrator saves membership through Overview. Local accounts appear as `{username}@jasouza.localhost`.
 
 ## Private projects
 

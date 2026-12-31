@@ -23,10 +23,12 @@ test("new entries, translations and a feature page are published", { timeout: 25
         const entry = new_entry(tag, `Zed ${tag}`, "en", "2026-12-23", rules[tag].required, new Set())
         for (const s of entry.starters) { mkdirSync(join(root, s.file, ".."), { recursive: true }); writeFileSync(join(root, s.file), `# Body of ${tag}\n`) }
         if (tag === "page") entry.block.children.push({ tag: "team_block", attrs: { title: "Our Team" }, text: "", children: [] })
+        if (tag === "note") entry.block.children.find(block => block.tag === "research")!.children.push({ tag: "p", attrs: {}, text: "Body of note", children: [] })
         writeFileSync(join(root, `content/cms/entry-${tag}.xml`), serialize_content(entry.block))
         const ja = translate_entry(entry.block, `content/cms/entry-${tag}.xml`, "ja")
         for (const s of ja.starters) { mkdirSync(join(root, s.file, ".."), { recursive: true }); writeFileSync(join(root, s.file), `# Nihongo ${tag}\n`) }
         ja.block.attrs.name = `JA ${tag}`
+        if (tag === "note") ja.block.children.find(block => block.tag === "research")!.children[0].text = "Nihongo note"
         writeFileSync(join(root, `content/cms/entry-${tag}-ja.xml`), serialize_content(ja.block))
     }
     await build_site({ root, out: join(root, "dist"), mode: "production", force: false, build_date: new Date(), only_check: false })

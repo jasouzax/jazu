@@ -10,6 +10,10 @@ const structural = new Set(["research", "abstract", "point", "ol", "ul", "table"
 const catalogued = new Set(["ref", "note", "equ", "fig", "table", "code", "ol"])
 export function check_research(root: xml_node, diag: diagnostics): void {
     for (const tag of ["header", "abstract", "keywords"]) if (root.children.filter(child => child.tag === tag).length > 1) report_error(diag, where_of(root), `research may contain only one <${tag}>`)
+    const windows: xml_node[] = []
+    walk_nodes(root, node => { if (node.tag === "window") windows.push(node) })
+    const ids = new Set(windows.map(node => node.attrs.id).filter(Boolean))
+    if (ids.size !== windows.filter(node => node.attrs.id).length) report_error(diag, where_of(root), "Duplicate Overview window id")
     const seen = new Map<string, xml_node>()
     const depth = (node: xml_node) => { let count = 0; for (let up = node.parent; up && up !== root; up = up.parent) if (up.tag === "point") count++; return count }
     walk_nodes(root, node => {
@@ -33,9 +37,11 @@ export function check_research(root: xml_node, diag: diagnostics): void {
         if (node.tag === "cite" && !research_cite.test(node.attrs.ref ?? "")) report_error(diag, here, `cite ref "${node.attrs.ref}" must be id, id:item or project#id`)
         if (node.tag === "equ" && !node.text.trim()) report_error(diag, here, "<equ> needs a formula")
         if (node.tag === "equ" && !block_equation(node) && (node.attrs.id !== undefined || node.attrs.name !== undefined)) report_error(diag, here, "an inline <equ> inside text cannot be labeled; put it directly in a point")
+        if (["code", "table", "fig"].includes(node.tag) && node.attrs.window && !ids.has(node.attrs.window)) report_error(diag, here, "Embedded window must name an Overview window id")
+        if (node.tag === "window" && node.attrs.split && Number(node.attrs.split) > windows.indexOf(node)) report_error(diag, here, "Overview split must refer to an earlier window")
         if (node.tag === "fig") {
             const maps = node.children.filter(child => child.tag === "map").length
-            if (!!node.attrs.src === !!maps) report_error(diag, here, "<fig> needs exactly one of src or an embedded <map>")
+            if (!node.attrs.window && !!node.attrs.src === !!maps) report_error(diag, here, "<fig> needs exactly one of src or an embedded <map>")
             if (node.attrs.src && !research_link(node.attrs.src) && !/^\/[^/\\]/.test(node.attrs.src)) report_error(diag, here, "unsafe figure source")
         }
         if (node.tag === "line" && node.attrs.indent !== undefined && !/^[0-8]$/.test(node.attrs.indent)) report_error(diag, here, "line indent must be 0 to 8")

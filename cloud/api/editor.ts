@@ -7,6 +7,7 @@ import { resource_catalog } from "./resource_policy.ts"
 import { compute_actor } from "./node_access.ts"
 import { passkey_access } from "../../shared/node_access.ts"
 import { resource_rights } from "../../shared/resource_access.ts"
+import { author_address, type Content_Member } from "../../shared/content/project_authors.ts"
 import { is_owner_action } from "../../shared/content/editor.ts"
 
 export async function editor_route(request: Request, env: worker_env, upstream: typeof fetch = fetch): Promise<Response> {
@@ -29,6 +30,29 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         if (!command || typeof command !== "object" || Array.isArray(command)) return api_error("invalid_request", "Command required", 400)
         if (!owner && is_owner_action(command.action)) return api_error("not_found", "Not found", 404)
         if (!owner && command.action === 'preview' && command.blocks !== undefined) return api_error('not_found', 'Not found', 404)
+        delete command.administrator; delete command.people; delete command.viewer
+        if (owner) command.administrator = { email: author_address(session.email), name: session.name }
+        else command.viewer = { email: session.email, account: !!session.account || session.subject.startsWith("host:") }
+        if (command.action === "members" && (!owner || command.target !== "research")) return api_error("not_found", "Not found", 404)
+        const names = async (members: Content_Member[], saved = false) => Promise.all(members.map(async member => {
+            const email = author_address(member.email)
+            const row = await env.DB?.prepare("SELECT name FROM auth_users WHERE lower(email) = ? ORDER BY created_at DESC LIMIT 1").bind(email.endsWith("@jasouza.localhost") ? email.replace(/@jasouza\.localhost$/, "@localhost") : email).first<{ name: string }>()
+            return { email, name: row?.name || (saved ? member.name : "") || "" }
+        }))
+        if (command.action === "members" && Array.isArray(command.members)) {
+            if (command.members.length > 100 || command.members.some(member => !member || typeof member.email !== "string" || typeof member.write !== "boolean")) return api_error("invalid_request", "Invalid authors", 400)
+            command.people = await names(command.members as Content_Member[])
+        }
+        const result_body = async (response: Response): Promise<BodyInit | null> => {
+            if (!response.ok || command.action !== "read" || command.target !== "research") return response.body
+            const body = await response.json() as { data?: { members?: Content_Member[], authors?: string[] } }
+            if (body.data?.members) {
+                const people = await names(body.data.members, true)
+                body.data.members = body.data.members.map(member => ({ ...member, name: people.find(person => person.email === member.email)?.name || member.name }))
+                body.data.authors = body.data.members.map(member => member.name && member.name !== member.email ? `${member.name} <${member.email}>` : member.email)
+            }
+            return JSON.stringify(body)
+        }
         delete command.resource
         delete command.editor_user; delete command.draft_grants
         command.editor_user = session.subject
@@ -56,7 +80,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
                 if (data.owner && !owner) return api_error("not_found", "Owner drafts unavailable", 404)
                 for (const project of data.projects || []) {
                     const resources = catalog.resources.filter(resource => resource.project === project)
-                    if (!resources.length) { if (!owner && session.account) return api_error("not_found", "Project unavailable", 404); continue }
+                    if (!resources.length) continue
                     if (resources.length !== 1) return api_error("not_found", "Project unavailable", 404)
                     const resource = resources[0], actor = compute_actor(session, env), rights = resource_rights(resource.policy, actor)
                     if (node_origin(env, resource.node) !== origin || !passkey_access(resource.passkeys, actor) || (command.action === "publish" ? !rights.write : !rights.read && !rights.write)) return api_error("not_found", "Project unavailable", 404)
@@ -66,12 +90,12 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
             command.draft_grants = grants
             const response = await forward(command, purpose, origin)
             if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
-            return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", "x-jazu-editor-node": context?.node || new URL(request.url).searchParams.get("node") || Object.entries(JSON.parse(env.NODE_ORIGINS || "{}")).find(([, value]) => value === origin)?.[0] || "personal" } })
+            return new Response(await result_body(response), { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", "x-jazu-editor-node": context?.node || new URL(request.url).searchParams.get("node") || Object.entries(JSON.parse(env.NODE_ORIGINS || "{}")).find(([, value]) => value === origin)?.[0] || "personal" } })
         }
         // Catalog-managed codebases keep their independent grants and native roots; site-owner CMS authority cannot bypass them.
         if (command.target === "project" && (await resource_catalog(env)).resources.some(resource => resource.project === command.project)) return api_error("not_found", "Use the project's resource controls", 404)
         let purpose=owner?"editor-owner":"editor-collaborator",project_node:string|undefined
-        if(command.target==="research"&&typeof command.project==="string"){
+        if(command.target==="research"&&command.kind!=="note"&&typeof command.project==="string"){
             const catalog=await resource_catalog(env),resources=catalog.resources.filter(resource=>resource.project===command.project)
             if(resources.length){
                 if(resources.length!==1)return api_error("not_found","Project unavailable",404)
@@ -81,8 +105,6 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
             }
         }
         if (!owner && command.action !== "status" && command.target !== "research") return api_error("not_found", "Not found", 404)
-        // A JAZU address is not proof of ownership of a legacy Google collaborator email.
-        if(!owner&&session.account&&purpose!=="editor-resource"&&command.action!=="status")return api_error("not_found","Project unavailable",404)
         // The caller never names the collaborator: the verified session does, inside the signed body.
         if (owner||purpose==="editor-resource") delete command.actor; else command.actor = session.email.toLowerCase()
         const signed_body = JSON.stringify(command)
@@ -96,7 +118,7 @@ export async function editor_route(request: Request, env: worker_env, upstream: 
         deadline = AbortSignal.timeout(20000)
         const response = await upstream(new Request(target, { method: "POST", headers, body: signed_body, redirect: "manual", signal: deadline }))
         if (response.status >= 300 && response.status < 400) return api_error("editor_offline", "Editor node is unavailable", 503)
-        return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", "x-jazu-editor-node": project_node || new URL(request.url).searchParams.get("node") || Object.entries(JSON.parse(env.NODE_ORIGINS || "{}")).find(([, value]) => value === origin)?.[0] || "personal" } })
+        return new Response(await result_body(response), { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Cookie", "x-jazu-editor-node": project_node || new URL(request.url).searchParams.get("node") || Object.entries(JSON.parse(env.NODE_ORIGINS || "{}")).find(([, value]) => value === origin)?.[0] || "personal" } })
     } catch (error) {
         if (deadline?.aborted || error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)) return api_error("editor_timeout", "Editor node did not respond in time; the save may still be running", 504)
         return api_error("editor_offline", "Could not reach the Editor node; check that its Editor service is running", 503)

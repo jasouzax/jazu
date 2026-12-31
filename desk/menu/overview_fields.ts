@@ -6,18 +6,21 @@ import { inline_block, inline_field } from "./overview_inline.ts"
 import { figure_field } from "./overview_figure.ts"
 import { text } from "../index.ts"
 
-export const structured_block = (block: Content_Block) => ["fig", "equ", "table"].includes(block.tag)
+export const structured_block = (block: Content_Block) => ["fig", "equ", "table", "window"].includes(block.tag)
 const t = (key: string) => text(`site_overview_${key}`)
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, name = "") => { const node = document.createElement(tag); node.className = name; return node }
 export function structured_field(original: Content_Block, changed: () => void) {
     const draft = structuredClone(original), element = el("div", "desk_overview_structured"), metadata = el("div", "desk_overview_metadata"), values = new Map<string, HTMLInputElement>()
-    for (const key of ["name", "id", "prefix", ...(draft.tag === "fig" ? ["alt"] : [])]) {
+    for (const key of draft.tag === "window" ? ["id", "name", "path", "type", "mode", "split", "head"] : ["name", "id", "prefix", ...(draft.tag === "fig" ? ["alt"] : [])]) {
         const label = el("label"), input = el("input"); label.append(t(`meta_${key}`)); input.value = draft.attrs[key] ?? ""; input.ariaLabel = t(`meta_${key}`); label.append(input); metadata.append(label); values.set(key, input)
         input.addEventListener("input", changed)
     }
     element.append(metadata)
     let read = () => draft, dispose = () => {}
-    if (draft.tag === "fig") {
+    if (draft.tag === "window") {
+        const data = el("textarea"); data.value = draft.attrs.data || ""; data.ariaLabel = t("window_data"); data.rows = 8; data.addEventListener("input", changed); element.append(data)
+        read = () => ({ ...draft, attrs: { ...draft.attrs, data: data.value }, children: [] })
+    } else if (draft.tag === "fig") {
         const figure = figure_field(draft, changed); element.append(figure.element); read = () => figure.read(); dispose = figure.dispose
     } else if (draft.tag === "equ") {
         const code = el("textarea"), preview = el("div", "desk_overview_equ_preview"), error = el("p", "desk_overview_error")

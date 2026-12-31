@@ -232,7 +232,7 @@ export function swap_cell(item: desk_window, next: desk_window | null): void {
 }
 
 // a window takes a cell on the desk unless it is minimized, hidden, or stacked behind the active tab of its group
-function is_live(item: desk_window): boolean { return !item.minimized && !item.hidden && !item.stacked }
+function is_live(item: desk_window): boolean { return !item.el.hasAttribute("data-overview-window") && !item.minimized && !item.hidden && !item.stacked }
 
 function shown_windows(): desk_window[] {
     if (state.desk?.dataset.displayMode === "map") return []
@@ -368,6 +368,7 @@ export function arrange(): void {
     for (const gap of desk.querySelectorAll(".desk_gap")) gap.remove()
     const shown = shown_windows()
     for (const item of state.windows) {
+        if (item.el.hasAttribute("data-overview-window")) continue
         const on = shown.includes(item)
         if (item.el.hidden === on) item.el.hidden = !on
         item.el.classList.toggle("is_focus", item === state.focused && !item.minimized)
@@ -453,7 +454,7 @@ export function arrange(): void {
 export function focus_window(item: desk_window | null): void {
     if (!item) { focus_released = true; state.focused = null; state.maximized = null; arrange(); return }
     focus_released = false
-    show_windows()
+    if (!item.el.hasAttribute("data-overview-window")) show_windows()
     const was_hidden = Boolean(item.hidden)
     item.hidden = false
     item.native?.focus()
@@ -479,7 +480,7 @@ export function new_window(existing?: HTMLElement, parent: desk_window | null = 
     const id = state.next_id++
     element.id = `desk_win_${id}`
     element.dataset.window = String(id)
-    if (element.parentElement !== desk) desk.insertBefore(element, template)
+    if (!element.hasAttribute("data-overview-window") && element.parentElement !== desk) desk.insertBefore(element, template)
     const item: desk_window = { id, el: element, tab: null as unknown as HTMLAnchorElement, minimized: false, name: "", mime: "", mode: parent ? "" : "view", icon: "", file: null, path: "", candidates: [], save: null, commit: null, dirty: false, problem: "", pid: null, parent: null, picks: no_picks() }
     if (existing) item.icon = element.querySelector(".desk_wbox_head_icon")?.textContent?.trim() || ""
     item.folder_view = element.hasAttribute("data-folder-view")
@@ -940,7 +941,7 @@ function key_resize(event: KeyboardEvent): void {
 
 // Closing removes the window completely: its element, its tab and whatever it held.
 export function close_window(item: desk_window | null): void {
-    if (!item || state.desk?.hasAttribute("data-fixed")) return
+    if (!item || state.desk?.hasAttribute("data-fixed") && !item.el.hasAttribute("data-overview-window")) return
     if (!state.windows.includes(item)) return
     if (item.native) {
         if (item.native.closing) return

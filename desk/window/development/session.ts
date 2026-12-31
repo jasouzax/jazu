@@ -188,7 +188,7 @@ export class Local_Program implements Program_Session {
         try {
             if (!entries.length || entries.some(entry => !entry.file)) throw new Error("Add source files to the Codebase")
             const entry = this.project ? entrypoint(entries.map(entry => entry.name)) : entries[0].name
-            this.language = language_of(entry) || "unsupported"; this.notify()
+            this.language = language_of(entry, entries.find(file => file.name === entry)?.mime) || "unsupported"; this.notify()
             for (const file of entries) {
                 signal.throwIfAborted()
                 const parts = file.name.split("/")

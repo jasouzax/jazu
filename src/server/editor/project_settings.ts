@@ -4,7 +4,7 @@ import { relative } from "node:path"
 import { parse_xml, type xml_node } from "../../../shared/content/xml.ts"
 import { load_config } from "../../../shared/config.ts"
 import { project_visibilities, type Project_Settings, type Project_Settings_State, type Project_Visibility } from "../../../shared/content/project_settings.ts"
-import { valid_project_author } from "../../../shared/content/project_authors.ts"
+import { content_members, author_address, valid_project_author } from "../../../shared/content/project_authors.ts"
 import type { Editor_Command } from "../../../shared/content/editor.ts"
 import { serialize_content, portable } from "./blocks.ts"
 import { splice_entry } from "./content.ts"
@@ -62,6 +62,13 @@ export async function project_settings(editor: Editor, input: Editor_Command): P
             }
             // Assign in place: an unchanged attribute keeps its position, so saving the same values stays unchanged.
             for (const level of ["private", "confidential"] as const) if (value.visibility === level) attrs[level] = "true"; else delete attrs[level]
+            if (attrs.members !== undefined && JSON.stringify(value.collaborators) !== JSON.stringify((attrs.collaborators || "").split(",").filter(Boolean))) {
+                const members = content_members(attrs, config.owner), write = new Set(value.collaborators.map(author_address))
+                const grants: Record<string, string> = {}
+                for (const member of members) if (member.admin || !member.write || write.has(member.email)) grants[member.email] = member.admin || write.has(member.email) ? "rw" : "r"
+                for (const email of write) grants[email] = "rw"
+                attrs.members = JSON.stringify(grants)
+            }
             if (value.collaborators.length) attrs.collaborators = value.collaborators.join(","); else delete attrs.collaborators
             if (value.authors.length) attrs.authors = value.authors.join(","); else delete attrs.authors
             if (serialize_content(portable(item.node)) === before) continue

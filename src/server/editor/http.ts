@@ -26,8 +26,9 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
             const summary = editor.drafts.summary(editor.drafts.read(input.editor_user))
             for (const project of summary.projects) if (Object.hasOwn(projects, project) && input.action !== "drafts" && !input.draft_grants?.includes(project)) return api_error("forbidden", "Explicit project membership required", 403)
         }
-        if (input.target === "project" && Object.hasOwn(projects, input.project ?? "") && !(purpose === "editor-resource" && input.action === "view")) return api_error("forbidden", "Use the project's resource controls", 403)
-        if(input.target==="research"&&Object.hasOwn(projects,input.project??"")&&purpose!=="editor-resource")return api_error("forbidden","Explicit project membership required",403)
+        if (input.target === "project" && input.kind !== "note" && Object.hasOwn(projects, input.project ?? "") && !(purpose === "editor-resource" && input.action === "view")) return api_error("forbidden", "Use the project's resource controls", 403)
+        if(input.target==="research"&&input.kind!=="note"&&Object.hasOwn(projects,input.project??"")&&purpose!=="editor-resource")return api_error("forbidden","Explicit project membership required",403)
+        if (input.action === "members" && purpose !== "editor-owner") return api_error("forbidden", "Administrator required", 403)
         // The Worker alone names the collaborator, inside the signed body; owners are never narrowed by it.
         if(purpose!=="editor-resource")delete input.resource
         if(purpose==="editor-resource"){
@@ -41,6 +42,7 @@ export async function editor_transport(incoming: IncomingMessage, editor: Editor
             if (input.action !== "view" || input.target !== "project" || typeof input.viewer?.email !== "string" || typeof input.viewer.account !== "boolean") return api_error("forbidden", "Members may only view their projects", 403)
         }
         else if (purpose === "editor-owner") { delete input.actor; delete input.viewer }
+        else if (input.administrator || input.people) return api_error("forbidden", "Administrator metadata requires owner authority", 403)
         else if (input?.action !== "status" && !private_action && (input?.target !== "research" || typeof input.actor !== "string")) return api_error("forbidden", "Collaborators may only read and edit project research", 403)
         if (purpose !== "editor-owner" && private_action && typeof input.actor !== "string") return api_error("forbidden", "Collaborator identity required", 403)
         let data = input?.action === "status" ? editor.status(input.operation,input.resource?`${input.resource.project}:${input.resource.subject}`:undefined,input.editor_user) : ["publish", "package_install", "package_remove"].includes(input?.action) || input?.target === "project" && ["create", "edit"].includes(input.action) ? editor.submit(input) : await editor.command(input)

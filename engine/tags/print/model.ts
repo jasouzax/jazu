@@ -4,7 +4,7 @@ import { element } from "../objects.ts"
 
 /** A page's declared print, or for a project page the layout that prints its Overview menu. */
 export function select_print(model: site_model, page: page): xml_node | undefined {
-    if (!page.node.attrs.print && page.path.startsWith("/projects/") && page.node.attrs.id && page.node.attrs.private !== "true") return select_menu_print(model, page.lang, "overview")
+    if (!page.node.attrs.print && /^\/(?:projects|notes)\//.test(page.path) && page.node.attrs.id && page.node.attrs.private !== "true") return select_menu_print(model, page.lang, "overview")
     const candidates = model.prints.filter(node => node.attrs.name === page.node.attrs.print)
     const score = (node: xml_node): number => Math.max(-1, ...(node.attrs.lang ?? "*").split(",").map(value => {
         const lang = value.trim()

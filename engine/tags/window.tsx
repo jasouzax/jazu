@@ -157,7 +157,7 @@ export function head_button(
 export function render_window_head(ctx: render_ctx, info: window_info): html {
     const attrs = info.node.attrs
     const mime = attrs.type ?? (attrs.path ? mime_from_name(attrs.path) : "")
-    const mode = attrs.edit === "true" ? "edit" : "view"
+    const mode = attrs.mode === "read" ? "view" : attrs.mode || (attrs.edit === "true" ? "edit" : "view")
     const mimes = mime_siblings(mime).map((item) =>
         list_item(ctx, item.icon, item.mime, item.mime === mime, { "data-mime": item.mime })
     )
@@ -258,7 +258,7 @@ export function render_window_body(ctx: render_ctx, info: window_info): html {
     const attrs = info.node.attrs
     const path = attrs.path ?? ""
     const mime = attrs.type ?? (path ? mime_from_name(path) : "")
-    const mode = attrs.edit === "true" ? "edit" : "view"
+    const mode = attrs.mode === "read" ? "view" : attrs.mode || (attrs.edit === "true" ? "edit" : "view")
     if (path === "server:fastfetch") return <div class="server_public_render" data-server-render=""><p>{t(ctx, "server_offline")}</p></div>
     if (is_true(attrs.folder) && !path) {
         const mark = (name: keyof typeof collection_icons) => glyph(ctx, `[${collection_icons[name]}]`, "desk_collection_icon")
@@ -330,7 +330,7 @@ export function render_window_body(ctx: render_ctx, info: window_info): html {
     return note(ctx, `unsupported_${mode}`, mime)
 }
 
-export function render_window(ctx: render_ctx, info: window_info, columns: number, count: number): html {
+export function render_window(ctx: render_ctx, info: window_info, columns: number, count: number, id_prefix = "window"): html {
     const row = Math.floor(info.index / columns)
     const column = info.index % columns
     const span = info.index === count - 1 ? columns - column : 1
@@ -339,13 +339,14 @@ export function render_window(ctx: render_ctx, info: window_info, columns: numbe
         <>
             <section
                 class={"desk_wbox"}
-                id={`window-${info.index}`}
+                id={`${id_prefix}-${info.index}`}
                 style={`grid-area: ${1 + 2 * row} / ${from} / ${2 + 2 * row} / ${from + 2 * span - 1}`}
                 data-full={is_true(info.node.attrs.full) ? "" : undefined}
                 data-path={info.node.attrs.path ?? ""}
                 data-source={info.node.attrs.data}
                 data-resource-base={ctx.model.resource_bases?.get(info.node)}
-                data-mode={info.node.attrs.edit === "true" ? "edit" : "view"}
+                data-mode={info.node.attrs.mode === "read" ? "view" : info.node.attrs.mode || (info.node.attrs.edit === "true" ? "edit" : "view")}
+                data-overview-head={info.node.attrs.head}
                 data-mime={info.node.attrs.type ?? ""}
                 data-split={info.node.attrs.split}
                 data-folder-view={is_true(info.node.attrs.folder) ? "" : undefined}

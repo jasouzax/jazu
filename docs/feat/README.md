@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] Note Overviews, author read/write chips and embedded window paper projections extend the existing editor and desk viewers. Notes keep free-form bodies, profile attribution and access are enforced on the server, and browser printing captures unsaved source and live output. See [Desk-wide sites](desk-wide.md).
+
 - [/] [Public Desk readiness](../../desk/TODO.md): offline local-tool access, snapshot progress/retry, bounded loading with remembered layouts, stable layout tabs, output consistency, save-triggered project entrypoint execution and grouped public tool chrome are implemented. Broader language/project support, advanced media editing, extended archive formats and remaining workflow coverage stay active. See [Desk](desk.md).
 
 - [?] General Desk conversion/edit/compare upload behavior, ZIP/TAR viewing and local virtual Git commands are implemented. Media editing includes graphical crops/live image preview, waveform selections, audio gain/fades and source-scoped undo/redo; layers and multi-track editing remain incomplete. See [Desk](desk.md).

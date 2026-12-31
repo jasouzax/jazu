@@ -58,7 +58,8 @@ test("retired page tags cannot silently discard authored content", () => {
 
 test("hero print items are booleans and windows declare view/edit with prior split parents", () => {
     assert.deepEqual(errors('<page path="/" name="Home"><hero name="Owner"><item print text="Published"/><item print="false" text="Screen only"/></hero><desk><window view/><window edit split="1"/></desk></page>'), [])
-    for (const content of ['<hero status="old"/>', '<hero profile="old.png"/>', '<hero><item print="email"/></hero>', '<desk server/>', '<desk><window mode="view"/></desk>', '<desk><window view edit/></desk>', '<desk><window split="1"/></desk>']) assert(errors(`<page path="/" name="Home">${content}</page>`).length > 0, content)
+    assert.deepEqual(errors('<page path="/" name="Home"><desk><window mode="edit" head="false"/><window mode="read" split="1"/></desk></page>'), [])
+    for (const content of ['<hero status="old"/>', '<hero profile="old.png"/>', '<hero><item print="email"/></hero>', '<desk server/>', '<desk><window mode="invalid"/></desk>', '<desk><window view edit/></desk>', '<desk><window split="1"/></desk>']) assert(errors(`<page path="/" name="Home">${content}</page>`).length > 0, content)
 })
 
 test("unmanaged project IDs follow the same reserved DNS rules as managed projects", () => {

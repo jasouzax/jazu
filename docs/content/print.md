@@ -31,6 +31,10 @@ The paper is built at compile time from the matching public language variant onl
 
 Use `weasyprint https://your-site/projects/your-project paper.pdf`, or pass the generated `dist/projects/your-project/index.html` directly: generated asset paths are relative. Chrome and WeasyPrint paginate independently, so page counts can differ.
 
+Notes with `<research kind="note">` use this same IEEE layout with free-form body blocks. Authors show the stored name above the email, or only the email when no name is known. Explicit note `print="book"` continues to select the book layout.
+
+Figures, tables and algorithms can specify `window="id"` to mount an authored research `<window id="id">` in place of their screen body. Printing snapshots the currently mounted text/code, image or visible console output, including unsaved edits, even for visitors without Editor access. Code prints as an Algorithm; other supported snapshots print as a boxed Figure. Standalone windows and window headers/controls are omitted. Printing does not execute programs or save anything. Static/no-JavaScript generation projects available published window resources and otherwise retains the authored block fallback. Database-specific Table projection is not implemented.
+
 ## Note books
 
 Use `print="book"` on a note with `<print name="book" lang="*" layout="book" size="a5"/>`. It prints that note and public, indexable descendants in authored order, using the same language. The book has a cover, linked contents, chapter starts, online source links and page numbers. It includes authored Markdown/code and published image windows, without desk controls or runtime state. See [nested notes](note.md#books). Size accepts `a5` (default), `a4`, `letter`, `legal`; a configured font can be selected with `.note_book { --book-font: "Your Font"; }`.

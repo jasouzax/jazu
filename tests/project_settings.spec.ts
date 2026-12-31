@@ -8,18 +8,26 @@ async function open(page: Page, lang = "en") {
 }
 const events = (page: Page) => page.evaluate(() => (window as any).events as string[])
 
-test("saves settings and shows what was saved", async ({ page }) => {
-    await open(page)
+test("saves metadata while preserving authors managed by Overview", async ({ page }) => {
+    await page.goto("/")
+    await page.waitForFunction("typeof window.open_form === 'function'")
+    await page.evaluate(async () => {
+        const command = async (input: unknown) => (await (await fetch("/editor", { method: "POST", body: JSON.stringify(input) })).json()).data
+        const request = { target: "project", project: "demo", path: "/projects/demo", lang: "en" }, current = await command({ ...request, action: "settings" })
+        await command({ ...request, action: "edit", revision: current.revision, settings: { ...current, collaborators: ["a@example.com", "b@example.com"], authors: ["Jane Doe <jane@external.com>", "John <john@external.com>"] } })
+        await (window as any).open_form("en")
+    })
     await page.getByLabel("Project name").fill("Renamed")
     await page.getByLabel("Visibility").selectOption("private")
-    await page.getByLabel("Collaborator emails").fill("A@Example.com, b@example.com")
-    await page.getByLabel("Authors (shown publicly)").fill("Jane Doe <jane@external.com>\nJohn <john@external.com>")
+    await expect(page.getByText("Manage authors and their access in Overview edit mode.")).toBeVisible()
+    await expect(page.getByLabel("Authors (shown publicly)")).toHaveCount(0)
     await page.getByRole("button", { name: "Save" }).click()
     await expect.poll(() => events(page)).toContain("saved:private")
     await page.evaluate(() => (window as any).open_form("en"))
     await expect(page.getByLabel("Project name")).toHaveValue("Renamed")
-    await expect(page.getByLabel("Collaborator emails")).toHaveValue("a@example.com\nb@example.com")
-    await expect(page.getByLabel("Authors (shown publicly)")).toHaveValue("Jane Doe <jane@external.com>\nJohn <john@external.com>")
+    const current = await page.evaluate(async () => (await (await fetch("/editor", { method: "POST", body: JSON.stringify({ action: "settings", target: "project", project: "demo", path: "/projects/demo", lang: "en" }) })).json()).data)
+    expect(current.collaborators).toEqual(["a@example.com", "b@example.com"])
+    expect(current.authors).toEqual(["Jane Doe <jane@external.com>", "John <john@external.com>"])
 })
 
 test("title visibility toggles the draft and preserves pending outline edits and metadata", async ({ page }) => {
@@ -43,12 +51,13 @@ test("title visibility toggles the draft and preserves pending outline edits and
     await expect(page.getByLabel("Project name")).toHaveValue("Demo")
 })
 
-test("keeps the form and explains a rejected value", async ({ page }) => {
+test("keeps the form and explains a rejected save", async ({ page }) => {
     await open(page)
-    await page.getByLabel("Collaborator emails").fill("nobody")
+    await page.route("**/editor", route => route.request().postDataJSON().action === "edit" ? route.fulfill({ status: 409, json: { error: "This project changed; reload it before saving" } }) : route.continue())
+    await page.getByLabel("Project name").fill("Unsaved name")
     await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByRole("status")).toContainText("email")
-    await expect(page.getByLabel("Collaborator emails")).toHaveValue("nobody")
+    await expect(page.getByRole("status")).toContainText("changed")
+    await expect(page.getByLabel("Project name")).toHaveValue("Unsaved name")
     expect(await events(page)).not.toContain("saved:public")
 })
 

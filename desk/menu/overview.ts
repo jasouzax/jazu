@@ -13,11 +13,14 @@ import { inline_field, inline_block, visual_block } from "./overview_inline.ts"
 import { register_navigation_guard } from "../site/navigation.ts"
 import { structured_field, structured_block } from "./overview_fields.ts"
 import { figure_drawing } from "../../shared/research/drawing.ts"
+import { author_chips } from "./overview_members.ts"
+import { overview_windows } from "./overview_windows.ts"
+import type { Content_Member } from "../../shared/content/project_authors.ts"
 import { project_visibility_control } from "./project_settings.ts"
 import { project_id } from "./projects.ts"
 import { mount_footer_editor, footer_group, footer_badge, change_count, view_source } from '../site/footer.ts'
 
-type live = { project: string, lang: string, name: string, authors?: string[], revision: string, blocks: Content_Block[], dirty: boolean }
+type live = { kind: "project" | "note", editable: boolean, members: Content_Member[], visibility: "public" | "private", project: string, lang: string, name: string, authors?: string[], revision: string, blocks: Content_Block[], dirty: boolean }
 const t = (key: string) => text(`site_overview_${key}`)
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", value = "") => { const node = document.createElement(tag); if (className) node.className = className; if (value) node.textContent = value; return node }
 const button = (label: string, className: string, action: () => void, title = label) => { const node = el("button", className, label); node.type = "button"; node.title = node.ariaLabel = title; node.addEventListener("click", action); return node }
@@ -26,6 +29,8 @@ const labels = (key: string) => text(key)
 
 export function init_overview(desk: HTMLElement): () => void {
     const abort = new AbortController(), { signal } = abort
+    const windows = overview_windows()
+    let manager = false
     const host = el("section", "desk_overview"); host.hidden = true; host.setAttribute("aria-label", text("desk_map")); desk.append(host)
     let loading = false, visible = false, view: HTMLElement | null = null, home: Element | null = null, doc: live | undefined, status: HTMLElement | undefined, token = 0
     let current: HTMLElement | null = null
@@ -54,10 +59,11 @@ export function init_overview(desk: HTMLElement): () => void {
     const edit_button = button(text("mode_edit"), "desk_overview_edit", () => { if (doc && !edit_button.disabled) { editing = true; preview = false; render(); focus_block('') } })
     edit_button.disabled = true; edit_button.hidden = true; edit_tools.append(edit_button)
     const availability = (state: "checking" | "ready" | "unavailable", eligible = true) => { edit_button.dataset.state = state; edit_button.disabled = state !== "ready"; edit_button.hidden = !eligible; edit_button.setAttribute("aria-busy", String(state === "checking")); edit_button.textContent = text("mode_edit") }
-    const undo: Content_Block[][] = [], redo: Content_Block[][] = []
+    const undo: { blocks: Content_Block[], members: Content_Member[] }[] = [], redo: { blocks: Content_Block[], members: Content_Member[] }[] = []
+    const snapshot = () => ({ blocks: doc!.blocks, members: doc!.members })
     register_navigation_guard(async () => !saving && (!(doc?.dirty || pending_edit) || window.confirm(text("site_discard"))), signal)
     const sync = init_sync(desk, host, () => current?.closest<HTMLElement>(".desk_side_page") ?? null, signal)
-    const ids = () => ({ project: project_id(desk) ?? "", lang: desk.querySelector<HTMLElement>(".desk_site_map")?.dataset.siteLang || document.documentElement.lang || "en" })
+    const ids = () => ({ kind: desk.querySelector<HTMLElement>(".desk_site_map")?.dataset.sitePath?.startsWith("/notes/") ? "note" as const : "project" as const, project: desk.querySelector<HTMLElement>(".desk_site_map")?.dataset.sitePath?.replace(/^\/(?:projects|notes)\//, "") || project_id(desk) || "", lang: desk.querySelector<HTMLElement>(".desk_site_map")?.dataset.siteLang || document.documentElement.lang || "en" })
     const say = (message: string) => { if (status) status.textContent = message }
 
     const locate = (path: string) => {
@@ -65,12 +71,12 @@ export function init_overview(desk: HTMLElement): () => void {
         for (const step of steps.slice(0, -1)) { parent = list[step]; list = parent.children }
         return { list, index: steps.at(-1)!, node: list[steps.at(-1)!], parent, parent_path: steps.slice(0, -1).join(".") }
     }
-    const change = (mutate: () => void) => { undo.push(structuredClone(doc!.blocks)); if (undo.length > 80) undo.shift(); redo.length = 0; mutate(); doc!.dirty = JSON.stringify(doc!.blocks) !== saved; render() }
+    const change = (mutate: () => void) => { undo.push(structuredClone(snapshot())); if (undo.length > 80) undo.shift(); redo.length = 0; mutate(); doc!.dirty = JSON.stringify(snapshot()) !== saved; render() }
     const history = (back: boolean) => {
         if (apply_edit && !apply_edit()) return
         const from = back ? undo : redo, to = back ? redo : undo
         if (!doc || !from.length) return
-        to.push(structuredClone(doc.blocks)); doc.blocks = from.pop()!; doc.dirty = JSON.stringify(doc.blocks) !== saved
+        to.push(structuredClone(snapshot())); Object.assign(doc, from.pop()!); doc.authors = doc.members.map(member => member.name ? `${member.name} <${member.email}>` : member.email); doc.dirty = JSON.stringify(snapshot()) !== saved
         while (active_path) { let list = doc.blocks; const steps = active_path.split('.').map(Number); if (steps.every(index => { const block = list[index]; if (!block) return false; list = block.children; return true })) break; active_path = steps.slice(0, -1).join('.') }
         insertion = undefined; render(); focus_block(active_path)
     }
@@ -103,6 +109,7 @@ export function init_overview(desk: HTMLElement): () => void {
         // Cycling can leave an untouched equation starter without applying an invalid empty formula.
         if (apply_edit && !pending_edit && insertion?.path === active_path && locate(active_path).node.tag === 'equ' && !locate(active_path).node.text.trim()) render()
         else if (apply_edit && !apply_edit()) return
+        if (doc?.kind === "note") section = false
         const where = active_path ? locate(active_path) : undefined
         const empty = (block: Content_Block, root = false): boolean => {
             if (block.text.trim() || ['node', 'edge'].includes(block.tag)) return false
@@ -124,7 +131,7 @@ export function init_overview(desk: HTMLElement): () => void {
             const owner = parent?.attrs.name
             section_key = Object.keys(section_templates).find(key => t(`section_${key}`) === owner) ?? ''
             kinds = ['', ...(parent ? section_templates[section_key] ?? [] : Object.keys(section_templates))]
-        } else kinds = parent ? ['p', 'ol', 'table', 'fig', 'equ', 'code'] : ['header', 'abstract', 'keywords'].filter(tag => !list.some(block => block.tag === tag) || cycling && where!.node.tag === tag)
+        } else kinds = doc?.kind === 'note' ? ['p', 'ol', 'table', 'fig', 'equ', 'code', 'window'] : parent ? ['p', 'ol', 'table', 'fig', 'equ', 'code', 'window'] : ['header', 'abstract', 'keywords'].filter(tag => !list.some(block => block.tag === tag) || cycling && where!.node.tag === tag)
         if (!kinds.length) return
         const cycle = cycling ? (insertion!.cycle + 1) % kinds.length : 0
         const block = empty_block(section ? 'point' : kinds[cycle])
@@ -161,7 +168,7 @@ export function init_overview(desk: HTMLElement): () => void {
     function chooser(path: string, anchor: HTMLElement): void {
         anchor.parentElement?.querySelector(".desk_overview_choose")?.remove()
         const where = locate(path), menu = el("div", "desk_overview_choose"); menu.setAttribute("role", "group"); menu.setAttribute("aria-label", t("add"))
-        const kinds: (block_kind | "subsection")[] = where.node.tag === "point" ? [...block_kinds, "subsection"] : where.parent ? [...block_kinds] : ["point"]
+        const kinds: (block_kind | "subsection")[] = doc?.kind === "note" ? block_kinds.filter(kind => kind !== "point") : where.node.tag === "point" ? [...block_kinds, "subsection"] : where.parent ? [...block_kinds] : ["point"]
         for (const kind of kinds) menu.append(button(t(kind), "desk_overview_kind", () => { menu.remove(); insert(path, kind) }))
         menu.append(button(text("site_cancel"), "desk_overview_kind", () => menu.remove()))
         anchor.after(menu); menu.querySelector("button")?.focus()
@@ -180,7 +187,7 @@ export function init_overview(desk: HTMLElement): () => void {
             pending_edit = true
             for (const control of edit_tools.querySelectorAll<HTMLButtonElement>('.desk_overview_save, .desk_overview_undo')) control.disabled = false
             const save = edit_tools.querySelector<HTMLButtonElement>('.desk_overview_save')
-            if (save) footer_badge(save, change_count(JSON.parse(saved), doc!.blocks) + 1)
+            if (save) footer_badge(save, change_count(JSON.parse(saved), snapshot()) + 1)
         }
         const custom = !source && structured_block(where.node) ? structured_field(where.node, dirty) : null
         if (custom) dispose_field = custom.dispose
@@ -218,6 +225,8 @@ export function init_overview(desk: HTMLElement): () => void {
             const next = host.querySelector<HTMLElement>(`[data-path="${path}"]`), block = next?.querySelector<HTMLElement>(":scope > [data-block]")
             if (next && block) edit(path, next, block, !source)
         }, source ? text("mode_edit") : t("source")))
+        const attached = ["code", "table", "fig"].includes(where.node.tag) ? el("input") : undefined
+        if (attached) { attached.value = where.node.attrs.window || ""; attached.ariaLabel = t("window_link"); attached.placeholder = t("window_link"); attached.addEventListener("input", dirty); form.append(attached) }
         const actions = el("div", "desk_overview_form_actions"); actions.append(apply, cancel)
         form.append(tools, field, actions, error)
         apply_edit = () => {
@@ -227,6 +236,7 @@ export function init_overview(desk: HTMLElement): () => void {
                 else if (field instanceof HTMLInputElement) { replacement = { ...where.node, attrs: { ...where.node.attrs, name: field.value.trim() } } }
                 else if (field instanceof HTMLTextAreaElement) { const parsed = xml_blocks(field.value); if (parsed.length !== 1 || (parsed[0].tag !== where.node.tag && !(where.parent === undefined ? false : block_kinds.includes(parsed[0].tag as block_kind)))) throw new Error(t("one_block")); replacement = parsed[0] }
                 else replacement = inline_block(field, where.node)
+                if (attached) { replacement.attrs = { ...replacement.attrs }; if (attached.value.trim()) replacement.attrs.window = attached.value.trim(); else delete replacement.attrs.window }
                 if (replacement.tag === "fig") figure_drawing(replacement.children.find(node => node.tag === "map")?.attrs.drawing)
                 if (block_xml(replacement) === block_xml(where.node)) render()
                 else change(() => { where.list[where.index] = replacement })
@@ -284,7 +294,7 @@ export function init_overview(desk: HTMLElement): () => void {
             icon.setAttribute("viewBox", "0 0 24 24"); icon.setAttribute("aria-hidden", "true"); shape.setAttribute("d", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7"); icon.append(shape); remove_button.append(icon)
             row.append(remove_button, content)
             if (where_allows_insert(path)) row.append(add)
-            content.addEventListener("click", event => { if (!(event.target as Element).closest("a")) edit(path, row, content) })
+            content.addEventListener("click", event => { if (!(event.target as Element).closest("a, .desk_wbox")) edit(path, row, content) })
             content.tabIndex = 0; content.setAttribute("aria-label", `${t("edit")}: ${content.textContent?.slice(0, 60) ?? ""}`)
             content.addEventListener('focus', () => { active_path = path })
             content.addEventListener("keydown", event => { if (event.key === "Enter" && !app_modifier(event) && event.target === content) { event.preventDefault(); edit(path, row, content) } })
@@ -293,20 +303,25 @@ export function init_overview(desk: HTMLElement): () => void {
                 const key = [...Object.keys(section_templates), ...Object.values(section_templates).flat()].find(key => t(`section_${key}`) === node.attrs.name)
                 if (key) row.after(el('small', 'desk_overview_hint', t(`hint_${key}`)))
                 const ghosts = el('div', 'desk_overview_ghosts'); ghosts.setAttribute('role', 'toolbar'); ghosts.ariaLabel = t('add')
-                for (const kind of ['p', 'ol', 'table', 'fig', 'equ', 'code', 'subsection'] as const) ghosts.append(button(`+ ${t(kind)}`, 'desk_overview_ghost', () => { if (apply_edit && !apply_edit()) return; active_path = path; const parent = locate(path).node; if (kind === 'subsection') { insertion = undefined; keyboard_insert(true) } else { change(() => { parent.children.push(empty_block(kind)); touch(parent) }); focus_block(`${path}.${parent.children.length - 1}`, true) } }))
+                for (const kind of ['p', 'ol', 'table', 'fig', 'equ', 'code', 'window', 'subsection'] as const) ghosts.append(button(`+ ${t(kind)}`, 'desk_overview_ghost', () => { if (apply_edit && !apply_edit()) return; active_path = path; const parent = locate(path).node; if (kind === 'subsection') { insertion = undefined; keyboard_insert(true) } else { change(() => { parent.children.push(empty_block(kind)); touch(parent) }); focus_block(`${path}.${parent.children.length - 1}`, true) } }))
                 row.parentElement!.append(ghosts)
             }
         }
         const ghosts = el('div', 'desk_overview_ghosts'); ghosts.setAttribute('role', 'toolbar'); ghosts.ariaLabel = t('add')
-        for (const tag of ['header', 'abstract', 'keywords'] as const) if (!doc!.blocks.some(block => block.tag === tag)) ghosts.append(button(`+ ${t(tag)}`, 'desk_overview_ghost', () => ensure(tag)))
-        ghosts.append(button(`+ ${t('point')}`, 'desk_overview_ghost', () => { active_path = ''; keyboard_insert(true) }))
+        if (doc!.kind === "note") {
+            for (const kind of block_kinds.filter(kind => kind !== "point")) ghosts.append(button(`+ ${t(kind)}`, "desk_overview_ghost", () => { change(() => doc!.blocks.push(empty_block(kind))); focus_block(String(doc!.blocks.length - 1), true) }))
+        } else {
+            for (const tag of ['header', 'abstract', 'keywords'] as const) if (!doc!.blocks.some(block => block.tag === tag)) ghosts.append(button(`+ ${t(tag)}`, 'desk_overview_ghost', () => ensure(tag)))
+            ghosts.append(button(`+ ${t('point')}`, 'desk_overview_ghost', () => { active_path = ''; keyboard_insert(true) }))
+            ghosts.append(button(`+ ${t('window')}`, 'desk_overview_ghost', () => { change(() => doc!.blocks.push(empty_block("window"))); focus_block(String(doc!.blocks.length - 1), true) }))
+        }
         paper.append(ghosts)
     }
     function where_allows_insert(path: string): boolean {
         const where = locate(path)
         return !["header", "abstract"].includes(where.node.tag) && where.parent?.tag !== "abstract"
     }
-    const env = (): paper_env => ({ lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true })
+    const env = (): paper_env => ({ lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true, editing: editing && !preview })
     function render(): void {
         if (!doc) return
         const keep = paper_position ?? host.scrollTop; paper_position = undefined
@@ -320,13 +335,13 @@ export function init_overview(desk: HTMLElement): () => void {
         status = el("p", "desk_overview_status"); status.setAttribute("role", "status")
         const save = button(text("site_save"), "desk_overview_save", () => void persist()), discard = button(text("site_cancel"), "desk_overview_discard", cancel_edit)
         save.disabled = !doc.dirty
-        footer_badge(save, change_count(JSON.parse(saved), doc.blocks))
+        footer_badge(save, change_count(JSON.parse(saved), snapshot()))
         const back = button("↶", "desk_overview_undo", () => history(true), text("note_undo")), forward = button("↷", "desk_overview_redo", () => history(false), text("note_redo"))
         back.disabled = !undo.length; forward.disabled = !redo.length
         const toggle = button(t("preview"), "desk_overview_preview", () => { if (apply_edit && !apply_edit()) return; preview = !preview; render() })
         toggle.setAttribute("aria-pressed", String(preview))
         bar.append(footer_group(back, forward), footer_group(discard, toggle, save), status)
-        const paper = to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), env(), "research-live")) as HTMLElement
+        const paper = to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors, doc.kind), env(), "research-live")) as HTMLElement
         paper.tabIndex = -1
         if (!preview) decorate(paper)
         host.replaceChildren(el("div", "research_view research_view_live"))
@@ -336,45 +351,75 @@ export function init_overview(desk: HTMLElement): () => void {
             const mine = token
             void get_auth().then(async auth => {
                 if (auth.user?.role !== "owner" || auth.user.step_up || mine !== token || !paper.isConnected) return
-                const control = await project_visibility_control({ id: doc!.project, lang: doc!.lang, command, text, ready: () => !saving && !doc?.dirty && !pending_edit, saved: load })
+                const control = doc!.kind === "project" ? await project_visibility_control({ id: doc!.project, lang: doc!.lang, command, text, ready: () => !saving && !doc?.dirty && !pending_edit, saved: load }) : button(text(`site_project_${doc!.visibility}`), "desk_overview_visibility", () => {
+                    if (!doc || doc.dirty || pending_edit || saving) { say(text("site_project_save_outline")); return }
+                    void command({ action: "members", target: "research", kind: "note", project: doc.project, lang: doc.lang, path: "/", revision: doc.revision, visibility: doc.visibility === "public" ? "private" : "public" }).then(load).catch(error => say(String(error.message || error)))
+                })
                 if (mine === token && paper.isConnected) paper.querySelector(".research_paper_head")?.append(control)
             }).catch(error => { if (mine === token && paper.isConnected) say(error instanceof Error ? error.message : text("site_operation_failed")) })
         }
+        mount_authors(paper, !preview && manager)
+        windows.mount(paper)
         sync.refresh(); sync.reapply()
     }
+    function mount_authors(paper: HTMLElement, edit = false): void {
+        const view = view_data(), members = doc?.members || view.members
+        if (!members?.length) return
+        const header = paper.querySelector(".research_paper_head")
+        if (!header) return
+        header.querySelector(".research_paper_authors")?.setAttribute("hidden", "")
+        header.querySelector(".desk_overview_authors")?.remove()
+        header.append(author_chips(members, edit, next => { if (doc && manager && (!apply_edit || apply_edit())) change(() => { doc!.members = next; doc!.authors = next.map(member => member.name ? `${member.name} <${member.email}>` : member.email) }) }))
+        if (!editing) {
+            header.querySelector(".desk_overview_visibility")?.remove()
+            const badge = button(text(`site_project_${doc?.visibility || "public"}`), "desk_overview_visibility", () => {}); badge.disabled = true; header.append(badge)
+        }
+    }
+    function view_data(): { members?: Content_Member[], kind?: string } {
+        const element = host.querySelector<HTMLElement>(".research_view[data-research-members]") || view
+        return { members: element?.dataset.researchMembers ? JSON.parse(element.dataset.researchMembers) : undefined, kind: element?.dataset.researchKind }
+    }
     async function load(): Promise<void> {
-        const { project, lang } = ids(), mine = ++token
+        const { project, lang, kind } = ids(), mine = ++token
         if (!project) return
         loading = true
         try {
             const auth = await get_auth()
             if (mine !== token || !visible) return
             identity = identity_of(auth)
+            manager = auth.user?.role === "owner" && !auth.user.step_up
             if (!auth.user || auth.user.step_up) { availability("unavailable", false); return }
             availability("checking")
-            const result = await command({ action: "read", target: "research", project, lang, path: "/" }) as Editor_Research
+            const result = await command({ action: "read", target: "research", project, lang, kind, path: "/" }) as Editor_Research
             if (mine !== token || !visible) return
-            if (!result.editable || !result.blocks || !result.revision) { doc = undefined; editing = false; availability("unavailable"); mount_static(); return }
+            if (!result.blocks || !result.revision) { doc = undefined; editing = false; availability("unavailable"); mount_static(); return }
             view_source(host, (result as Editor_Research & { source_node?: string }).source_node)
             document.dispatchEvent(new CustomEvent('jazu:editor-rights', { detail: true }))
-            doc = { project, lang, name: result.name ?? project, authors: result.authors, revision: result.revision, blocks: result.blocks, dirty: false }; saved = JSON.stringify(doc.blocks); undo.length = redo.length = 0; availability("ready"); editing ? render() : mount_static()
+            doc = { project, lang, kind, editable: result.editable, members: result.members || [], visibility: result.visibility || "public", name: result.name ?? project, authors: result.authors, revision: result.revision, blocks: result.blocks, dirty: false }; saved = JSON.stringify(snapshot()); undo.length = redo.length = 0; availability(result.editable ? "ready" : "unavailable", result.editable); editing ? render() : mount_static()
         } catch { if (mine === token) { doc = undefined; editing = false; availability("unavailable"); mount_static() } }
         finally { if (mine === token) loading = false }
     }
     async function persist(): Promise<void> {
         if (saving) return
+        host.querySelector(".desk_overview_authors")?.dispatchEvent(new Event("jazu:authors-apply"))
+        if (host.querySelector(".desk_overview_authors input")) return
         if (apply_edit && !apply_edit()) return
         if (!doc?.dirty) return
         const draft = doc; saving = true; host.inert = edit_tools.inert = true; say(text("site_saving"))
         try {
-            await command({ action: "edit", target: "research", project: draft.project, lang: draft.lang, path: "/", revision: draft.revision, blocks: draft.blocks })
+            await command({ action: "edit", target: "research", kind: draft.kind, project: draft.project, lang: draft.lang, path: "/", revision: draft.revision, blocks: draft.blocks })
+            const before = JSON.parse(saved) as { members: Content_Member[] }
+            if (manager && JSON.stringify(before.members) !== JSON.stringify(draft.members)) {
+                const latest = await command({ action: "read", target: "research", kind: draft.kind, project: draft.project, lang: draft.lang, path: "/" }) as Editor_Research
+                await command({ action: "members", target: "research", kind: draft.kind, project: draft.project, lang: draft.lang, path: "/", revision: latest.revision, members: draft.members })
+            }
             editing = false; preview = false; await load()
         } catch (problem) { say(problem instanceof Error ? problem.message : text("site_operation_failed")) }
         finally { saving = false; host.inert = edit_tools.inert = false }
     }
     function cancel_edit(): void {
         editing = false; preview = false; clear_field(); apply_edit = undefined; pending_edit = false
-        if (doc) { doc.blocks = JSON.parse(saved); doc.dirty = false }
+        if (doc) { Object.assign(doc, JSON.parse(saved)); if (doc.members.length) doc.authors = doc.members.map(member => member.name ? `${member.name} <${member.email}>` : member.email); doc.dirty = false }
         undo.length = redo.length = 0; mount_static()
     }
     document.addEventListener('jazu:discard-edits', cancel_edit, { signal })
@@ -384,15 +429,18 @@ export function init_overview(desk: HTMLElement): () => void {
         edit_tools.replaceChildren(edit_button); mount_tools()
         if (doc) {
             const paper = el("div", "research_view")
-            paper.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), env(), "research-view")))
+            paper.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors, doc.kind), env(), "research-view")))
             host.replaceChildren(paper)
         } else if (view) host.replaceChildren(view)
         host.scrollTop = keep
+        const paper = host.querySelector<HTMLElement>(".research_paper")
+        if (paper) { mount_authors(paper); windows.mount(paper) }
         sync.refresh(); sync.reapply()
     }
     function show(map: HTMLElement | null): void {
         if (map !== current) {
             view_source(host)
+            windows.dispose()
             clear_field()
             paper_position = undefined
             token++; loading = false; doc = undefined
@@ -419,15 +467,18 @@ export function init_overview(desk: HTMLElement): () => void {
 
     let printing: HTMLElement | undefined
     window.addEventListener("beforeprint", () => {
-        if (!visible) return
+        if (!visible || document.documentElement.dataset.printDefault !== "overview") return
+        printing?.remove(); printing = undefined
         document.documentElement.dataset.printMenu = "overview"
-        if (!doc) return
+        const published = host.querySelector<HTMLElement>(".research_view[data-research-blocks]") || view
+        const source = doc ? blocks_source(doc.project, doc.name, doc.blocks, doc.authors, doc.kind) : published?.dataset.researchBlocks ? blocks_source(published.dataset.researchProject || ids().project, published.dataset.researchName || "", JSON.parse(published.dataset.researchBlocks), view_data().members?.map(member => member.name ? `${member.name} <${member.email}>` : member.email), published.dataset.researchKind === "note" ? "note" : "project") : undefined
+        if (!source) return
         const container = el("div", "research_print research_print_live"), main = document.querySelector("main")
-        container.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors), { lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true, print: true }, "research-print")))
+        container.append(to_dom(render_paper(source, { lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true, print: true, snapshot: windows.snapshot }, "research-print")))
         for (const mark of container.querySelectorAll("[data-block]")) mark.removeAttribute("data-block")
         main?.append(container); printing = container
     }, { signal })
     window.addEventListener("afterprint", () => { delete document.documentElement.dataset.printMenu; printing?.remove(); printing = undefined }, { signal })
     window.addEventListener("beforeunload", event => { if (doc?.dirty || pending_edit) { event.preventDefault(); event.returnValue = "" } }, { signal })
-    return () => { hide(); clear_field(); abort.abort(); edit_tools.remove(); host.remove() }
+    return () => { hide(); windows.dispose(); clear_field(); abort.abort(); edit_tools.remove(); host.remove() }
 }

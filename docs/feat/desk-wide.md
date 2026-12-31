@@ -1,5 +1,7 @@
 # Desk-wide sites and owner editing
 
+- [?] Note/project Overviews share the paper editor, author access chips and embedded window projections. Notes use free-form blocks; the existing runtime runs inline Python read splits, and printing captures unsaved source and current console output. Server authorization, revoked draft grants, profile names, local aliases and window/print behavior have regression coverage. See [the owning guide](../src/editor.md#overview-membership-and-windows).
+
 - [?] Every route renders a shared desktop with a hierarchical Sites menu and its page content as the active site map.
 - [?] Scene readers reuse the shared desktop with authored heading/window order, a Canvas player and offline WebM export. SPA transitions retain drafts and restore ordinary controls on exit.
 - [?] Site navigation discards untouched new/preset windows and minimizes changed windows with required split/merge ancestors; drafts/processes and compute/filesystem selection survive, and only the destination's preset is added.

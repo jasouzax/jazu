@@ -37,6 +37,7 @@ test("only members and the owner receive a private project", async () => {
 <project id="secret" name="Secret &lt;plan&gt;" date="2026-01-02" private="true" collaborators="friend@gmail.com"><research><point name="Aim"><p>Classified words</p></point></research></project>
 <project id="managed-secret" name="Managed secret" date="2026-01-02" private="true" collaborators="stranger@gmail.com"><research><point name="Aim"><p>Managed classified words</p></point></research></project>
 <project id="open" name="Open" date="2026-01-02" collaborators="friend@gmail.com"><research/></project>
+<note id="tutorial" name="Tutorial"><note id="secret" name="Private note" private="true" admin="boss@example.com" members="{&quot;boss@example.com&quot;:&quot;rw&quot;,&quot;friend@gmail.com&quot;:&quot;r&quot;}"><research kind="note"><p>Private tutorial text</p></research></note></note>
 `)
     execFileSync("git", ["-C", root, "init", "-q", "-b", "feat/fixture"])
     const editor = new Editor(root, async () => {}), seen = new Map<string, number>()
@@ -63,6 +64,11 @@ test("only members and the owner receive a private project", async () => {
         assert.equal(await get("/projects/open", member), null)
         assert.equal(await get("/projects/missing", member), null)
         assert.equal(await get("/projects/secret/files", member), null)
+        const note = await get("/notes/tutorial/secret", member)
+        assert.equal(note?.status, 200)
+        assert.match(await note!.text(), /Private tutorial text/)
+        assert.equal(await get("/notes/tutorial/secret", env("stranger@gmail.com", "google-stranger")), null)
+        assert.equal(await get("/notes/tutorial/secret", member, false), null)
         const list = { target: "project" as const, action: "list" as const, path: "/projects", lang: "en" }
         assert.deepEqual(await editor.command(list), { projects: [{ id: "managed-secret", name: "Managed secret" }, { id: "secret", name: "Secret <plan>" }] })
         await assert.rejects(editor.command({ ...list, actor: "friend@gmail.com" }))

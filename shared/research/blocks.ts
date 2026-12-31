@@ -18,7 +18,7 @@ export function xml_blocks(text: string): Content_Block[] {
     const roots = parse_xml(`<research>${text}</research>`, "block.xml")
     return roots[0].children.map(to_block)
 }
-export const block_kinds = ["p", "point", "equ", "fig", "table", "code", "ol"] as const
+export const block_kinds = ["p", "point", "equ", "fig", "table", "code", "ol", "window"] as const
 export type block_kind = typeof block_kinds[number]
 /** Universal Project Framework: identifiers resolve through the editor's translated labels. */
 export const section_templates: Record<string, readonly string[]> = {
@@ -32,6 +32,7 @@ export function empty_block(kind: string): Content_Block {
     return { tag: kind, attrs: kind === 'point' ? { name: '' } : {}, text: '', children: child ? [empty_block(child)] : [] }
 }
 export const templates: Record<block_kind, string> = {
+    window: '<window id="example" type="text/plain" data="" edit="true"/>',
     p: "<p>Text</p>",
     point: '<point name="New section"><p>Text</p></point>',
     equ: '<equ id="" name="Equation">x^2</equ>',
@@ -41,7 +42,7 @@ export const templates: Record<block_kind, string> = {
     ol: '<ol name="List"><li>Item</li></ol>',
 }
 /** A renderable paper from blocks received from the editor. */
-export function blocks_source(id: string, name: string, blocks: Content_Block[], authors?: string[]): paper_source {
-    const node = parse_xml(`<research>${blocks.map(block_xml).join("")}</research>`, "live.xml")[0]
+export function blocks_source(id: string, name: string, blocks: Content_Block[], authors?: string[], kind: "project" | "note" = "project"): paper_source {
+    const node = parse_xml(`<research kind="${kind}">${blocks.map(block_xml).join("")}</research>`, "live.xml")[0]
     return { id, name, private: true, node, authors }
 }

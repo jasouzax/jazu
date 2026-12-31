@@ -43,7 +43,7 @@ export function expand_objects(model: site_model): void {
         const children = object.children.filter(node => ["menu", "window", "scene"].includes(node.tag))
         if (object.tag === "event") event_children(object, children)
         if (object.tag === "project") project_children(model, object, children)
-        if (!children.some(node => ["window", "scene"].includes(node.tag))) children.push(element("window", object.tag === "project" ? {
+        if (!children.some(node => ["window", "scene"].includes(node.tag)) && !object.children.some(node => node.tag === "research")) children.push(element("window", object.tag === "project" ? {
             type: "inode/directory", view: "true", path: `file:///srv/projects/${id}`,
         } : {
             type: "text/markdown", view: "true", data: info || object.attrs.name,
@@ -54,7 +54,7 @@ export function expand_objects(model: site_model): void {
             auto: "true",
             ...(object.tag === "project" ? { cwd: `/srv/projects/${id}` } : {}),
         }, object, children)
-        const { repo: _server_repo, collaborators: _server_collaborators, authors: _authored_names, ...public_attrs } = object.attrs
+        const { repo: _server_repo, collaborators: _server_collaborators, authors: _authored_names, members: _member_grants, admin: _administrator, ...public_attrs } = object.attrs
         const node = element("page", { ...public_attrs, info, path }, object, [desk])
         model.pages.push(page_of(model, node))
     }

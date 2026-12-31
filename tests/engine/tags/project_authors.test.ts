@@ -1,4 +1,5 @@
 /** Explicit contact attribution is rendered safely; membership credentials stay out of generated pages. */
+import { parseHTML } from "linkedom"
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs"
@@ -25,7 +26,8 @@ test("the static outline shows authors and the page model carries no addresses",
         writeFileSync(join(root, "content", "site.xml"), '<page path="/" name="Home"><hero name="Home"/></page>\n<project id="demo" name="Demo" date="2026-01-02" collaborators="private@gmail.com" authors="Jane Doe &lt;jane@external.com&gt;, other@gmail.com"><research/></project>\n')
         const model = await load_model(root, new Map()), page = model.pages.find(item => item.path === "/projects/demo")!
         const html = to_html(render_research_view({ model, page, lang: "en" } as never) as never)
-        assert.match(html, /research_paper_authors[^>]*>Jane Doe &lt;jane@external.com&gt;, other@gmail.com</)
+        const authors = parseHTML(html).document.querySelector(".research_paper_authors")!
+        assert.deepEqual([...authors.querySelectorAll(".research_paper_author")].map(node => node.textContent), ["Jane Doejane@external.com", "other@gmail.com"])
         assert.doesNotMatch(html, /private@gmail.com/)
         const seen = new WeakSet()
         assert.doesNotMatch(JSON.stringify(model.pages, (key, value) => { if (key === "parent" || key === "file") return undefined; if (value && typeof value === "object") { if (seen.has(value)) return undefined; seen.add(value) } return value }), /@gmail\.com/)

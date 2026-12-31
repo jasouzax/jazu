@@ -1,14 +1,15 @@
 /* The research paper as semantic HTML (h1 title, h2 to h6 points). One renderer serves the static print
  * built from XML and the live, single-column Overview view; layout (two columns, A4) is pure CSS. */
-import { jsx, raw_text, type vnode, type child } from "../vnode/vnode.tsx"
+import { jsx, fragment, raw_text, type vnode, type child } from "../vnode/vnode.tsx"
 import type { xml_node } from "../content/xml.ts"
 import { block_equation, research_inline_parents } from "../content/research_body.ts"
 import { build_paper, cite_text, labeled_list, letters, paper_of, plain_text, resolve_cite, roman, type paper, type paper_entry, type paper_lookup, type paper_source } from "./paper.ts"
 import { math_nodes } from "./math.ts"
+import { paper_windows, project_windows, type Window_Snapshot } from "./window.ts"
 import { map_diagram } from "./diagram.tsx"
 
-export type paper_env = { lookup: paper_lookup, label: (key: string) => string, math?: typeof math_nodes, print?: boolean, lang?: string, live?: boolean, mark?: boolean, unresolved?: (label: string, where: xml_node) => void }
-type ctx = { paper: paper, env: paper_env, anchor: string }
+export type paper_env = { lookup: paper_lookup, label: (key: string) => string, math?: typeof math_nodes, print?: boolean, lang?: string, live?: boolean, mark?: boolean, editing?: boolean, snapshot?: (id: string, window: xml_node) => Window_Snapshot | undefined, window?: (node: xml_node, index: number) => child, unresolved?: (label: string, where: xml_node) => void }
+type ctx = { paper: paper, env: paper_env, anchor: string, windows: xml_node[] }
 const slug = (value: string) => value.replace(/[^A-Za-z0-9_-]+/g, "-")
 const block_anchor = (ctx: ctx, entry: paper_entry) => `${ctx.anchor}-${slug(entry.id)}`
 const list_anchor = (ctx: ctx, entry: paper_entry) => `${ctx.anchor}-list-${slug(entry.id)}`
@@ -71,7 +72,7 @@ function figure(node: xml_node, ctx: ctx): child {
     const alt = node.attrs.alt || node.attrs.name || ""
     return (
         <figure class={node.attrs.wide === "true" ? "research_paper_fig research_paper_wide" : "research_paper_fig"} id={block_anchor(ctx, entry)}>
-            <div class="research_paper_fig_body">{map ? map_diagram(map, alt, `${ctx.anchor}-arrow-${slug(entry.id)}`) : <img src={node.attrs.src} alt={alt} />}</div>
+            <div class="research_paper_fig_body">{node.attrs["window-text"] !== undefined ? <pre class="research_window_text">{node.attrs["window-text"]}</pre> : map ? map_diagram(map, alt, `${ctx.anchor}-arrow-${slug(entry.id)}`) : node.attrs.src ? <img src={node.attrs.src} alt={alt} /> : <pre class="research_window_text"/>}</div>
             <figcaption><i>{entry.prefix} {entry.number}.{node.attrs.name ? ` ${node.attrs.name}` : ""}</i></figcaption>
         </figure>
     )
@@ -93,7 +94,7 @@ function algorithm(node: xml_node, ctx: ctx): child {
     return (
         <figure class="research_paper_code" id={block_anchor(ctx, entry)}>
             <figcaption><b>{entry.prefix} {entry.number}</b>{node.attrs.name ? <span> : {node.attrs.name}</span> : null}</figcaption>
-            <ol>{node.children.filter(line => line.tag === "line").map((line, index) => <li data-indent={line.attrs.indent || "0"} id={line.attrs.id ? `${block_anchor(ctx, entry)}-${slug(line.attrs.id)}` : undefined}><span class="research_paper_line_number">{index + 1}:</span><span>{inline(line, ctx)}</span></li>)}</ol>
+            <ol>{node.children.filter(line => line.tag === "line").map((line, index) => <li data-indent={line.attrs.indent || "0"} id={line.attrs.id ? `${block_anchor(ctx, entry)}-${slug(line.attrs.id)}` : undefined}><span class="research_paper_line_number">{index + 1}:</span><span>{line.attrs.source === "true" ? line.text : inline(line, ctx)}</span></li>)}</ol>
         </figure>
     )
 }
@@ -124,8 +125,21 @@ const mark = (ctx: ctx, path: string, item: child, editable = true): child => {
     if ((ctx.env.live || ctx.env.mark) && item && typeof item === "object" && "attrs" in item) { item.attrs["data-sync"] = path; if (ctx.env.live && editable) item.attrs["data-block"] = path }
     return item
 }
+function window_slot(node: xml_node, ctx: ctx, path: string): vnode {
+    const index = ctx.windows.indexOf(node), id = node.attrs.id || `window-${index}`
+    return <div class="research_window_slot" data-overview-slot={id} data-window-attrs={JSON.stringify(node.attrs)} data-window-index={index} data-sync-window={path}>{ctx.env.window?.(node, index)}</div>
+}
 function block(child: xml_node, ctx: ctx, lead: boolean, path = ""): child[] {
-    return block_of(child, ctx, lead).map(item => mark(ctx, path, item))
+    if (child.tag === "window") {
+        if (ctx.env.print) return []
+        const linked = child.attrs.id && (ctx.paper.source.node.children.some(node => node.attrs.window === child.attrs.id) || ctx.paper.entries.some(entry => entry.node.attrs.window === child.attrs.id))
+        if (linked) return ctx.env.editing ? [mark(ctx, path, <p class="desk_overview_window_definition">{ctx.env.label("site_overview_window")}: {child.attrs.name || child.attrs.id}</p>)] : []
+        return [mark(ctx, path, window_slot(child, ctx, path))]
+    }
+    const body = block_of(child, ctx, lead)
+    const embedded = child.attrs.window && ctx.windows.find(node => node.attrs.id === child.attrs.window)
+    if (embedded && !ctx.env.print) return [mark(ctx, path, <div class="research_window_block"><div class="research_window_fallback">{body}</div>{window_slot(embedded, ctx, path)}</div>)]
+    return body.map(item => mark(ctx, path, item))
 }
 function block_of(child: xml_node, ctx: ctx, lead: boolean): child[] {
     switch (child.tag) {
@@ -157,7 +171,7 @@ function section(point: xml_node, ctx: ctx, depth: number, index: number, state:
     })
     return <section class="research_paper_section" data-depth={depth} aria-labelledby={id}>{mark(ctx, path, heading(depth + 1, id, number_mark, point.attrs.name))}{content}</section>
 }
-const top_points = (root: xml_node, ctx: ctx, state: { lead: boolean, serial: number }) => root.children.filter(child => child.tag === "point").map((point, index) => section(point, ctx, 1, index + 1, state, String(root.children.indexOf(point))))
+
 function contents(ctx: ctx): child {
     const { label } = ctx.env, groups: [string, string, (entry: paper_entry) => child][] = [
         ["ref", "references", entry => <span><span class="research_paper_entry_number">[{entry.number}]</span> {inline(entry.node, ctx)}</span>],
@@ -183,8 +197,9 @@ function contents(ctx: ctx): child {
 }
 
 export function render_paper(source: paper_source, env: paper_env, anchor = "research"): vnode {
+    if (env.print && env.snapshot) source = { ...source, node: project_windows(source.node, env.snapshot) }
     const paper = paper_of(source)
-    const ctx: ctx = { paper, env, anchor }, root = source.node
+    const ctx: ctx = { paper, env, anchor, windows: paper_windows(source.node) }, root = source.node
     const find = (tag: string) => root.children.find(child => child.tag === tag)
     const header = find("header"), abstract = find("abstract"), keywords = find("keywords")
     const abstract_text = abstract?.children.filter(item => item.tag === "p").map(item => inline(item, ctx))
@@ -194,10 +209,13 @@ export function render_paper(source: paper_source, env: paper_env, anchor = "res
     const result = (
         <article class="research_paper" lang={env.lang} aria-labelledby={title_id} data-paper={source.id}>
             {env.print ? null : running}
-            <header class="research_paper_head"><h1 id={title_id}>{source.name}</h1>{source.authors?.length ? <p class="research_paper_authors">{source.authors.join(", ")}</p> : null}</header>
+            <header class="research_paper_head"><h1 id={title_id}>{source.name}</h1>{source.authors?.length ? <p class="research_paper_authors">{source.authors.map(value => {
+                const named = /^(.+) <([^<>]+)>$/.exec(value)
+                return <span class="research_paper_author">{named ? <><span>{named[1]}</span><span>{named[2]}</span></> : <span>{value}</span>}</span>
+            })}</p> : null}</header>
             {abstract_text?.length ? mark(ctx, String(root.children.indexOf(abstract!)), <section class="research_paper_abstract" aria-label={env.label("site_paper_abstract")}><p><b><i>{env.label("site_paper_abstract")}—</i> {abstract_text.map((text, index) => [index ? " " : "", text])}</b></p></section>) : null}
             {keywords && (env.live || plain_text(keywords)) ? mark(ctx, String(root.children.indexOf(keywords)), <p class="research_paper_keywords"><b><i>{env.label("site_paper_keywords")}—</i> {plain_text(keywords)}</b></p>) : null}
-            <div class="research_paper_body">{top_points(root, ctx, state)}{contents(ctx)}</div>
+            <div class="research_paper_body">{root.attrs.kind === "note" ? root.children.flatMap((node, index) => node.tag === "header" ? [] : block(node, ctx, false, String(index))) : root.children.flatMap((node, index) => node.tag === "window" ? block(node, ctx, false, String(index)) : node.tag === "point" ? [section(node, ctx, 1, root.children.filter(item => item.tag === "point").indexOf(node) + 1, state, String(index))] : [])}{contents(ctx)}</div>
         </article>
     )
     // Fixed elements with negative top offsets are misplaced by Chromium's paged columns. Both print engines support margin boxes.

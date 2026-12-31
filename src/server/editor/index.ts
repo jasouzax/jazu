@@ -14,7 +14,9 @@ import { editor_build, type Editor_Build_Result } from "./build.ts"
 import { Project_Codebases } from "./projects.ts"
 import { project_settings } from "./project_settings.ts"
 import { project_view, private_projects } from "./project_view.ts"
-import { public_authors } from "../../../shared/content/project_authors.ts"
+import { research_command } from "./research.ts"
+import { content_objects } from "./content.ts"
+import { member_access } from "../../../shared/content/project_authors.ts"
 import { valid_subdomain_id } from "../../../shared/content/ids.ts"
 import { Editor_Drafts, type Draft_Set } from "./drafts.ts"
 import { draft_preview } from "./preview.ts"
@@ -125,7 +127,7 @@ export class Editor {
         if (input?.action === "drafts") return { ...this.drafts.summary(draft, user), publishing: this.publishing === user }
         if (input?.action === "discard") { if (this.publishing === user) throw new Error("Publication is in progress"); this.require_recovered(user); return { draft: true, ...this.drafts.clear(user, input.revision || "") } }
         if (input?.action === "preview") {
-            this.authorize_drafts(input, draft)
+            await this.authorize_drafts(input, draft)
             if (input.blocks !== undefined && (input.actor || input.resource)) throw new Error('Only the owner may preview page edits')
             return draft_preview(await this.model(input), this.out, input.path, input.lang, input)
         }
@@ -349,7 +351,7 @@ export class Editor {
             const draft = this.drafts.read(user), summary = this.drafts.summary(draft, user)
             if (draft.revision !== input.revision) throw new Error("Drafts changed; refresh before publishing")
             if (!summary.pending) return { draft: true, ...summary, unchanged: true }
-            this.authorize_drafts(input, draft)
+            await this.authorize_drafts(input, draft)
             const journal = join(this.root, ".server", "editor", "publication.json")
             if (existsSync(journal)) {
                 const recovery = JSON.parse(readFileSync(journal, "utf8"))
@@ -409,14 +411,15 @@ export class Editor {
             return await transaction
         } finally { this.publishing = "" }
     }
-    authorize_drafts(input: Editor_Command, draft: Draft_Set): void {
+    async authorize_drafts(input: Editor_Command, draft: Draft_Set): Promise<void> {
+        const domain = new URL((await load_config(this.root)).base_url).hostname
         const summary = this.drafts.summary(draft, this.user(input))
         if (input.actor && summary.owner) throw new Error("Only the owner may publish page or project drafts")
         for (const id of summary.projects) {
             if (input.draft_grants?.includes(id) || !input.actor) continue
             const found = Object.keys(draft.files).some(name => {
                 const file = this.drafts.path(name)
-                return existsSync(file) && parse_xml(readFileSync(file, "utf8"), file).some(node => node.tag === "project" && node.attrs.id === id && (node.attrs.collaborators || "").split(",").some(email => email.trim().toLowerCase() === input.actor!.toLowerCase()))
+                return existsSync(file) && content_objects(parse_xml(readFileSync(file, "utf8"), file)).some(entry => (entry.node.tag === "note" ? `note:${entry.id}` : entry.id) === id && member_access(entry.node.attrs, input.viewer || { email: input.actor!, account: false }, domain, true))
             })
             if (!found) throw new Error("Project publication is no longer authorized")
         }
@@ -443,39 +446,6 @@ export class Editor {
         const { promote_build_state } = await import("../../../engine/build/target.ts")
         promote_build_state(this.root, stage, out)
     }
-    /** Read or replace the <research> blocks of one project. Owners always may; collaborators only where the project lists their email. */
-    async research(input: Editor_Command): Promise<unknown> {
-        if (typeof input.project !== "string" || !/^[a-z0-9-]{1,63}$/.test(input.project) || !/^[a-zA-Z0-9-]{2,20}$/.test(input.lang)) throw new Error("Invalid research command")
-        if (input.actor !== undefined && (typeof input.actor !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.actor))) throw new Error("Invalid editor identity")
-        const config = await load_config(this.root)
-        if (!config.languages[input.lang]) throw new Error("Unknown page language")
-        const model = await this.model(input), draft = this.drafts.read(this.user(input))
-        if (!inside(this.root, realpathSync(model.content_dir))) throw new Error("Editor content must belong to this Git checkout")
-        let target: { file: string, source: string, roots: xml_node[], project: xml_node } | undefined
-        for (const file of this.sources(draft)) {
-            const source = this.drafts.source(file, draft)!, roots = parse_xml(source, file)
-            const project = roots.find(node => node.tag === "project" && node.attrs.id === input.project && (node.attrs.lang || config.default_language) === input.lang)
-            if (project) { target = { file, source, roots, project }; break }
-        }
-        const refuse = (reason: string) => { if (input.action === "edit") throw new Error(reason); return { editable: false, reason } }
-        if (!target) return refuse("This project is not available for editing")
-        const allowed = input.resource ? input.resource.project===input.project&&(input.action==="read"?input.resource.read:input.resource.write) : input.actor === undefined || (target.project.attrs.collaborators ?? "").split(",").some(email => email.trim().toLowerCase() === input.actor!.toLowerCase())
-        if (!allowed) return refuse("Only the owner and listed collaborators can edit this project")
-        const research = target.project.children.find(node => node.tag === "research")
-        if (!research) return refuse("This project has no research section")
-        const current = () => research.children.map(node => serialize_content(portable(node)))
-        if (input.action === "read") return { editable: input.resource?.write??true, revision: revision(target.source), name: target.project.attrs.name, authors: public_authors(target.project.attrs, new URL(config.base_url).hostname), blocks: research.children.map(portable) }
-        if (input.action !== "edit" || !Array.isArray(input.blocks) || input.blocks.length > 512) throw new Error("Invalid research command")
-        if (input.revision !== revision(target.source)) throw new Error("This project changed; reload it before saving")
-        for (const block of input.blocks) { check_block(block); if (!["header", "abstract", "keywords", "point"].includes(block.tag)) throw new Error("Only header, abstract, keywords and point blocks can be edited") }
-        const serialized = input.blocks.map(serialize_content)
-        if (serialized.join("\n") === current().join("\n")) return { unchanged: true }
-        const parsed = parse_xml(`<research>${serialized.join("\n")}</research>`, target.file)[0]
-        research.children = parsed.children; research.parts = undefined; research.text = ""
-        for (const child of research.children) child.parent = research
-        const validation = new_diagnostics(); validate_roots(target.roots, validation, model.extensions); fail_on_errors(validation)
-        const updated = target.roots.map(node => serialize_content(portable(node))).join("\n\n") + "\n"
-        if (updated === target.source) return { unchanged: true }
-        return this.save(input, target.file, updated, input.project)
-    }
+    /** The Overview handler owns project and note block transactions. */
+    async research(input: Editor_Command): Promise<unknown> { return research_command(this, input) }
 }

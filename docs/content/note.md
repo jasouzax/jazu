@@ -15,13 +15,34 @@ A note is a **generator**: it produces the page `/notes/{id}` with a fixed, scro
 
 Inside `<research>`, `<note>` remains an inline annotation with its existing research vocabulary. Root notes and nested note collections use the page vocabulary described here.
 
-Required: `id`, `name`. Optional: `date`, `icon`, `info`, `lang`, `print`, `private`, `noindex`. Children: `<menu>`, `<window>` (the desk's starting condition; see [desk.md](desk.md)), `<note>`, `<scene>`.
+Required: `id`, `name`. Optional: `date`, `icon`, `info`, `lang`, `print`, `private`, `noindex`, `admin`, `members`, `authors`, `collaborators`. Children: `<menu>`, `<window>` (the desk's starting condition; see [desk.md](desk.md)), `<note>`, `<scene>`, `<research>`.
 
 - Relative `path`s (`path="intro.md"`) resolve from the note's XML file and are published as `/srv/notes/{id}/intro.md`.
 - Windows whose source is known at build time are **pre-rendered** (markdown as HTML, code as `<pre>`), so the article exists without JavaScript; JavaScript upgrades them to live windows.
 - `/srv` is shared and read-only for visitors: their edits are in-memory overlays that vanish on refresh; they can copy files into `/home/user`.
 - Put translations in the same file, one root per language, same `id`.
 - `private="true"` excludes the entire note subtree from pages, resources and books. `noindex="true"` keeps its page readable but excludes it from feeds and book collections.
+
+## Overview
+
+New notes start with `<research kind="note"/>`. The shared Overview editor accepts free-form paragraphs, equations, figures, tables, algorithms, lists and windows at the root. Notes have no abstract, keywords or prescribed project sections. Existing window/scene notes retain their reader until an Overview is authored. A note Overview uses the IEEE research print layout; an explicit `print="book"` retains the collection book layout.
+
+```xml
+<note id="python" name="A Python tutorial" lang="en">
+    <research kind="note">
+        <p>Edit the example and start its output view.</p>
+        <window id="source" type="text/x-python" data="print('Hello')" mode="edit" head="false"/>
+        <window id="output" split="1" mode="read" head="false"/>
+        <code id="example" window="source" name="Greeting"><line>print('Hello')</line></code>
+        <fig id="result" window="output" name="Output"/>
+        <window id="scratch" type="text/plain" data="A screen-only scratchpad"/>
+    </research>
+</note>
+```
+
+Linked windows replace the associated figure/table/algorithm body after the desktop mounts. `window` refers to an explicit window `id`; `split` is the one-based index of an earlier window in the whole Overview. `head="false"` hides the header. An unlinked window is standalone and never prints. Browser printing uses current window text, code or image/output; static/no-JavaScript output uses published content. See [research printing](print.md#research-papers).
+
+Author chips before Public/Private are the membership editor for both notes and projects. The administrator is first and permanent. In edit mode the administrator can add, rename or remove other emails and toggle the pen between read and read/write. Outside edit mode the pen is disabled and add/remove controls disappear. Names come from known user profiles, with email alone when unavailable. Public author membership is intentional attribution; legacy collaborator addresses are not made public until explicitly migrated through this editor. See [server authorization](../src/editor.md#overview-membership-and-windows).
 
 ## Books
 

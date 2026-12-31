@@ -51,7 +51,7 @@ export function emit_page_styles(model: site_model, files: output_files, data_sc
             if (!prints.has(print)) prints.set(print, compile_print(model, print, files, data_scss))
             styles.push(prints.get(print)!)
         }
-        if (page.path.startsWith("/projects/") || print && (print.attrs.layout ?? print.attrs.name) === "research") styles.push(compile_research_screen(files))
+        if (/^\/(?:projects|notes)\//.test(page.path) || print && (print.attrs.layout ?? print.attrs.name) === "research") styles.push(compile_research_screen(files))
         for (const node of child_nodes(page.node, "style")) {
             const { css, missing } = style_source(node)
             if (missing) {

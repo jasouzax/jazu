@@ -11,15 +11,20 @@ import { render_paper, type paper_env } from "../../../shared/research/render.ts
 import { ui_text } from "../../load/model.ts"
 import type { site_model } from "../../load/model.ts"
 import type { render_ctx } from "../page/context.tsx"
-import { select_menu_print } from "./model.ts"
+import { select_print } from "./model.ts"
 import { print_math } from "./math.ts"
-import { public_authors } from "../../../shared/content/project_authors.ts"
+import { to_block } from "../../../shared/research/blocks.ts"
+import { note_id } from "../note.tsx"
+import { render_window } from "../window.tsx"
+import { resource_text } from "../../load/resources.ts"
+import { mime_from_name } from "../../../shared/mime.ts"
+import { content_authors, published_members } from "../../../shared/content/project_authors.ts"
 
 export const research_print_menu = "overview"
 const language = (model: site_model, project: xml_node) => project.attrs.lang ?? model.config.default_language
 export function research_source(project: xml_node): paper_source | undefined {
     const node = project.children.find(item => item.tag === "research")
-    return node ? { id: project.attrs.id, name: project.attrs.name, private: project.attrs.private === "true", node } : undefined
+    return node ? { id: project.attrs.id, name: project.attrs.name, private: project.attrs.private === "true", node: project.tag === "note" ? { ...node, attrs: { ...node.attrs, kind: "note" } } : node } : undefined
 }
 /** Public papers of one language, by project id. */
 export function public_papers(model: site_model, lang: string): (id: string) => paper_source | undefined {
@@ -34,20 +39,26 @@ export function paper_labels(model: site_model, lang: string): Record<string, st
     return out
 }
 function paper_for(ctx: render_ctx, anchor: string, report = true, mark = false) {
-    const project = ctx.model.objects.find(node => node.tag === "project" && node.attrs.private !== "true"
-        && `/projects/${node.attrs.id}` === ctx.page.path && language(ctx.model, node) === ctx.lang)
-    const source = project && (research_source(project) ?? (mark ? { id: project.attrs.id, name: project.attrs.name, private: false, node: { ...project, tag: "research", attrs: {}, text: "", parts: undefined, children: [] } } : undefined))
+    const project = ctx.model.objects.find(node => ["project", "note"].includes(node.tag) && node.attrs.private !== "true"
+        && `/${node.tag}s/${node.tag === "note" ? note_id(node) : node.attrs.id}` === ctx.page.path && language(ctx.model, node) === ctx.lang)
+    const source = project && (research_source(project) ?? (mark ? { id: project.attrs.id, name: project.attrs.name, private: false, node: { ...project, tag: "research", attrs: project.tag === "note" ? { kind: "note" } : {}, text: "", parts: undefined, children: [] } } : undefined))
     if (!project || !source) return null
     const labels = paper_labels(ctx.model, ctx.lang)
     const env: paper_env = {
+        window: (node, index) => render_window(ctx, { node, index, label: node.attrs.name || node.attrs.id || "", icon: node.attrs.icon || "[file]" }, 1, 1, "overview-window"),
+        snapshot: (_id, node) => {
+            const text = node.attrs.data ?? (node.attrs.path ? resource_text(ctx.model, node.attrs.path) : null)
+            const mime = node.attrs.type || mime_from_name(node.attrs.path || "")
+            return text !== null && text !== undefined ? { mime, text, code: node.attrs.edit === "true" || node.attrs.mode === "edit" || /(?:python|javascript|typescript|x-c|rust|json)/.test(mime) } : mime.startsWith("image/") && node.attrs.path && ctx.model.resources.has(node.attrs.path.replace(/^file:\/\//, "")) ? { mime, image: node.attrs.path.replace(/^file:\/\//, "") } : undefined
+        },
         lookup: public_papers(ctx.model, ctx.lang), mark, print: !mark, math: mark ? undefined : print_math, label: key => labels[key] ?? key, lang: ctx.lang,
         unresolved: (label, node) => report && report_warning(ctx.model.diag, where_of(node), `research citation ${label} in project ${project.attrs.id} does not resolve`),
     }
-    const authors = public_authors(project.attrs, new URL(ctx.model.config.base_url).hostname)
+    const authors = content_authors(project.attrs, ctx.model.config.owner)
     return render_paper({ ...source, authors }, env, anchor)
 }
 export function render_research_paper(ctx: render_ctx): child {
-    const selected = select_menu_print(ctx.model, ctx.lang, research_print_menu)
+    const selected = select_print(ctx.model, ctx.page)
     if (!selected || (selected.attrs.layout ?? selected.attrs.name) !== "research") return null
     const paper = paper_for(ctx, "research")
     return paper && <div class="research_print" data-print-menu={research_print_menu}>{paper}</div>
@@ -55,5 +66,6 @@ export function render_research_paper(ctx: render_ctx): child {
 /** The same paper as a readable, single-column view inside the Overview map (any visitor; the desk upgrades it for editors). */
 export function render_research_view(ctx: render_ctx): child {
     const paper = paper_for(ctx, "research-view", false, true)
-    return paper && <div class="research_view" data-research-project={ctx.page.path.slice("/projects/".length)} data-research-lang={ctx.lang}>{paper}</div>
+    const object = ctx.model.objects.find(node => ["project", "note"].includes(node.tag) && `/${node.tag}s/${node.tag === "note" ? note_id(node) : node.attrs.id}` === ctx.page.path && language(ctx.model, node) === ctx.lang)
+    return paper && object && <div class="research_view" data-research-project={object.tag === "note" ? note_id(object) : object.attrs.id} data-research-kind={object.tag} data-research-name={object.attrs.name} data-research-blocks={JSON.stringify(research_source(object)?.node.children.map(to_block) || [])} data-research-members={JSON.stringify(published_members(object.attrs, ctx.model.config.owner))} data-research-lang={ctx.lang}>{paper}</div>
 }

@@ -8,12 +8,18 @@ import { editor_route } from "../../../cloud/api/editor.ts"
 import { resource_git } from "../../../cloud/repo/resource.ts"
 import { verify_origin } from "../../../shared/sign.ts"
 
-test("a JAZU address cannot inherit a legacy Google research collaborator grant",async()=>{
+test("JAZU research reads forward verified provider proof for node authorization",async()=>{
     const f=await resource_fixture();try{
         const config=JSON.parse(f.env.NODE_ACCESS!);delete config.pc.projects;f.env.NODE_ACCESS=JSON.stringify(config)
         let called=false
-        const response=await editor_route(await f.request("/api/_/editor","john",{action:"read",target:"research",project:"calc",path:"/",lang:"en"}),f.env as any,async()=>{called=true;return Response.json({data:{editable:true}})})
-        assert.equal(response.status,404);assert.equal(called,false)
+        const response=await editor_route(await f.request("/api/_/editor?node=pc","john",{action:"read",target:"research",project:"calc",path:"/",lang:"en",viewer:{email:"forged@gmail.com",account:false}}),f.env as any,async request=>{
+            called=true
+            const body=await (request as Request).json() as any
+            assert.deepEqual(body.viewer,{email:"john@ppl.example.com",account:true})
+            assert.equal(body.actor,"john@ppl.example.com")
+            return Response.json({data:{editable:true}})
+        })
+        assert.equal(response.status,200);assert.equal(called,true)
     }finally{f.db.close()}
 })
 

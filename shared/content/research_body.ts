@@ -2,17 +2,19 @@
  * kept by xml_node.parts, so the same tree is authored in XML and edited block by block in the desk. */
 import type { Tag_Rule } from "./rule.ts"
 import type { xml_node } from "./xml.ts"
+import { window_rule } from "./tags/window.ts"
 import { map_rule } from "./tags/map.ts"
 
 export const research_inline = ["b", "i", "u", "sc", "tt", "sub", "sup", "br", "a", "cite", "equ", "note", "ref"]
 const inline_rule = (attrs: string[] = [], required: string[] = []): Tag_Rule => ({ attrs, required, children: research_inline })
 const catalog = ["id", "name", "prefix"]
 export const research_vocabulary: Record<string, Tag_Rule> = {
+    window: window_rule,
     map: { ...map_rule, attrs: [...map_rule.attrs, "drawing"] },
     header: inline_rule(),
     abstract: { attrs: [], required: [], children: ["p"] },
     keywords: { attrs: [], required: [], children: [] },
-    point: { attrs: ["name", "id"], required: ["name"], children: ["point", "p", "equ", "fig", "table", "code", "ol", "ul"] },
+    point: { attrs: ["name", "id"], required: ["name"], children: ["point", "p", "equ", "fig", "table", "code", "ol", "ul", "window"] },
     p: inline_rule(),
     b: inline_rule(), i: inline_rule(), u: inline_rule(), sc: inline_rule(), tt: inline_rule(), sub: inline_rule(), sup: inline_rule(),
     br: { attrs: [], required: [], children: [] },
@@ -21,12 +23,12 @@ export const research_vocabulary: Record<string, Tag_Rule> = {
     ref: inline_rule(["id", "prefix"]),
     note: inline_rule(["id", "prefix"]),
     equ: { attrs: catalog, required: [], children: [] },
-    fig: { attrs: [...catalog, "src", "alt", "wide"], required: [], children: ["map"], bools: ["wide"] },
-    table: { attrs: [...catalog, "wide"], required: [], children: ["tr"], bools: ["wide"] },
+    fig: { attrs: [...catalog, "window", "src", "alt", "wide"], required: [], children: ["map"], bools: ["wide"] },
+    table: { attrs: [...catalog, "window", "wide"], required: [], children: ["tr"], bools: ["wide"] },
     tr: { attrs: [], required: [], children: ["th", "td"] },
     th: inline_rule(["colspan", "align"]),
     td: inline_rule(["colspan", "align"]),
-    code: { attrs: catalog, required: [], children: ["line"] },
+    code: { attrs: [...catalog, "window"], required: [], children: ["line"] },
     line: inline_rule(["id", "indent"]),
     ol: { attrs: catalog, required: [], children: ["li"] },
     ul: { attrs: [], required: [], children: ["li"] },

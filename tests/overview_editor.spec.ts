@@ -45,7 +45,7 @@ async function editor(page: Page, initial_blocks?: ReturnType<typeof to_block>[]
 
 test('editor title shows author contacts and the visibility control stays out of preview', async ({ page }) => {
     const { overview, visibility_edits } = await editor(page, [{ tag: 'point', attrs: { name: 'Short paper' }, text: '', children: [] }])
-    await expect(overview.locator('.research_paper_authors')).toHaveText('Jane <jane@external.com>')
+    await expect(overview.locator('.research_paper_author > span')).toHaveText(['Jane', 'jane@external.com'])
     await overview.getByRole('button', { name: 'Visibility: Public', exact: true }).click()
     await expect(overview.getByRole('button', { name: 'Visibility: Private', exact: true })).toBeVisible()
     expect(visibility_edits).toEqual(['private'])
@@ -297,8 +297,11 @@ test('keyboard formatting toolbar toggles bold typing at an empty caret', async 
     const { overview } = await editor(page)
     await overview.locator('.desk_overview_row[data-tag="abstract"] > [data-block]').click()
     const field = overview.locator('.desk_overview_inline')
-    await field.fill(''); await page.keyboard.press('Shift+Tab')
-    await expect(overview.getByRole('button', { name: 'Bold', exact: true })).toBeFocused()
+    await field.fill('')
+    const bold = overview.getByRole('button', { name: 'Bold', exact: true })
+    // Form controls retain native Tab order; formatting tools are reachable before the field.
+    for (let step = 0; step < await overview.locator('.desk_overview_format button').count() && !await bold.evaluate(node => node === document.activeElement); step++) await page.keyboard.press('Shift+Tab')
+    await expect(bold).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(field).toBeFocused()
     await field.dispatchEvent('keydown', { key: 'Escape', isComposing: true })

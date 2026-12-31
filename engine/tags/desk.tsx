@@ -15,9 +15,27 @@ import { is_true } from "../../shared/content/schema.ts"
 import { mime_table } from "../../shared/mime.ts"
 import { scene_heading, scene_player, scene_timeline } from "./scene.tsx"
 import { collection_icons } from "../../shared/window/collection.ts"
+import { note_id } from "./note.tsx"
 
 // Words the desk runtime needs in the browser (it builds windows, lists and messages itself). Keys are supplied by the configured language dictionaries.
 const runtime_keys = [
+    "site_author_manage",
+    "site_author_email",
+    "site_author_write",
+    "site_author_read",
+    "site_author_admin",
+    "site_author_add",
+    "site_author_remove",
+    "site_author_invalid",
+    "site_overview_window",
+    "site_overview_window_link",
+    "site_overview_window_data",
+    "site_overview_meta_path",
+    "site_overview_meta_type",
+    "site_overview_meta_mode",
+    "site_overview_meta_split",
+    "site_overview_meta_head",
+
     "media_editor",
     "media_apply",
     "media_undo",
@@ -290,7 +308,7 @@ export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: chil
     const pages = sides.map((side, index) => render_menu(ctx, side, index))
     const windows = window_infos(ctx, desk)
     const scenes = desk.children.some(child => child.tag === "scene")
-    const reader = scenes || ctx.page.path.startsWith("/notes/")
+    const reader = scenes || ctx.page.path.startsWith("/notes/") && !ctx.model.objects.some(node => node.tag === "note" && node.children.some(child => child.tag === "research") && `/notes/${note_id(node)}` === ctx.page.path && (node.attrs.lang || ctx.model.config.default_language) === ctx.lang)
     const map_only = !windows.length && sides.some(side => child_nodes(side, "map").length)
     // Match init_desk's initial empty window before the boot skeleton is captured.
     if (!windows.length && !site_content) windows.push(empty_window_info(ctx))

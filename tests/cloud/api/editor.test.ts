@@ -8,6 +8,27 @@ import type { worker_env } from "../../../cloud/router/index.ts"
 function fixture(owner = true, locked = false): worker_env {
     return { GOOGLE_ADMIN_SUB: owner ? "owner" : "another-subject", DOMAIN: "example.com", PAGES_ORIGIN: "https://pages.example.com", PERSONAL_ORIGIN: "https://editor.example.com", ORIGIN_HMAC_SECRET: "k".repeat(40), DB: { prepare() { return { bind() { return this }, async first<T>() { return { subject: "owner", email: "owner@example.com", name: "Owner", last_seen: Date.now(), passkey_count: 2, stepup_verified: locked ? null : Date.now() } as T }, async all<T>() { return { results: [] as T[] } }, async run() {} } } } }
 }
+
+test("author grants use verified administrator and stored profile names, and clients cannot manage them", async () => {
+    const token = "r".repeat(43), csrf = await auth_hash(`csrf\n${token}`), env = fixture()
+    const original = env.DB!, lookups: string[] = []
+    env.DB = { ...original, prepare(query: string) {
+        if (!query.startsWith("SELECT name FROM auth_users")) return original.prepare(query)
+        return { bind(email: string) { lookups.push(email); return { async first() { return email === "reader@external.com" ? { name: "Stored Reader" } : null } } } }
+    } } as never
+    const post = (body: unknown) => new Request("https://example.com/api/_/editor", { method: "POST", headers: { cookie: `__Host-jazu_session=${token}`, origin: "https://example.com", "x-jazu-work": "1", "x-jazu-csrf": csrf, "content-type": "application/json" }, body: JSON.stringify(body) })
+    const command = { action: "members", target: "research", kind: "note", project: "lesson", lang: "en", administrator: { email: "forged@example.com" }, people: [{ email: "reader@external.com", name: "Forged" }], members: [{ email: "owner@example.com", write: true }, { email: "reader@external.com", name: "Forged", write: false }] }
+    const commands: any[] = []
+    const upstream: typeof fetch = async request => { commands.push(await (request as Request).json()); return Response.json({ data: {} }) }
+    assert.equal((await editor_route(post(command), fixture(false), upstream)).status, 404)
+    assert.equal(commands.length, 0)
+    assert.equal((await editor_route(post(command), env, upstream)).status, 200)
+    const seen = commands[0]
+    assert.deepEqual(seen.administrator, { email: "owner@example.com", name: "Owner" })
+    assert.deepEqual(seen.people, [{ email: "owner@example.com", name: "" }, { email: "reader@external.com", name: "Stored Reader" }])
+    assert.deepEqual(lookups, ["owner@example.com", "reader@external.com"])
+    assert.equal(seen.actor, undefined)
+})
 test("editor BFF requires owner and CSRF and signs bounded commands without forwarding browser credentials", async () => {
     const token = "r".repeat(43), csrf = await auth_hash(`csrf\n${token}`), env = fixture()
     const post = (body: unknown = { action: "read", path: "/", lang: "en" }) => new Request("https://example.com/api/_/editor", { method: "POST", headers: { cookie: `__Host-jazu_session=${token}`, origin: "https://example.com", "x-jazu-work": "1", "x-jazu-csrf": csrf, "content-type": "application/json" }, body: JSON.stringify(body) })
