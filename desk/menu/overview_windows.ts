@@ -21,13 +21,14 @@ export function overview_windows() {
         const text = field?.value ?? (bytes && /^(?:text\/|application\/(?:json|javascript))/.test(item.mime) ? new TextDecoder().decode(bytes) : current.text)
         return text !== undefined ? { mime: item.mime, text, code } : undefined
     }
-    const mount = (host: HTMLElement) => {
+    const mount = (host: HTMLElement, resource_paths: Record<string, string> = {}) => {
         const slots = [...host.querySelectorAll<HTMLElement>("[data-overview-slot]")]
         const wanted = new Set(slots.map(slot => slot.dataset.overviewSlot!))
         for (const [id, entry] of mounted) if (!wanted.has(id)) { close_window(entry.item); mounted.delete(id) }
         const by_index = new Map<number, desk_window>()
         for (const slot of slots.sort((a, b) => Number(a.dataset.windowIndex) - Number(b.dataset.windowIndex))) {
             const id = slot.dataset.overviewSlot!, attrs = JSON.parse(slot.dataset.windowAttrs || "{}") as Record<string, string>
+            if (attrs.path && resource_paths[attrs.path]) attrs.path = resource_paths[attrs.path]
             const identity = JSON.stringify([attrs.path, attrs.type, attrs.data, attrs.mode, attrs.edit, attrs.split])
             let cached = mounted.get(id)
             if (cached && cached.attrs !== identity) { close_window(cached.item); mounted.delete(id); cached = undefined }

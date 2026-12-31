@@ -26,7 +26,7 @@ function mount(panel: HTMLElement): () => void {
     const lifetime = new AbortController()
     let exporting: AbortController | null = null, assets: Assets = { images: new Map(), audio: new Map() }
     let prepared: Promise<Assets> | null = null, audio: AudioContext | null = null
-    let sources: AudioBufferSourceNode[] = [], frame = 0, playing = false, position = 0, started = 0
+    let sources: AudioBufferSourceNode[] = [], frame = 0, playing = false, position = 0, started = 0, play_request = 0
     const ready = () => prepared ??= prepare_assets(timeline, lifetime.signal).then(result => {
         if (lifetime.signal.aborted) { release_assets(result); lifetime.signal.throwIfAborted() }
         release_assets(assets)
@@ -36,8 +36,17 @@ function mount(panel: HTMLElement): () => void {
     const stop_audio = () => { sources.forEach(source => { try { source.stop() } catch {} }); sources = [] }
     const paint = () => { seek.value = String(position); render_frame(context, timeline, assets, position) }
     const stop = () => {
-        playing = false; cancelAnimationFrame(frame); stop_audio(); play.textContent = labels.note_play
+        ++play_request; playing = false; cancelAnimationFrame(frame); stop_audio(); play.textContent = labels.note_play
     }
+    panel.addEventListener("jazu:note-pause", stop, { signal: lifetime.signal })
+    const toggle = panel.parentElement?.querySelector<HTMLButtonElement>("[data-note-video-toggle]")
+    panel.id ||= "note-video-" + crypto.randomUUID(); toggle?.setAttribute("aria-controls", panel.id)
+    toggle?.addEventListener("click", () => {
+        const view = panel.closest<HTMLElement>(".research_view")
+        const showing = toggle.getAttribute("aria-pressed") !== "true"
+        toggle.setAttribute("aria-pressed", String(showing)); view?.toggleAttribute("data-note-video", showing); panel.hidden = !showing
+        if (!showing) stop()
+    }, { signal: lifetime.signal })
     const schedule_audio = () => {
         stop_audio()
         if (!audio) return
@@ -65,10 +74,11 @@ function mount(panel: HTMLElement): () => void {
         if (position >= timeline.duration) position = 0
         // Resume during the click gesture, before asynchronous decoding loses user activation.
         if (timeline.segments.some(scene => scene.audio)) audio ??= new AudioContext()
+        const request = ++play_request
         const resumed = audio?.resume() ?? Promise.resolve()
         play.disabled = true
         void Promise.all([ready(), resumed]).then(() => {
-            if (lifetime.signal.aborted) return
+            if (lifetime.signal.aborted || request !== play_request || panel.hidden) return
             playing = true; started = performance.now() - position * 1000
             play.textContent = labels.note_pause; status.textContent = ""
             schedule_audio(); frame = requestAnimationFrame(tick)

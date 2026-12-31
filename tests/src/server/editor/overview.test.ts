@@ -3,7 +3,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, dirname } from "node:path"
 import { execFileSync } from "node:child_process"
 import { Editor } from "../../../../src/server/editor/index.ts"
 import type { Editor_Command, Editor_Research } from "../../../../shared/content/editor.ts"
@@ -44,6 +44,16 @@ test("nested notes inherit the collection language in editor reads and saves", a
     await assert.rejects(run({ action: "read", project: "course/chapter", lang: "en" }), /not available/)
     await run({ action: "edit", project: "course/chapter", lang: "ja", revision: note.revision, blocks: [{ tag: "p", attrs: {}, text: "編集", children: [] }] })
     assert.equal((await run({ action: "read", project: "course/chapter", lang: "ja" })).blocks[0].text, "編集")
+})
+
+test("note reads keep authored source paths and provide published window locations", async t => {
+    const { run, file } = fixture(t)
+    writeFileSync(join(dirname(file), "example.py"), 'print("Source file")')
+    const current = await run({ action: "read" })
+    await run({ action: "edit", revision: current.revision, blocks: [{ tag: "window", attrs: { id: "source", path: "example.py", type: "text/x-python", mode: "edit" }, text: "", children: [] }] })
+    const draft = await run({ action: "read" })
+    assert.equal(draft.blocks[0].attrs.path, "example.py")
+    assert.match(draft.resource_paths["example.py"], /\/srv\/notes\/lesson\/example\.py$/)
 })
 test("author chips grant read or write, preserve the admin and apply across translations", async t => {
     const { run, publish } = fixture(t), note = await run({ action: "read" })

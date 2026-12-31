@@ -34,12 +34,12 @@ export function scene_timeline(ctx: render_ctx, desk: xml_node): Timeline {
     return make_timeline(ctx.page.name, scenes)
 }
 
-export function scene_player(ctx: render_ctx, timeline: Timeline): child {
+export function scene_player(ctx: render_ctx, timeline: Timeline, hidden = false): child {
     if (!timeline.segments.length) return null
     const defaults = ctx.lang.startsWith("ja") ? note_labels.ja : note_labels.en
     const text = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, ui_text(ctx.model, ctx.lang, key) === key ? value : ui_text(ctx.model, ctx.lang, key)]))
     const t = (key: string) => text[key]
-    return <section class="note_media needs_js" aria-label={t("note_media")}>
+    return <section class="note_media needs_js" hidden={hidden ? "" : undefined} aria-label={t("note_media")}>
         <canvas width="960" height="540" aria-label={timeline.title}/>
         <div class="note_media_controls">
             <button type="button" data-note-play="">{t("note_play")}</button>

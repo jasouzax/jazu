@@ -2,7 +2,6 @@ import { jsx, fragment, type child } from "../../shared/vnode/vnode.tsx"
 import type { xml_node } from "../../shared/content/xml.ts"
 import type { render_ctx } from "./page/context.tsx"
 import { render_research_view } from "./print/research.tsx"
-import { note_id } from "./note.tsx"
 import { page_url, ui_text } from "../load/model.ts"
 
 export function site_desk(ctx: render_ctx, authored?: xml_node): xml_node {
@@ -30,12 +29,12 @@ export function site_desk(ctx: render_ctx, authored?: xml_node): xml_node {
     const rooms = node("menu", { name: text("rooms"), path: `im:${ctx.model.config.owner.email}`, icon: "[contact]" })
     const sessions = node("menu", { name: text("sessions"), path: "server:sessions", icon: "[window]" })
     const resources = existing.filter(item => item.tag !== "menu")
-    if (authored && !resources.some(item => ["window", "scene"].includes(item.tag)) && !ctx.model.objects.some(node => node.tag === "note" && `/notes/${note_id(node)}` === ctx.page.path && (node.attrs.lang || ctx.model.config.default_language) === ctx.lang && node.children.some(child => child.tag === "research"))) resources.push(node("window", {}))
+    if (authored && !resources.some(item => ["window", "scene"].includes(item.tag)) && !ctx.page.path.startsWith("/notes/")) resources.push(node("window", {}))
     return node("desk", { ...authored?.attrs, name: authored?.attrs.name || ctx.page.name, icon: authored?.attrs.icon || ctx.page.icon, "site-map": "true" }, [sites, ...menus, rooms, sessions, ...resources])
 }
 
 export function site_map(ctx: render_ctx, content: child): child {
-    const outline = ctx.page.path.startsWith("/projects/") || ctx.page.path.startsWith("/notes/") && ctx.model.objects.some(node => node.tag === "note" && node.children.some(child => child.tag === "research") && `/notes/${note_id(node)}` === ctx.page.path && (node.attrs.lang || ctx.model.config.default_language) === ctx.lang) ? render_research_view(ctx) : null
+    const outline = /^\/(?:projects|notes)\//.test(ctx.page.path) ? render_research_view(ctx) : null
     return <section data-site-outline={outline ? "" : undefined} class="desk_site_map" data-site-path={ctx.page.path} data-site-lang={ctx.lang} data-site-prefix={ctx.lang === ctx.model.config.default_language ? "" : `/${ctx.lang}`} aria-label={ctx.page.name}>
         {outline || (Array.isArray(content) && !content.length ? <article class="landing article"><div class="landing_panel"><h1>{ctx.page.name}</h1><p>{ctx.page.info}</p></div></article> : content)}
     </section>

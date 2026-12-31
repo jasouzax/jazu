@@ -1,9 +1,11 @@
 # Desk-wide sites and owner editing
 
+- [?] Canvas map editing uses the shared footer for history, Cancel/Preview/Save and guarded explicit persistence. Pending layouts survive menu switches; failed writes retain account-scoped recovery.
+
 - [?] Note/project Overviews share the paper editor, author access chips and embedded window projections. Notes use free-form blocks; the existing runtime runs inline Python read splits, and printing captures unsaved source and current console output. Server authorization, revoked draft grants, profile names, local aliases and window/print behavior have regression coverage. See [the owning guide](../src/editor.md#overview-membership-and-windows).
 
 - [?] Every route renders a shared desktop with a hierarchical Sites menu and its page content as the active site map.
-- [?] Scene readers reuse the shared desktop with authored heading/window order, a Canvas player and offline WebM export. SPA transitions retain drafts and restore ordinary controls on exit.
+- [?] Notes use their Overview for Sites and reading, including legacy scene/window content. A title-side video toggle switches to the existing Canvas player and offline WebM export; closing it preserves live window state.
 - [?] Site navigation discards untouched new/preset windows and minimizes changed windows with required split/merge ancestors; drafts/processes and compute/filesystem selection survive, and only the destination's preset is added.
 - [?] Menus follow the required order and project, authorization, compute, repository, session, window and option conditions; Rooms and server Computes work across routes.
 - [?] Project research is the default static Sites body, readable without JavaScript. Sites and Overview share the paper; authorized users explicitly enter editing after the Edit availability check.

@@ -16,12 +16,13 @@ export function structured_field(original: Content_Block, changed: () => void) {
         input.addEventListener("input", changed)
     }
     element.append(metadata)
+    let history: ReturnType<typeof figure_field>["history"] | undefined
     let read = () => draft, dispose = () => {}
     if (draft.tag === "window") {
         const data = el("textarea"); data.value = draft.attrs.data || ""; data.ariaLabel = t("window_data"); data.rows = 8; data.addEventListener("input", changed); element.append(data)
         read = () => ({ ...draft, attrs: { ...draft.attrs, data: data.value }, children: [] })
     } else if (draft.tag === "fig") {
-        const figure = figure_field(draft, changed); element.append(figure.element); read = () => figure.read(); dispose = figure.dispose
+        const figure = figure_field(draft, changed); element.append(figure.element); read = () => figure.read(); dispose = figure.dispose; history = figure.history
     } else if (draft.tag === "equ") {
         const code = el("textarea"), preview = el("div", "desk_overview_equ_preview"), error = el("p", "desk_overview_error")
         code.value = draft.text; code.rows = 4; code.spellcheck = false; code.ariaLabel = t("latex"); error.setAttribute("role", "alert")
@@ -59,7 +60,7 @@ export function structured_field(original: Content_Block, changed: () => void) {
         draw(); element.append(controls, grid)
         read = () => { flush(); return { ...draft, text: "", parts: undefined, children: rows } }
     }
-    return { element, metadata, dispose, read(): Content_Block {
+    return { element, metadata, dispose, history, read(): Content_Block {
         const block = read(); block.attrs = { ...block.attrs }
         for (const [key, input] of values) { if (input.value !== (original.attrs[key] ?? "")) { if (input.value) block.attrs[key] = input.value; else delete block.attrs[key] } }
         if (block.attrs.id && !/^[A-Za-z][A-Za-z0-9_-]*$/.test(block.attrs.id)) throw new Error(t("invalid_id"))

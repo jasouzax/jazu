@@ -46,3 +46,30 @@ export function blocks_source(id: string, name: string, blocks: Content_Block[],
     const node = parse_xml(`<research kind="${kind}">${blocks.map(block_xml).join("")}</research>`, "live.xml")[0]
     return { id, name, private: true, node, authors }
 }
+
+/** Normalize authored note windows/scenes into its one free-form Overview body until explicitly saved as research. */
+export function note_research(note: xml_node): xml_node {
+    const authored = note.children.find(node => node.tag === "research")
+    if (authored) return { ...authored, attrs: { ...authored.attrs, kind: "note" } }
+    const blocks: Content_Block[] = []
+    let window_index = 0
+    const paragraph = (text: string, bold = false) => { if (text) blocks.push({ tag: "p", attrs: {}, text: bold ? "" : text, children: bold ? [{ tag: "b", attrs: {}, text, children: [] }] : [] }) }
+    const visit = (parent: xml_node) => {
+        const siblings = new Map<xml_node, number>()
+        for (const node of parent.children) {
+            if (node.tag === "window") {
+                const block = to_block(node), index = ++window_index
+                if (block.attrs.split) block.attrs.split = String(siblings.get(parent.children.filter(child => child.tag === "window")[Number(block.attrs.split) - 1]))
+                block.attrs.id ||= "note-window-" + index
+                siblings.set(node, index); blocks.push(block)
+            } else if (node.tag === "scene") {
+                paragraph(node.attrs.name, true); paragraph(node.attrs.script || node.text.trim())
+                // Match the scene player's publication boundary; network-only media stays outside the note projection.
+                if (node.attrs.image && !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(node.attrs.image)) blocks.push({ tag: "fig", attrs: { src: node.attrs.image, name: node.attrs.name }, text: "", children: [] })
+                visit(node)
+            }
+        }
+    }
+    visit(note)
+    return blocks_source(note.attrs.id, note.attrs.name, blocks, undefined, "note").node
+}

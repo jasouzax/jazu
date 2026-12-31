@@ -20,7 +20,7 @@ import { project_visibility_control } from "./project_settings.ts"
 import { project_id } from "./projects.ts"
 import { mount_footer_editor, footer_group, footer_badge, change_count, view_source } from '../site/footer.ts'
 
-type live = { kind: "project" | "note", editable: boolean, members: Content_Member[], visibility: "public" | "private", project: string, lang: string, name: string, authors?: string[], revision: string, blocks: Content_Block[], dirty: boolean }
+type live = { resource_paths?: Record<string, string>, kind: "project" | "note", editable: boolean, members: Content_Member[], visibility: "public" | "private", project: string, lang: string, name: string, authors?: string[], revision: string, blocks: Content_Block[], dirty: boolean }
 const t = (key: string) => text(`site_overview_${key}`)
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", value = "") => { const node = document.createElement(tag); if (className) node.className = className; if (value) node.textContent = value; return node }
 const button = (label: string, className: string, action: () => void, title = label) => { const node = el("button", className, label); node.type = "button"; node.title = node.ariaLabel = title; node.addEventListener("click", action); return node }
@@ -33,6 +33,7 @@ export function init_overview(desk: HTMLElement): () => void {
     let manager = false
     const host = el("section", "desk_overview"); host.hidden = true; host.setAttribute("aria-label", text("desk_map")); desk.append(host)
     let loading = false, visible = false, view: HTMLElement | null = null, home: Element | null = null, doc: live | undefined, status: HTMLElement | undefined, token = 0
+    let presentation: HTMLElement | null = null
     let current: HTMLElement | null = null
     let editing = false, preview = false, apply_edit: (() => boolean) | undefined
     let saved = "", identity = ""
@@ -47,8 +48,10 @@ export function init_overview(desk: HTMLElement): () => void {
         const target = block ?? host.querySelector<HTMLElement>('.research_paper')
         target?.focus({ preventScroll: !reveal })
     }
+    let field_history: ReturnType<typeof structured_field>["history"]
+    const sync_field_history = () => { const back = edit_tools.querySelector<HTMLButtonElement>(".desk_overview_undo"), forward = edit_tools.querySelector<HTMLButtonElement>(".desk_overview_redo"); if (back) back.disabled = field_history ? !field_history.can_undo() : !undo.length; if (forward) forward.disabled = field_history ? !field_history.can_redo() : !redo.length }
     let dispose_field = () => {}
-    const clear_field = () => { const dispose = dispose_field; dispose_field = () => {}; dispose(); host.querySelector(".desk_overview_figure_view")?.remove(); delete host.dataset.figureEditing; const paper = host.querySelector<HTMLElement>(":scope > .research_view"); if (paper) paper.hidden = false }
+    const clear_field = () => { field_history = undefined; const dispose = dispose_field; dispose_field = () => {}; dispose(); host.querySelector(".desk_overview_figure_view")?.remove(); delete host.dataset.figureEditing; const paper = host.querySelector<HTMLElement>(":scope > .research_view"); if (paper) paper.hidden = false }
     const edit_tools = el("div", "desk_overview_tools")
     edit_tools.hidden = true
     const mount_tools = () => {
@@ -73,6 +76,7 @@ export function init_overview(desk: HTMLElement): () => void {
     }
     const change = (mutate: () => void) => { undo.push(structuredClone(snapshot())); if (undo.length > 80) undo.shift(); redo.length = 0; mutate(); doc!.dirty = JSON.stringify(snapshot()) !== saved; render() }
     const history = (back: boolean) => {
+        if (field_history) { back ? field_history.undo() : field_history.redo(); sync_field_history(); return }
         if (apply_edit && !apply_edit()) return
         const from = back ? undo : redo, to = back ? redo : undo
         if (!doc || !from.length) return
@@ -188,9 +192,10 @@ export function init_overview(desk: HTMLElement): () => void {
             for (const control of edit_tools.querySelectorAll<HTMLButtonElement>('.desk_overview_save, .desk_overview_undo')) control.disabled = false
             const save = edit_tools.querySelector<HTMLButtonElement>('.desk_overview_save')
             if (save) footer_badge(save, change_count(JSON.parse(saved), snapshot()) + 1)
+            sync_field_history()
         }
         const custom = !source && structured_block(where.node) ? structured_field(where.node, dirty) : null
-        if (custom) dispose_field = custom.dispose
+        if (custom) { dispose_field = custom.dispose; field_history = custom.history; sync_field_history() }
         const field = custom?.element ?? (where.node.tag === "point" ? el("input") : visual ? inline_field(where.node, document) : el("textarea")), apply = el("button", "", t("apply")), cancel = button(text("site_cancel"), "", () => { render(); focus_block(path) })
         apply.type = "submit"
         if (field instanceof HTMLInputElement) { field.value = where.node.attrs.name ?? ""; field.maxLength = 300 }
@@ -324,6 +329,7 @@ export function init_overview(desk: HTMLElement): () => void {
     const env = (): paper_env => ({ lookup: () => undefined, label: labels, lang: document.documentElement.lang || "en", live: true, editing: editing && !preview })
     function render(): void {
         if (!doc) return
+        presentation?.querySelector(".note_media")?.dispatchEvent(new Event("jazu:note-pause"))
         const keep = paper_position ?? host.scrollTop; paper_position = undefined
         clear_field()
         apply_edit = undefined
@@ -359,7 +365,7 @@ export function init_overview(desk: HTMLElement): () => void {
             }).catch(error => { if (mine === token && paper.isConnected) say(error instanceof Error ? error.message : text("site_operation_failed")) })
         }
         mount_authors(paper, !preview && manager)
-        windows.mount(paper)
+        windows.mount(paper, doc?.resource_paths)
         sync.refresh(); sync.reapply()
     }
     function mount_authors(paper: HTMLElement, edit = false): void {
@@ -395,7 +401,7 @@ export function init_overview(desk: HTMLElement): () => void {
             if (!result.blocks || !result.revision) { doc = undefined; editing = false; availability("unavailable"); mount_static(); return }
             view_source(host, (result as Editor_Research & { source_node?: string }).source_node)
             document.dispatchEvent(new CustomEvent('jazu:editor-rights', { detail: true }))
-            doc = { project, lang, kind, editable: result.editable, members: result.members || [], visibility: result.visibility || "public", name: result.name ?? project, authors: result.authors, revision: result.revision, blocks: result.blocks, dirty: false }; saved = JSON.stringify(snapshot()); undo.length = redo.length = 0; availability(result.editable ? "ready" : "unavailable", result.editable); editing ? render() : mount_static()
+            doc = { project, lang, kind, resource_paths: result.resource_paths, editable: result.editable, members: result.members || [], visibility: result.visibility || "public", name: result.name ?? project, authors: result.authors, revision: result.revision, blocks: result.blocks, dirty: false }; saved = JSON.stringify(snapshot()); undo.length = redo.length = 0; availability(result.editable ? "ready" : "unavailable", result.editable); editing ? render() : mount_static()
         } catch { if (mine === token) { doc = undefined; editing = false; availability("unavailable"); mount_static() } }
         finally { if (mine === token) loading = false }
     }
@@ -432,13 +438,15 @@ export function init_overview(desk: HTMLElement): () => void {
             paper.append(to_dom(render_paper(blocks_source(doc.project, doc.name, doc.blocks, doc.authors, doc.kind), env(), "research-view")))
             host.replaceChildren(paper)
         } else if (view) host.replaceChildren(view)
+        if (presentation) { host.querySelector(".research_view")?.removeAttribute("data-note-video"); host.querySelector(".research_view")?.append(presentation); presentation.querySelector("[data-note-video-toggle]")?.setAttribute("aria-pressed", "false"); const media = presentation.querySelector<HTMLElement>(".note_media"); if (media) media.hidden = true }
         host.scrollTop = keep
         const paper = host.querySelector<HTMLElement>(".research_paper")
-        if (paper) { mount_authors(paper); windows.mount(paper) }
+        if (paper) { mount_authors(paper); windows.mount(paper, doc?.resource_paths) }
         sync.refresh(); sync.reapply()
     }
     function show(map: HTMLElement | null): void {
         if (map !== current) {
+            presentation?.querySelector(".note_media")?.dispatchEvent(new Event("jazu:note-pause")); presentation = null
             view_source(host)
             windows.dispose()
             clear_field()
@@ -452,11 +460,12 @@ export function init_overview(desk: HTMLElement): () => void {
         visible = true; host.hidden = false; current = map
         mount_tools()
         const found = map?.querySelector<HTMLElement>(".research_view") ?? desk.querySelector<HTMLElement>(".desk_site_map .research_view") ?? null
-        if (found && found !== view) { view = found; home = found.parentElement }
+        if (found && found !== view) { view = found; home = found.parentElement; presentation = found.querySelector<HTMLElement>("[data-note-presentation]") }
         if (!editing) mount_static()
         if (!doc && !loading) void load()
     }
     function hide(): void {
+        presentation?.querySelector(".note_media")?.dispatchEvent(new Event("jazu:note-pause"))
         visible = false; host.hidden = true; token++; loading = false
         edit_tools.hidden = true
         if (view && home && host.contains(view)) home.append(view)

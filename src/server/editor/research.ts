@@ -6,6 +6,9 @@ import { validate_roots } from "../../../shared/content/schema.ts"
 import { new_diagnostics, fail_on_errors } from "../../../shared/diag.ts"
 import { load_config } from "../../../shared/config.ts"
 import { content_members, content_authors, member_access, author_address } from "../../../shared/content/project_authors.ts"
+import { content_file } from "../../../engine/load/resources.ts"
+import { paper_windows } from "../../../shared/research/window.ts"
+import { note_research } from "../../../shared/research/blocks.ts"
 import { content_objects } from "./content.ts"
 import { check_block, portable, serialize_content } from "./blocks.ts"
 import type { Editor_Command } from "../../../shared/content/editor.ts"
@@ -31,9 +34,18 @@ export async function research_command(editor: Editor, input: Editor_Command): P
     const allowed = (write: boolean) => input.resource ? kind === "project" && input.resource.project === id && (write ? input.resource.write : input.resource.read) : !input.actor || !!policy && member_access(policy, input.viewer || { email: input.actor, account: false }, new URL(config.base_url).hostname, write)
     if (!allowed(input.action === "edit")) { if (input.action === "read") return { editable: false, reason: "Overview access is not granted" }; throw new Error("Overview access is not granted") }
     const current_revision = revision(JSON.stringify(matches.map(match => [match.file, match.id, match.source])))
-    const root = target.node.children.find(node => node.tag === "research")
+    const authored = target.node.children.find(node => node.tag === "research"), root = kind === "note" ? note_research(target.node) : authored
     const members = content_members(target.node.attrs, administrator)
-    if (input.action === "read") return { editable: allowed(true), revision: current_revision, name: target.node.attrs.name, kind, members, visibility: target.node.attrs.private === "true" ? "private" : "public", authors: content_authors(target.node.attrs, administrator), blocks: root?.children.map(portable) || [] }
+    const resource_paths: Record<string, string> = {}
+    if (input.action === "read" && root) {
+        const model = await editor.model(input)
+        for (const window of paper_windows(root)) if (window.attrs.path) {
+            const file = content_file(model.content_dir, window.attrs.path, target.file)
+            const published = file && [...model.resources].find(([, source]) => source === file)?.[0]
+            if (published) resource_paths[window.attrs.path] = published
+        }
+    }
+    if (input.action === "read") return { resource_paths, editable: allowed(true), revision: current_revision, name: target.node.attrs.name, kind, members, visibility: target.node.attrs.private === "true" ? "private" : "public", authors: content_authors(target.node.attrs, administrator), blocks: root?.children.map(portable) || [] }
     if (input.revision !== current_revision) throw new Error("This Overview changed; reload it before saving")
     if (input.action === "members") {
         if (input.actor || input.resource) throw new Error("Only the administrator may change author access")
@@ -73,7 +85,7 @@ export async function research_command(editor: Editor, input: Editor_Command): P
     for (const block of input.blocks) { check_block(block); if (!top.includes(block.tag)) throw new Error("Block is not allowed at this Overview root") }
     const parsed = parse_xml(`<research${kind === "note" ? ' kind="note"' : ""}>${input.blocks.map(serialize_content).join("\n")}</research>`, target.file)[0]
     parsed.parent = target.node
-    if (root) target.node.children.splice(target.node.children.indexOf(root), 1, parsed); else target.node.children.push(parsed)
+    if (authored) target.node.children.splice(target.node.children.indexOf(authored), 1, parsed); else target.node.children.push(parsed)
     const diag = new_diagnostics(); validate_roots(target.roots, diag, (await editor.model(input)).extensions); fail_on_errors(diag)
     const updated = target.roots.map(node => serialize_content(portable(node))).join("\n\n") + "\n"
     return updated === target.source ? { unchanged: true } : editor.save(input, target.file, updated, kind === "note" ? `note:${id}` : id)

@@ -3,6 +3,18 @@ import { test, expect, keyboard_desktop_bridge, type Page } from './desk_fixture
 import { parse_xml } from '../shared/content/xml.ts'
 import { to_block, block_xml } from '../shared/research/blocks.ts'
 
+test('embedded figure maps delegate history to the Overview footer', async ({ page }) => {
+    const { overview } = await editor(page, [{ tag: 'point', attrs: { name: 'Drawing' }, text: '', children: [{ tag: 'fig', attrs: { name: 'Editable figure' }, text: '', children: [{ tag: 'map', attrs: {}, text: '', children: [] }] }] }])
+    await overview.locator('.desk_overview_row[data-tag="fig"] > [data-block]').click()
+    const map = overview.locator('.desk_figure_canvas'), surface = map.locator('.desk_map_surface')
+    await map.locator('[data-map-action="rectangle"]').click(); await surface.click({ position: { x: 240, y: 200 } })
+    await expect(map.locator('.desk_map_decoration_rectangle')).toHaveCount(1)
+    const footer = page.locator('.site_foot')
+    await footer.locator('.desk_overview_undo').click(); await expect(map.locator('.desk_map_decoration_rectangle')).toHaveCount(0)
+    await footer.locator('.desk_overview_redo').click(); await expect(map.locator('.desk_map_decoration_rectangle')).toHaveCount(1)
+    await expect(map.locator('[data-map-action="undo"], [data-map-action="save"]')).toHaveCount(0)
+})
+
 async function editor(page: Page, initial_blocks?: ReturnType<typeof to_block>[], lang = 'en') {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const project = parse_xml(readFileSync(new URL('../content/projects.xml', import.meta.url), 'utf8'), 'projects.xml').find(node => node.tag === 'project' && node.attrs.id === 'jazu')!
@@ -356,6 +368,7 @@ test('project outlines are static content and stay visible in Sites and after re
     const project = page.locator('.desk_side_page[data-path="site:pages"] a[href$="/projects/jazu"], .desk_side_page[data-path="site:pages"] a[href*="/projects/jazu/"]').first()
     await project.evaluate(node => { let parent = node.parentElement; while (parent) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement } })
     await project.click()
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-spa'))
     const outline = page.locator('.desk_overview')
     await expect(outline.locator('.research_view')).toBeVisible()
     await expect(page.locator('.desk_side_tabs_drop[data-path="site:pages"]')).toHaveAttribute('open', '')

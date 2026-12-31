@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] Notes open their shared Overview with an opt-in title-side video view; canvas-map edits use footer transactions. See [Desk-wide sites](desk-wide.md).
+
 - [?] Note Overviews, author read/write chips and embedded window paper projections extend the existing editor and desk viewers. Notes keep free-form bodies, profile attribution and access are enforced on the server, and browser printing captures unsaved source and live output. See [Desk-wide sites](desk-wide.md).
 
 - [/] [Public Desk readiness](../../desk/TODO.md): offline local-tool access, snapshot progress/retry, bounded loading with remembered layouts, stable layout tabs, output consistency, save-triggered project entrypoint execution and grouped public tool chrome are implemented. Broader language/project support, advanced media editing, extended archive formats and remaining workflow coverage stay active. See [Desk](desk.md).

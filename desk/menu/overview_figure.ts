@@ -24,5 +24,5 @@ export function figure_field(original: Content_Block, changed: () => void) {
     element.append(mini)
     const workspace = map_workspace(mini, { graph }, { document: drawing, change: () => changed() })
     mini.addEventListener("keydown", event => { if (event.key === "Escape" && event.defaultPrevented) event.stopPropagation() })
-    return { element, read(): Content_Block { model.attrs.drawing = JSON.stringify(figure_drawing(JSON.stringify(workspace.snapshot()))); return draft }, dispose: () => workspace.dispose() }
+    return { element, history: { undo: () => workspace.history(true), redo: () => workspace.history(false), can_undo: workspace.can_undo, can_redo: workspace.can_redo }, read(): Content_Block { model.attrs.drawing = JSON.stringify(figure_drawing(JSON.stringify(workspace.snapshot()))); return draft }, dispose: () => workspace.dispose() }
 }

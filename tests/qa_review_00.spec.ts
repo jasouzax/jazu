@@ -102,7 +102,7 @@ test("map navigation preserves file bytes and animated nodes, and group Delete r
     const surface = page.locator(".desk_map_surface"), rect = (await surface.boundingBox())!
     await page.mouse.move(rect.x + 650, rect.y + 200); await page.mouse.down(); await page.mouse.move(rect.x + 680, rect.y + 230); await page.mouse.up()
     await page.locator('[data-map-action="in"]').click()
-    await expect(page.getByRole("button", { name: "View map", exact: true })).toBeEnabled()
+    await expect(page.locator(".desk_map_footer [data-map-action=cancel]")).toBeEnabled()
     expect(await raw()).toEqual(before)
     expect(await page.locator('[data-map-id="a"] img').evaluate(node => node === (window as any).qaImage)).toBe(true)
     await page.locator('[data-map-action="reset"]').click()

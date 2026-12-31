@@ -1,3 +1,6 @@
+import { map_editor } from "./editor.ts"
+import { change_count } from "../../site/footer.ts"
+import { register_navigation_guard } from "../../site/navigation.ts"
 import { node_paint } from "./paint.ts"
 import { alignments, paint_text, read_text, text_alignment } from "./text.ts"
 import { unsaved_maps } from "./unsaved.ts"
@@ -29,15 +32,15 @@ const svg_ns = "http://www.w3.org/2000/svg"
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, name = "", value = ""): HTMLElementTagNameMap[K] { const node = document.createElement(tag); node.className = name; node.textContent = value; return node }
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string>): SVGElementTagNameMap[K] { const node = document.createElementNS(svg_ns, tag); for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value); return node }
 // Action names are component-local; artwork comes from the configured icon registry.
-const tool_icons: Record<string, string> = { retry_save: "save", download_unsaved: "download", color: "theme", border: "window", fill: "image", align: "menu", style: "code", edit: "edit", view: "view", out: "minimize", in: "plus", reset: "refresh", text: "page", elbow: "link_out", rectangle: "window", image: "image", delete: "delete", settings: "menu", eye: "view", resize: "fullscreen" }
+const tool_icons: Record<string, string> = { retry_save: "save", download_unsaved: "download", color: "theme", border: "window", fill: "image", align: "menu", style: "code", out: "minimize", in: "plus", reset: "refresh", text: "page", elbow: "link_out", rectangle: "window", image: "image", delete: "delete", settings: "menu", eye: "view", resize: "fullscreen" }
 type Sized = Map_Node & { x: number, y: number, width: number, height: number }
 type Hooks = { graph(map: HTMLElement, page: HTMLElement): Map_Graph }
 const decoration_defaults = new Map<Decoration['kind'], Partial<Decoration>>()
 
 export type Embedded_Map = { document: Map_Document, change(value: Map_Document): void }
-export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedded_Map): { dispose(): void, mode(on: boolean): void, refresh(): void, snapshot(): Map_Document } {
+export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedded_Map): { dispose(): void, mode(on: boolean): void, refresh(): void, snapshot(): Map_Document, history(back: boolean): void, can_undo(): boolean, can_redo(): boolean } {
     const side = desk.querySelector<HTMLElement>(".desk_side")!, toggle = side?.querySelector<HTMLButtonElement>(".desk_side_mode")
-    if (!side || !toggle) return { dispose() {}, mode() {}, refresh() {}, snapshot: empty_document }
+    if (!side || !toggle) return { dispose() {}, mode() {}, refresh() {}, snapshot: empty_document, history() {}, can_undo: () => false, can_redo: () => false }
     const abort = new AbortController(), signal = abort.signal
     const viewport = el("section", "desk_map_view"), surface = el("div", "desk_map_surface"), canvas = el("div", "desk_map_canvas"), grid = el("div", "desk_map_grid"), axes = el("div", "desk_map_axes"), tools = el("div", "desk_map_tools"), crumbs = el("nav", "desk_map_breadcrumbs"), status = el("p", "desk_map_status")
     viewport.id = "desk_map_view"; viewport.hidden = true; viewport.setAttribute("aria-label", text("desk_map")); surface.tabIndex = 0; surface.setAttribute("aria-label", text("desk_map")); crumbs.setAttribute("aria-label", text("map_directory")); status.setAttribute("role", "status")
@@ -46,6 +49,8 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     let map: HTMLElement | null = null, page: HTMLElement | null = null, kind = "generic", readonly = false, loaded = false, serial = 0, graph_key = "", storage: Map_Storage | null = null, document_state = empty_document()
     let changing_mode = false
     let clearance_pending = false
+    let previewing = false, edit_baseline = empty_document(), context_key = ""
+    const drafts = new Map<string, { document: Map_Document, clean: string, baseline: Map_Document, storage: Map_Storage, undo: string[], redo: string[] }>()
     let editing = !!embedded, focused_node = "", pending_image = "", image_revision = 0
     let text_range: Range | null = null
     let view = { x: 0, y: 0, scale: 1 }, file_path = "", desktop_scope = "", desktop_name = "", selected = "", suppress_click = false
@@ -74,6 +79,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         remember_style()
     }
     function history(back: boolean): void {
+        if (previewing) { previewing = false; editing = true; controls() }
         save_now()
         const from = back ? undo : redo, to = back ? redo : undo, next = from.pop()
         if (!next) return
@@ -109,30 +115,43 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         axes.style.setProperty("--map-origin-x", `${view.x}px`); axes.style.setProperty("--map-origin-y", `${view.y}px`)
     }
     const zoom = (factor: number, x = surface.clientWidth / 2, y = surface.clientHeight / 2) => { if (!editing) return; view = zoom_at(view, factor, x, y); transform() }
-    function save_now(): void {
+    function save_now(commit = false): void {
         clearTimeout(save_timer)
         remember()
         if (embedded) {
             if (loaded && !drag && signature() !== clean_state) { clean_state = signature(); embedded.change(structuredClone(document_state)) }
             return
         }
-        if (!loaded || readonly || !editing || !storage || drag) return
+        if (!loaded || readonly || !(editing || previewing) || !storage || drag) return
+        if (!commit) {
+            const token = save_ids.get(storage) || crypto.randomUUID(); save_ids.set(storage, token)
+            if (signature() !== clean_state) {
+                try { unsaved_maps(storage.account).put({ id: token, label: kind === "files" ? file_path : page?.dataset.menuName || kind, json: storage.serialize(document_state), revision: crypto.randomUUID() }) } catch (error) { report(error) }
+            } else { unsaved_maps(storage.account).remove(token); drafts.delete(context_key) }
+            recovery_controls(); return
+        }
         const next = signature()
         if (next === pending_state || !pending_state && next === clean_state) return
         pending_state = next
         const revision = pending_revision = crypto.randomUUID()
-        const target = storage, snapshot = structuredClone(document_state)
+        const target = storage, snapshot = structuredClone(document_state), save_key = context_key
         const owner = target.account, label = kind === "files" ? file_path : page?.dataset.menuName || kind
         let id = save_ids.get(target); if (!id) { id = crypto.randomUUID(); save_ids.set(target, id) }
         const token = id
         let json: string
-        try { json = target.serialize(snapshot) } catch { json = JSON.stringify(snapshot) }
+        try { json = target.serialize(snapshot) } catch (error) { pending_state = pending_revision = ""; report(error); recovery_controls(); return }
         unsaved_maps(owner).put({ id: token, label, json, revision }); recovery_controls()
         saving = saving.catch(() => {}).then(async () => {
             try {
                 await target.write(snapshot)
                 failed_saves.delete(token); unsaved_maps(owner).remove(token, json, revision)
-                if (storage === target) { clean_state = next; if (pending_revision === revision) { pending_state = ""; pending_revision = "" } }
+                const draft = drafts.get(save_key)
+                if (draft && JSON.stringify(draft.document) !== next) { draft.clean = next; draft.baseline = structuredClone(snapshot) } else drafts.delete(save_key)
+                if (storage === target) {
+                    edit_baseline = structuredClone(snapshot); clean_state = next
+                    if (pending_revision === revision) { pending_state = ""; pending_revision = "" }
+                    if (signature() === next) unsaved_maps(owner).remove(token, json)
+                }
             } catch (error) {
                 failed_saves.set(token, { owner, target, snapshot, signature: next, json, revision })
                 if (storage === target && pending_revision === revision) { pending_state = ""; pending_revision = "" }
@@ -166,7 +185,14 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         saving = saving.catch(() => {}).then(async () => {
             for (const [id, entry] of failed_saves) if (entry.owner === owner) {
                 try { await entry.target.write(entry.snapshot); failed_saves.delete(id); unsaved_maps(owner).remove(id, entry.json, entry.revision)
-                    if (storage === entry.target && !pending_state) { clean_state = entry.signature; pending_state = "" }
+                    for (const [key, draft] of drafts) if (draft.storage === entry.target) {
+                        if (JSON.stringify(draft.document) === entry.signature) drafts.delete(key)
+                        else { draft.clean = entry.signature; draft.baseline = structuredClone(entry.snapshot) }
+                    }
+                    if (storage === entry.target && !pending_state) {
+                        edit_baseline = structuredClone(entry.snapshot); clean_state = entry.signature; pending_state = ""
+                        if (signature() === entry.signature) unsaved_maps(owner).remove(id, entry.json)
+                    }
                 }
                 catch (error) { report(error) }
             }
@@ -180,14 +206,17 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         }
     })
     function recovery_controls(): void {
-        if (embedded) { retry_save.hidden = download_unsaved.hidden = recovery_tools.hidden = save_badge.hidden = true; view_button.disabled = false; return }
-        const owner = account_identity().email, recoverable = unsaved_maps(owner).read().length > 0, failed = [...failed_saves.values()].some(entry => entry.owner === owner)
+        if (embedded) { retry_save.hidden = download_unsaved.hidden = recovery_tools.hidden = true; return }
+        const owner = account_identity().email, active = storage && save_ids.get(storage)
+        const managed = new Set([...drafts.values()].map(draft => save_ids.get(draft.storage)))
+        if (active) managed.add(active)
+        const recoverable = unsaved_maps(owner).read().some(entry => !managed.has(entry.id) || failed_saves.has(entry.id)), failed = [...failed_saves.values()].some(entry => entry.owner === owner)
         retry_save.hidden = !editing || !failed; download_unsaved.hidden = !editing || !recoverable
-        const busy = !!pending_state || editing && !readonly && loaded && signature() !== clean_state || [...failed_saves.values()].some(entry => entry.target === storage)
-        view_button.disabled = !!busy; view_button.setAttribute("aria-busy", String(!!busy)); save_badge.hidden = !busy
+        refresh_footer()
         recovery_tools.hidden = !editing || !(failed || recoverable && !pending_state)
     }
-    window.addEventListener("beforeunload", event => { if (embedded) return; save_now(); if (unsaved_maps(account_identity().email).read().length || pending_state) { event.preventDefault(); event.returnValue = "" } }, { signal })
+    register_navigation_guard(async () => !!embedded || !(drafts.size || loaded && (editing || previewing) && signature() !== clean_state) || window.confirm(text("site_discard")), signal)
+    window.addEventListener("beforeunload", event => { if (embedded) return; if (loaded && (editing || previewing) && signature() !== clean_state || drafts.size || unsaved_maps(account_identity().email).read().length || pending_state) { event.preventDefault(); event.returnValue = "" } }, { signal })
     const center_point = () => ({ x: snap((surface.clientWidth / 2 - view.x) / view.scale), y: snap((surface.clientHeight / 2 - view.y) / view.scale) })
     function add_decoration(type: Decoration["kind"], image?: string, bounds?: { x: number, y: number, width: number, height: number, reverse_x?: boolean, reverse_y?: boolean }): void {
         if (readonly || !editing || !loaded) return
@@ -256,10 +285,24 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     }
     const delete_tool = tool("delete", "map_delete_decoration", delete_decoration)
     const flow = el("select", "desk_map_flow"); flow.ariaLabel = text("map_flow_kind"); for (const name of ["clone", "convert", "compare"]) flow.append(new Option(text(`map_flow_${name}`), name))
-    const edit_button = tool("edit", "map_edit", () => set_editing(true)), view_button = tool("view", "map_view", () => { save_now(); recovery_controls(); if (!view_button.disabled) set_editing(false) })
-    const save_badge = el("span", "desk_map_save_badge"); save_badge.ariaLabel = text("map_saving"); save_badge.setAttribute("role", "status"); save_badge.hidden = true; view_button.append(save_badge)
+    const footer = embedded ? null : map_editor({
+        edit: () => set_editing(true), undo: () => history(true), redo: () => history(false),
+        cancel: () => {
+            document_state = structuredClone(edit_baseline); undo.length = redo.length = 0; history_state = signature(); previewing = false; editing = false
+            const id = storage && save_ids.get(storage); if (id) unsaved_maps(storage!.account).remove(id)
+            for (const [key, entry] of failed_saves) if (entry.target === storage) { failed_saves.delete(key); unsaved_maps(entry.owner).remove(key) }
+            status.textContent = ""; drafts.delete(context_key); stop_drawing(); clear_selection(); force(); controls(); transform()
+        },
+        preview: () => { save_now(); previewing = !previewing; editing = !previewing; stop_drawing(); clear_selection(); controls(); force(); transform() },
+        save: () => { save_now(true); const target = storage; void saving.then(() => { if (storage === target && signature() === clean_state && !pending_state) { previewing = false; set_editing(false) } }) },
+    })
+    function refresh_footer(): void {
+        if (!footer) return
+        remember()
+        footer.update({ visible: !viewport.hidden, editing: editing || previewing, preview: previewing, readonly, loaded, busy: !!pending_state, changes: loaded && (editing || previewing) ? change_count(edit_baseline, document_state) : 0, undo: !!undo.length, redo: !!redo.length })
+    }
     function group(name: string) { const host = el("div", "desk_map_tool_group"); host.setAttribute("role", "group"); host.ariaLabel = text(name); tools.append(host); return host }
-    const viewport_tools = group("map_tools_viewport"), new_tools = group("map_tools_new"), focus_tools = group("map_tools_focus"), recovery_tools = group("map_tools_recovery"), mode_tools = group("map_tools_mode")
+    const viewport_tools = group("map_tools_viewport"), new_tools = group("map_tools_new"), focus_tools = group("map_tools_focus"), recovery_tools = group("map_tools_recovery")
     viewport_tools.append(...["out", "in", "reset"].map(action => tools.querySelector<HTMLElement>(`[data-map-action="${action}"]`)!))
     new_tools.append(...drawing_tools.values(), flow)
     function control_icon(name: string): HTMLSpanElement {
@@ -269,7 +312,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     }
     function paint_field(label: string, icon: string, ...children: HTMLElement[]) { const field = el("label", "desk_map_paint_field"); field.title = text(label); field.append(control_icon(icon), ...children); focus_tools.append(field); return field }
     const color_field = paint_field("map_color", "color", foreground, color), border_field = paint_field("map_border", "border", border, border_color), fill_field = paint_field("map_fill", "fill", fill, fill_color)
-    recovery_tools.append(retry_save, download_unsaved); recovery_tools.classList.add("desk_map_recovery"); const feedback = el("div", "desk_map_feedback"); feedback.append(status, recovery_tools); viewport.append(feedback); mode_tools.append(view_button)
+    recovery_tools.append(retry_save, download_unsaved); recovery_tools.classList.add("desk_map_recovery"); const feedback = el("div", "desk_map_feedback"); feedback.append(status, recovery_tools); viewport.append(feedback)
     const alignment = el("details", "desk_map_text_options"), align_summary = el("summary", "desk_map_tool"), align_grid = el("div", "desk_map_alignment_grid"); align_summary.title = align_summary.ariaLabel = text("map_text_align"); align_summary.append(control_icon("align")); alignment.append(align_summary, align_grid)
     for (const value of alignments) { const button = el("button", "", value.toUpperCase()); button.type = "button"; button.dataset.mapAlign = value; button.ariaLabel = `${text("map_text_align")} ${value.toUpperCase()}`; button.addEventListener("click", () => { const item = focused_decoration(); if (item && ["text", "rectangle", "elbow"].includes(item.kind)) { item.align = value; force(); save_later() } }, { signal }); align_grid.append(button) }
     const text_styles = el("details", "desk_map_text_options"), style_summary = el("summary", "desk_map_tool"), style_panel = el("div", "desk_map_style_panel"); style_summary.title = style_summary.ariaLabel = text("map_text_style"); style_summary.append(control_icon("style")); text_styles.append(style_summary, style_panel)
@@ -293,15 +336,18 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     }
     function controls(): void {
         viewport.toggleAttribute("data-map-readonly", readonly); viewport.toggleAttribute("data-map-editing", editing)
-        edit_button.hidden = editing; edit_button.disabled = !loaded
-        viewport_tools.hidden = mode_tools.hidden = !editing; new_tools.hidden = !editing || readonly
+        refresh_footer()
+        viewport_tools.hidden = !editing; new_tools.hidden = !editing || readonly
         focus_controls(); recovery_controls()
     }
     function set_editing(on: boolean): void {
-        if (on && !loaded || !on && view_button.disabled) return
+        if (on && (!loaded || readonly) || pending_state) return
+        if (on && !previewing) { edit_baseline = structuredClone(document_state); undo.length = redo.length = 0; history_state = signature() }
+        previewing = false
         if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
         stop_drawing(); clear_selection(); selected = focused_node = ""; text_range = null; if (on) { view = { x: -surface.scrollLeft, y: -surface.scrollTop, scale: 1 }; fit_pending = root_fit_pending = false }; editing = on; surface.scrollLeft = surface.scrollTop = 0; controls(); force(); transform()
     }
+    function footer_cancel(): void { document.querySelector<HTMLButtonElement>(".desk_map_footer:not([hidden]) [data-map-action=cancel]")?.click() }
     function update_text(item: Decoration, editor: HTMLElement): void {
         const runs = read_text(editor); let left = 4000
         for (const run of runs) { const value = run.text.slice(0, left); left -= value.length; run.text = value }
@@ -359,7 +405,9 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     async function context(): Promise<void> {
         if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true)
         save_now()
+        if (storage && loaded && (editing || previewing) && signature() !== clean_state) drafts.set(context_key, { document: structuredClone(document_state), clean: clean_state, baseline: structuredClone(edit_baseline), storage, undo: [...undo], redo: [...redo] })
         const flush = saving
+        editing = !!embedded; previewing = false
         clear_selection()
         clearTimeout(save_timer)
         const revision = ++serial
@@ -378,6 +426,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
             if (kind === "files") { if (!file_path) file_path = selected_directory() || (is_shared_filesystem() ? account_identity().home : "/"); const result = await directory_graph(file_path); if (revision !== serial || signal.aborted) return; files_graph = result.graph; directory_handle = result.directory; shared_root = result.shared_root; directory_readonly = result.readonly; if (selected_directory() !== file_path) await select_file_path(file_path); if (revision !== serial || signal.aborted) return }
             const menu_index = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")].indexOf(page!), menu_key = page?.dataset.path || page?.dataset.menuName || String(menu_index)
             const key = `${location.pathname}:${menu_key}:${desk.dataset.compute || "vfs"}:${kind === "files" ? file_path : desktop_scope}`
+            context_key = account_identity().email + ":" + key
             const target = await map_storage(key, directory_handle, map?.dataset.mapStorage, kind === "files" ? file_path : undefined, directory_readonly)
             await saving
             const stored = ["versions", "people"].includes(kind) ? empty_document() : await target.read()
@@ -385,7 +434,10 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
             if (target.readonly) { readonly = true; controls() }
             const root_seeded = kind === "files" && shared_root && !target.exists && root_layout(stored, files_graph)
             if (kind === "files") place_directory(files_graph, stored)
-            clearance_pending = true; storage = target; document_state = stored; view = stored.view || (kind === "files" ? { x: 0, y: crumbs_clear(), scale: 1 } : view); fit_pending = !stored.view && ["windows", "computes"].includes(kind); root_fit_pending = !!root_seeded && !stored.view; loaded = true; transform(); breadcrumbs(); force(); clean_state = history_state = signature(); pending_state = ""; pending_revision = ""; controls(); transform(); recovery_controls()
+            clearance_pending = true; storage = target; document_state = stored; view = stored.view || (kind === "files" ? { x: 0, y: crumbs_clear(), scale: 1 } : view); fit_pending = !stored.view && ["windows", "computes"].includes(kind); root_fit_pending = !!root_seeded && !stored.view; loaded = true; transform(); breadcrumbs(); force(); clean_state = history_state = signature(); pending_state = ""; pending_revision = "";
+            const draft = drafts.get(context_key)
+            if (draft && !readonly) { document_state = draft.document; clean_state = draft.clean; edit_baseline = draft.baseline; storage = draft.storage; undo.push(...draft.undo); redo.push(...draft.redo); history_state = signature(); editing = true; force() }
+            controls(); transform(); recovery_controls()
         } catch (error) { if (revision === serial && !signal.aborted) { loaded = true; readonly = true; controls(); report(error); force() } }
     }
     function graph(): Map_Graph {
@@ -421,7 +473,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         nodes = place_nodes(graph_value, map.dataset.mapLayout || (kind === "people" ? "tree" : "graph")).map(node => {
             const width = kind === "computes" ? cell * 4 : kind === "versions" ? cell * 8 : kind === "overview" || kind === "windows" && node.kind !== "desktop" ? cell * 5 : cell * 4
             const height = kind === "versions" ? (node.name.length > 30 ? 96 : 72) + (node.info ? 24 : 0) : kind === "computes" && node.kind === "router" ? cell * 4 : kind === "computes" || kind === "overview" ? cell * 3 : kind === "windows" && node.kind !== "desktop" || kind === "generic" && node.info ? cell * 2 : cell
-            const at = kind === "computes" && !editing ? undefined : document_state.positions[node.id]
+            const at = document_state.positions[node.id]
             const auto = tree?.get(node.id)
             const sized = Object.assign({ ...node, x: snap(auto ? auto.x + cell : node.x), y: snap(auto ? auto.y + cell : node.y), width, height }, at)
             if (kind === "computes" && node.kind === "router") sized.height = Math.max(sized.height, height)
@@ -471,7 +523,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
                 let down: Point | null = null
                 card.addEventListener("pointerdown", event => {
                     down = { x: event.clientX, y: event.clientY }
-                    if (!editing && event.button === 0 && (node.kind === "computer" || node.kind === "filesystem") && !(event.target as Element).closest("button, a, input, select, .desk_map_configuration")) { event.stopPropagation(); begin_move(card, node, event) }
+                    if (editing && event.button === 0 && (node.kind === "computer" || node.kind === "filesystem") && !(event.target as Element).closest("button, a, input, select, .desk_map_configuration")) { event.stopPropagation(); begin_move(card, node, event) }
                 }, { signal })
                 card.addEventListener("click", event => {
                     if ((event.target as Element).closest("button, a, input, select, .desk_map_configuration") || (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4)) return
@@ -936,7 +988,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         if (event.key !== "Escape") return
         if (drag) { event.preventDefault(); end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); return }
         if (drawing) { event.preventDefault(); stop_drawing(); return }
-        if (!embedded && editing) { event.preventDefault(); set_editing(false) }
+        if (!embedded && editing) { event.preventDefault(); footer ? footer_cancel() : set_editing(false) }
     }, { signal })
     surface.addEventListener("dblclick", event => { if ((event.target as Element).closest("a, button, input, textarea, .desk_map_text")) return; (event.target as Element).closest<HTMLElement>("[data-map-id]")?.querySelector<HTMLAnchorElement>("a")?.click() }, { signal })
     surface.addEventListener("wheel", event => { if (!editing) return; if (drag) { event.preventDefault(); return }; const target = event.target as Element, info = target.closest<HTMLElement>(".desk_map_node_info"); if (target.closest("input, textarea, .desk_map_text, .desk_map_configuration") || info && info.scrollHeight > info.clientHeight) return; event.preventDefault(); const rect = surface.getBoundingClientRect(); zoom(Math.exp(-Math.max(-100, Math.min(100, event.deltaY)) * .002), event.clientX - rect.left, event.clientY - rect.top) }, { signal, passive: false })
@@ -1005,6 +1057,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
         if (site_visible && !was_site_visible) restore_map_scroll(site)
         if (visible && was_hidden && kind === "files") { save_now(); void context() }
         if (kind !== "sites" && kind !== "overview") render()
+        refresh_footer()
     }
     function sync(): void {
         const active = side.querySelector<HTMLDetailsElement>(".desk_side_tabs_drop[open]"), pages = [...side.querySelectorAll<HTMLElement>(":scope > .desk_side_page")]
@@ -1037,7 +1090,7 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     document.addEventListener("jazu:desk:change", () => { if (!changing_mode && desk.dataset.displayMode !== "map" && desk.hasAttribute("data-map-preferred") && !state.windows.some(item => !item.minimized && !item.hidden)) { mode(true); return }; if (!drag && kind !== "sites") render() }, { signal })
     document.addEventListener("jazu:site-selected", () => {
         sync()
-        // Notes publish their authored windows as the page; Sites must not replace them with its empty map surface.
+        // Sites selects the canonical page map; authored non-note scene desks retain their reader.
         const on = !desk.hasAttribute("data-note-reader")
         desk.toggleAttribute("data-map-preferred", on)
         mode(on)
@@ -1052,6 +1105,6 @@ export function map_workspace(desk: HTMLElement, hooks: Hooks, embedded?: Embedd
     const observer = new MutationObserver(sync); observer.observe(side, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open"] })
     const unsubscribe = embedded ? () => {} : subscribe_processes(render)
     desk.setAttribute("data-map-ready", ""); sync(); if (desk.hasAttribute("data-map-initial")) { desk.setAttribute("data-map-preferred", ""); mode(true) }
-    return { mode, refresh: render, snapshot() { save_now(); return structuredClone(document_state) }, dispose() { if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); save_now(); serial++; clearTimeout(save_timer); abort.abort(); observer.disconnect(); unsubscribe(); if (!embedded) disconnect_processes(); for (const preview of previews.values()) URL.revokeObjectURL(preview.url); viewport.remove(); desk.removeAttribute("data-map-ready") } }
+    return { mode, refresh: render, history, can_undo: () => undo.length > 0, can_redo: () => redo.length > 0, snapshot() { save_now(); return structuredClone(document_state) }, dispose() { if (drag) end_drag(new PointerEvent("pointercancel", { pointerId: drag.pointer }), true); save_now(); serial++; clearTimeout(save_timer); abort.abort(); observer.disconnect(); unsubscribe(); if (!embedded) disconnect_processes(); for (const preview of previews.values()) URL.revokeObjectURL(preview.url); footer?.dispose(); viewport.remove(); desk.removeAttribute("data-map-ready") } }
 }
 function safe_link(link: string): string { try { return ["http:", "https:", "file:", "window:", "pid:", "im:", "desktop:"].includes(new URL(link, location.href).protocol) || link.startsWith("#") ? link : "#" } catch { return "#" } }

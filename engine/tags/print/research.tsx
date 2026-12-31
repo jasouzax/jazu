@@ -1,5 +1,5 @@
 /** The research paper, printed from the Overview menu. The declared <print print="overview" layout="research"/>
- * selects it; only authored research of public projects is read (no account, collaborators or repository data),
+ * selects it; only public project/note content is read (no account, collaborators or repository data),
  * and citations only resolve to public projects in the same language.
  */
 import { jsx, type child } from "../../../shared/vnode/vnode.tsx"
@@ -11,9 +11,11 @@ import { render_paper, type paper_env } from "../../../shared/research/render.ts
 import { ui_text } from "../../load/model.ts"
 import type { site_model } from "../../load/model.ts"
 import type { render_ctx } from "../page/context.tsx"
+import { scene_player, scene_timeline } from "../scene.tsx"
+import { icon } from "../page/context.tsx"
 import { select_print } from "./model.ts"
 import { print_math } from "./math.ts"
-import { to_block } from "../../../shared/research/blocks.ts"
+import { to_block, note_research } from "../../../shared/research/blocks.ts"
 import { note_id } from "../note.tsx"
 import { render_window } from "../window.tsx"
 import { resource_text } from "../../load/resources.ts"
@@ -23,7 +25,7 @@ import { content_authors, published_members } from "../../../shared/content/proj
 export const research_print_menu = "overview"
 const language = (model: site_model, project: xml_node) => project.attrs.lang ?? model.config.default_language
 export function research_source(project: xml_node): paper_source | undefined {
-    const node = project.children.find(item => item.tag === "research")
+    const node = project.tag === "note" ? note_research(project) : project.children.find(item => item.tag === "research")
     return node ? { id: project.attrs.id, name: project.attrs.name, private: project.attrs.private === "true", node: project.tag === "note" ? { ...node, attrs: { ...node.attrs, kind: "note" } } : node } : undefined
 }
 /** Public papers of one language, by project id. */
@@ -67,5 +69,5 @@ export function render_research_paper(ctx: render_ctx): child {
 export function render_research_view(ctx: render_ctx): child {
     const paper = paper_for(ctx, "research-view", false, true)
     const object = ctx.model.objects.find(node => ["project", "note"].includes(node.tag) && `/${node.tag}s/${node.tag === "note" ? note_id(node) : node.attrs.id}` === ctx.page.path && language(ctx.model, node) === ctx.lang)
-    return paper && object && <div class="research_view" data-research-project={object.tag === "note" ? note_id(object) : object.attrs.id} data-research-kind={object.tag} data-research-name={object.attrs.name} data-research-blocks={JSON.stringify(research_source(object)?.node.children.map(to_block) || [])} data-research-members={JSON.stringify(published_members(object.attrs, ctx.model.config.owner))} data-research-lang={ctx.lang}>{paper}</div>
+    return paper && object && <div class="research_view" data-research-project={object.tag === "note" ? note_id(object) : object.attrs.id} data-research-kind={object.tag} data-research-name={object.attrs.name} data-research-blocks={JSON.stringify(research_source(object)?.node.children.map(to_block) || [])} data-research-members={JSON.stringify(published_members(object.attrs, ctx.model.config.owner))} data-research-lang={ctx.lang}>{paper}{object.tag === "note" && object.children.some(node => node.tag === "scene") ? <div data-note-presentation=""><button type="button" class="note_video_toggle needs_js" data-note-video-toggle="" aria-label={ui_text(ctx.model, ctx.lang, "note_media")} aria-pressed="false"><span class="desk_files_icon" aria-hidden="true">{icon(ctx, "[video]")}</span></button>{scene_player(ctx, scene_timeline(ctx, object), true)}</div> : null}</div>
 }

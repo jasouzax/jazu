@@ -91,7 +91,7 @@ function main_content(ctx: render_ctx): { body: child; tabs: tab[]; has_desk: bo
         if (node.tag === "hero") parts.push(render_hero(ctx, node, node === ctx.page.node.children.find(child => child.tag === "hero") ? tabs[1]?.href.slice(1) ?? "" : ""))
         if (node.tag === "expertise" && ctx.expertise) parts.push(render_expertise(ctx, node, ctx.expertise))
         if (ctx.model.extensions?.components.has(node.tag)) parts.push(render_component(ctx, node))
-        if (node.tag === "desk") {
+        if (node.tag === "desk" && !ctx.page.path.startsWith("/notes/")) {
             for (const info of window_infos(ctx, node))
                 tabs.push({ href: `#window-${info.index}`, icon: info.icon, label: info.label })
         }

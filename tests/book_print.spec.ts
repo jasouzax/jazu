@@ -1,20 +1,20 @@
 /* Real browser print layout, language isolation, PDF generation and SPA stylesheet changes. */
 import { test, expect } from "./desk_fixture.ts"
 
-for (const theme of ["default", "memory"]) test(`notes print a book and return to interactive reading in ${theme}`, async ({ page }) => {
+for (const theme of ["default", "memory"]) test(`notes print their Overview and return to interactive reading in ${theme}`, async ({ page }) => {
     await page.addInitScript(theme => localStorage.setItem("jazu_theme", theme), theme)
     await page.goto("/notes/chaos-theory")
-    const book = page.locator(".note_book")
+    const book = page.locator(".research_print:not(.research_print_live)")
     await expect(book).toBeHidden()
     await expect(page.locator(".desk")).toBeVisible()
     await page.emulateMedia({ media: "print" })
     await expect(book).toBeVisible()
     await expect(page.locator(".desk")).toBeHidden()
     await expect(page.locator("#head")).toBeHidden()
-    await expect(book.locator(".book_cover h1")).toHaveText("Chaos theory, drawn")
+    await expect(book.locator(".research_paper h1")).toHaveText("Chaos theory, drawn")
     await expect(book.locator("h1")).toHaveCount(1)
-    await expect(book.locator(".book_contents a")).toHaveAttribute("href", "#book_chapter_1")
-    await expect(book.locator(".book_chapter")).toContainText("logistic map")
+    await expect(book.locator(".research_paper_code")).toHaveCount(1)
+    await expect(book.locator(".research_paper_body")).toContainText("logistic map")
     await expect(book).toHaveCSS("overflow", "visible")
     await expect(book).toHaveCSS("color", "rgb(0, 0, 0)")
     const pdf = await page.pdf({ path: `.cache/note-book-${theme}.pdf`, preferCSSPageSize: true })
@@ -26,7 +26,7 @@ for (const theme of ["default", "memory"]) test(`notes print a book and return t
     await expect(page.locator(".desk")).toBeVisible()
     await page.goto("/ja/notes/chaos-theory")
     await page.emulateMedia({ media: "print" })
-    await expect(book.locator(".book_contents h2")).toHaveText("目次")
-    await expect(book.locator(".book_cover h1")).toHaveText("カオス理論を描く")
-    await expect(book.locator(".book_chapter")).not.toContainText("A short tour")
+    await expect(book).toContainText("ロジスティック写像の反復")
+    await expect(book.locator(".research_paper h1")).toHaveText("カオス理論を描く")
+    await expect(book.locator(".research_paper_body")).not.toContainText("A short tour")
 })

@@ -13,5 +13,5 @@ export type Editor_Draft_Status = { pending: number, revision: string, projects:
 export type Project_Git_Command = { action: "commit" | "branch" | "checkout" | "merge" | "tag" | "delete_branch", value: string }
 export type Project_Workspace = { project: string, path: string, host_path?: string, branch: string, branches: string[], tags: string[], changes: string, revision: string, commits: import("../repo/history.ts").History_Commit[] }
 export type Editor_Page = { editable: boolean, revision?: string, name?: string, info?: string, blocks?: Content_Block[], reason?: string }
-/** A project's <research> children, edited block by block through the Overview menu. */
-export type Editor_Research = { editable: boolean, revision?: string, name?: string, authors?: string[], members?: import("./project_authors.ts").Content_Member[], kind?: "project" | "note", visibility?: "public" | "private", blocks?: Content_Block[], reason?: string }
+/** Project or note research blocks, with published window locations separate from authored source paths. */
+export type Editor_Research = { resource_paths?: Record<string, string>, editable: boolean, revision?: string, name?: string, authors?: string[], members?: import("./project_authors.ts").Content_Member[], kind?: "project" | "note", visibility?: "public" | "private", blocks?: Content_Block[], reason?: string }

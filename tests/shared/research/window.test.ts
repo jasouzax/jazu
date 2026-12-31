@@ -6,7 +6,18 @@ import { render_paper } from "../../../shared/research/render.tsx"
 import { to_html } from "../../../shared/vnode/vnode.tsx"
 import { validate_roots } from "../../../shared/content/schema.ts"
 import { new_diagnostics } from "../../../shared/diag.ts"
+import { note_research, to_block } from "../../../shared/research/blocks.ts"
 const xml = `<note id="lesson" name="Lesson"><research kind="note"><p>Tutorial</p><window id="source" type="text/x-python" mode="edit" head="false" data="print('published')"/><window id="output" split="1" mode="read"/><window id="scratch" data="DO NOT PRINT"/><code id="algorithm" window="source" name="Example"><line>Published fallback</line></code><fig id="result" window="output" name="Result"/></research></note>`
+
+test("legacy note scenes normalize into the same Overview without modifying authored content", () => {
+    const note = parse_xml('<note id="legacy" name="Legacy"><scene name="First" script="Words"><window data="First source"/><scene name="Second"><window data="Second source"/><window split="1"/></scene></scene></note>', "legacy.xml")[0]
+    const before = JSON.stringify(to_block(note)), research = note_research(note)
+    assert.equal(research.attrs.kind, "note")
+    const windows = research.children.filter(node => node.tag === "window")
+    assert.equal(windows.length, 3); assert.equal(windows[2].attrs.split, "2")
+    assert(research.children.some(node => node.text === "Words"))
+    assert.equal(JSON.stringify(to_block(note)), before)
+})
 test("free-form windows validate references, split ordering and header options", () => {
     const diag = new_diagnostics(); validate_roots(parse_xml(xml, "note.xml"), diag); assert.deepEqual(diag.errors, [])
     for (const invalid of [xml.replace('window="source"', 'window="missing"'), xml.replace('split="1"', 'split="3"'), xml.replace('head="false"', 'head="sometimes"'), xml.replace('kind="note"', 'kind="project"')]) {

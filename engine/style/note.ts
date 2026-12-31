@@ -1,5 +1,13 @@
 /* Scene reading remains a scrolling article in both orientations and every skin. */
 export const note_css = `
+.research_view:has([data-note-presentation]) { position:relative; }
+.research_view:has([data-note-presentation]) .research_paper_head h1 { padding-inline-end:2.5em; }
+.note_video_toggle { position:absolute; inset-block-start:0; inset-inline-end:0; font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:.5em; }
+.note_media[hidden] { display:none!important; }
+.research_view[data-note-video] .research_paper > :not(.research_paper_head), .research_view[data-note-video] .research_paper_head > :not(h1) { display:none!important; }
+.research_view[data-note-video] .note_media { margin-block-start:1em; }
+@media print { [data-note-presentation] { display:none!important; } }
+
 /* Keep screen geometry out of the book projection used for printing. */
 @media screen {
 /* Keep the article in document flow; the shared menu retains its own disclosure state. */

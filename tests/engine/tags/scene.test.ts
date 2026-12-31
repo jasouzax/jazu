@@ -9,6 +9,7 @@ import { load_config } from "../../../shared/config.ts"
 import { new_diagnostics } from "../../../shared/diag.ts"
 import { load_site } from "../../../engine/load/model.ts"
 import { render_page } from "../../../engine/tags/page.tsx"
+import { site_map } from "../../../engine/tags/sites.tsx"
 import { render_desk } from "../../../engine/tags/desk.tsx"
 import { window_infos } from "../../../engine/tags/window.tsx"
 import { scene_timeline } from "../../../engine/tags/scene.tsx"
@@ -31,15 +32,15 @@ async function fixture(t: { after: (callback: () => void) => void }, content: st
     return { model, diag, ctx: { model, page, lang: page.lang, expertise: null }, root }
 }
 
-test("nested scenes render semantic headings, readable windows, safe JSON and a print projection", async t => {
+test("nested scenes share the Overview body, readable windows, safe JSON and a print projection", async t => {
     const { ctx, diag } = await fixture(t, `<note id="course" name="Course" print="book"><scene name="First" script="&lt;/script&gt;" duration="1.5"><window path="sample.md" type="text/markdown"/><scene name="Second"><window type="text/plain" data="source code"/><window split="1" type="text/plain"/></scene></scene></note><print name="book" lang="*" layout="book"/>`)
     assert.deepEqual(diag.errors, [])
-    const desk = ctx.page.node.children[0], tree = render_desk(ctx, desk), html = to_html(tree)
+    const desk = ctx.page.node.children[0], tree = render_desk(ctx, desk, site_map(ctx, null)), html = to_html(tree)
     assert.equal(to_html(deserialize(serialize(tree))), html)
     const { document } = parseHTML(html)
-    assert.equal(document.querySelector(".note_scene_heading h2")?.textContent, "First")
-    assert.equal(document.querySelector(".note_scene_heading h3")?.textContent, "Second")
-    assert.equal(document.querySelectorAll(".desk > .desk_wbox").length, 3)
+    assert(document.querySelector(".research_view")?.textContent?.includes("First"))
+    assert(document.querySelector(".research_view")?.textContent?.includes("Second"))
+    assert.equal(document.querySelectorAll(".research_window_slot > .desk_wbox").length, 3)
     assert(html.includes("Authored text"))
     assert.equal(JSON.parse(document.querySelector("[data-note-timeline]")!.textContent!).segments[0].text, "</script>\n\n# Published source\n\nAuthored text")
     assert.equal(document.querySelectorAll("script").length, 2)
@@ -54,13 +55,13 @@ test("nested scenes render semantic headings, readable windows, safe JSON and a 
         boot_script: "", nav_index: "[]", page_styles: new Map()
     }, { expertise: ctx.expertise })
     const live = parseHTML(published.html).document.querySelector(".desk[data-site-desk]")!
-    assert(live.hasAttribute("data-note-reader"))
-    assert(live.hasAttribute("data-fixed"))
-    assert(!live.hasAttribute("data-map-initial"))
+    assert(!live.hasAttribute("data-note-reader"))
+    assert(!live.hasAttribute("data-fixed"))
+    assert(live.hasAttribute("data-map-initial"))
     assert(live.querySelector(".desk_site_map"))
-    assert.equal(live.querySelector(".note_scene_heading h2")?.textContent, "First")
-    assert.equal(live.querySelector(".note_scene_heading h3")?.textContent, "Second")
-    assert.equal(live.querySelectorAll(":scope > .desk_wbox").length, 3)
+    assert(live.querySelector(".research_view")?.textContent?.includes("First"))
+    assert(live.querySelector(".research_view")?.textContent?.includes("Second"))
+    assert.equal(live.querySelectorAll(".research_window_slot > .desk_wbox").length, 3)
     assert.equal(JSON.parse(live.querySelector("[data-note-timeline]")!.textContent!).segments[0].text, "</script>\n\n# Published source\n\nAuthored text")
 })
 
@@ -101,15 +102,15 @@ test("scene timing is deterministic at boundaries, seeks and invalid inputs", ()
 })
 
 
-test("notes without scenes still open as fixed readers instead of empty Sites pages", async t => {
+test("notes without scenes open the same Overview as their Sites body", async t => {
     const { ctx, diag } = await fixture(t, '<note id="course" name="Course"><window path="sample.md" type="text/markdown"/></note>')
     assert.deepEqual(diag.errors, [])
-    const { document } = parseHTML(to_html(render_desk(ctx, ctx.page.node.children[0], "Sites content")))
+    const { document } = parseHTML(to_html(render_desk(ctx, ctx.page.node.children[0], site_map(ctx, null))))
     const desk = document.querySelector(".desk")!
-    assert(desk.hasAttribute("data-note-reader"))
-    assert(desk.hasAttribute("data-fixed"))
-    assert(desk.hasAttribute("data-auto"))
-    assert(!desk.hasAttribute("data-map-initial"))
+    assert(!desk.hasAttribute("data-note-reader"))
+    assert(!desk.hasAttribute("data-fixed"))
+    assert(!desk.hasAttribute("data-auto"))
+    assert(desk.hasAttribute("data-map-initial"))
     assert(desk.textContent.includes("Authored text"))
     assert.equal(desk.querySelectorAll(".note_media").length, 0)
 })

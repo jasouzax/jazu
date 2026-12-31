@@ -3,19 +3,19 @@
 Ideas, lessons and other information that visitors can read **and run, edit and experiment with**. Back to [content guide](README.md).
 
 ```xml
-<note lang="en" id="chaos-theory" name="Chaos theory, drawn" icon="[note]" info="A tour of the logistic map.">
-    <window path="chaos_theory/index.md" type="text/markdown" mode="view"/>
+<note lang="en" id="lesson" name="A lesson">
+    <research kind="note"><p>Published note content.</p></research>
 </note>
-<note lang="ja" id="chaos-theory" name="カオス理論を描く" icon="[note]" info="…">
-    <window path="chaos_theory/index.ja.md" type="text/markdown" mode="view"/>
+<note lang="ja" id="lesson" name="レッスン">
+    <research kind="note"><p>ノートの本文です。</p></research>
 </note>
 ```
 
-A note is a **generator**: it produces the page `/notes/{id}` with a fixed, scrolling `<desk auto="true">`, and its files appear at `/srv/notes/{id}`. `/notes` is a generated listing. Nested notes form collections: a child `<note id="intro">` under `<note id="rust">` produces `/notes/rust/intro` and owns `/srv/notes/rust/intro`. IDs are safe URL segments, unique among siblings in each language; nested notes inherit their parent's language unless explicitly specified. Notes are not part of expertise.
+A note is a **generator**: it produces the page `/notes/{id}` with its shared Overview as the default Sites map, and its files appear at `/srv/notes/{id}`. `/notes` is a generated listing. Nested notes form collections: a child `<note id="intro">` under `<note id="rust">` produces `/notes/rust/intro` and owns `/srv/notes/rust/intro`. IDs are safe URL segments, unique among siblings in each language; nested notes inherit their parent's language unless explicitly specified. Notes are not part of expertise.
 
 Inside `<research>`, `<note>` remains an inline annotation with its existing research vocabulary. Root notes and nested note collections use the page vocabulary described here.
 
-Required: `id`, `name`. Optional: `date`, `icon`, `info`, `lang`, `print`, `private`, `noindex`, `admin`, `members`, `authors`, `collaborators`. Children: `<menu>`, `<window>` (the desk's starting condition; see [desk.md](desk.md)), `<note>`, `<scene>`, `<research>`.
+Required: `id`, `name`. Optional: `date`, `icon`, `info`, `lang`, `print`, `private`, `noindex`, `admin`, `members`, `authors`, `collaborators`. Children: `<menu>`, `<window>` (legacy body windows; see [desk.md](desk.md)), `<note>`, `<scene>`, `<research>`.
 
 - Relative `path`s (`path="intro.md"`) resolve from the note's XML file and are published as `/srv/notes/{id}/intro.md`.
 - Windows whose source is known at build time are **pre-rendered** (markdown as HTML, code as `<pre>`), so the article exists without JavaScript; JavaScript upgrades them to live windows.
@@ -25,7 +25,7 @@ Required: `id`, `name`. Optional: `date`, `icon`, `info`, `lang`, `print`, `priv
 
 ## Overview
 
-New notes start with `<research kind="note"/>`. The shared Overview editor accepts free-form paragraphs, equations, figures, tables, algorithms, lists and windows at the root. Notes have no abstract, keywords or prescribed project sections. Existing window/scene notes retain their reader until an Overview is authored. A note Overview uses the IEEE research print layout; an explicit `print="book"` retains the collection book layout.
+New notes start with `<research kind="note"/>`. The shared Overview editor accepts free-form paragraphs, equations, figures, tables, algorithms, lists and windows at the root. Notes have no abstract, keywords or prescribed project sections. Existing window/scene notes are normalized into that same Overview body, preserving authored order, published images and scene-local window splits. The first edit saves an explicit research body; authored scenes remain the source for video. A note Overview uses the IEEE research print layout; an explicit `print="book"` retains the collection book layout.
 
 ```xml
 <note id="python" name="A Python tutorial" lang="en">
@@ -74,7 +74,7 @@ Book output is hidden while reading and replaces the desktop during printing. Ch
 
 `name` is required. `duration` defaults to 6 seconds and must be greater than zero and at most 600 seconds. Total media duration is limited to one hour. Optional `script` (or scene text) becomes readable prose and the video caption. Optional `background`/`color` must be six-digit hex colors. `image`/`audio` resolve relative to the XML and are published as hashed assets; only local published assets enter the video. Downloaded assets are limited to 64 MiB each; SVG rasterization requires intrinsic dimensions of at most 8192 pixels per axis. Nested `<scene>` and `<window>` are supported; window split IDs refer to earlier window siblings within that scene.
 
-Scenes generate H2/H3/etc. reading sections and interactive windows in a fixed, scrolling desk in both orientations. The shared Sites desktop keeps its menus and compute selection; scene windows stay in authored order. SPA navigation replaces the reader/player, disposes playback and pending exports, and retains changed windows as minimized drafts. Leaving the reader restores ordinary window controls. Editing a reading window does not change the authored video. The preview uses a 960×540 Canvas driven by animation frames, with Play/Pause and a seek slider. Audio starts only after a user gesture and is stopped/restarted on pause/seek. Navigation disposes animation, audio, decoded images and pending exports.
+Notes open on their Overview map. Scene names and scripts become free-form text blocks and scene windows stay interactive in authored order; the video is hidden initially. A video icon at the title’s top right replaces the note body with its Canvas player while retaining the title and toggle. Switching back pauses playback and restores the same windows and unsaved source. Global workspace navigation remains available. The player uses a 960×540 canvas with Play/Pause and a seek slider. Audio starts only after a user gesture. SPA navigation disposes animation, audio, decoded images and pending exports.
 
 **Render 1080p video** creates a downloadable VP9/Opus WebM using WebCodecs. It renders 1920×1080 frames at 30 fps with encoder backpressure and mixes published scene audio at its authored start time using OfflineAudioContext. Rendering is independent of real-time playback speed. Cancel works during preparation and encoding. Export requires a secure browser context with compatible WebCodecs encoders; unsupported browsers keep the readable page. Frames are repeatable for the same authored data/assets/browser fonts; byte-identical encoded video across devices is not promised. Fonts come from the browser's sans-serif family. Long text is wrapped and clipped to the slide; divide long scripts into more scenes. This initial renderer supports text and images; executable windows, arbitrary diagram/animation plugins and network-only media are not captured.
 
@@ -84,7 +84,7 @@ Use `<note>` in authored XML, `/notes/{id}` for page links and `/srv/notes/{id}`
 
 Generated static-host redirects retain existing `/blog` and `/blogs` page bookmarks and RSS/Atom subscriptions for every configured language. These URL redirects remain while published links and feed subscribers use the former addresses; they are not a second content implementation. File paths move to `/srv/notes`; update authored references to them.
 
-Notes open in reading mode, including notes with windows and no scenes. The shared menu opens beside the reader in landscape and replaces the reader in portrait; closing it restores the article. Sites navigation selects the reader rather than the empty Sites map surface.
+Sites and Overview select the same note body, including legacy notes with windows but no scenes. The shared menu remains closable in both orientations. The bundled chaos theory note demonstrates an editable Python source linked to an Algorithm and its executable read split linked to a Figure, with separate optional video narration.
 
 ## Related
 

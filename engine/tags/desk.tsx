@@ -15,7 +15,6 @@ import { is_true } from "../../shared/content/schema.ts"
 import { mime_table } from "../../shared/mime.ts"
 import { scene_heading, scene_player, scene_timeline } from "./scene.tsx"
 import { collection_icons } from "../../shared/window/collection.ts"
-import { note_id } from "./note.tsx"
 
 // Words the desk runtime needs in the browser (it builds windows, lists and messages itself). Keys are supplied by the configured language dictionaries.
 const runtime_keys = [
@@ -101,7 +100,7 @@ const runtime_keys = [
     "site_overview_meta_name", "site_overview_meta_id", "site_overview_meta_prefix", "site_overview_meta_alt", "site_overview_latex", "site_overview_equ_invalid", "site_overview_invalid_id", "site_overview_figure_node", "site_overview_figure_label", "site_overview_figure_node_add", "site_overview_figure_node_remove", "site_overview_table_row", "site_overview_table_column", "site_overview_table_header", "site_overview_table_add_row", "site_overview_table_remove_row", "site_overview_table_add_column", "site_overview_table_remove_column", "site_overview_table_cell",
     "site_overview_preview", "site_overview_apply", "site_overview_inline_code", "site_overview_source", "site_overview_paper",
     "note_loading", "note_stored_outputs", "note_invalid", "note_undo", "note_redo", "note_add_code", "note_add_markdown", "note_add_raw", "note_kind_code", "note_kind_markdown", "note_kind_raw", "note_move_up", "note_move_down", "note_delete", "note_clear_outputs", "note_cell_source",
-    "map_directory", "map_desktops", "map_input", "map_output", "map_connections", "map_selection_count", "map_retry_save", "map_download_unsaved", "map_move_connector", "map_move_connector_start", "map_move_connector_end", "map_resize", "map_add_rectangle", "map_add_elbow", "map_add_text", "map_edit", "map_view", "map_saving", "map_tools_viewport", "map_tools_new", "map_tools_focus", "map_tools_recovery", "map_tools_mode", "map_paint_auto", "map_paint_none", "map_paint_custom", "map_auto_color", "map_fill_color", "map_text_align", "map_text_style", "map_text_bold", "map_text_italic", "map_text_underline", "map_add_image", "map_color", "map_preview", "map_fill", "map_border", "map_border_primary", "map_border_none", "map_border_custom", "map_border_color", "map_group_configurations", "map_group_media", "map_group_user_panel", "map_group_system_panel", "map_group_environment_panel", "map_delete_decoration", "map_annotation", "map_new_text", "map_flow_kind", "map_flow_clone", "map_flow_convert", "map_flow_compare", "map_image_limit", "map_decoration_limit", "map_clipboard_limit",
+    "map_directory", "map_desktops", "map_input", "map_output", "map_connections", "map_selection_count", "map_retry_save", "map_download_unsaved", "map_move_connector", "map_move_connector_start", "map_move_connector_end", "map_resize", "map_add_rectangle", "map_add_elbow", "map_add_text", "map_edit", "map_tools_viewport", "map_tools_new", "map_tools_focus", "map_tools_recovery", "map_paint_auto", "map_paint_none", "map_paint_custom", "map_auto_color", "map_fill_color", "map_text_align", "map_text_style", "map_text_bold", "map_text_italic", "map_text_underline", "map_add_image", "map_color", "map_preview", "map_fill", "map_border", "map_border_primary", "map_border_none", "map_border_custom", "map_border_color", "map_group_configurations", "map_group_media", "map_group_user_panel", "map_group_system_panel", "map_group_environment_panel", "map_delete_decoration", "map_annotation", "map_new_text", "map_flow_kind", "map_flow_clone", "map_flow_convert", "map_flow_compare", "map_image_limit", "map_decoration_limit", "map_clipboard_limit",
     "dialog_close", "dialog_required", "save_no_folders", "server_new_script", "server_script_path", "server_script_path_hint", "server_create_script", "server_new_site", "server_site_url", "server_site_url_hint", "server_open_site",
     "desk_map", "desk_windows", "map_zoom_in", "map_zoom_out", "map_reset",
     "desktop_name", "desktop_create", "desktop_save", "desktop_leave", "desktop_open", "desktop_delete", "desktop_refresh", "desktop_temporary", "desktop_saved", "desktop_saving", "desktop_invalid_name", "desktop_exists", "desktop_storage_error", "desktop_conflict", "desktop_unsupported", "desktop_replace_confirm", "desktop_delete_confirm",
@@ -306,9 +305,10 @@ function render_runtime_data(ctx: render_ctx): html {
 export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: child): html {
     const sides = child_nodes(desk, "menu")
     const pages = sides.map((side, index) => render_menu(ctx, side, index))
-    const windows = window_infos(ctx, desk)
+    const note_page = ctx.page.path.startsWith("/notes/")
+    const windows = note_page ? [] : window_infos(ctx, desk)
     const scenes = desk.children.some(child => child.tag === "scene")
-    const reader = scenes || ctx.page.path.startsWith("/notes/") && !ctx.model.objects.some(node => node.tag === "note" && node.children.some(child => child.tag === "research") && `/notes/${note_id(node)}` === ctx.page.path && (node.attrs.lang || ctx.model.config.default_language) === ctx.lang)
+    const reader = !note_page && scenes
     const map_only = !windows.length && sides.some(side => child_nodes(side, "map").length)
     // Match init_desk's initial empty window before the boot skeleton is captured.
     if (!windows.length && !site_content) windows.push(empty_window_info(ctx))
@@ -350,7 +350,7 @@ export function render_desk(ctx: render_ctx, desk: xml_node, site_content?: chil
             <article class={"desk article"} id={"desk"} data-note-reader={reader ? "" : undefined} style={`--desk-initial-columns: ${initial_columns}; --desk-initial-rows: ${initial_rows}`} {...flags}>
                 {side}
                 {site_content}
-                {scenes ? [scene_player(ctx, scene_timeline(ctx, desk)), ...desk.children.map(node => reading(node))] : windows.map((info) => render_window(ctx, info, columns, windows.length))}
+                {note_page ? null : scenes ? [scene_player(ctx, scene_timeline(ctx, desk)), ...desk.children.map(node => reading(node))] : windows.map((info) => render_window(ctx, info, columns, windows.length))}
                 {extra}
             </article>
         </>
