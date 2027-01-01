@@ -3,7 +3,7 @@
 import type { xml_node } from "../content/xml.ts"
 import { block_equation, research_prefixes, type research_kind } from "../content/research_body.ts"
 
-export type paper_source = { id: string, name: string, private: boolean, node: xml_node, authors?: string[] }
+export type paper_source = { id: string, name: string, private: boolean, node: xml_node, authors?: string[], url?: string }
 export type paper_entry = { id: string, kind: research_kind, number: string, prefix: string, labeled: boolean, name: string, node: xml_node, items: Map<string, string> }
 export type paper = { source: paper_source, entries: paper_entry[], by_id: Map<string, paper_entry>, notes: paper_entry[], warnings: string[] }
 export type paper_lookup = (project_id: string) => paper_source | undefined
@@ -78,14 +78,16 @@ export function resolve_cite(current: paper, ref: string, lookup: paper_lookup):
 }
 const wrap: Record<string, [string, string]> = { ref: ["[", "]"], equ: ["(", ")"], code: ["{", "}"] }
 /** The visible text of a citation: [prefix ]wrapped number[, at][ #project]. */
-export function cite_text(target: cite_target, attrs: { prefix?: string, at?: string, title?: string }): string {
+export function cite_text(target: cite_target, attrs: { prefix?: string, at?: string, title?: string, caption?: string }): string {
     const { entry, paper, foreign } = target
     if (!entry) return `${attrs.prefix !== undefined ? "Paper " : ""}#${paper.source.id}${attrs.title === "true" ? ` ${paper.source.name}` : ""}`
     const code_line = entry.kind === "code" && target.item !== undefined
     const number = code_line ? entry.number : target.item ?? entry.number, at = attrs.at ?? (code_line ? `line ${target.item}` : undefined), inner = at ? `${number}, ${at}` : number
     const [open, close] = target.item !== undefined && entry.kind !== "code" ? ["", ""] : wrap[entry.kind] ?? ["", ""]
-    const prefix = attrs.prefix === undefined ? "" : (attrs.prefix === "true" || attrs.prefix === "" ? entry.prefix : attrs.prefix) + " "
-    return `${prefix}${open}${inner}${close}${foreign ? ` #${paper.source.id}` : ""}${foreign && attrs.title === "true" ? ` ${paper.source.name}` : ""}`
+    const caption = attrs.caption === "true" && !target.item && entry.kind !== "ref" && entry.kind !== "note" ? entry.name : ""
+    const default_prefix = attrs.caption === "true" ? ({ fig: "Figure", table: "Table" } as Record<string, string>)[entry.kind] || entry.prefix : entry.prefix
+    const prefix = attrs.prefix === undefined ? "" : (attrs.prefix === "true" || attrs.prefix === "" ? caption && !entry.labeled ? entry.kind === "fig" ? "Fig" : "" : default_prefix : attrs.prefix)
+    return `${prefix ? prefix + " " : ""}${open}${inner}${close}${caption ? `${entry.kind === "equ" ? " " : ": "}${caption}` : ""}${foreign ? ` #${paper.source.id}` : ""}${foreign && attrs.title === "true" ? ` ${paper.source.name}` : ""}`
 }
 
 const block_names: Record<string, string> = { equ: "Equation", fig: "Figure", table: "Table", code: "Algorithm", ol: "List", ul: "List" }

@@ -12,6 +12,7 @@ import { select_print } from "../tags/print/model.ts"
 import { Source_Manifest } from "../load/manifest.ts"
 import { source_root } from "./source.ts"
 import { page_description } from "../seo/model.tsx"
+import { public_paper_sources } from "../tags/print/research.tsx"
 
 function printed_chapters(model: site_model, page: page): page[] {
     const layout = select_print(model, page)
@@ -66,7 +67,7 @@ export function page_hash(model: site_model, page: page, shared: string, experti
     const objects = page.node.children.some(child => child.tag === "expertise") || page.node.attrs.print ? expertise_key : ""
     const book = printed_chapters(model, page).map(chapter => [chapter.path, serialize_node(chapter.node), window_sources(model, chapter)].join("\u0000")).join("\u0002")
     const print = select_print(model, page)
-    const papers = print && (print.attrs.layout ?? print.attrs.name) === "research" ? model.objects.filter(item => item.tag === "project" && item.attrs.private !== "true" && (item.attrs.lang ?? model.config.default_language) === page.lang).map(item => `${item.attrs.id}${item.children.filter(child => child.tag === "research").map(serialize_node).join("")}`).join("\u0003") : ""
+    const papers = /^\/(?:projects|notes)\//.test(page.path) || print && (print.attrs.layout ?? print.attrs.name) === "research" ? public_paper_sources(model, page.lang).map(source => `${source.id}\0${source.name}\0${source.url}\0${serialize_node(source.node)}`).join("\u0003") : ""
     const person = print ? model.pages.find(item => item.path === "/" && item.lang === page.lang) ?? model.pages.find(item => item.path === "/" && item.lang === model.config.default_language) : undefined
     const hero = person?.node.children.find(node => node.tag === "hero")
     const strings = { ...model.config.languages[model.config.default_language], ...model.config.languages[page.lang] }
@@ -97,6 +98,10 @@ export function dependency_graph(model: site_model): { nodes: string[], edges: [
         for (const crumb of crumb_chain(model, page)) edges.push([`page:${crumb.lang}:${crumb.path}`, id])
         for (const entry of menu_pages(model, page.path, page.lang)) edges.push([`page:${entry.lang}:${entry.path}`, id])
         for (const chapter of printed_chapters(model, page)) if (chapter !== page) edges.push([`page:${chapter.lang}:${chapter.path}`, id])
+        if (/^\/(?:projects|notes)\//.test(page.path)) for (const paper of public_paper_sources(model, page.lang)) {
+            const source = `source:${paper.node.file.replace(/\\/g, "/")}`
+            nodes.push(source); edges.push([source, id])
+        }
         const visit = (node: xml_node) => {
             const file = node.tag === "window" ? node.attrs.path ? model.resources.get(node.attrs.path.replace(/^file:\/\//, "")) : model.resource_bases?.has(node) ? node.file : undefined : undefined
             if (file) {

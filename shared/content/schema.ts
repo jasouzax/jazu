@@ -101,7 +101,7 @@ function check_node(node: xml_node, diag: diagnostics, extensions?: Extensions):
     }
     const scoped = in_research(node) ? research_vocabulary[node.tag] : undefined
     let rule = scoped ?? rules[node.tag] ?? extensions?.rules[node.tag]
-    if (node.tag === "research" && (node.parent?.tag === "note" || node.attrs.kind === "note")) rule = { ...rules.research, children: ["header", "p", "equ", "fig", "table", "code", "ol", "ul", "window"] }
+    if (node.tag === "research" && (node.parent?.tag === "note" || node.attrs.kind === "note")) rule = { ...rules.research, children: ["header", "p", "blockquote", "equ", "fig", "table", "code", "ol", "ul", "window", "ref", "note"] }
     if (!rule) {
         report_error(diag, where_of(node), `unknown element <${node.tag}>`)
         return

@@ -31,13 +31,14 @@ function inline(node: xml_node, ctx: ctx): child[] {
 }
 function cite(node: xml_node, ctx: ctx): child {
     const result = resolve_cite(ctx.paper, node.attrs.ref, ctx.env.lookup)
-    if (!result.ok && ctx.env.live && node.attrs.ref.includes("#")) return <span class="research_paper_cite">{node.attrs.ref}</span>
+    if (!result.ok && ctx.env.live && node.attrs.ref.includes("#")) return <span class="research_paper_cite" data-cite-ref={node.attrs.ref}>{node.attrs.ref}</span>
     if (!result.ok) { ctx.env.unresolved?.(result.label, node); return <b class="research_paper_cite research_paper_missing">{result.label}</b> }
     const { entry, paper, foreign } = result.target
     const text = cite_text(result.target, node.attrs)
+    if (foreign && paper.source.url) return <a class="research_paper_cite" data-cite-ref={node.attrs.ref} href={`${paper.source.url}#research-view-${entry?.kind === "ref" || entry?.kind === "note" ? "list-" : ""}${entry ? slug(entry.id) : "title"}`}>{text}</a>
     if (foreign || !entry) return <span class="research_paper_cite">{text}</span>
     const href = `#${entry.kind === "ref" || entry.kind === "note" ? list_anchor(ctx, entry) : block_anchor({ ...ctx, paper }, entry)}`
-    return <a class="research_paper_cite" href={href}>{text}</a>
+    return <a class="research_paper_cite" data-cite-ref={node.attrs.ref} href={href}>{text}</a>
 }
 function inline_node(node: xml_node, ctx: ctx): child {
     const body = () => inline(node, ctx)
@@ -138,12 +139,13 @@ function block(child: xml_node, ctx: ctx, lead: boolean, path = ""): child[] {
     }
     const body = block_of(child, ctx, lead)
     const embedded = child.attrs.window && ctx.windows.find(node => node.attrs.id === child.attrs.window)
-    if (embedded && !ctx.env.print) return [mark(ctx, path, <div class="research_window_block"><div class="research_window_fallback">{body}</div>{window_slot(embedded, ctx, path)}</div>)]
+    if (embedded && !ctx.env.print) return [mark(ctx, path, <div class="research_window_block"><div class="research_window_fallback">{embedded.attrs.output !== undefined ? <pre class="research_window_text">{embedded.attrs.output}</pre> : body}</div>{window_slot(embedded, ctx, path)}</div>)]
     return body.map(item => mark(ctx, path, item))
 }
 function block_of(child: xml_node, ctx: ctx, lead: boolean): child[] {
     switch (child.tag) {
         case "p": return [<p class={lead ? "research_paper_lead" : undefined}>{inline(child, ctx)}</p>]
+        case "blockquote": return [<blockquote class="research_paper_quote">{inline(child, ctx)}</blockquote>]
         case "equ": return block_equation(child) ? [block_equ(child, ctx)] : []
         case "fig": return [figure(child, ctx)]
         case "table": return [table(child, ctx)]
@@ -182,7 +184,7 @@ function contents(ctx: ctx): child {
         ["ol", "lists", entry => <span><span class="research_paper_entry_number">{entry.number}.</span> {entry.labeled ? `${entry.prefix}: ` : ""}{entry.name}</span>],
         ["note", "footnotes", entry => <span><span class="research_paper_entry_number">{entry.number}.</span> {inline(entry.node, ctx)}</span>],
     ]
-    const shown = groups.filter(([kind]) => ctx.paper.entries.some(entry => entry.kind === kind))
+    const shown = groups.filter(([kind]) => ctx.env.editing && kind === "ref" || ctx.paper.entries.some(entry => entry.kind === kind))
     if (!shown.length) return null
     const id = `${ctx.anchor}-contents`, base = ctx.paper.source.node.children.filter(child => child.tag === "point").length + 1
     return (
@@ -190,7 +192,7 @@ function contents(ctx: ctx): child {
             {mark(ctx, "c", heading(2, id, `${roman(base)}.`, label("site_paper_contents")), false)}
             {shown.map(([kind, key, row], index) => {
                 const hid = `${id}-${kind}`
-                return <section class="research_paper_section" data-depth="2" aria-labelledby={hid}>{heading(3, hid, `${letters(index + 1)}.`, label(`site_paper_${key}`))}<ul class="research_paper_entries">{ctx.paper.entries.filter(entry => entry.kind === kind).map(entry => mark(ctx, `c.${ctx.paper.entries.indexOf(entry)}`, <li id={list_anchor(ctx, entry)}>{row(entry)}</li>, false))}</ul></section>
+                return <section class="research_paper_section" data-depth="2" data-catalog-kind={kind} aria-labelledby={hid}>{heading(3, hid, `${letters(index + 1)}.`, label(`site_paper_${key}`))}<ul class="research_paper_entries">{ctx.paper.entries.filter(entry => entry.kind === kind).map(entry => mark(ctx, `c.${ctx.paper.entries.indexOf(entry)}`, <li id={list_anchor(ctx, entry)} data-catalog-id={entry.id}>{row(entry)}</li>, false))}</ul></section>
             })}
         </section>
     )

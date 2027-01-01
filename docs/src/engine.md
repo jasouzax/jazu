@@ -49,6 +49,8 @@ Exit codes: `jazu_error` carries a code; other failures exit 1.
 
 Result: `{ model, diag, written, skipped, pages }`.
 
+Research catalog dependencies use `public_paper_sources` from the existing paper renderer. Project and note pages hash the language-matched public sources, names and routes, and the dependency graph links those sources to the consuming Overview pages. Private subtrees and other languages do not enter these catalogs. XML attributes preserve tabs and line breaks as character references so published inline programs and console snapshots retain their exact text.
+
 ## Content model (engine/load/model.ts, objects.ts, schema.ts, xml.ts)
 
 - `xml.ts` — Saxes-based strict parser, line numbers in every node (`where_of(node)` → `file:line`). Valueless boolean attributes are expanded in start tags only (`boolean_attributes`).

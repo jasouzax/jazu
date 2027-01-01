@@ -18,6 +18,7 @@ import { collection_icons } from "../../shared/window/collection.ts"
 
 // Words the desk runtime needs in the browser (it builds windows, lists and messages itself). Keys are supplied by the configured language dictionaries.
 const runtime_keys = [
+    "site_new_note", "site_create_note", "site_note_name", "site_note_id", "site_overview_blockquote", "site_overview_reference", "site_overview_footnote", "site_overview_citation", "site_overview_citation_search", "site_overview_citation_prefix", "site_overview_citation_back", "site_overview_citation_select", "site_overview_citation_empty", "site_overview_new_footnote", "site_overview_other_project", "site_overview_other_note", "site_overview_meta_autorun", "site_overview_autorun_save", "site_overview_autorun_manual", "site_overview_meta_output", "site_overview_capture_output",
     "site_author_manage",
     "site_author_email",
     "site_author_write",
@@ -278,7 +279,7 @@ function render_window_template(ctx: render_ctx): child {
 
 // Built-in menu, map and Files controls reuse configured theme glyphs.
 function action_icons(ctx: render_ctx): Record<string, string> {
-    const names = new Set(["close", "account", "code", "globe", "web", "theme", "image", "file", "folder", "page", "link_out", "plus", "minimize", "fullscreen", "save", "home", "compute", "disk", "file_new", "folder_new", "upload", "rename", "copy", "cut", "paste", "download", "delete", "view", "edit", "pause", "window", "menu", "refresh", "audio", "mute", ...Object.values(collection_icons)])
+    const names = new Set(["note", "project", "close", "account", "code", "globe", "web", "theme", "image", "file", "folder", "page", "link_out", "plus", "minimize", "fullscreen", "save", "home", "compute", "disk", "file_new", "folder_new", "upload", "rename", "copy", "cut", "paste", "download", "delete", "view", "edit", "pause", "window", "menu", "refresh", "audio", "mute", ...Object.values(collection_icons)])
     return Object.fromEntries([...names].map((name) => [name, icon(ctx, `[${name}]`)]))
 }
 

@@ -17,6 +17,7 @@ import { language_of, entrypoint } from "./project.ts"
 
 const sources = new WeakMap<desk_window, Local_Program>(), paths = new Map<string, Local_Program>()
 const attachments = new WeakMap<desk_window, object>()
+const policies = new WeakMap<desk_window, string>()
 const locations = new WeakMap<Local_Program, string>()
 export function local_program(item: desk_window): Local_Program {
     const owner = document_of(item.parent && item.development ? item.parent : item), computer = compute_of(owner, selected_compute)
@@ -28,6 +29,8 @@ export function local_program(item: desk_window): Local_Program {
     const old_key = session ? locations.get(session) : undefined
     if (!session) { session = new Local_Program(owner, computer); sources.set(owner, session); if (key) paths.set(key, session) }
     session.update(owner)
+    if (item.el.dataset.programAutorun !== undefined && policies.get(item) !== item.el.dataset.programAutorun) { policies.set(item, item.el.dataset.programAutorun); session.set_auto(item.el.dataset.programAutorun === "save") }
+    if (item.el.dataset.programOutput !== undefined) session.initial_output = item.el.dataset.programOutput
     if (old_key && old_key !== key && paths.get(old_key) === session) paths.delete(old_key)
     if (key) paths.set(key, session)
     locations.set(session, key)
@@ -42,6 +45,7 @@ export class Local_Program implements Program_Session {
     readonly listeners = new Set<() => void>()
     language: string
     auto: boolean
+    initial_output?: string
     readonly computer: string
     owner: desk_window
     private revision = 0

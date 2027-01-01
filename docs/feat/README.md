@@ -1,5 +1,7 @@
 # Feature status
 
+- [?] Overview citation editing provides searchable public project/note catalogs, nested list targets, inline footnotes, reference creation and WYSIWYG blockquotes. Sites creates authored notes and subnotes. Reading uses fading theme surfaces without block outlines and expands with the menu closed; print omits the site footer and aligns its running identifiers. Program views publish precomputed initial output and retain configurable save-triggered execution. See [the editor guide](../src/editor.md).
+
 - [?] Notes open their shared Overview with an opt-in title-side video view; canvas-map edits use footer transactions. See [Desk-wide sites](desk-wide.md).
 
 - [?] Note Overviews, author read/write chips and embedded window paper projections extend the existing editor and desk viewers. Notes keep free-form bodies, profile attribution and access are enforced on the server, and browser printing captures unsaved source and live output. See [Desk-wide sites](desk-wide.md).

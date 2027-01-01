@@ -4,6 +4,7 @@ import { parse_xml } from "../../../shared/content/xml.ts"
 import { render_paper, type paper_env } from "../../../shared/research/render.tsx"
 import { to_html } from "../../../shared/vnode/vnode.tsx"
 import type { paper_source } from "../../../shared/research/paper.ts"
+import { build_paper, cite_text, resolve_cite } from "../../../shared/research/paper.ts"
 
 const labels: Record<string, string> = { site_paper_abstract: "Abstract", site_paper_keywords: "Keywords", site_paper_contents: "List of Contents", site_paper_references: "References", site_paper_equations: "Equations", site_paper_codes: "Codes", site_paper_figures: "Figures", site_paper_tables: "Tables", site_paper_lists: "Lists", site_paper_footnotes: "Footnotes" }
 export const source_of = (id: string, research: string, options: { private?: boolean, name?: string } = {}): paper_source => {
@@ -12,6 +13,27 @@ export const source_of = (id: string, research: string, options: { private?: boo
 }
 export const env_of = (others: paper_source[] = [], missing: string[] = []): paper_env => ({ lookup: id => others.find(other => other.id === id), label: key => labels[key] ?? key, lang: "en", unresolved: label => missing.push(label) })
 const html = (source: paper_source, env = env_of()) => to_html(render_paper(source, env))
+
+test("citation captions use identifiers and names, including nested note targets", () => {
+    const source = source_of("sample", '<research><point name="Body"><fig id="f" name="Flowchart"><map/></fig><table id="t" name="Results"/><equ id="e" name="Mass to Energy">E=mc^2</equ><table id="blank"/><equ id="unnamed">x</equ></point></research>')
+    const paper = build_paper(source)
+    const show = (id: string, prefix = true) => cite_text({ paper, entry: paper.by_id.get(id), foreign: false }, { caption: "true", ...(prefix ? { prefix: "true" } : {}) })
+    assert.equal(show("f"), "Fig 1: Flowchart")
+    assert.equal(show("t"), "I: Results")
+    assert.equal(show("e"), "(1) Mass to Energy")
+    assert.equal(show("blank"), "Table II")
+    assert.equal(show("unnamed"), "Equation (2)")
+    assert.equal(show("f", false), "1: Flowchart")
+    const other = { ...source, id: "notes/course/lesson", url: "/notes/course/lesson" }
+    assert.equal(resolve_cite(paper, "notes/course/lesson#e", id => id === other.id ? other : undefined).ok, true)
+})
+
+test("blockquotes share inline rendering and an empty editing catalog exposes References", () => {
+    const source = source_of("sample", '<research><point name="Body"><blockquote>A <b>quoted</b> thought.</blockquote></point></research>')
+    assert.match(html(source), /<blockquote class="research_paper_quote">A <b>quoted<\/b> thought\.<\/blockquote>/)
+    assert(!html(source).includes('data-catalog-kind="ref"'))
+    assert(html(source, { ...env_of(), live: true, editing: true }).includes('data-catalog-kind="ref"'))
+})
 
 const J122 = source_of("j122", `<research>
   <header>J122 : Jasouza / <u>Paper</u></header>

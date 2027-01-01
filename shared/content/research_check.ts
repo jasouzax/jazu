@@ -39,6 +39,8 @@ export function check_research(root: xml_node, diag: diagnostics): void {
         if (node.tag === "equ" && !block_equation(node) && (node.attrs.id !== undefined || node.attrs.name !== undefined)) report_error(diag, here, "an inline <equ> inside text cannot be labeled; put it directly in a point")
         if (["code", "table", "fig"].includes(node.tag) && node.attrs.window && !ids.has(node.attrs.window)) report_error(diag, here, "Embedded window must name an Overview window id")
         if (node.tag === "window" && node.attrs.split && Number(node.attrs.split) > windows.indexOf(node)) report_error(diag, here, "Overview split must refer to an earlier window")
+        if (node.tag === "window" && node.attrs.autorun !== undefined && !["save", "manual"].includes(node.attrs.autorun)) report_error(diag, here, "Window autorun must be save or manual")
+        if (node.tag === "window" && node.attrs.output !== undefined && node.attrs.output.length > 200_000) report_error(diag, here, "Precomputed output exceeds 200000 characters")
         if (node.tag === "fig") {
             const maps = node.children.filter(child => child.tag === "map").length
             if (!node.attrs.window && !!node.attrs.src === !!maps) report_error(diag, here, "<fig> needs exactly one of src or an embedded <map>")

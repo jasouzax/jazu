@@ -81,7 +81,7 @@ export async function research_command(editor: Editor, input: Editor_Command): P
         return { draft: true }
     }
     if (input.action !== "edit" || !Array.isArray(input.blocks) || input.blocks.length > 512) throw new Error("Invalid Overview command")
-    const top = kind === "note" ? ["header", "p", "equ", "fig", "table", "code", "ol", "ul", "window"] : ["header", "abstract", "keywords", "point", "window"]
+    const top = kind === "note" ? ["header", "p", "blockquote", "equ", "fig", "table", "code", "ol", "ul", "window", "ref", "note"] : ["header", "abstract", "keywords", "point", "window", "ref", "note"]
     for (const block of input.blocks) { check_block(block); if (!top.includes(block.tag)) throw new Error("Block is not allowed at this Overview root") }
     const parsed = parse_xml(`<research${kind === "note" ? ' kind="note"' : ""}>${input.blocks.map(serialize_content).join("\n")}</research>`, target.file)[0]
     parsed.parent = target.node

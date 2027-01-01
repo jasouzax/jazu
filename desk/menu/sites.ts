@@ -84,8 +84,9 @@ export function init_sites(desk: HTMLElement): () => void {
         const site = desk.querySelector<HTMLElement>(".desk_site_map")!, address = current()
         if (dirty && !window.confirm(t("discard"))) return
         const project = create && /^\/projects(?:\/|$)/.test(address.path)
+        const note = create && /^\/notes(?:\/|$)/.test(address.path), resource = project || note
         const origin = displayed_source() ? `/api/_/editor?node=${encodeURIComponent(displayed_source())}` : editor_endpoint(project)
-        const source: Editor_Page & { source_node?: string } = create ? { editable: true, name: project ? "" : t("new_page"), info: "", blocks: project ? [] : [{ tag: "hero", attrs: { name: t("new_page"), info: "" }, text: "", children: [] }] } : await command({ action: "read", ...address }, false, origin)
+        const source: Editor_Page & { source_node?: string } = create ? { editable: true, name: resource ? "" : t("new_page"), info: "", blocks: resource ? [] : [{ tag: "hero", attrs: { name: t("new_page"), info: "" }, text: "", children: [] }] } : await command({ action: "read", ...address }, false, origin)
         if (signal.aborted || !owner) return
         if (!source.editable) throw new Error(source.reason)
         status.textContent = ''
@@ -110,7 +111,7 @@ export function init_sites(desk: HTMLElement): () => void {
         }
         form.className = "desk_site_editor"
         if (project) form.dataset.projectCreate = ""
-        const heading = el("h2", project ? t("create_project") : create ? t("create_page") : t("edit_page")), block_list = el("div")
+        const heading = el("h2", project ? t("create_project") : note ? t("create_note") : create ? t("create_page") : t("edit_page")), block_list = el("div")
         form.append(heading)
         if (project) form.append(el("p", t("project_intro")))
         function field(parent: HTMLElement, label: string, value: string, change: (value: string) => void, multiline = false) {
@@ -118,16 +119,16 @@ export function init_sites(desk: HTMLElement): () => void {
             input.value = value; input.addEventListener("input", () => record(() => change(input.value))); wrap.append(input); parent.append(wrap); return input
         }
         let id_input: HTMLInputElement | HTMLTextAreaElement | undefined
-        const name_input = field(form, project ? t("project_name") : t("page_name"), name, value => {
+        const name_input = field(form, project ? t("project_name") : note ? t("note_name") : t("page_name"), name, value => {
             name = value
-            if (project && !custom_id) { project_slug = value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 63); id_input!.value = project_slug; path = `/projects/${project_slug}` }
+            if (resource && !custom_id) { project_slug = value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 63); id_input!.value = project_slug; path = project ? `/projects/${project_slug}` : `${address.path}/${project_slug}` }
         })
         name_input.required = true
-        if (project) {
-            id_input = field(form, t("project_id"), "", value => { custom_id = true; project_slug = value; path = `/projects/${value}` })
-            id_input.required = true; id_input.setAttribute("pattern", "[a-z0-9]+(?:-[a-z0-9]+)*"); id_input.setAttribute("maxlength", "63")
+        if (resource) {
+            id_input = field(form, note ? t("note_id") : t("project_id"), "", value => { custom_id = true; project_slug = value; path = project ? `/projects/${value}` : `${address.path}/${value}` })
+            id_input.required = true; id_input.setAttribute("pattern", note ? "[a-z0-9][a-z0-9_\\-]*" : "[a-z0-9]+(?:-[a-z0-9]+)*"); id_input.setAttribute("maxlength", "63")
         }
-        const path_input = create && !project ? field(form, t("path"), path, value => path = value) : undefined
+        const path_input = create && !resource ? field(form, t("path"), path, value => path = value) : undefined
         const info_input = field(form, t("description"), info, value => info = value, true)
         if (project) {
             const codebase = el("section"), title = el("h3", t("project_codebase"))
@@ -161,7 +162,7 @@ export function init_sites(desk: HTMLElement): () => void {
             for (const node of blocks) block(node, blocks, block_list)
         }
         form.append(block_list); draw()
-        if (!project) for (const tag of ["hero", "expertise"]) form.append(button(t("add").replace("{kind}", kind_name(tag)), () => record(() => { blocks.push({ tag, attrs: {}, text: "", children: [] }); draw() })))
+        if (!resource) for (const tag of ["hero", "expertise"]) form.append(button(t("add").replace("{kind}", kind_name(tag)), () => record(() => { blocks.push({ tag, attrs: {}, text: "", children: [] }); draw() })))
         let preview: HTMLElement | undefined
         const save = el('button', t('save'))
         save.type = 'submit'; save.setAttribute('form', form.id)
@@ -184,6 +185,7 @@ export function init_sites(desk: HTMLElement): () => void {
         })
         const inline_status = el('p'); inline_status.className = 'desk_site_editor_status site_foot_message'; inline_status.setAttribute('role', 'status')
         page_tools.dataset.editing = 'true'
+        page_tools.hidden = false
         page_tools.replaceChildren(footer_group(back, forward), footer_group(cancel, toggle, save), inline_status)
         mount_footer_editor(page_tools)
         close_editor = () => { preview?.remove(); form.remove(); page_tools.replaceChildren(); delete page_tools.dataset.editing; close_editor = () => {} }
@@ -208,7 +210,7 @@ export function init_sites(desk: HTMLElement): () => void {
             if (project && !valid_subdomain_id(project_slug)) { inline_status.textContent = t("project_invalid_id"); id_input?.focus(); return }
             saving = true; form.inert = page_tools.inert = true; inline_status.textContent = status.textContent = t("saving")
             const endpoint = source_endpoint
-            void command({ action: create ? "create" : "edit", ...(project ? { target: "project", project: project_slug } : {}), path, lang: address.lang, revision: source.revision, name, info, blocks }, false, endpoint).then(async () => {
+            void command({ action: create ? "create" : "edit", ...(project ? { target: "project", project: project_slug } : note ? { kind: "note" } : {}), path, lang: address.lang, revision: source.revision, name, info, blocks }, false, endpoint).then(async () => {
                 dirty = false; saving = false; close_editor(); status.textContent = ""
                 const url = new URL(location.href); url.pathname = address.prefix + (path === "/" ? "/" : path)
                 if (!create) url.pathname = location.pathname
@@ -247,6 +249,7 @@ export function init_sites(desk: HTMLElement): () => void {
         for (const [button, key] of [[codebase_button, "open_repository"], [run_button, "project_run"], [settings_button, "project_settings"], [private_button, "project_private_list"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
         project_controls.querySelector(".desk_option_caption")!.textContent = t("project_codebase")
         for (const [button, key] of [[create_button, "new_page"], [remove_button, "delete_page"]] as const) { button.title = t(key); button.lastElementChild!.textContent = t(key) }
+        if (/^\/notes(?:\/|$)/.test(current().path)) create_button.title = create_button.lastElementChild!.textContent = t("new_note")
         controls.querySelector(".desk_option_caption")!.textContent = t("menu")
         if (!owner) { close_editor(); desk.querySelector(".desk_site_editor")?.remove(); close_manager(); dirty = false; forget_projects() }
         const site = desk.querySelector<HTMLElement>(".desk_site_map")

@@ -4,7 +4,7 @@ import type { Content_Block } from "../../../shared/content/editor.ts"
 
 export const escape_xml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\ufdd0/g, "&#91;")
 export function serialize_content(node: Content_Block): string {
-    const attrs = Object.entries(node.attrs).map(([key, value]) => ` ${key}="${escape_xml(value)}"`).join("")
+    const attrs = Object.entries(node.attrs).map(([key, value]) => ` ${key}="${escape_xml(value).replace(/[\r\n\t]/g, char => `&#${char.charCodeAt(0)};`)}"`).join("")
     const parts = node.parts ?? [node.text, ...node.children.map((_, index) => index)]
     const body = parts.map(part => typeof part === "string" ? escape_xml(part) : node.children[part] ? serialize_content(node.children[part]) : "").join("")
     return body ? `<${node.tag}${attrs}>${body}</${node.tag}>` : `<${node.tag}${attrs}/>`

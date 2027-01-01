@@ -1,11 +1,11 @@
 /** Editable inline trees keep XML order and preserve catalog references as inert tokens. */
 import type { Content_Block } from "../../shared/content/editor.ts"
 
-const tags: Record<string, string> = { b: "b", i: "i", u: "u", tt: "code", sc: "span", sub: "sub", sup: "sup", a: "span", br: "br", p: "p", li: "li", line: "li" }
-export const visual_block = (block: Content_Block) => ["p", "header", "keywords", "abstract", "ol", "code"].includes(block.tag)
+const tags: Record<string, string> = { b: "b", i: "i", u: "u", tt: "code", sc: "span", sub: "sub", sup: "sup", a: "span", br: "br", p: "p", li: "li", line: "li", ol: "ol", ul: "ul" }
+export const visual_block = (block: Content_Block) => ["p", "blockquote", "ref", "note", "header", "keywords", "abstract", "ol", "ul", "code"].includes(block.tag)
 
 export function inline_field(block: Content_Block, document: Document): HTMLElement {
-    const field = document.createElement(['ol', 'code'].includes(block.tag) ? 'ol' : 'div')
+    const field = document.createElement(block.tag === 'ul' ? 'ul' : ['ol', 'code'].includes(block.tag) ? 'ol' : 'div')
     field.dataset.blockKind = block.tag
     field.className = "desk_overview_inline"; field.setAttribute("contenteditable", "true"); field.setAttribute("role", "textbox"); field.setAttribute("aria-multiline", "true")
     function append(parent: HTMLElement, node: Content_Block): void {
@@ -36,7 +36,7 @@ export function inline_block(field: HTMLElement, original: Content_Block): Conte
             if (node.nodeType !== 1) continue
             const element = node as HTMLElement
             if (element.dataset.inlineToken) { parts.push(children.length); children.push(JSON.parse(element.dataset.inlineToken)); continue }
-            const container_child = ['DIV', 'P', 'LI'].includes(element.tagName) ? ({ abstract: 'p', ol: 'li', code: 'line' } as Record<string, string>)[tag] : undefined
+            const container_child = ['DIV', 'P', 'LI'].includes(element.tagName) ? ({ abstract: 'p', ol: 'li', ul: 'li', code: 'line' } as Record<string, string>)[tag] : undefined
             const kind = element.dataset.inlineTag || container_child || ({ B: "b", STRONG: "b", I: "i", EM: "i", U: "u", CODE: "tt", BR: "br" } as Record<string, string>)[element.tagName]
             if (kind && tags[kind]) {
                 parts.push(children.length); children.push(read(element, kind, JSON.parse(element.dataset.inlineAttrs || "{}")))
@@ -49,7 +49,7 @@ export function inline_block(field: HTMLElement, original: Content_Block): Conte
         return { tag, attrs: { ...attrs }, text: parts.filter(part => typeof part === "string").join(""), children, parts }
     }
     const result = read(field, original.tag, original.attrs)
-    const item_tag = ({ abstract: 'p', ol: 'li', code: 'line' } as Record<string, string>)[original.tag]
+    const item_tag = ({ abstract: 'p', ol: 'li', ul: 'li', code: 'line' } as Record<string, string>)[original.tag]
     if (!item_tag) return result
     // Chromium may put the first typed line directly in the root before creating DIVs on Enter.
     const children: Content_Block[] = []

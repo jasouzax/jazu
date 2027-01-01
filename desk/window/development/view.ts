@@ -10,7 +10,7 @@ import { token_map, coloured_nodes } from "../text/syntax.ts"
 
 export type Program_Display = { id: string, label: string, version?: string, mount(signal: AbortSignal): HTMLElement }
 export type Program_Session = {
-    available?: boolean, problem?: string, can_evaluate?: boolean, auto_on_save?: boolean,
+    available?: boolean, problem?: string, can_evaluate?: boolean, auto_on_save?: boolean, initial_output?: string,
     key: string, language: string, store: Log_Store, auto: boolean, retry?: boolean, restarting?: boolean,
     subscribe(listener: () => void): () => void,
     displays(): Program_Display[], start(): void, stop(): void, clear(): void,
@@ -48,7 +48,8 @@ export function program_view(session: Program_Session, signal: AbortSignal): HTM
     if (session.set_retry) { retry = button("⟳", () => session.set_retry!(!session.retry)); retry.title = retry.ariaLabel = text("program_retry"); execution.append(retry) }
     toolbar.append(tabs, pair(filter, clear), execution)
     const dock = document.createElement("div"); dock.className = "desk_program_dock"
-    body.append(groups, display); root.append(body, dock)
+    const initial = document.createElement("pre"); initial.className = "desk_program_initial"; initial.setAttribute("role", "log")
+    body.append(initial, groups, display); root.append(body, dock)
     if (!document.querySelector("link[data-terminal-css]")) {
         const css = document.createElement("link"); css.rel = "stylesheet"; css.href = site_url("/assets/terminal/xterm-5.5.0.css"); css.dataset.terminalCss = "1"; document.head.append(css)
     }
@@ -114,7 +115,9 @@ export function program_view(session: Program_Session, signal: AbortSignal): HTM
             row.caption.textContent = `${log_stamp(run.time)} — ${text(`program_phase_${run.phase === "success" && has_errors ? "error" : run.phase}`)}`
             draw_terminal(run.id)
         }
-        if (!runs.length) { groups.dataset.empty = session.problem || text("program_empty") } else delete groups.dataset.empty
+        initial.textContent = session.initial_output ?? ""
+        initial.hidden = selected !== "console" || session.initial_output === undefined || !!entries.length || current?.phase === "success"
+        if (!runs.length && session.initial_output === undefined) { groups.dataset.empty = session.problem || text("program_empty") } else delete groups.dataset.empty
         error_count.textContent = String(errors.length); error_count.hidden = !errors.length; filter.ariaLabel = `${text("program_errors")} (${errors.length})`; filter.setAttribute("aria-pressed", String(errors_only))
         log_count.textContent = String(entries.length); log_count.hidden = !entries.length; clear.ariaLabel = `${text("program_clear")} (${entries.length})`
         toggle.textContent = text(session.restarting || active_phase(current) ? "server_script_stop" : "server_script_start")

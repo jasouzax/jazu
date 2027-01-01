@@ -259,6 +259,7 @@ export function render_window_body(ctx: render_ctx, info: window_info): html {
     const path = attrs.path ?? ""
     const mime = attrs.type ?? (path ? mime_from_name(path) : "")
     const mode = attrs.mode === "read" ? "view" : attrs.mode || (attrs.edit === "true" ? "edit" : "view")
+    if (mode === "view" && attrs.output !== undefined) return <pre class="desk_program_initial" role="log">{attrs.output}</pre>
     if (path === "server:fastfetch") return <div class="server_public_render" data-server-render=""><p>{t(ctx, "server_offline")}</p></div>
     if (is_true(attrs.folder) && !path) {
         const mark = (name: keyof typeof collection_icons) => glyph(ctx, `[${collection_icons[name]}]`, "desk_collection_icon")

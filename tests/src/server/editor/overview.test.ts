@@ -46,6 +46,21 @@ test("nested notes inherit the collection language in editor reads and saves", a
     assert.equal((await run({ action: "read", project: "course/chapter", lang: "ja" })).blocks[0].text, "編集")
 })
 
+test("creating notes uses authored note roots and nests children without writing generic pages", async t => {
+    const { editor, run, file } = fixture(t), original = readFileSync(file, "utf8")
+    const create = (path: string, name: string, lang = "en") => editor.command({ action: "create", kind: "note", path, name, info: "A note", lang })
+    await create("/notes/course", "Course")
+    await create("/notes/course/chapter", "Chapter")
+    assert.equal(readFileSync(file, "utf8"), original, "creation remains a private draft")
+    const parent = await run({ action: "read", project: "course" }), child = await run({ action: "read", project: "course/chapter" })
+    assert.equal(parent.kind, "note"); assert.deepEqual(parent.blocks, [])
+    assert.equal(child.name, "Chapter"); assert.deepEqual(child.blocks, [])
+    await assert.rejects(create("/notes/course/chapter", "Duplicate"), /already exists/)
+    await assert.rejects(create("/notes/missing/child", "Missing parent"), /parent note/)
+    await assert.rejects(editor.command({ action: "create", path: "/notes/general-page", lang: "en", name: "Wrong kind", info: "" }), /note creation/)
+    await assert.rejects(editor.command({ action: "create", kind: "note", path: "/notes/forbidden", lang: "en", actor: "guest@example.com", name: "Forbidden", info: "" }), /Invalid note/)
+})
+
 test("note reads keep authored source paths and provide published window locations", async t => {
     const { run, file } = fixture(t)
     writeFileSync(join(dirname(file), "example.py"), 'print("Source file")')
@@ -54,6 +69,13 @@ test("note reads keep authored source paths and provide published window locatio
     const draft = await run({ action: "read" })
     assert.equal(draft.blocks[0].attrs.path, "example.py")
     assert.match(draft.resource_paths["example.py"], /\/srv\/notes\/lesson\/example\.py$/)
+})
+
+test("saving source and output snapshots preserves newlines and execution policy", async t => {
+    const { run } = fixture(t), note = await run({ action: "read" })
+    const attrs = { id: "source", type: "text/x-python", mode: "edit", data: "for i in range(2):\n    print(i)\n", output: "0\n1\n", autorun: "manual" }
+    await run({ action: "edit", revision: note.revision, blocks: [{ tag: "window", attrs, text: "", children: [] }] })
+    assert.deepEqual((await run({ action: "read" })).blocks[0].attrs, attrs)
 })
 test("author chips grant read or write, preserve the admin and apply across translations", async t => {
     const { run, publish } = fixture(t), note = await run({ action: "read" })

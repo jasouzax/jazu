@@ -20,11 +20,20 @@ test("sessions follow drafts and Save As, separate replacements, and retain orph
     const context: any = { document: new EventTarget(), crypto: globalThis.crypto, Blob, AbortController, setTimeout, clearTimeout, queueMicrotask, computer: "first" }
     runInNewContext(output.outputFiles[0].text, context)
     const { local_program, adopt, release_links, forget_edits, announce_edit, accept_save, latest_bytes } = context.fixture
-    const window = (name = "first.html", path = ""): any => ({ name, path, file: new Blob(["<h1>First</h1>"], { type: "text/html" }), mime: "text/html", parent: null, folder_view: false, picks: { mode: false, mime: false, own: false }, el: { closest: () => null } })
+    const window = (name = "first.html", path = ""): any => ({ name, path, file: new Blob(["<h1>First</h1>"], { type: "text/html" }), mime: "text/html", parent: null, folder_view: false, picks: { mode: false, mime: false, own: false }, el: { closest: () => null, dataset: {} } })
     const owner = window(), view = window()
     adopt(owner, view); view.picks.mode = true
     const first = local_program(owner)
     assert.equal(local_program(view), first)
+    view.el.dataset.programAutorun = "save"; view.el.dataset.programOutput = "Published initial output"
+    assert.equal(local_program(view), first)
+    assert.equal(first.initial_output, "Published initial output")
+    assert.equal(first.auto, true)
+    assert.equal(first.store.runs(first.key).length, 0, "mounting published output never executes source")
+    first.set_auto(false)
+    assert.equal(local_program(view).auto, false, "redrawing a view preserves a user-selected execution policy")
+    view.el.dataset.programAutorun = "manual"
+    assert.equal(local_program(view).auto, false)
     announce_edit(owner, new TextEncoder().encode("<h1>Draft</h1>"))
     owner.path = "file:///home/user/saved.html"
     accept_save(owner, new Blob(["<h1>Draft</h1>"]), latest_bytes(owner))

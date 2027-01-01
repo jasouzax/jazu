@@ -17,6 +17,7 @@ const config = await load_config(process.cwd())
 const declared = '<print name="research" lang="*" layout="research" size="a4" print="overview"/>'
 function context(xml: string, lang = "en", prints = declared, id = "example") {
     const model = { config, objects: parse_xml(xml, "research.xml"), prints: parse_xml(prints, "print.xml"), diag: new_diagnostics() } as unknown as site_model
+    model.pages = model.objects.filter(node => ["project", "note"].includes(node.tag)).map(node => ({ path: `/${node.tag}s/${node.attrs.id}`, lang: node.attrs.lang || config.default_language, node } as page))
     const page = { path: `/projects/${id}`, lang, node: { attrs: { id } } } as unknown as page
     return { model, page, lang, expertise: null }
 }

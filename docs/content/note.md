@@ -42,6 +42,8 @@ New notes start with `<research kind="note"/>`. The shared Overview editor accep
 
 Linked windows replace the associated figure/table/algorithm body after the desktop mounts. `window` refers to an explicit window `id`; `split` is the one-based index of an earlier window in the whole Overview. `head="false"` hides the header. An unlinked window is standalone and never prints. Browser printing uses current window text, code or image/output; static/no-JavaScript output uses published content. See [research printing](print.md#research-papers).
 
+Program output can be authored as `output="Hello&#10;"` on a read window. It is plain text, rendered before JavaScript or WASM and included in static print fallbacks. `autorun="save"` (the Overview default) runs after a successful source save; `autorun="manual"` requires Start. Window properties let an editor run an example, choose Use current output, and save the initial state with the Overview draft. Save also retains changed source and the latest successful console result; Publish uses those saved bytes without executing the program.
+
 Author chips before Public/Private are the membership editor for both notes and projects. The administrator is first and permanent. In edit mode the administrator can add, rename or remove other emails and toggle the pen between read and read/write. Outside edit mode the pen is disabled and add/remove controls disappear. Names come from known user profiles, with email alone when unavailable. Public author membership is intentional attribution; legacy collaborator addresses are not made public until explicitly migrated through this editor. See [server authorization](../src/editor.md#overview-membership-and-windows).
 
 ## Books

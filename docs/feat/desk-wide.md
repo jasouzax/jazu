@@ -1,5 +1,7 @@
 # Desk-wide sites and owner editing
 
+- [?] Overview citation editing provides searchable public project/note catalogs, nested list targets, inline footnotes, reference creation and WYSIWYG blockquotes. Sites creates authored notes and subnotes. Reading uses fading theme surfaces without block outlines and expands with the menu closed; print omits the site footer and aligns its running identifiers. Program views publish precomputed initial output and retain configurable save-triggered execution. See [the editor guide](../src/editor.md).
+
 - [?] Canvas map editing uses the shared footer for history, Cancel/Preview/Save and guarded explicit persistence. Pending layouts survive menu switches; failed writes retain account-scoped recovery.
 
 - [?] Note/project Overviews share the paper editor, author access chips and embedded window projections. Notes use free-form blocks; the existing runtime runs inline Python read splits, and printing captures unsaved source and current console output. Server authorization, revoked draft grants, profile names, local aliases and window/print behavior have regression coverage. See [the owning guide](../src/editor.md#overview-membership-and-windows).

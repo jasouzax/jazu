@@ -14,12 +14,13 @@ export const research_vocabulary: Record<string, Tag_Rule> = {
     header: inline_rule(),
     abstract: { attrs: [], required: [], children: ["p"] },
     keywords: { attrs: [], required: [], children: [] },
-    point: { attrs: ["name", "id"], required: ["name"], children: ["point", "p", "equ", "fig", "table", "code", "ol", "ul", "window"] },
+    point: { attrs: ["name", "id"], required: ["name"], children: ["point", "p", "blockquote", "equ", "fig", "table", "code", "ol", "ul", "window"] },
     p: inline_rule(),
+    blockquote: inline_rule(),
     b: inline_rule(), i: inline_rule(), u: inline_rule(), sc: inline_rule(), tt: inline_rule(), sub: inline_rule(), sup: inline_rule(),
     br: { attrs: [], required: [], children: [] },
     a: inline_rule(["href"], ["href"]),
-    cite: { attrs: ["ref", "prefix", "at", "title"], required: ["ref"], children: [], bools: ["title"] },
+    cite: { attrs: ["ref", "prefix", "at", "title", "caption"], required: ["ref"], children: [], bools: ["title", "caption"] },
     ref: inline_rule(["id", "prefix"]),
     note: inline_rule(["id", "prefix"]),
     equ: { attrs: catalog, required: [], children: [] },
@@ -40,8 +41,8 @@ export type research_kind = typeof research_kinds[number]
 /** Default label prefixes, replaceable per entity with prefix="...". */
 export const research_prefixes: Record<research_kind, string> = { ref: "Reference", equ: "Equation", code: "Algorithm", fig: "Fig.", table: "TABLE", ol: "List", note: "Note" }
 export const research_id = /^[A-Za-z][A-Za-z0-9_-]*$/
-export const research_cite = /^(?:[a-z0-9-]+#)?(?:[A-Za-z][A-Za-z0-9_-]*)?(?::[A-Za-z0-9._-]+)?$/
-export const research_inline_parents = new Set(["header", "p", "b", "i", "u", "sc", "tt", "sub", "sup", "a", "ref", "note", "th", "td", "line", "li"])
+export const research_cite = /^(?:(?:[a-z0-9-]+|notes\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)#)?(?:[A-Za-z][A-Za-z0-9_-]*)?(?::[A-Za-z0-9._-]+)?$/
+export const research_inline_parents = new Set(["header", "p", "blockquote", "b", "i", "u", "sc", "tt", "sub", "sup", "a", "ref", "note", "th", "td", "line", "li"])
 export const in_research = (node: xml_node): boolean => { for (let up = node.parent; up; up = up.parent) if (up.tag === "research") return true; return false }
 /** An <equ> inside running text is an inline formula; directly under a point it is a numbered block. */
 export const block_equation = (node: xml_node): boolean => node.tag === "equ" && !!node.parent && !research_inline_parents.has(node.parent.tag)

@@ -148,9 +148,27 @@ export class Editor {
             if (page) { target = { file, source, roots, page }; break }
         }
         const existing = model.pages.some(page => page.path === input.path && page.lang === input.lang)
+        if (input.action === "create" && input.kind === "note") {
+            if (input.actor || input.resource || !/^\/notes\/[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/.test(input.path)) throw new Error("Invalid note path")
+            if (existing) throw new Error("Note already exists")
+            if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 512 || typeof input.info !== "string") throw new Error("Note name and description are required")
+            const id = input.path.slice("/notes/".length), parent_id = id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : ""
+            const note: Content_Block = { tag: "note", attrs: { id: id.split("/").at(-1)!, name: input.name, info: input.info, lang: input.lang }, text: "", children: [{ tag: "research", attrs: { kind: "note" }, text: "", children: [] }] }
+            if (!parent_id) return this.write_entry({ ...input, file: undefined, entry: undefined, xml: undefined, remove: false, block: note }, user, draft)
+            for (const file of sources) {
+                const source = this.drafts.source(file, draft)!, roots = parse_xml(source, file)
+                const parent = content_objects(roots).find(entry => entry.node.tag === "note" && entry.id === parent_id && (entry.lang || config.default_language) === input.lang)?.node
+                if (!parent) continue
+                parent.children.push(parse_xml(serialize_content(note), file)[0]); parent.parts = undefined
+                let root = parent; while (root.parent && !roots.includes(root)) root = root.parent
+                return this.write_entry({ ...input, file: relative(this.root, file).replace(/\\/g, "/"), entry: roots.indexOf(root), revision: revision_of(source), xml: undefined, remove: false, block: portable(root) }, user, draft)
+            }
+            throw new Error("Create the parent note first")
+        }
         if (input.action === "read") return target ? { editable: true, revision: revision(target.source), name: target.page.attrs.name || "", info: target.page.attrs.info || "", blocks: target.page.children.filter(node => ["hero", "expertise"].includes(node.tag)).map(portable) } : { editable: false, reason: existing ? "This page is generated; edit its source resource." : "Page not found" }
         if (input.action === "create" && existing) throw new Error("Page already exists")
         if (input.action === "create" && /^\/projects\//.test(input.path)) throw new Error("Use project creation to create a project and its codebase")
+        if (input.action === "create" && /^\/notes\//.test(input.path)) throw new Error("Use note creation to create a note")
         if (input.action !== "create" && !target) throw new Error("Generated or missing pages cannot be edited here")
         if (target && input.revision !== revision(target.source)) throw new Error("This page changed; reload it before saving")
         if (input.action === "delete" && (input.path === "/" || model.pages.some(page => page.path.startsWith(input.path + "/")))) throw new Error("Delete or move child pages first; the root page cannot be deleted")

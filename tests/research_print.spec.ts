@@ -12,6 +12,7 @@ for (const theme of ['default', 'memory']) test(`project printing reveals resear
     await expect(paper).toBeVisible()
     await expect(page.locator('.desk')).toBeHidden()
     await expect(page.locator('#head')).toBeHidden()
+    await expect(page.locator('.site_foot')).toBeHidden()
     await expect(paper.locator('h1')).toHaveText('World Navigation Hat: Wearable AIoT Aid')
     await expect(paper.locator('h2')).toHaveText(['I.Introduction', 'II.List of Contents'])
     await expect(paper).toContainText('Core Premise')

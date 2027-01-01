@@ -4,7 +4,7 @@ import type { Content_Block } from "../content/editor.ts"
 import type { paper_source } from "./paper.ts"
 
 const escape_text = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-const escape_attr = (value: string) => escape_text(value).replace(/"/g, "&quot;")
+const escape_attr = (value: string) => escape_text(value).replace(/"/g, "&quot;").replace(/[\r\n\t]/g, char => `&#${char.charCodeAt(0)};`)
 export const to_block = (node: xml_node): Content_Block => ({ tag: node.tag, attrs: { ...node.attrs }, text: node.text, parts: node.parts, children: node.children.map(to_block) })
 /** Serialize a block, keeping text and child order (parts) so mixed paragraphs survive a round trip. */
 export function block_xml(block: Content_Block): string {
@@ -18,7 +18,7 @@ export function xml_blocks(text: string): Content_Block[] {
     const roots = parse_xml(`<research>${text}</research>`, "block.xml")
     return roots[0].children.map(to_block)
 }
-export const block_kinds = ["p", "point", "equ", "fig", "table", "code", "ol", "window"] as const
+export const block_kinds = ["p", "blockquote", "point", "equ", "fig", "table", "code", "ol", "window"] as const
 export type block_kind = typeof block_kinds[number]
 /** Universal Project Framework: identifiers resolve through the editor's translated labels. */
 export const section_templates: Record<string, readonly string[]> = {
@@ -34,6 +34,7 @@ export function empty_block(kind: string): Content_Block {
 export const templates: Record<block_kind, string> = {
     window: '<window id="example" type="text/plain" data="" edit="true"/>',
     p: "<p>Text</p>",
+    blockquote: "<blockquote>Text</blockquote>",
     point: '<point name="New section"><p>Text</p></point>',
     equ: '<equ id="" name="Equation">x^2</equ>',
     fig: '<fig name="Figure"><map/></fig>',
@@ -44,7 +45,7 @@ export const templates: Record<block_kind, string> = {
 /** A renderable paper from blocks received from the editor. */
 export function blocks_source(id: string, name: string, blocks: Content_Block[], authors?: string[], kind: "project" | "note" = "project"): paper_source {
     const node = parse_xml(`<research kind="${kind}">${blocks.map(block_xml).join("")}</research>`, "live.xml")[0]
-    return { id, name, private: true, node, authors }
+    return { id: kind === "note" ? `notes/${id}` : id, name, private: true, node, authors }
 }
 
 /** Normalize authored note windows/scenes into its one free-form Overview body until explicitly saved as research. */

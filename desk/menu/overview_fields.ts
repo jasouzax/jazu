@@ -9,7 +9,7 @@ import { text } from "../index.ts"
 export const structured_block = (block: Content_Block) => ["fig", "equ", "table", "window"].includes(block.tag)
 const t = (key: string) => text(`site_overview_${key}`)
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, name = "") => { const node = document.createElement(tag); node.className = name; return node }
-export function structured_field(original: Content_Block, changed: () => void) {
+export function structured_field(original: Content_Block, changed: () => void, current_output?: () => string | undefined) {
     const draft = structuredClone(original), element = el("div", "desk_overview_structured"), metadata = el("div", "desk_overview_metadata"), values = new Map<string, HTMLInputElement>()
     for (const key of draft.tag === "window" ? ["id", "name", "path", "type", "mode", "split", "head"] : ["name", "id", "prefix", ...(draft.tag === "fig" ? ["alt"] : [])]) {
         const label = el("label"), input = el("input"); label.append(t(`meta_${key}`)); input.value = draft.attrs[key] ?? ""; input.ariaLabel = t(`meta_${key}`); label.append(input); metadata.append(label); values.set(key, input)
@@ -19,8 +19,26 @@ export function structured_field(original: Content_Block, changed: () => void) {
     let history: ReturnType<typeof figure_field>["history"] | undefined
     let read = () => draft, dispose = () => {}
     if (draft.tag === "window") {
+        const output_view = draft.attrs.mode !== "edit" && draft.attrs.edit !== "true"
         const data = el("textarea"); data.value = draft.attrs.data || ""; data.ariaLabel = t("window_data"); data.rows = 8; data.addEventListener("input", changed); element.append(data)
-        read = () => ({ ...draft, attrs: { ...draft.attrs, data: data.value }, children: [] })
+        const autorun = el("select"), output = el("textarea"), autorun_label = el("label"), output_label = el("label"), capture = el("button")
+        autorun.ariaLabel = t("meta_autorun")
+        for (const value of ["save", "manual"]) { const option = el("option"); option.value = value; option.textContent = t(`autorun_${value}`); autorun.append(option) }
+        autorun.value = draft.attrs.autorun || "save"; autorun.addEventListener("change", changed)
+        output.value = draft.attrs.output || ""; output.ariaLabel = t("meta_output"); output.rows = 8; output.addEventListener("input", changed)
+        capture.type = "button"; capture.textContent = t("capture_output"); capture.disabled = !current_output
+        capture.addEventListener("click", () => { const text = current_output?.(); if (text !== undefined) { output.value = text; changed() } })
+        autorun_label.append(t("meta_autorun"), autorun); output_label.append(t("meta_output"), output)
+        if (output_view) element.append(autorun_label, output_label, capture)
+        read = () => {
+            const attrs: Record<string, string> = { ...draft.attrs }
+            if (data.value || draft.attrs.data !== undefined || !values.get("path")?.value && !values.get("split")?.value) attrs.data = data.value
+            if (output_view) {
+                attrs.autorun = autorun.value
+                if (output.value || draft.attrs.output !== undefined) attrs.output = output.value
+            }
+            return { ...draft, attrs, children: [] }
+        }
     } else if (draft.tag === "fig") {
         const figure = figure_field(draft, changed); element.append(figure.element); read = () => figure.read(); dispose = figure.dispose; history = figure.history
     } else if (draft.tag === "equ") {

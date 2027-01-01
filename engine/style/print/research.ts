@@ -7,7 +7,8 @@ export function research_print_css(size = "a4"): string {
     const paper = ({ a4: "A4", a5: "A5", letter: "letter", legal: "legal" } as Record<string, string>)[size.toLowerCase()] ?? "A4"
     const margin = paper === "A4" ? "19mm 13mm 43mm 13mm" : "19mm 13mm 25mm 13mm"
     return `
-@page { size: ${paper}; margin: ${margin}; @top-right { content: counter(page); font: 8pt/10pt "Times New Roman", Times, "Nimbus Roman", serif; } }
+@page { size: ${paper}; margin: ${margin}; @top-right { content: counter(page); font: 8pt/10pt "Times New Roman", Times, "Nimbus Roman", serif; vertical-align: bottom; padding-bottom: 2mm; } }
+.site_foot { display: none !important; }
 html:is([data-print-menu="overview"], [data-print-default="overview"]:not([data-print-menu])), html:is([data-print-menu="overview"], [data-print-default="overview"]:not([data-print-menu])) body {
     height: auto !important; min-height: 0 !important; overflow: visible !important; background: white !important; color: black !important; scroll-snap-type: none !important;
 }

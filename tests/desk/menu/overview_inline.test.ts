@@ -38,3 +38,18 @@ test('abstracts, lists and algorithms preserve editable child blocks and metadat
     assert.deepEqual(section_templates.results, [])
     assert.equal(section_templates.introduction.length, 5)
 })
+
+test('nested lists, blockquotes and table cells preserve citations and footnotes while editing', () => {
+    const { document } = parseHTML('<html><body></body></html>')
+    for (const source of ['<blockquote>A <b>quote</b><cite ref="source"/></blockquote>', '<ul><li>One<ol><li>Nested<cite ref="source:1.1"/><note id="aside">Aside</note></li></ol></li></ul>', '<td>Cell<cite ref="source"/><note id="cell-note">Aside</note></td>']) {
+        const block = xml_blocks(source)[0], field = inline_field(block, document)
+        assert.equal(block_xml(inline_block(field, block)), source)
+        if (block.tag === 'ul') assert.equal(field.querySelector('ol')?.getAttribute('contenteditable'), null, 'nested lists remain editable')
+    }
+})
+
+test('published source and precomputed output retain attribute line breaks and indentation', () => {
+    const block = empty_block('window')
+    block.attrs = { id: 'source', data: "for i in range(2):\n\tprint(i)\r\n", output: "0\n1\n" }
+    assert.deepEqual(xml_blocks(block_xml(block))[0].attrs, block.attrs)
+})
