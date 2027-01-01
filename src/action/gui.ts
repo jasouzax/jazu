@@ -43,10 +43,7 @@ export async function gui_command(root: string, flags: flags, args: string[], re
     else if (secure_server?.fingerprint) env.JAZU_TLS_FINGERPRINT = secure_server.fingerprint
     delete env.ELECTRON_RUN_AS_NODE; delete env.JAZU_PROCESS_WORKER
     const executable = process.versions.electron ? process.execPath : createRequire(import.meta.url)("electron") as string
-    const command = electron_command(executable, [
-        // Chromium refuses to start as root with its sandbox enabled.
-        ...(process.platform === "linux" && process.geteuid?.() === 0 ? ["--no-sandbox"] : []),
-        fileURLToPath(new URL("../main.ts", import.meta.url)), ...args], env)
+    const command = electron_command(executable, [fileURLToPath(new URL("../main.ts", import.meta.url)), ...args], env)
     const child = spawn(command.executable, command.args, { cwd: root, env, stdio: ["ignore", "inherit", "inherit", "ipc"], windowsHide: false })
     let readiness_error: Error | undefined
     child.on("message", (message: any) => {
