@@ -9,7 +9,7 @@ import { create_host_fs, host_layout, type Host_Fs } from "../../../shared/host/
 import { Window_Manager, detect_wm } from "../wm.ts"
 import { Native_IO } from "../io.ts"
 import { command } from "../wm/command.ts"
-import { network_status, sound_status } from "../io/system.ts"
+import { network_status, network_action, sound_status } from "../io/system.ts"
 import { list_apps, launch_app } from "../io/apps.ts"
 import { battery_status, power, devices_status, bluetooth, drive } from "../io/devices.ts"
 import { session_bridge } from "../io/bridge.ts"
@@ -84,9 +84,7 @@ export function desktop_service(window: BrowserWindow, host: Host_Fs = create_ho
             case "clipboard_write": await clipboard.writeText(request.text); return {}
             case "volume": return io.volume(request.level, request.muted)
             case "network": return network_status(command)
-            case "network_wifi": await command("nmcli", ["radio", "wifi", request.enabled ? "on" : "off"]); return {}
-            case "network_up": await command("nmcli", ["--wait", "12", "connection", "up", "uuid", request.uuid], 13000); return {}
-            case "network_join": await command("nmcli", ["--wait", "12", "device", "wifi", "connect", request.ssid, ...(request.password ? ["password", request.password] : [])], 13000); return {}
+            case "network_wifi": case "network_up": case "network_join": await network_action(command, request); return {}
             case "sound": return sound_status(command)
             case "sound_set": {
                 const node = request.target === "output" ? "@DEFAULT_AUDIO_SINK@" : "@DEFAULT_AUDIO_SOURCE@"

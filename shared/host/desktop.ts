@@ -10,7 +10,7 @@ export type Native_Window = Native_Rect & { id: string, title: string, app: stri
 export type Wm_Backend = "i3" | "sway" | "hyprland" | "x11" | "bare"
 export type Native_Audio_Start = { id: string, source: "system" | "microphone", sample_rate: 48000, channels: 2, sample_format: "s16le" }
 export type Native_Audio_Chunk = { id: string, data: string, ended: boolean, error?: string }
-export type Native_Network = { wifi: boolean, devices: { device: string, type: string, state: string, connection: string }[], saved: { name: string, uuid: string, type: string }[], access_points: { ssid: string, signal: number, secure: boolean, active: boolean }[] }
+export type Native_Network = { backend: "networkmanager" | "wpa_supplicant" | "ip", wifi: boolean, wifi_available: boolean, device?: string, devices: { device: string, type: string, state: string, connection: string }[], saved: { name: string, id: string, type: string }[], access_points: { ssid: string, signal: number, secure: boolean, active: boolean, authentication?: "open" | "psk" | "unsupported" }[] }
 export type Native_Sound_Device = { id: number, name: string, active: boolean, level: number, muted: boolean }
 export type Native_Sound = { outputs: Native_Sound_Device[], inputs: Native_Sound_Device[] }
 export type Native_App = { id: string, name: string, group: string, icon?: string }
@@ -47,8 +47,8 @@ export type Desktop_Request =
     | { op: "key", key: string }
     | { op: "network" }
     | { op: "network_wifi", enabled: boolean }
-    | { op: "network_up", uuid: string }
-    | { op: "network_join", ssid: string, password?: string }
+    | { op: "network_up", id: string }
+    | { op: "network_join", ssid: string, password?: string, device?: string }
     | { op: "sound" }
     | { op: "sound_set", target: "output" | "input", level?: number, muted?: boolean, device?: number }
     | { op: "audio_start", source: "system" | "microphone" }
@@ -107,10 +107,10 @@ export function parse_desktop_request(value: unknown): Desktop_Request {
             if (typeof raw.enabled === "boolean") return { op: raw.op, enabled: raw.enabled }
             break
         case "network_up":
-            if (typeof raw.uuid === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(raw.uuid)) return { op: raw.op, uuid: raw.uuid }
+            if (typeof raw.id === "string" && /^(?:nm:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|wpa:[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}:\d{1,8})$/.test(raw.id)) return { op: raw.op, id: raw.id }
             break
         case "network_join":
-            if (typeof raw.ssid === "string" && /^(?!-)[^\0\r\n]{1,32}$/.test(raw.ssid) && (raw.password === undefined || typeof raw.password === "string" && /^[^\0\r\n]{5,64}$/.test(raw.password))) return { op: raw.op, ssid: raw.ssid, password: raw.password }
+            if (typeof raw.ssid === "string" && /^(?!-)[^\0\r\n]{1,32}$/.test(raw.ssid) && new TextEncoder().encode(raw.ssid).length <= 32 && (raw.password === undefined || typeof raw.password === "string" && /^[^\0\r\n]{8,63}$/.test(raw.password)) && (raw.device === undefined || typeof raw.device === "string" && /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$/.test(raw.device))) return { op: raw.op, ssid: raw.ssid, password: raw.password, device: raw.device }
             break
         case "sound_set":
             if ((raw.target === "output" || raw.target === "input") && (raw.level === undefined || typeof raw.level === "number" && raw.level >= 0 && raw.level <= 1) && (raw.muted === undefined || typeof raw.muted === "boolean") && (raw.device === undefined || whole(raw.device, 1, 1000000))) return { op: raw.op, target: raw.target, level: raw.level, muted: raw.muted, device: raw.device }

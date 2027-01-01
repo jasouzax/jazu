@@ -40,7 +40,20 @@ See [native platform integration](gui/native.md) for filesystem confinement, PTY
 
 ## Session mode (startx without a window manager)
 
-When `DISPLAY` is set and no window manager advertises `_NET_SUPPORTING_WM_CHECK`, `gui` covers the primary display, opens `/desk`, embeds other X11 applications into desk windows (`src/gui/wm/bare.ts`), moves keyboard focus with the pointer and adds Network, clock/calendar and Volume menus to the header (`desk/host/tray.ts`). The shared Electron launcher (`src/cli/electron.ts`) adds `--no-sandbox` for Linux UID 0 to both the desktop and Browser services; other users retain Electron's sandbox defaults. Requires `xdotool`, `xwininfo`, `xprop`, `xkill`, NetworkManager (`nmcli`) and PipeWire (`wpctl`). Native windows paint above page content; only header menus make them step aside. A Wi-Fi password is passed to `nmcli` as an argument, visible in the process list while connecting.
+When `DISPLAY` is set and no window manager advertises `_NET_SUPPORTING_WM_CHECK`, `gui` covers the primary display, opens `/desk`, embeds other X11 applications into desk windows (`src/gui/wm/bare.ts`), moves keyboard focus with the pointer and adds Network, clock/calendar and Volume menus to the header (`desk/host/tray.ts`). The shared Electron launcher (`src/cli/electron.ts`) adds `--no-sandbox` for Linux UID 0 to both the desktop and Browser services; other users retain Electron's sandbox defaults. Native window handling requires `xdotool`, `xwininfo`, `xprop`, `xkill`, Python 3 and Xlib. Bare-X focus sets X input focus and delivers ICCCM `WM_TAKE_FOCUS` with a server timestamp, so toolkit applications receive keyboard input as well as mouse events. Native windows paint above page content; only header menus make them step aside.
+
+Network operations stay with a running NetworkManager when available. Other Linux systems use `ip -j address show` for interface/address status and the running supplicant's `wpa_cli` control socket for wireless status, saved profiles and open/WPA-PSK connections. `iw dev` assists wireless interface discovery; `wpa_cli interface` also discovers interfaces. IP-only systems still show their interfaces without offering unavailable Wi-Fi controls. New supplicant profiles are session-local; existing configuration files are not rewritten. Enterprise and WPA3-only networks use preconfigured supplicant profiles. DHCP tries installed `dhcpcd`, `dhclient`, then `udhcpc`; missing controllers and failed commands produce errors. NetworkManager passwords and supplicant PSKs are passed as arguments and may be visible in the process list while connecting.
+
+Apps and Devices share collapsible groups with icons and outlined child rows. Devices groups are Bluetooth, Disks and USB, including an explicit empty state. Host terminals display a localized title while retaining their internal `pid:` URI: that number belongs to the desk process table, not the host OS. Host/server shell routing does not wait for the browser WASM shell bundle.
+
+Audio controls require a working PipeWire/WirePlumber user session. CLI action workers preserve `XAUTHORITY`, `PIPEWIRE_RUNTIME_DIR`, `PIPEWIRE_REMOTE` and `PULSE_SERVER` alongside the existing display, runtime and D-Bus environment. This preserves access to an existing session; it does not start audio daemons. On Bosean, run `hardware session root` and evaluate `hardware env` before starting X. To diagnose an unavailable audio session from its xterm, collect:
+
+```sh
+printf 'XDG=%s PW=%s REMOTE=%s\n' "$XDG_RUNTIME_DIR" "$PIPEWIRE_RUNTIME_DIR" "$PIPEWIRE_REMOTE"
+hardware status
+ls -l /run/user/$(id -u)
+wpctl status
+```
 
 On a minimal Linux system, start the system D-Bus service and device services through the distro's init/hardware service first. Create the user's private `XDG_RUNTIME_DIR` (owned by that user, mode 0700), start their PipeWire/WirePlumber session, and inherit its working `DBUS_SESSION_BUS_ADDRESS`. If no user bus exists, `dbus-run-session -- node src/main.ts gui` creates one for that invocation; it does not start the system bus or audio daemons. Do not point the address at a socket that has not been created.
 

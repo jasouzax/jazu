@@ -14,6 +14,7 @@ import { make_fs } from "../fs/vfs.ts"
 import { mount_executables } from "../fs/opfs.ts"
 import { host_programs, probe_host, host_restore } from "./host.ts"
 import { init_native_desktop } from "./desktop.ts"
+import { native_text } from "./text.ts"
 import { server_programs, server_shell_uri } from "../server/terminal.ts"
 import { is_server_page } from "../server/text.ts"
 import { hosted_computer } from "../server/owner.ts"
@@ -68,7 +69,8 @@ function attach(item: desk_window, pid: number): void {
     item.pid = pid
     item.error = ""
     item.file = null
-    item.name = `pid:${pid}`
+    const program = kernel.table.get(pid)?.argv[0]
+    item.name = program === "host_sh" ? native_text("host_terminal") : program === "server_sh" ? native_text("server_terminal") : `pid:${pid}`
     item.path = `pid:${pid}`
     item.mime = pid_mime
     item.candidates = [pid_mime]
@@ -239,6 +241,7 @@ export function init_proc(): void {
     }
     const programs = async (argv?: string[]) => {
         if (argv?.[0] === "server_sh") return server_programs
+        if (argv?.[0] === "host_sh") return host_programs
         const programs = await load_runtime()
         const names = Object.keys(programs).sort()
         if (names.join("\0") !== program_names.join("\0")) {

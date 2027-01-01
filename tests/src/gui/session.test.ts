@@ -1,8 +1,8 @@
 /* Session-mode detection and the parsers behind the tray. */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { detect_session } from "../../../src/gui/session.ts"
-import { bare_children } from "../../../src/gui/wm/bare.ts"
+import { detect_session, follow_pointer } from "../../../src/gui/session.ts"
+import { bare_children, Bare_Manager, focus_bare } from "../../../src/gui/wm/bare.ts"
 import { terse, parse_sound } from "../../../src/gui/io/system.ts"
 import { parse_desktop_request } from "../../../shared/host/desktop.ts"
 import { exec_args, desktop_entry } from "../../../src/gui/io/apps.ts"
@@ -40,4 +40,25 @@ test("numpad grid cells follow the keypad", () => {
     assert.deepEqual(cell(area, 7), { x: 0, y: 0, width: 300, height: 200 })
     assert.deepEqual(cell(area, 3), { x: 600, y: 400, width: 300, height: 200 })
     assert.deepEqual(cell(area, 5), { x: 300, y: 200, width: 300, height: 200 })
+})
+
+test("bare native activation raises the client and uses the shared ICCCM keyboard focus helper", async () => {
+    const calls: [string, string[]][] = []
+    const run = async (file: string, args: string[]) => { calls.push([file, args]); return "" }
+    await new Bare_Manager(run).act("focus", "0xabc")
+    assert.deepEqual(calls[0], ["xdotool", ["windowraise", "0xabc"]])
+    assert.equal(calls[1][0], "python3"); assert.equal(calls[1][1].at(-1), "0xabc")
+    for (const id of ["0", "0x0", "1;reboot", "--help"]) await assert.rejects(focus_bare(run, id), /Invalid native focus window/)
+    assert.equal(calls.length, 2)
+})
+
+test("pointer focus recovers when no current X11 client can be queried", async () => {
+    let accept!: () => void, timeout: ReturnType<typeof setTimeout> | undefined
+    const focused = new Promise<void>((resolve, reject) => { accept = resolve; timeout = setTimeout(() => reject(new Error("Pointer target never received focus")), 2000) })
+    const stop = follow_pointer(async (file, args) => {
+        if (file === "python3") { assert.equal(args.at(-1), "42"); accept(); return "" }
+        if (args[0] === "getmouselocation") return "X=10\nY=20\nWINDOW=42\n"
+        throw new Error("No current client")
+    }, 1)
+    try { await focused } finally { stop(); clearTimeout(timeout) }
 })

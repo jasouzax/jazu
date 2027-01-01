@@ -2,6 +2,7 @@
 import type { Desktop_Info, Desktop_Request, Native_Network, Native_Sound, Native_App, Native_Battery, Native_Devices, Native_Session, Native_Input } from "../../shared/host/desktop.ts"
 import { native_text } from "./text.ts"
 import { screen_keyboard } from "./keyboard.ts"
+import { state } from "../index.ts"
 
 type Request = <T>(value: Desktop_Request) => Promise<T>
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = ""): HTMLElementTagNameMap[K] {
@@ -22,6 +23,24 @@ function add(menu: HTMLElement, ...nodes: Node[]): void {
     for (const node of nodes) { const row = element("li"); row.append(node); menu.append(row) }
     // Native window placement measures open menus again.
     menu.dispatchEvent(new Event("toggle"))
+}
+
+/** Nested tray groups share one accessible disclosure and outlined child list. */
+function group(label: string, icon: string): { box: HTMLDetailsElement, body: HTMLUListElement } {
+    const box = element("details"), summary = element("summary"), body = element("ul")
+    box.className = "desk_tray_group"
+    const mark = element("span"); mark.className = "desk_tray_group_icon"; mark.setAttribute("aria-hidden", "true")
+    if (icon === "bluetooth") {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path")
+        svg.setAttribute("viewBox", "0 0 24 24"); svg.classList.add("tray_glyph")
+        path.setAttribute("d", "M11 2V10L6 5L4.6 6.4L10.2 12L4.6 17.6L6 19L11 14V22L18 15L15 12L18 9L11 2M13 6.8L15.2 9L13 11.2V6.8M13 12.8L15.2 15L13 17.2V12.8Z")
+        svg.append(path); mark.append(svg)
+    } else if (icon === "usb") {
+        const glyph = document.querySelector("#head_tray_devices > summary .tray_glyph")
+        if (glyph) mark.append(glyph.cloneNode(true))
+    } else mark.textContent = state.data?.icons?.[icon] || state.data?.icons?.window || ""
+    summary.append(mark, element("span", label)); box.append(summary, body)
+    return { box, body }
 }
 
 export function native_tray(request: Request, info: Desktop_Info): { dispose(): void } {
@@ -46,22 +65,23 @@ export function native_tray(request: Request, info: Desktop_Info): { dispose(): 
         }
         try {
             const state = await request<Native_Network>({ op: "network" })
-            show(menu, button(native_text(state.wifi ? "tray_wifi_off" : "tray_wifi_on"), () => run({ op: "network_wifi", enabled: !state.wifi })))
+            show(menu)
+            if (state.wifi_available) add(menu, button(native_text(state.wifi ? "tray_wifi_off" : "tray_wifi_on"), () => run({ op: "network_wifi", enabled: !state.wifi })))
             for (const item of state.devices) menu.append(element("p", `${item.device} · ${item.type} · ${item.connection || item.state}`))
             for (const point of state.access_points) {
                 const label = `${point.active ? "✓ " : ""}${point.ssid} · ${point.signal}%${point.secure ? " 🔒" : ""}`
                 const saved = state.saved.find(item => item.name === point.ssid && item.type.includes("wireless"))
                 menu.append(button(label, () => {
-                    if (saved) return run({ op: "network_up", uuid: saved.uuid })
-                    if (!point.secure) return run({ op: "network_join", ssid: point.ssid })
+                    if (saved) return run({ op: "network_up", id: saved.id })
+                    if (!point.secure) return run({ op: "network_join", ssid: point.ssid, device: state.device })
                     const password = element("input"); password.type = "password"; password.setAttribute("aria-label", native_text("tray_password")); password.placeholder = native_text("tray_password")
-                    const join = () => run({ op: "network_join", ssid: point.ssid, password: password.value })
+                    const join = () => run({ op: "network_join", ssid: point.ssid, password: password.value, device: state.device })
                     password.addEventListener("keydown", event => { if (event.key === "Enter") join() })
                     show(menu, element("p", point.ssid), password, button(native_text("tray_connect"), join)); password.focus()
                 }))
             }
             // Wired, VPN and other saved profiles.
-            for (const item of state.saved) if (!item.type.includes("wireless")) menu.append(button(item.name, () => run({ op: "network_up", uuid: item.uuid })))
+            for (const item of state.saved) if (!item.type.includes("wireless") || !state.access_points.some(point => point.ssid === item.name)) menu.append(button(item.name, () => run({ op: "network_up", id: item.id })))
         } catch (error) { show(menu); failure(menu, error) }
     }
     let month = new Date()
@@ -100,10 +120,11 @@ export function native_tray(request: Request, info: Desktop_Info): { dispose(): 
     const apps = async (menu: HTMLElement) => {
         const list = await request<Native_App[]>({ op: "apps" })
         show(menu)
-        let group: HTMLElement | undefined, name = ""
+        const icons: Record<string, string> = { Internet: "web", Multimedia: "audio", Development: "code", Games: "window", Graphics: "image", Office: "page", Education: "note", Science: "compute", Settings: "theme", System: "compute", Accessories: "folder", Other: "window" }
+        let section: ReturnType<typeof group> | undefined, name = ""
         for (const app of list) {
-            if (app.group !== name) { name = app.group; group = element("details"); group.append(element("summary", name)); add(menu, group) }
-            group!.append(button(app.name, () => { void request({ op: "launch", id: app.id }).then(() => { menu.closest("details")!.open = false }, error => failure(menu, error)) }, undefined, app.icon))
+            if (!section || app.group !== name) { name = app.group; const known = Object.hasOwn(icons, name) ? name : "Other"; section = group(native_text(`group_${known.toLowerCase()}`), icons[known]); add(menu, section.box) }
+            add(section.body, button(app.name, () => { void request({ op: "launch", id: app.id }).then(() => { menu.closest("details")!.open = false }, error => failure(menu, error)) }, undefined, app.icon))
         }
     }
     const duration = (minutes: number) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`
@@ -121,19 +142,24 @@ export function native_tray(request: Request, info: Desktop_Info): { dispose(): 
     const devices = async (menu: HTMLElement): Promise<void> => {
         const state = await request<Native_Devices>({ op: "devices" }), radio = state.bluetooth
         show(menu)
+        const bluetooth = group(native_text("tray_bluetooth"), "bluetooth"), disks = group(native_text("tray_disks"), "disk"), usb = group(native_text("tray_usb"), "usb")
+        add(menu, bluetooth.box, disks.box, usb.box)
         if (radio) {
-            add(menu, element("strong", "Bluetooth"), button(native_text(radio.powered ? "tray_off" : "tray_on"), () => act(menu, { op: "bluetooth", action: radio.powered ? "power_off" : "power_on" }, devices)))
-            if (radio.powered) add(menu, button(native_text("tray_scan"), () => act(menu, { op: "bluetooth", action: "scan" }, devices)))
-            for (const item of radio.devices) add(menu, button(`${item.connected ? "✓ " : ""}${item.name}`, () => act(menu, { op: "bluetooth", action: item.connected ? "disconnect" : "connect", address: item.address }, devices)))
-        }
+            add(bluetooth.body, button(native_text(radio.powered ? "tray_off" : "tray_on"), () => act(menu, { op: "bluetooth", action: radio.powered ? "power_off" : "power_on" }, devices)))
+            if (radio.powered) add(bluetooth.body, button(native_text("tray_scan"), () => act(menu, { op: "bluetooth", action: "scan" }, devices)))
+            for (const item of radio.devices) add(bluetooth.body, button(`${item.connected ? "✓ " : ""}${item.name}`, () => act(menu, { op: "bluetooth", action: item.connected ? "disconnect" : "connect", address: item.address }, devices)))
+        } else add(bluetooth.body, element("p", native_text("tray_no_device")))
         for (const item of state.drives) {
-            add(menu, element("strong", `${item.name} · ${item.size}`), element("p", item.mount || item.path))
-            const drive = (action: "mount" | "unmount" | "eject", label: string) => add(menu, button(native_text(label), () => act(menu, { op: "drive", action, path: item.path }, devices)))
+            const section = group(`${item.name} · ${item.size}`, "disk"); add(disks.body, section.box)
+            add(section.body, element("p", item.mount || item.path))
+            const drive = (action: "mount" | "unmount" | "eject", label: string) => add(section.body, button(native_text(label), () => act(menu, { op: "drive", action, path: item.path }, devices)))
             if (!item.mount) drive("mount", "tray_mount")
             else if (item.detachable) drive("unmount", "tray_unmount")
             if (item.removable && (!item.mount || item.detachable)) drive("eject", "tray_eject")
         }
-        if (state.usb.length) add(menu, element("strong", "USB"), ...state.usb.map(name => element("p", name)))
+        if (!state.drives.length) add(disks.body, element("p", native_text("tray_no_device")))
+        add(usb.body, ...state.usb.map(name => element("p", name)))
+        if (!state.usb.length) add(usb.body, element("p", native_text("tray_no_device")))
     }
     const input = async (menu: HTMLElement): Promise<void> => {
         const state = await request<Native_Input>({ op: "input" })

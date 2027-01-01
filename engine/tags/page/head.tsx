@@ -195,6 +195,7 @@ function theme_menu(ctx: render_ctx): child {
 }
 // Material Design paths, inline so the prebuilt theme icon fonts need no new glyphs.
 const tray_paths: Record<string, string> = {
+    sound: "M3 9V15H7L12 19V5L7 9H3M15 8V16C16.8 15.2 18 13.8 18 12S16.8 8.8 15 8M15 3.2V5.3C18.4 6.2 21 8.8 21 12S18.4 17.8 15 18.7V20.8C19.6 19.9 23 16.3 23 12S19.6 4.1 15 3.2Z",
     apps: "M16,20H20V16H16M16,14H20V10H16M10,8H14V4H10M16,8H20V4H16M10,14H14V10H10M4,14H8V10H4M4,20H8V16H4M10,20H14V16H10M4,8H8V4H4V8Z",
     network: "M12,21L15.6,16.2C14.6,15.45 13.35,15 12,15C10.65,15 9.4,15.45 8.4,16.2L12,21M12,3C7.95,3 4.21,4.34 1.2,6.6L3,9C5.5,7.12 8.62,6 12,6C15.38,6 18.5,7.12 21,9L22.8,6.6C19.79,4.34 16.05,3 12,3M12,9C9.3,9 6.81,9.89 4.8,11.4L6.6,13.8C8.1,12.67 9.97,12 12,12C14.03,12 15.9,12.67 17.4,13.8L19.2,11.4C17.19,9.89 14.7,9 12,9Z",
     devices: "M15,7V11H16V13H13V5H15L12,1L9,5H11V13H8V10.93C8.7,10.56 9.2,9.85 9.2,9C9.2,7.78 8.21,6.8 7,6.8C5.78,6.8 4.8,7.78 4.8,9C4.8,9.85 5.3,10.56 6,10.93V13A2,2 0 0,0 8,15H11V18.05C10.29,18.41 9.8,19.15 9.8,20A2.2,2.2 0 0,0 12,22.2A2.2,2.2 0 0,0 14.2,20C14.2,19.15 13.71,18.41 13,18.05V15H16A2,2 0 0,0 18,13V11H19V7H15Z",
@@ -204,14 +205,14 @@ const tray_paths: Record<string, string> = {
 }
 /** Hidden until the client decides which menus this runtime offers. */
 function system_tray(ctx: render_ctx): child {
-    const labels: [string, string][] = [["apps", "tray_apps"], ["network", "tray_network"], ["devices", "tray_devices"], ["sound", "tray_volume"], ["battery", "tray_battery"], ["input", "tray_input"], ["notices", "tray_notices"], ["time", "tray_time"]]
+    const labels: [string, string][] = [["apps", "tray_apps"], ["network", "native_tray_network"], ["devices", "tray_devices"], ["sound", "tray_volume"], ["battery", "tray_battery"], ["input", "tray_input"], ["notices", "tray_notices"], ["time", "tray_time"]]
     return (
         <>
             <span id="head_tray_icons" />
             {labels.map(([name, key]) => (
                 <details id={`head_tray_${name}`} class="list end" name="droplist" data-tray={name} data-empty={t(ctx, "tray_empty")} data-clear={t(ctx, "tray_clear")} hidden="true">
                     <summary class="list_summ" title={t(ctx, key)} aria-label={t(ctx, key)}>
-                        {name === "sound" ? glyph(ctx, "[audio]") : name === "time" ? <time /> : <svg class="tray_glyph" viewBox="0 0 24 24" aria-hidden="true"><path d={tray_paths[name]} /></svg>}
+                        {name === "time" ? <time /> : <svg class="tray_glyph" viewBox="0 0 24 24" aria-hidden="true"><path d={tray_paths[name]} /></svg>}
                     </summary>
                     <ul class="list_drop" />
                 </details>
